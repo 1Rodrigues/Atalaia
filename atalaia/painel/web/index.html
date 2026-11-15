@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Atalaia — Painel do Professor</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='1' y='2' width='14' height='10' rx='1' fill='%23ece9d8' stroke='%23333'/%3E%3Crect x='3' y='4' width='10' height='6' fill='%232a9d4a'/%3E%3Crect x='5' y='13' width='6' height='2' fill='%23777'/%3E%3C/svg%3E">
+  <!-- XP.css (MIT) embutido em /xp: o painel funciona sem internet. -->
+  <link rel="stylesheet" href="/xp/XP.css">
+  <link rel="stylesheet" href="/estilo.css">
+</head>
+<body>
+  <div class="window principal">
+    <div class="title-bar">
+      <div class="title-bar-text"><span class="icone-titulo"></span>Atalaia — Painel do Professor</div>
+      <div class="title-bar-controls">
+        <button aria-label="Help" id="btn-sobre" title="Sobre o Atalaia"></button>
+      </div>
+    </div>
+
+    <!-- Barra de ferramentas -->
+    <div class="barra-ferramentas">
+      <button id="btn-sessao" class="destaque"><i class="ic ic-iniciar"></i><span>Iniciar avaliação</span></button>
+      <span class="separador"></span>
+      <button id="btn-regras"><i class="ic ic-regras"></i><span>Regras</span></button>
+      <button id="btn-relatorios"><i class="ic ic-relatorio"></i><span>Relatórios</span></button>
+      <button id="btn-parear"><i class="ic ic-rede"></i><span>Instalar agentes</span></button>
+      <span class="separador"></span>
+      <button id="btn-som"><i class="ic ic-som"></i><span>Som: ligado</span></button>
+      <div class="faixa-sessao" id="sessao-info"></div>
+    </div>
+
+    <div class="window-body corpo">
+      <!-- Sala: um ícone por computador -->
+      <section class="coluna sala">
+        <menu role="tablist" id="filtro-sala">
+          <button role="tab" aria-selected="true" data-filtro="todas">Todas as máquinas</button>
+          <button role="tab" data-filtro="alerta">Em alerta</button>
+          <button role="tab" data-filtro="desconectada">Desconectadas</button>
+        </menu>
+        <article role="tabpanel">
+          <div class="grade" id="grade"></div>
+          <div class="vazio" id="sala-vazia" hidden>
+            <p><b>Nenhum computador pareado ainda.</b></p>
+            <p>Instale o agente nos computadores do laboratório usando o código de pareamento.
+               Eles aparecem aqui sozinhos assim que forem ligados.</p>
+            <button id="btn-parear-2">Instruções de instalação...</button>
+          </div>
+        </article>
+      </section>
+
+      <!-- Ocorrências: no estilo do Visualizador de Eventos -->
+      <section class="coluna eventos">
+        <menu role="tablist" id="filtro-feed">
+          <button role="tab" aria-selected="true" data-filtro="alerta">Alertas</button>
+          <button role="tab" data-filtro="aviso">Alertas e avisos</button>
+          <button role="tab" data-filtro="info">Tudo</button>
+        </menu>
+        <article role="tabpanel">
+          <div class="lista">
+            <table>
+              <thead><tr><th class="c-ic"></th><th class="c-hora">Hora</th><th class="c-maq">Máquina</th><th>Ocorrência</th></tr></thead>
+              <tbody id="feed"></tbody>
+            </table>
+            <p class="lista-vazia" id="feed-vazio">Nenhuma ocorrência. Elas aparecem aqui no instante em que acontecem.</p>
+          </div>
+        </article>
+      </section>
+    </div>
+
+    <div class="status-bar" id="barra-status"></div>
+  </div>
+
+  <div id="camada-janelas"></div>
+  <div class="balao" id="balao" hidden></div>
+  <script src="/app.js"></script>
+</body>
+</html>
