@@ -1,0 +1,16 @@
+[package]
+name = "painel-wry"
+version = "0.1.0"
+edition = "2021"
+
+# wry + tao são as peças de janela do Tauri: usam o navegador do sistema
+# (WebKitGTK no Linux, WebView2 no Windows) em vez de embutir um Chromium.
+[dependencies]
+tao = "0.37.2"
+wry = "0.57.2"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+panic = "abort"
