@@ -1,0 +1,84 @@
+{
+  "quando": "2026-11-13 03:28",
+  "sistema": "Linux 7.3.0-4-cachyos",
+  "agente_kb": 513,
+  "cenarios": {
+    "processo": [
+      {
+        "tentativa": 1,
+        "pegou": true,
+        "ms": 908
+      },
+      {
+        "tentativa": 2,
+        "pegou": true,
+        "ms": 500
+      },
+      {
+        "tentativa": 3,
+        "pegou": true,
+        "ms": 501
+      }
+    ],
+    "vpn": [
+      {
+        "tentativa": 1,
+        "pegou": true,
+        "ms": 491,
+        "detalhe": "interface de túnel criada (simulado)"
+      },
+      {
+        "tentativa": 2,
+        "pegou": true,
+        "ms": 479,
+        "detalhe": "interface de túnel criada (simulado)"
+      },
+      {
+        "tentativa": 3,
+        "pegou": true,
+        "ms": 483,
+        "detalhe": "interface de túnel criada (simulado)"
+      }
+    ],
+    "celular": [
+      {
+        "tentativa": 1,
+        "pegou": true,
+        "ms": 482,
+        "detalhe": "interface com nome de celular USB (simulado)"
+      },
+      {
+        "tentativa": 2,
+        "pegou": true,
+        "ms": 480,
+        "detalhe": "interface com nome de celular USB (simulado)"
+      },
+      {
+        "tentativa": 3,
+        "pegou": true,
+        "ms": 483,
+        "detalhe": "interface com nome de celular USB (simulado)"
+      }
+    ],
+    "usb": [
+      {
+        "tentativa": 1,
+        "pegou": true,
+        "ms": 459,
+        "detalhe": "imagem de disco montada (simulado)"
+      },
+      {
+        "tentativa": 2,
+        "pegou": true,
+        "ms": 445,
+        "detalhe": "imagem de disco montada (simulado)"
+      },
+      {
+        "tentativa": 3,
+        "pegou": true,
+        "ms": 452,
+        "detalhe": "imagem de disco montada (simulado)"
+      }
+    ]
+  }
+}

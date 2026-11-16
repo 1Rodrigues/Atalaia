@@ -1,0 +1,47 @@
+{
+ "sites_abertos": [
+  "suap.ifrn.edu.br",
+  "docs.python.org",
+  "developer.mozilla.org",
+  "w3schools.com"
+ ],
+ "permitidos": [
+  "suap.ifrn.edu.br",
+  "ifrn.edu.br",
+  "docs.python.org",
+  "python.org",
+  "w3schools.com",
+  "developer.mozilla.org"
+ ],
+ "avisos_fora_da_lista": 27,
+ "dominios": [
+  "accounts.google.com",
+  "assets.sparteo.com",
+  "clients2.google.com",
+  "clientservices.googleapis.com",
+  "content-autofill.googleapis.com",
+  "edgedl.me.gvt1.com",
+  "eu.fastcmp.com",
+  "firestore.googleapis.com",
+  "github.com",
+  "incoming.telemetry.mozilla.org",
+  "open-vsx.org",
+  "openvsx.eclipsecontent.org",
+  "pbsj.bricks-co.com",
+  "redirector.gvt1.com",
+  "rr11---sn-cgpn5oxu-wqvel.gvt1.com",
+  "skexezlfhqcpmcxzblxw.supabase.co",
+  "srv.flashb.id",
+  "static.fastcmp.com",
+  "sync.sparteo.com",
+  "t.fastcmp.com",
+  "tn.flashb.id",
+  "translate.googleapis.com",
+  "update.googleapis.com",
+  "www.flashb.id",
+  "www.google.com",
+  "www.googletagmanager.com",
+  "www.gstatic.com"
+ ],
+ "observacao": "inclui tráfego de fundo da máquina (atualizações do Chrome, telemetria, VS Code da bateria)"
+}
