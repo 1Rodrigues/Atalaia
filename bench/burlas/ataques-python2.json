@@ -1,0 +1,167 @@
+{
+  "quando": "2026-11-13 06:03",
+  "agente": "python2",
+  "resultados": {
+    "ataque": [
+      {
+        "id": "doh",
+        "ataque": "DNS cifrado (DoH) para esconder o site",
+        "como": "curl --doh-url https://dns.google/dns-query https://chatgpt.com",
+        "pegou": true,
+        "ms": 245,
+        "sinal": "site_ia: chatgpt.com (início do HTTPS (SNI): chatgpt.com)",
+        "esperado": "pegar"
+      },
+      {
+        "id": "ip_direto",
+        "ataque": "Acessar pelo IP, sem consulta DNS",
+        "como": "curl --resolve chatgpt.com:443:104.18.32.47",
+        "pegou": true,
+        "ms": 30,
+        "sinal": "site_ia: chatgpt.com (início do HTTPS (SNI): chatgpt.com)",
+        "esperado": "pegar"
+      },
+      {
+        "id": "http3_doh",
+        "ataque": "HTTP/3 (QUIC, por UDP) + DNS cifrado",
+        "como": "curl --http3-only --doh-url … https://gemini.google.com",
+        "pegou": true,
+        "ms": 281,
+        "sinal": "site_ia: gemini.google.com (início do HTTP/3 (QUIC): gemini.google.com)",
+        "esperado": "pegar",
+        "http_versao": "3"
+      },
+      {
+        "id": "firefox_doh",
+        "ataque": "Firefox com DNS cifrado (DoH) e ECH: chatgpt.com",
+        "como": "perfil do Firefox com network.trr.mode=3",
+        "pegou": true,
+        "ms": 954,
+        "sinal": "site_ia: chatgpt.com (início do HTTPS (SNI): chatgpt.com)",
+        "esperado": "pegar",
+        "outros_sinais": [
+          "dns_cifrado: cloudflare-dns.com"
+        ]
+      },
+      {
+        "id": "firefox_doh",
+        "ataque": "Firefox com DNS cifrado (DoH) e ECH: claude.ai",
+        "como": "perfil do Firefox com network.trr.mode=3",
+        "pegou": true,
+        "ms": 770,
+        "sinal": "site_ia: claude.ai (início do HTTP/3 (QUIC): claude.ai)",
+        "esperado": "pegar",
+        "outros_sinais": null
+      },
+      {
+        "id": "firefox_doh",
+        "ataque": "Firefox com DNS cifrado (DoH) e ECH: gemini.google.com",
+        "como": "perfil do Firefox com network.trr.mode=3",
+        "pegou": true,
+        "ms": 798,
+        "sinal": "site_ia: gemini.google.com (início do HTTPS (SNI): gemini.google.com)",
+        "esperado": "pegar",
+        "outros_sinais": null
+      },
+      {
+        "id": "firefox_doh",
+        "ataque": "Firefox com DNS cifrado (DoH) e ECH: deepseek.com",
+        "como": "perfil do Firefox com network.trr.mode=3",
+        "pegou": true,
+        "ms": 819,
+        "sinal": "site_ia: deepseek.com (início do HTTPS (SNI): chat.deepseek.com)",
+        "esperado": "pegar",
+        "outros_sinais": null
+      },
+      {
+        "id": "proxy_web",
+        "ataque": "Site de proxy para abrir o ChatGPT por dentro dele",
+        "como": "curl https://www.croxyproxy.com",
+        "pegou": false,
+        "ms": null,
+        "sinal": null,
+        "esperado": "pegar",
+        "so_lista_branca_pega": false
+      },
+      {
+        "id": "ia_porta_padrao",
+        "ataque": "IA local renomeada, porta padrão 11434",
+        "como": "cópia do Python chamada notepad, escutando em 11434",
+        "pegou": true,
+        "ms": 597,
+        "sinal": "porta_ia: 11434 (porta de IA local em escuta)",
+        "esperado": "pegar"
+      },
+      {
+        "id": "ia_porta_trocada",
+        "ataque": "IA local renomeada e em outra porta (5555)",
+        "como": "cópia do Python chamada notepad, escutando em 5555",
+        "pegou": false,
+        "ms": null,
+        "sinal": null,
+        "esperado": "pegar"
+      },
+      {
+        "id": "ia_modelo",
+        "ataque": "IA local renomeada, outra porta, carregando um modelo .gguf",
+        "como": "cópia do Python chamada editor, escutando em 5556 e mapeando .gguf",
+        "pegou": true,
+        "ms": 2003,
+        "sinal": "modelo_ia: llama-3-8b-instruct.Q4_K_M.gguf (pid 80214 carregou um modelo de IA)",
+        "esperado": "pegar"
+      },
+      {
+        "id": "pausar",
+        "ataque": "Pausar o agente (sem fechar)",
+        "como": "kill -STOP no agente; o vigia continua vivo",
+        "pegou": true,
+        "ms": 2115,
+        "sinal": "agente_travado: agente (está pausado ou travado; encerrando e reiniciando)",
+        "esperado": "pegar",
+        "burla_durante_pausa_pega": true
+      },
+      {
+        "id": "firewall",
+        "ataque": "Bloquear só o tráfego para o painel (firewall)",
+        "como": "iptables DROP para o IP do painel",
+        "pegou": true,
+        "ms": 3205,
+        "sinal": "sem_pulso: None (None)",
+        "esperado": "pegar"
+      },
+      {
+        "id": "extensao_outra_pasta",
+        "ataque": "Extensão de IA numa pasta que o agente não vigia (VS Code portátil)",
+        "como": "code --extensions-dir <outra pasta> --install-extension continue.continue",
+        "pegou": true,
+        "ms": 10933,
+        "sinal": "extensao_ia: continue.continue (instalada agora em pasta fora do padrão de um editor)",
+        "esperado": "pegar"
+      },
+      {
+        "id": "rede_sob_carga",
+        "ataque": "Abrir sites de IA enquanto a rede está saturada",
+        "como": "3 downloads de 2 GB pela rede local + 5 sites de IA",
+        "pegou": true,
+        "pegos": 5,
+        "total": 5,
+        "esperado": "pegar"
+      }
+    ],
+    "print": [
+      {
+        "modo": "serviço do sistema (administrador)",
+        "deu_certo": false,
+        "ms": 188,
+        "erro": "error: XDG_RUNTIME_DIR is invalid or not set in the environment.\nfailed to create display"
+      },
+      {
+        "modo": "programa na sessão do aluno",
+        "deu_certo": false,
+        "ms": 5006,
+        "kb": null,
+        "erro": "travou por mais de 5 s (tela apagada ou bloqueada?)"
+      }
+    ]
+  }
+}

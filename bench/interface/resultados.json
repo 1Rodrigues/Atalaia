@@ -1,0 +1,65 @@
+{
+  "sistema": "Linux 7.3.0-4-cachyos, sessão wayland",
+  "opcoes": [
+    {
+      "abrir_ms": 550.2615529985633,
+      "ram_mb": 317.650390625,
+      "processos": 14,
+      "repeticoes": 3,
+      "nome": "Navegador em modo app (Chrome/Edge)",
+      "tipo": "painel",
+      "disco_mb": null,
+      "disco_nota": "já vem no Windows (Edge)"
+    },
+    {
+      "abrir_ms": 418.3507790003205,
+      "ram_mb": 312.9462890625,
+      "processos": 8,
+      "repeticoes": 3,
+      "nome": "Electron",
+      "tipo": "painel",
+      "disco_mb": 286.860579,
+      "disco_nota": null
+    },
+    {
+      "abrir_ms": 490.5151390048559,
+      "ram_mb": 276.2470703125,
+      "processos": 3,
+      "repeticoes": 3,
+      "nome": "pywebview (Python)",
+      "tipo": "painel",
+      "disco_mb": null,
+      "disco_nota": "Python + pacote pequeno; usa o navegador do sistema"
+    },
+    {
+      "abrir_ms": 342.92197300237603,
+      "ram_mb": 243.2861328125,
+      "processos": 3,
+      "repeticoes": 3,
+      "nome": "Tauri / wry (Rust)",
+      "tipo": "painel",
+      "disco_mb": 0.70432,
+      "disco_nota": null
+    },
+    {
+      "abrir_ms": 275.87140499963425,
+      "ram_mb": 16.001953125,
+      "processos": 1,
+      "repeticoes": 3,
+      "nome": "tkinter (Python)",
+      "tipo": "aviso",
+      "disco_mb": null,
+      "disco_nota": "vem com o Python"
+    },
+    {
+      "abrir_ms": 31.04191899910802,
+      "ram_mb": 36.88671875,
+      "processos": 1,
+      "repeticoes": 3,
+      "nome": "egui (Rust)",
+      "tipo": "aviso",
+      "disco_mb": 5.55092,
+      "disco_nota": null
+    }
+  ]
+}

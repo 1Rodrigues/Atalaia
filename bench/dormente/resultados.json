@@ -1,0 +1,102 @@
+{
+  "parado": {
+    "rust:udp:0": {
+      "cpu_pct": 0.0,
+      "despertares_por_s": 0.0,
+      "rss_mb": 2.35,
+      "pss_mb": 0.3,
+      "threads": 1,
+      "segundos": 120
+    },
+    "rust:tcp:0": {
+      "cpu_pct": 0.0,
+      "despertares_por_s": 0.0,
+      "rss_mb": 2.36,
+      "pss_mb": 0.31,
+      "threads": 1,
+      "segundos": 120
+    },
+    "rust:tcp:30": {
+      "cpu_pct": 0.0,
+      "despertares_por_s": 0.042,
+      "rss_mb": 2.38,
+      "pss_mb": 0.33,
+      "threads": 1,
+      "segundos": 120
+    },
+    "rust:tcp:2": {
+      "cpu_pct": 0.0,
+      "despertares_por_s": 0.492,
+      "rss_mb": 2.39,
+      "pss_mb": 0.34,
+      "threads": 1,
+      "segundos": 120
+    },
+    "py:udp:0": {
+      "cpu_pct": 0.0,
+      "despertares_por_s": 0.0,
+      "rss_mb": 14.52,
+      "pss_mb": 5.7,
+      "threads": 1,
+      "segundos": 120
+    },
+    "py:tcp:30": {
+      "cpu_pct": 0.0,
+      "despertares_por_s": 0.033,
+      "rss_mb": 14.98,
+      "pss_mb": 5.94,
+      "threads": 1,
+      "segundos": 120
+    },
+    "py:tcp:2": {
+      "cpu_pct": 0.0083,
+      "despertares_por_s": 0.5,
+      "rss_mb": 14.98,
+      "pss_mb": 5.95,
+      "threads": 1,
+      "segundos": 120
+    },
+    "py:tcp:2:pesado": {
+      "cpu_pct": 0.0167,
+      "despertares_por_s": 0.5,
+      "rss_mb": 45.81,
+      "pss_mb": 30.43,
+      "threads": 1,
+      "segundos": 120
+    }
+  },
+  "despertar": {
+    "rust:udp:0": {
+      "agentes": 30,
+      "acordaram": 30,
+      "mediana_ms": 0.86,
+      "max_ms": 1.55,
+      "rss_total_mb": 70.5,
+      "pss_total_mb": 4.2
+    },
+    "rust:tcp:30": {
+      "agentes": 30,
+      "acordaram": 30,
+      "mediana_ms": 1.42,
+      "max_ms": 2.85,
+      "rss_total_mb": 70.5,
+      "pss_total_mb": 4.3
+    },
+    "py:udp:0": {
+      "agentes": 30,
+      "acordaram": 30,
+      "mediana_ms": 3.08,
+      "max_ms": 11.54,
+      "rss_total_mb": 439.1,
+      "pss_total_mb": 154.3
+    },
+    "py:tcp:30": {
+      "agentes": 30,
+      "acordaram": 30,
+      "mediana_ms": 3.4,
+      "max_ms": 16.37,
+      "rss_total_mb": 451.4,
+      "pss_total_mb": 161.3
+    }
+  }
+}
