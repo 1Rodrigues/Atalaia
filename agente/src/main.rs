@@ -23,7 +23,7 @@ mod protocolo;
 #[cfg(windows)]
 mod win;
 
-fn opcao(argumentos: &[String], nome: &str) -> Option<String> {
+pub(crate) fn opcao(argumentos: &[String], nome: &str) -> Option<String> {
     argumentos.iter().position(|a| a == nome).and_then(|i| argumentos.get(i + 1)).cloned()
         .or_else(|| argumentos.iter().find_map(|a| a.strip_prefix(&format!("{nome}=")).map(str::to_string)))
 }
