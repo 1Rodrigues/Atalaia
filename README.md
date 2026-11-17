@@ -12,13 +12,15 @@ algo fora do combinado acontece, e só enquanto a avaliação estiver em andamen
 ## O que tem no repositório
 
 ```
-atalaia/        protótipo em Python (agente e painel)
+atalaia/        protótipo em Python (painel do professor; o agente Python é só referência)
+agente/         agente do estudante em Rust, para Windows 10/11
 tests/          testes do protótipo
 ferramentas/    simulador de laboratório, para ver o painel sem uma sala de verdade
 instalacao/     scripts de instalação para Windows e Linux (em teste)
 empacotamento/  geração de executáveis com PyInstaller
 bench/          experimentos: linguagens, interfaces, consumo e tentativas de burla
-docs/           anotações de arquitetura, instalação e privacidade
+bench/banca/    banca simulada: reproduz a triagem contra o agente instalado
+docs/           arquitetura, protocolo, decisões, tentativas de burla, instalação e privacidade
 planejamento/   perguntas e material para as reuniões com os professores
 apresentacao/   rascunho da apresentação
 referencias/    edital do desafio

@@ -1,5 +1,9 @@
 # Arquitetura do Atalaia
 
+> **Agente para Windows.** O agente definitivo está em `agente/` (Rust) e é descrito na seção
+> [Agente nativo para Windows](#agente-nativo-para-windows), no fim deste documento. As seções
+> anteriores descrevem o protótipo em Python, que segue valendo para o **painel** e o protocolo.
+
 Este documento explica as decisões de projeto, o protocolo entre agente e painel e o modelo de
 ameaças. Para uma visão rápida, veja a seção "Arquitetura" do [README](../README.md).
 
@@ -112,3 +116,44 @@ ela e conhecimento técnico de um aluno de Informática/ADS.
 
 [PREENCHER após os testes em laboratório: consumo de CPU e memória medido do agente e do painel
 nos computadores do IFRN.]
+
+## Agente nativo para Windows
+
+Um executável (`atalaia-agente.exe`, cerca de 2 MB, sem dependências) em quatro papéis:
+
+```
+                    ┌──────────────── serviços do Windows (conta SYSTEM) ────────────────┐
+                    │                                                                    │
+  painel  ◄── TLS ──┤  AtalaiaNucleo  ◄──── pulso em disco + estado do serviço ────►  AtalaiaVigia
+                    │   │  sessão ETW (processos, DNS, conexões)                         │
+                    │   │  detectores (só durante a avaliação)                           │
+                    └───┼────────────────────────────────────────────────────────────────┘
+                        │ canal nomeado (o núcleo confere o executável do outro lado)
+                    ┌───▼──────────── sessão do estudante (conta dele) ──────────────────┐
+                    │  auxiliar: aviso, faixa permanente, títulos de janela que casam    │
+                    └────────────────────────────────────────────────────────────────────┘
+```
+
+| Arquivo | Responsabilidade |
+|---|---|
+| `main.rs` | Linha de comando: `instalar`, `desinstalar`, `estado`, `configurar`, `nucleo --console` |
+| `protocolo.rs`, `pareamento.rs`, `canal.rs` | Conversa com o painel: HMAC, TLS com certificado fixado, WebSocket, descoberta |
+| `politica.rs` | Regras da avaliação e classificação de processos, domínios, extensões e títulos |
+| `fila.rs`, `estado.rs` | Fila em disco (um arquivo por evento), configuração, sessão em curso, pulsos, registro de diagnóstico |
+| `nucleo.rs` | Modo de sessão, prazo máximo, retomada, detecção de congelamento, suspensão e relógio alterado |
+| `detectores/` | Parte comum: avaliação de processos e varredura de extensões e plugins |
+| `win/servico.rs` | Os dois serviços, descritor de segurança, ações de recuperação, vigia, instalação e remoção |
+| `win/etw.rs`, `win/monitor.rs` | Eventos do Windows (processos, DNS, conexões) e as decisões sobre eles |
+| `win/dispositivos.rs`, `win/ia_local.rs`, `win/auxiliar.rs` | Dispositivos, rede e sessões; sondagem de IA local; auxiliar de tela |
+| `plataforma/linux.rs` | Camada mínima para desenvolver e testar o núcleo em Linux |
+
+O que muda em relação ao protótipo:
+
+- **Sem captura de pacotes.** O Windows avisa o agente por ETW: uma mensagem por processo criado,
+  por consulta de nome e por conexão aberta. O custo não cresce com o volume de tráfego.
+- **Fora da avaliação não há sessão ETW, detectores nem auxiliar.** Só a conexão com o painel.
+- **Nada é alterado no sistema**: sem driver, sem regra de firewall, sem política de navegador. A
+  desinstalação remove os dois serviços, `%ProgramFiles%\Atalaia` e `%ProgramData%\Atalaia`.
+
+Como compilar: `cargo build --release --manifest-path agente/Cargo.toml` (no Windows), ou
+`cargo zigbuild --release --target x86_64-pc-windows-gnu` a partir do Linux.

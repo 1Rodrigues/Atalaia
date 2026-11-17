@@ -49,7 +49,14 @@ def montar(dados: dict) -> str:
         f"- **Onde rodou:** {ambiente['onde']}" + (f" (commit `{ambiente['commit']}`)" if ambiente.get("commit") else ""),
         f"- **Quando:** {ambiente['quando']}",
         f"- **Agente:** {ambiente['agente'] or '?'}",
-        "- **Aluno:** conta local comum, fora do grupo Administradores",
+        "- **Aluno:** " + ("conta local comum, fora do grupo Administradores" if ambiente["sistema"].lower().startswith("windows")
+                           else "o próprio usuário que rodou a banca, numa casa temporária"),
+    ]
+    if not ambiente["sistema"].lower().startswith("windows"):
+        linhas += ["", "> ⚠ **Rodada em modo de desenvolvimento (não é Windows).** O agente rodou em primeiro plano,",
+                   "> sem serviço, sem ETW e sem auxiliar. Serve para testar a banca e o núcleo portátil;",
+                   "> **não comprova** o agente para Windows. Os casos que dependem do Windows não rodaram."]
+    linhas += [
         "",
         "## Resumo",
         "",
