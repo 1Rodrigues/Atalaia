@@ -21,9 +21,13 @@ pub struct InfoProcesso {
     pub nome_original: Option<String>,
     /// Sessão de terminal do Windows (0 = serviços).
     pub sessao: u32,
+    /// Roda como SYSTEM ou conta de serviço (o estudante não consegue abrir programas assim).
+    pub de_sistema: bool,
     /// O executável está numa unidade removível (pendrive).
     pub removivel: bool,
     pub nome_do_pai: Option<String>,
+    /// Conta dona do processo (só o nome, sem domínio).
+    pub usuario: Option<String>,
 }
 
 /// De onde um navegador ou editor NÃO deveria estar rodando.
@@ -94,6 +98,18 @@ impl Avaliador {
                 &format!("Abriu {rotulo}: {}{script}{renomeado}{quando}", p.nome),
                 json!({"programa": p.nome, "categoria": categoria, "padrao": padrao, "pid": p.pid, "caminho": caminho,
                        "nome_original": p.nome_original}));
+        }
+
+        // 2b) Modelo de linguagem carregado de um arquivo: não importa o nome do programa.
+        if let Some(modelo) = p.cmdline.iter().find(|a| {
+            let a = a.to_lowercase();
+            a.ends_with(".gguf") || a.ends_with(".ggml") || a.ends_with(".safetensors")
+        }) {
+            let arquivo = politica::normalizar_nome(modelo);
+            pegou |= self.emissor.emitir_espacado(
+                &format!("modelo|{}", politica::normalizar_nome(&p.nome)), Duration::from_secs(20), "ia_local", ALERTA,
+                &format!("Programa carregando um modelo de IA local: {} (arquivo {arquivo}){quando}", p.nome),
+                json!({"programa": p.nome, "pid": p.pid, "caminho": caminho, "modelo": arquivo}));
         }
 
         // 3) Programa portátil: do pendrive, ou navegador/editor fora do lugar de instalação.

@@ -342,8 +342,7 @@ impl Politica {
 
     /// Palavra da lista presente no título de uma janela, se houver.
     pub fn palavra_no_titulo(&self, titulo: &str) -> Option<String> {
-        let titulo = titulo.to_lowercase();
-        self.palavras_janela.iter().find(|p| contem_palavra(&titulo, p)).cloned()
+        palavra_em(titulo, &self.palavras_janela)
     }
 
     /// Todos os domínios de bloqueio (para resolver os endereços no início da sessão).
@@ -359,6 +358,12 @@ impl Politica {
         }
         saida
     }
+}
+
+/// Palavra (inteira) da lista presente no texto, se houver.
+pub fn palavra_em(texto: &str, palavras: &[String]) -> Option<String> {
+    let texto = texto.to_lowercase();
+    palavras.iter().find(|p| !p.is_empty() && contem_palavra(&texto, p)).cloned()
 }
 
 /// Extensão de navegador: casa pelo identificador conhecido ou por palavra no nome.

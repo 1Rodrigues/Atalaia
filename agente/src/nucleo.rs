@@ -292,7 +292,7 @@ impl Ouvinte for Nucleo {
         match pedido["acao"].as_str() {
             Some("processos") => {
                 let lista: Vec<Value> = plataforma::listar_processos().into_iter()
-                    .filter(|p| p.sessao != 0 || cfg!(not(windows)))
+                    .filter(|p| !p.de_sistema)
                     .map(|p| json!({"pid": p.pid, "nome": p.nome, "usuario": Value::Null})).collect();
                 json!({"ok": true, "processos": lista})
             }
