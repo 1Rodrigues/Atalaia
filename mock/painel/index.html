@@ -165,7 +165,7 @@ button{cursor:pointer;border:0;background:none;padding:0}
 .pc.novo::after{content:"";position:absolute;inset:-2px;border-radius:var(--r);border:2px solid var(--alerta);animation:onda 1.1s ease-out}
 @keyframes onda{from{opacity:.9;transform:scale(1)}to{opacity:0;transform:scale(1.18)}}
 @keyframes tremor{20%{transform:translateX(-3px) rotate(-.6deg)}50%{transform:translateX(3px) rotate(.6deg)}80%{transform:translateX(-1px)}}
-.prefs{display:flex;gap:18px;flex-wrap:wrap;align-items:center;padding:12px 14px;border-radius:14px;background:var(--surface);border:1px solid var(--line);animation:sobe .2s}
+.prefs{display:flex;gap:18px;flex-wrap:wrap;align-items:center;padding:12px 14px;border-radius:14px;background:var(--surface);border:1px solid var(--line)}
 .prefs>div{display:flex;flex-direction:column;gap:5px}
 .planta[data-tam="compacto"] .pc{min-height:62px;padding:7px 9px;gap:3px} .planta[data-tam="compacto"] .pc .cara{width:28px;height:24px}
 .planta[data-tam="compacto"] .pc-motivo{-webkit-line-clamp:1} .planta[data-tam="compacto"] .fileiras{gap:7px}
@@ -207,6 +207,8 @@ button{cursor:pointer;border:0;background:none;padding:0}
 .barras i.al{background:var(--alerta)} .barras i.av{background:var(--aviso)} .barras i.fut{background:none;border-bottom:1.5px dotted var(--line-2);height:1px;border-radius:0}
 .barras i.agora{background:var(--brand);height:46px;flex:0 0 2px;border-radius:2px;opacity:.7}
 .ritmo-e{display:flex;justify-content:space-between;font:500 11px/1 var(--f-mono);color:var(--ink-3);margin-top:6px}
+.pc.aliviou{animation:alivio .9s ease-out}
+@keyframes alivio{0%{box-shadow:0 0 0 0 var(--ok);border-color:var(--ok);background:var(--ok-soft)}100%{box-shadow:0 0 0 14px transparent}}
 .planta.organizando .pc{cursor:grab;border-style:dashed}
 .planta.organizando .pc.sobre{border-color:var(--brand);background:var(--brand-soft)}
 .aviso-org{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:10px;background:var(--brand-soft);color:var(--brand);font-weight:600;font-size:13px}
@@ -274,7 +276,8 @@ button{cursor:pointer;border:0;background:none;padding:0}
 .vazio{padding:30px 16px;text-align:center;color:var(--ink-3)}
 
 /* ---------- ficha da máquina ---------- */
-.ficha{position:absolute;inset:0;background:var(--surface);display:flex;flex-direction:column;min-height:0;z-index:3;animation:desliza .28s cubic-bezier(.2,.8,.2,1)}
+.ficha{position:absolute;inset:0;background:var(--surface);display:flex;flex-direction:column;min-height:0;z-index:3}
+.ficha.abre{animation:desliza .28s cubic-bezier(.2,.8,.2,1)}
 @keyframes desliza{from{transform:translateX(30px);opacity:0}to{transform:none;opacity:1}}
 .ficha-topo{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:12px}
 .ficha-id{display:flex;gap:12px;align-items:center}
@@ -700,7 +703,8 @@ function pintaSala(){
     S.ordem.forEach((mi,pos)=>{
       const m=S.maquinas[mi], e=estado(m), r=rosto(m), pend=pendentes(m), ult=S.eventos.find(x=>x.m===mi&&x.grav!=='info');
       const motivo=e==='alerta'?pend[0].desc:e==='off'?`Sem sinal há ${dur(agora()-m.desde)}`:r==='aviso'?ult.desc:r==='visto'?'Alertas já vistos':'';
-      const col=pos%6; h+=`<button class="pc ${visivel(m)?'':'apagada'} ${pend.some(x=>x.novo)?'novo':''}" style="--col:${col<3?col+1:col+2}" data-a="abrir" data-m="${mi}" data-e="${e}" data-sel="${S.sel===mi?1:0}" data-pos="${pos}" ${S.organizando?'draggable="true"':''} aria-label="${m.id}, ${esc(m.nome)}, ${e==='alerta'?'em alerta':e==='off'?'desconectada':'normal'}">
+      const aliviou=S.estAntes&&S.estAntes[mi]==='alerta'&&e==='ok'; (S.estAgora=S.estAgora||{})[mi]=e;
+      const col=pos%6; h+=`<button class="pc ${visivel(m)?'':'apagada'} ${pend.some(x=>x.novo)?'novo':''} ${aliviou?'aliviou':''}" style="--col:${col<3?col+1:col+2}" data-a="abrir" data-m="${mi}" data-e="${e}" data-sel="${S.sel===mi?1:0}" data-pos="${pos}" ${S.organizando?'draggable="true"':''} aria-label="${m.id}, ${esc(m.nome)}, ${e==='alerta'?'em alerta':e==='off'?'desconectada':'normal'}">
         <span class="pc-topo"><span class="pc-num">${m.id.slice(5)}</span>${cara(r)}</span>
         <span class="pc-nome">${rotuloM(m)}</span>
         ${motivo?`<span class="pc-motivo">${esc(motivo)}</span>`:''}
@@ -717,6 +721,7 @@ function pintaSala(){
   h+=ritmo();
   if(c.alerta===0&&c.off===0) h+=`<div class="calma">${cara('ok')}<b>Sala tranquila</b><span>Nenhuma máquina pede atenção. Você será avisado na hora se algo mudar.</span></div>`;
   const foco=document.activeElement&&document.activeElement.id==='busca', pos=foco?document.activeElement.selectionStart:0;
+  if(S.estAgora){S.estAntes=S.estAgora;S.estAgora=null}
   el.innerHTML=h; ['alerta','off','ok'].forEach(k=>{if(S.antes[k]!=null&&S.antes[k]!==c[k]){const b=$(`.estado[data-e="${k}"] b`);b&&b.classList.add('bate')} S.antes[k]=c[k]});
   if(foco){const b=$('#busca');b.focus();b.setSelectionRange(pos,pos)}
 }
@@ -739,7 +744,7 @@ function listaFeed(){
   return out.slice(0,80);
 }
 function pintaFeed(){
-  const el=$('#feed'); if(S.sel!=null){pintaFicha();return}
+  const el=$('#feed'); if(S.sel!=null){pintaFicha();return} S.fichaDe=null;
   if(!S.prova.ativa){el.innerHTML=`<div class="feed-topo"><h2>Ocorrências</h2></div><div class="vazio">As ocorrências aparecem aqui durante a avaliação.</div>`;return}
   const pend=S.eventos.filter(e=>e.grav==='alerta'&&!e.visto).length;
   const chip=(f,t,n)=>`<button class="chip" data-a="ffiltro" data-f="${f}" aria-pressed="${S.feedFiltro===f}">${t}${n!=null?`<b>${n}</b>`:''}</button>`;
@@ -770,7 +775,8 @@ function pintaFicha(){
   else if(S.aba==='progs') corpo=`<p style="margin:0 0 10px;color:var(--ink-3);font-size:12.5px">Programas abertos pelo aluno agora. Só os nomes: o Atalaia não lê o conteúdo das janelas.</p><div class="progs">${PROGS.slice(0,5+m.i%3).map(p=>`<div class="prog">${ic('janela')}<span class="mono">${p}</span></div>`).join('')}</div>`;
   else corpo=`<dl class="dl"><dt>Aluno</dt><dd>${nomeM(m)}</dd><dt>Matrícula</dt><dd class="mono nome-real">${matM(m)}</dd><dt>Máquina</dt><dd class="mono">${m.id}</dd><dt>Sistema</dt><dd>Windows 11 Pro 24H2</dd><dt>Agente</dt><dd>0.2.0 · ${m.off?'sem resposta':'respondendo a cada 2 s'}</dd><dt>Fila</dt><dd>${m.off?'eventos retidos até a rede voltar':'vazia'}</dd></dl>
     <p class="rot" style="margin:18px 0 6px">Anotação do professor</p><textarea class="nota" id="nota" placeholder="Ex.: conversei com o aluno às 19h40.">${esc(m.nota)}</textarea>`;
-  $('#feed').innerHTML=`<div class="ficha"><div class="ficha-topo">
+  const abre=S.fichaDe!==m.i; S.fichaDe=m.i;
+  $('#feed').innerHTML=`<div class="ficha ${abre?'abre':''}"><div class="ficha-topo">
       <div class="ficha-id"><span class="avatar" style="--h:${hue(m.nome)}">${iniciais(m.nome)}</span><div style="min-width:0"><h3>${nomeM(m)}</h3><p><span class="mono">${m.id}</span> · matrícula <span class="mono nome-real">${matM(m)}</span></p></div><button class="xb x" data-a="fechar" title="Fechar (Esc)">${ic('x')}</button></div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="pilula" data-e="${e}">${e==='alerta'?`Em alerta · ${pend.length} por ver`:e==='off'?`Desconectada há ${dur(agora()-m.desde)}`:'Normal'}</span>${e==='off'?'<span style="font-size:12.5px;color:var(--ink-3)">O que acontecer sem rede chega quando ela voltar.</span>':''}</div>
       <div class="resumo"><div><b>${al}</b><span>alertas</span></div><div><b>${ev.filter(x=>x.grav==='aviso').length}</b><span>avisos</span></div><div><b>${ev[ev.length-1]?hora(ev[ev.length-1].ts).slice(0,5):'—'}</b><span>primeiro registro</span></div></div>
