@@ -1,0 +1,340 @@
+//! Núcleo do agente: mantém a linha com o painel e, SOMENTE enquanto houver avaliação em
+//! andamento, liga os detectores. Fora de uma avaliação nada é observado: só a conexão fica de pé.
+
+use crate::canal::{Canal, Ouvinte};
+use crate::detectores::{Contexto, Detector, Emissor};
+use crate::estado::{self, Config};
+use crate::fila::Fila;
+use crate::plataforma;
+use crate::politica::Politica;
+use crate::protocolo::{relogio, ALERTA, AVISO, INFO};
+use serde_json::{json, Value};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, RwLock};
+use std::time::{Duration, Instant};
+
+pub const VERSAO: &str = env!("CARGO_PKG_VERSION");
+
+struct Ativa {
+    id: String,
+    limite: f64,
+    bruta: Value,
+    politica: Arc<RwLock<Arc<Politica>>>,
+    emissor: Emissor,
+    detectores: Vec<Box<dyn Detector>>,
+    parar: Arc<AtomicBool>,
+    usuario_informado: Option<String>,
+}
+
+pub struct Nucleo {
+    pub cfg: Config,
+    pub fila: Arc<Fila>,
+    pub parar: Arc<AtomicBool>,
+    sessao: Mutex<Option<Ativa>>,
+    desvio: Arc<AtomicU64>,
+    motivo_parada: Mutex<String>,
+    pendentes: Mutex<Vec<Value>>,
+    sem_painel_desde: Mutex<Option<Instant>>,
+    conectado: AtomicBool,
+}
+
+impl Nucleo {
+    pub fn novo(cfg: Config) -> Arc<Nucleo> {
+        let fila = Arc::new(Fila::abrir(estado::pasta().join("fila")));
+        Arc::new(Nucleo {
+            cfg, fila, parar: Arc::new(AtomicBool::new(false)), sessao: Mutex::new(None),
+            desvio: Arc::new(AtomicU64::new(0f64.to_bits())), motivo_parada: Mutex::new(String::new()),
+            pendentes: Mutex::new(Vec::new()), sem_painel_desde: Mutex::new(None), conectado: AtomicBool::new(false),
+        })
+    }
+
+    fn desvio(&self) -> f64 {
+        f64::from_bits(self.desvio.load(Ordering::Relaxed))
+    }
+
+    fn emissor(&self) -> Option<Emissor> {
+        self.sessao.lock().unwrap().as_ref().map(|s| s.emissor.clone())
+    }
+
+    /// Anota uma ocorrência do próprio núcleo. Fora de avaliação, não anota nada.
+    pub fn emitir(&self, tipo: &str, gravidade: &str, descricao: &str, detalhes: Value) {
+        if let Some(emissor) = self.emissor() {
+            emissor.emitir(tipo, gravidade, descricao, detalhes);
+        }
+    }
+
+    pub fn em_sessao(&self) -> bool {
+        self.sessao.lock().unwrap().is_some()
+    }
+
+    /// Pede a parada do agente, guardando o motivo para a despedida e para a retomada.
+    pub fn pedir_parada(&self, motivo: &str) {
+        *self.motivo_parada.lock().unwrap() = motivo.to_string();
+        self.parar.store(true, Ordering::Release);
+    }
+
+    // ---------------------------------------------------------------- sessão
+    fn aplicar_sessao(&self, sessao: Option<&Value>) {
+        let mut atual = self.sessao.lock().unwrap();
+        match sessao {
+            Some(nova) => {
+                let id = nova["id"].as_str().unwrap_or("").to_string();
+                if id.is_empty() {
+                    return;
+                }
+                if let Some(ativa) = atual.as_mut() {
+                    if ativa.id == id {
+                        // Mesma sessão: as regras podem ter mudado.
+                        if ativa.bruta["politica"] != nova["politica"] || ativa.bruta["limite"] != nova["limite"] {
+                            ativa.bruta = nova.clone();
+                            ativa.limite = nova["limite"].as_f64().unwrap_or(ativa.limite);
+                            *ativa.politica.write().unwrap() = Arc::new(Politica::do_painel(&nova["politica"]));
+                            estado::gravar_sessao(nova, self.desvio());
+                        }
+                        return;
+                    }
+                    Self::encerrar(atual.take());
+                }
+                *atual = Some(self.iniciar(nova, false));
+            }
+            None => Self::encerrar(atual.take()),
+        }
+    }
+
+    fn iniciar(&self, sessao: &Value, retomada: bool) -> Ativa {
+        let id = sessao["id"].as_str().unwrap_or("").to_string();
+        estado::gravar_sessao(sessao, self.desvio());
+        let emissor = Emissor::novo(self.fila.clone(), &id, self.desvio.clone());
+        let politica = Arc::new(RwLock::new(Arc::new(Politica::do_painel(&sessao["politica"]))));
+        let parar = Arc::new(AtomicBool::new(false));
+        if !retomada {
+            emissor.emitir("monitoramento_iniciado", INFO,
+                &format!("Monitoramento iniciado ({}, agente {VERSAO})", plataforma::descricao_do_sistema()),
+                json!({"usuario": plataforma::usuario_logado(), "agente": VERSAO}));
+        }
+        let mut detectores = plataforma::detectores();
+        let mut ligados = Vec::new();
+        for mut detector in detectores.drain(..) {
+            let contexto = Contexto { emissor: emissor.clone(), politica: politica.clone(), parar: parar.clone(), retomada };
+            match detector.iniciar(contexto) {
+                Ok(()) => ligados.push(detector),
+                // Um detector com defeito não derruba os outros.
+                Err(erro) => emissor.emitir("detector_indisponivel", AVISO,
+                    &format!("Detector de {} indisponível nesta máquina: {erro}", detector.nome()),
+                    json!({"detector": detector.nome()})),
+            }
+        }
+        Ativa { id, limite: sessao["limite"].as_f64().unwrap_or(f64::MAX), bruta: sessao.clone(), politica, emissor,
+                detectores: ligados, parar, usuario_informado: None }
+    }
+
+    fn encerrar(ativa: Option<Ativa>) {
+        let Some(mut ativa) = ativa else { return };
+        ativa.emissor.emitir("monitoramento_encerrado", INFO, "Monitoramento encerrado nesta máquina", json!({}));
+        ativa.parar.store(true, Ordering::Release);
+        for detector in ativa.detectores.iter_mut() {
+            detector.parar();
+        }
+        estado::limpar_sessao();
+    }
+
+    /// Ao ligar: havia avaliação em curso? Então o agente esteve fora — por quanto tempo e por quê.
+    fn conferir_retomada(&self) {
+        let Some((sessao, desvio)) = estado::ler_sessao() else { return };
+        self.desvio.store(desvio.to_bits(), Ordering::Relaxed);
+        let pulso = estado::ler_pulso("nucleo");
+        let ativa = self.iniciar(&sessao, true);
+        if let Some(pulso) = pulso {
+            let parado = relogio() - pulso["ts"].as_f64().unwrap_or_else(relogio);
+            if parado > 4.0 {
+                let reiniciou = (plataforma::ligado_em() - pulso["ligado_em"].as_f64().unwrap_or(0.0)).abs() > 30.0;
+                let ordem = pulso["motivo"].as_str().unwrap_or("");
+                let (motivo, frase) = match (reiniciou, ordem) {
+                    (true, "desligando") => ("reinicio", "Computador foi desligado ou reiniciado durante a avaliação"),
+                    (true, _) => ("energia", "Computador desligou de repente durante a avaliação (queda de energia, botão ou reinício forçado)"),
+                    (false, "parada") => ("parada", "Serviço do agente foi parado por um administrador"),
+                    (false, "desligando") => ("reinicio", "Computador começou a desligar e o agente foi reiniciado"),
+                    (false, _) => ("encerrado", "Agente foi encerrado à força"),
+                };
+                ativa.emissor.emitir("agente_retomado", ALERTA,
+                    &format!("{frase}: ficou fora do ar por {} s", parado.round() as i64),
+                    json!({"segundos": parado.round() as i64, "motivo": motivo,
+                           "desde": pulso["ts"].as_f64().map(|t| t + desvio)}));
+            }
+        }
+        *self.sessao.lock().unwrap() = Some(ativa);
+    }
+
+    // ---------------------------------------------------------------- ronda
+    fn ronda(&self) {
+        let mut ultimo_pulso = Instant::now() - Duration::from_secs(5);
+        let mut relogio_antes = relogio();
+        let mut acordado_antes = plataforma::tempo_acordado_ms();
+        let mut total_antes = plataforma::tempo_total_ms();
+        while !self.parar.load(Ordering::Acquire) {
+            std::thread::sleep(Duration::from_millis(500));
+            let (agora, acordado, total) = (relogio(), plataforma::tempo_acordado_ms(), plataforma::tempo_total_ms());
+            let passou_acordado = acordado.saturating_sub(acordado_antes) as f64 / 1000.0;
+            let passou_total = total.saturating_sub(total_antes) as f64 / 1000.0;
+            let passou_relogio = agora - relogio_antes;
+            (relogio_antes, acordado_antes, total_antes) = (agora, acordado, total);
+
+            if passou_total - passou_acordado > 5.0 {
+                self.emitir("maquina_suspensa", ALERTA,
+                    &format!("Computador ficou em suspensão ou hibernação por {} s", (passou_total - passou_acordado).round() as i64),
+                    json!({"segundos": (passou_total - passou_acordado).round() as i64}));
+            } else if passou_acordado > 4.0 {
+                // O laço roda a cada 0,5 s. Um intervalo de vários segundos com a máquina acordada
+                // significa que o processo ficou congelado (suspenso por outro programa).
+                self.emitir("agente_suspenso", ALERTA,
+                    &format!("Agente ficou congelado por {} s (processo suspenso)", passou_acordado.round() as i64),
+                    json!({"segundos": passou_acordado.round() as i64}));
+            }
+            let salto = passou_relogio - passou_total;
+            if salto.abs() > 3.0 {
+                // O relógio do sistema foi mexido. Corrige o desvio para que as horas dos eventos
+                // continuem na régua do painel, e registra.
+                let corrigido = self.desvio() - salto;
+                self.desvio.store(corrigido.to_bits(), Ordering::Relaxed);
+                self.emitir("relogio_alterado", ALERTA,
+                    &format!("Relógio do computador foi {} em {} s", if salto > 0.0 { "adiantado" } else { "atrasado" }, salto.abs().round() as i64),
+                    json!({"segundos": salto.round() as i64}));
+                if let Some(ativa) = self.sessao.lock().unwrap().as_ref() {
+                    estado::gravar_sessao(&ativa.bruta, corrigido);
+                }
+            }
+
+            if ultimo_pulso.elapsed() >= Duration::from_secs(1) {
+                ultimo_pulso = Instant::now();
+                estado::carimbar_pulso("nucleo", None);
+                if estado::em_manutencao() {
+                    self.emitir("agente_interrompido", ALERTA,
+                        "Agente em manutenção ou desinstalação pelo administrador", json!({}));
+                    self.pedir_parada("manutenção ou desinstalação pelo administrador");
+                    break;
+                }
+                self.conferir_prazo_e_usuario();
+                if let Some(emissor) = self.emissor() {
+                    plataforma::conferir_parceiro("vigia", Some(&emissor));
+                } else {
+                    plataforma::conferir_parceiro("vigia", None);
+                }
+            }
+        }
+    }
+
+    fn conferir_prazo_e_usuario(&self) {
+        let mut atual = self.sessao.lock().unwrap();
+        let Some(ativa) = atual.as_mut() else { return };
+        if relogio() + self.desvio() > ativa.limite {
+            // Fusível de privacidade: sem painel para encerrar, o agente para sozinho no prazo.
+            Self::encerrar(atual.take());
+            return;
+        }
+        // O usuário logado é a matrícula do estudante.
+        let usuario = plataforma::usuario_logado();
+        if usuario.is_some() && usuario != ativa.usuario_informado {
+            ativa.usuario_informado = usuario.clone();
+            self.pendentes.lock().unwrap().push(json!({"t": "identificacao", "matricula": usuario, "nome": ""}));
+        }
+    }
+
+    /// Roda até mandarem parar. `apos_iniciar` é chamado quando o agente está pronto (o serviço
+    /// do Windows usa isso para avisar o gerenciador de serviços).
+    pub fn rodar(self: &Arc<Nucleo>) -> Result<(), String> {
+        let canal = Canal::novo(self.cfg.clone(), self.fila.clone(), self.parar.clone())?;
+        self.conferir_retomada();
+        estado::carimbar_pulso("nucleo", None);
+        let eu = self.clone();
+        let linha = std::thread::Builder::new().name("canal".into())
+            .spawn(move || canal.rodar(&*eu)).map_err(|e| e.to_string())?;
+        self.ronda();
+        // Parada ordenada: registra o motivo, dá ao canal a chance de entregar e se despedir.
+        let motivo = self.motivo_parada.lock().unwrap().clone();
+        self.emitir("agente_parando", ALERTA, &format!("Agente está saindo do ar: {}",
+            if motivo.is_empty() { "parada pedida" } else { &motivo }), json!({}));
+        let _ = linha.join();
+        let ordem = if motivo.contains("deslig") { "desligando" } else if motivo.contains("manuten") { "manutencao" } else { "parada" };
+        estado::carimbar_pulso("nucleo", Some(ordem));
+        if let Some(ativa) = self.sessao.lock().unwrap().as_mut() {
+            ativa.parar.store(true, Ordering::Release);
+            for detector in ativa.detectores.iter_mut() {
+                detector.parar();
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Ouvinte for Nucleo {
+    fn bemvindo(&self, hora_painel: f64, sessao: Option<&Value>) {
+        self.desvio.store((hora_painel - relogio()).to_bits(), Ordering::Relaxed);
+        self.conectado.store(true, Ordering::Release);
+        self.aplicar_sessao(sessao);
+        if let Some(desde) = self.sem_painel_desde.lock().unwrap().take() {
+            self.emitir("painel_reencontrado", INFO,
+                &format!("Contato com o painel restabelecido após {} s", desde.elapsed().as_secs()),
+                json!({"segundos": desde.elapsed().as_secs()}));
+        }
+        if let Some(ativa) = self.sessao.lock().unwrap().as_mut() {
+            ativa.usuario_informado = None;          // reapresenta o estudante ao painel
+        }
+    }
+
+    fn sessao(&self, sessao: Option<&Value>) {
+        self.aplicar_sessao(sessao);
+    }
+
+    fn comando(&self, pedido: &Value) -> Value {
+        if !self.em_sessao() {
+            return json!({"ok": false, "erro": "não há avaliação em andamento nesta máquina"});
+        }
+        match pedido["acao"].as_str() {
+            Some("processos") => {
+                let lista: Vec<Value> = plataforma::listar_processos().into_iter()
+                    .filter(|p| p.sessao != 0 || cfg!(not(windows)))
+                    .map(|p| json!({"pid": p.pid, "nome": p.nome, "usuario": Value::Null})).collect();
+                json!({"ok": true, "processos": lista})
+            }
+            Some("captura") => json!({"ok": false, "erro": "captura de tela não é feita por este agente (ver docs/protocolo.md)"}),
+            _ => json!({"ok": false, "erro": "comando desconhecido"}),
+        }
+    }
+
+    fn caiu(&self, tentou_conectar: bool) {
+        self.conectado.store(false, Ordering::Release);
+        let mut desde = self.sem_painel_desde.lock().unwrap();
+        if desde.is_none() {
+            *desde = Some(Instant::now());
+            let rede = if plataforma::rede_ativa() { "com rede ativa" } else { "sem rede" };
+            self.emitir("painel_inacessivel", AVISO, &format!("Perdeu contato com o painel (máquina {rede})"),
+                        json!({"rede": plataforma::rede_ativa(), "chegou_a_conectar": tentou_conectar}));
+        }
+    }
+
+    fn painel_falso(&self, endereco: &str) {
+        if let Some(emissor) = self.emissor() {
+            emissor.emitir_espacado("painel_falso", Duration::from_secs(60), "painel_falso", AVISO,
+                &format!("Um computador em {endereco} tentou se passar pelo painel (certificado diferente)"),
+                json!({"endereco": endereco}));
+        }
+    }
+
+    fn resumo(&self) -> Value {
+        json!({"usuario": plataforma::usuario_logado(), "em_sessao": self.em_sessao(),
+               "auxiliar": plataforma::auxiliar_presente(), "fila": self.fila.tamanho(), "agente": VERSAO})
+    }
+
+    fn pendentes(&self) -> Vec<Value> {
+        std::mem::take(&mut *self.pendentes.lock().unwrap())
+    }
+
+    fn apresentacao(&self) -> Value {
+        json!({"hostname": plataforma::nome_do_computador(), "so": plataforma::descricao_do_sistema(),
+               "versao": VERSAO, "usuario": plataforma::usuario_logado()})
+    }
+
+    fn despedida(&self) -> String {
+        self.motivo_parada.lock().unwrap().clone()
+    }
+}
