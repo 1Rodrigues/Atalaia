@@ -1,0 +1,50 @@
+//! Vocabulário combinado com o painel (versão 1 do protocolo, a mesma de `atalaia/comum`).
+
+use serde_json::{json, Value};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+pub const VERSAO_PROTOCOLO: i64 = 1;
+pub const PORTA_DESCOBERTA: u16 = 48555;
+/// De quanto em quanto tempo o agente diz "estou vivo".
+pub const INTERVALO_SINAL_MS: u64 = 2000;
+
+pub const INFO: &str = "info";
+pub const AVISO: &str = "aviso";
+pub const ALERTA: &str = "alerta";
+
+/// Hora do relógio da máquina, em segundos desde 1970.
+pub fn relogio() -> f64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
+}
+
+/// Identificador único de um evento (32 caracteres hexadecimais aleatórios).
+pub fn novo_id() -> String {
+    use ring::rand::SecureRandom;
+    let mut bytes = [0u8; 16];
+    if ring::rand::SystemRandom::new().fill(&mut bytes).is_err() {
+        let n = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+        bytes.copy_from_slice(&n.to_le_bytes());
+    }
+    hex(&bytes)
+}
+
+pub fn hex(bytes: &[u8]) -> String {
+    let mut saida = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        saida.push_str(&format!("{:02x}", b));
+    }
+    saida
+}
+
+/// Monta um evento no formato que trafega e é gravado pelo painel.
+pub fn novo_evento(sessao_id: &str, ts: f64, tipo: &str, gravidade: &str, descricao: &str, detalhes: Value) -> Value {
+    json!({
+        "id": novo_id(),
+        "sessao_id": sessao_id,
+        "ts": ts,
+        "tipo": tipo,
+        "gravidade": gravidade,
+        "descricao": descricao,
+        "detalhes": if detalhes.is_object() { detalhes } else { json!({}) },
+    })
+}
