@@ -1,0 +1,367 @@
+// Grade do laboratório: mesa do professor + 7 fileiras (3 + corredor + 3).
+
+import { Theme, Status, Icons, Icon, IconButton, StatusDot, Avatar, TextField, Segmented } from "components.slint";
+import { Sessao, SeatData } from "estado.slint";
+import { Rolagem, TelaSimulada } from "pecas.slint";
+
+/// Um único anel que expande e some a cada mudança de `gatilho` (nunca em loop).
+component AnelPulso inherits Rectangle {
+    in property <int> gatilho;
+    in property <color> tint;
+    in property <length> raio;
+    in property <length> w;
+    in property <length> h;
+    private property <bool> lado: false;
+    private property <float> p: lado ? 1 : 0;
+    animate p { duration: 900ms; easing: ease-out-quart; }
+    // 0→1 a cada troca de `lado`; em repouso fica em 1 (invisível).
+    private property <float> k: lado ? p : 1 - p;
+    changed gatilho => { self.lado = !self.lado; }
+
+    x: -k * 10px;
+    y: -k * 10px;
+    width: w + k * 20px;
+    height: h + k * 20px;
+    border-radius: raio + k * 10px;
+    border-width: 2px;
+    border-color: tint.with-alpha((1 - k) * 0.9);
+    background: tint.with-alpha((1 - k) * 0.12);
+}
+
+component Marcas inherits HorizontalLayout {
+    in property <SeatData> d;
+    spacing: 5px;
+    alignment: end;
+    if root.d.bloqueada: VerticalLayout {
+        alignment: center;
+        Icon { source: Icons.lock; width: 13px; height: 13px; tint: Theme.fg-2; }
+    }
+    if root.d.transmissao: VerticalLayout {
+        alignment: center;
+        Icon { source: Icons.screen-share; width: 13px; height: 13px; tint: Theme.accent; }
+    }
+    if root.d.status == 4: VerticalLayout {
+        alignment: center;
+        Icon { source: Icons.wifi-off; width: 13px; height: 13px; tint: Theme.danger; }
+    }
+    if root.d.status != 4: VerticalLayout {
+        alignment: center;
+        StatusDot { tint: Status.color(root.d.status); }
+    }
+}
+
+component Assento inherits Rectangle {
+    in property <SeatData> d;
+    in property <bool> miniaturas;
+    callback clicked(bool);
+
+    private property <bool> vazio: !d.ocupado;
+    private property <bool> excecao: d.status == 2 || d.status == 3;
+    private property <bool> multi: false;
+    private property <color> base: vazio ? Theme.hover
+        : excecao ? Theme.surface.mix(Status.color(d.status), Theme.dark ? 0.86 : 0.9)
+        : Theme.surface;
+
+    border-radius: Theme.r-card;
+    opacity: d.apagado ? 0.22 : 1;
+    background: ta.has-hover && !vazio ? base.mix(Theme.fg, 0.95) : base;
+    drop-shadow-blur: vazio ? 0px : 10px;
+    drop-shadow-offset-y: vazio ? 0px : 2px;
+    drop-shadow-color: vazio ? transparent : Theme.shadow-soft;
+    transform-scale: ta.pressed && !vazio ? 0.97 : 1;
+    animate transform-scale { duration: Theme.t-press; easing: ease-out-quart; }
+    animate background { duration: Theme.t-base; easing: ease-out; }
+
+    AnelPulso { gatilho: root.d.pulso; tint: Status.color(root.d.status == 2 ? 2 : 3); raio: Theme.r-card; w: root.width; h: root.height; }
+
+    // ---- máquina sem aluno (livre ou desligada): só um marcador discreto
+    if root.vazio: VerticalLayout {
+        alignment: center;
+        spacing: 5px;
+        HorizontalLayout {
+            alignment: center;
+            Icon {
+                source: root.d.status == 5 ? Icons.power : Icons.monitor;
+                width: 15px;
+                height: 15px;
+                tint: Theme.fg-3.with-alpha(root.d.status == 5 ? 0.55 : 0.9);
+            }
+        }
+        Text {
+            text: root.d.pc;
+            color: Theme.fg-3.with-alpha(root.d.status == 5 ? 0.6 : 1);
+            font-size: Theme.fs-caption;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+        if root.d.status == 5 && root.miniaturas: Text {
+            text: "Desligada";
+            color: Theme.fg-3.with-alpha(0.6);
+            font-size: 10px;
+            horizontal-alignment: center;
+        }
+    }
+
+    // ---- compacto
+    if !root.vazio && !root.miniaturas: VerticalLayout {
+        padding: 10px;
+        padding-bottom: 9px;
+        spacing: 0;
+        opacity: root.d.status == 4 ? 0.6 : 1;
+        animate opacity { duration: Theme.t-base; }
+        HorizontalLayout {
+            Avatar { initials: root.d.iniciais; tint: root.d.tint; size: 28px; }
+            Rectangle { horizontal-stretch: 1; }
+            Marcas { d: root.d; }
+        }
+        Rectangle { vertical-stretch: 1; min-height: 6px; }
+        Text {
+            text: root.d.nome;
+            color: Theme.fg;
+            font-size: Theme.fs-small;
+            font-weight: 600;
+            overflow: elide;
+        }
+        Rectangle { height: 1px; }
+        HorizontalLayout {
+            spacing: 4px;
+            alignment: start;
+            if root.d.status != 1: Text {
+                text: Status.label(root.d.status);
+                color: Status.color(root.d.status);
+                font-size: Theme.fs-caption;
+                font-weight: 650;
+            }
+            Text {
+                text: root.d.status != 1 ? "· " + root.d.pc-curto : root.d.pc;
+                color: Theme.fg-3;
+                font-size: Theme.fs-caption;
+                overflow: elide;
+            }
+        }
+    }
+
+    // ---- miniaturas
+    if !root.vazio && root.miniaturas: VerticalLayout {
+        padding: 6px;
+        spacing: 0;
+        opacity: root.d.status == 4 ? 0.6 : 1;
+        animate opacity { duration: Theme.t-base; }
+        TelaSimulada {
+            kind: root.d.tela;
+            label: root.d.tela-texto;
+            height: (root.width - 12px) * 0.6;
+            border-radius: Theme.r-card - 5px;
+        }
+        HorizontalLayout {
+            padding-left: 3px;
+            padding-right: 3px;
+            spacing: 6px;
+            if root.width >= 100px: VerticalLayout {
+                alignment: center;
+                Avatar { initials: root.d.iniciais; tint: root.d.tint; size: 20px; }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Text {
+                    text: root.d.nome;
+                    color: Theme.fg;
+                    font-size: Theme.fs-caption;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                Text {
+                    text: root.d.status == 1 ? root.d.pc-curto : Status.label(root.d.status);
+                    color: root.d.status == 1 ? Theme.fg-3 : Status.color(root.d.status);
+                    font-size: 10px;
+                    font-weight: root.d.status == 1 ? 400 : 650;
+                    overflow: elide;
+                }
+            }
+            Marcas { d: root.d; }
+        }
+    }
+
+    // ---- anel de seleção (sem animação)
+    if root.d.selecionado: Rectangle {
+        border-radius: root.border-radius;
+        border-width: 2px;
+        border-color: Theme.accent;
+        background: Theme.accent.with-alpha(0.06);
+    }
+
+    ta := TouchArea {
+        enabled: !root.vazio;
+        mouse-cursor: root.vazio ? default : pointer;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                root.multi = e.modifiers.control || e.modifiers.shift;
+            }
+        }
+        clicked => { root.clicked(root.multi); }
+    }
+}
+
+export component Grade inherits Rectangle {
+    private property <length> vao: 8px;
+    private property <length> corredor: 40px;
+    private property <length> borda: 8px;
+    private property <length> mesa-h: 46px;
+    private property <bool> mini: Sessao.modo == 1;
+    // No tema claro, surface-3 some no fundo: usa um tom mais escuro.
+    private property <color> controle: Theme.dark ? Theme.surface-3 : Theme.bg.darker(0.07);
+    private property <length> seat-w: max(60px, (rol.width - corredor - 4 * vao - 2 * borda) / 6);
+    private property <length> seat-h: mini
+        ? (seat-w - 12px) * 0.6 + 44px
+        : clamp((rol.height - mesa-h - 6 * vao - 2 * borda) / 7, 82px, 112px);
+    private property <length> lado-w: 3 * seat-w + 2 * vao;
+
+    VerticalLayout {
+        spacing: 10px;
+
+        // ---- cabeçalho
+        HorizontalLayout {
+            height: 36px;
+            padding-left: root.borda;
+            padding-right: root.borda;
+            spacing: 10px;
+            VerticalLayout {
+                alignment: center;
+                Text {
+                    text: Sessao.turma.laboratorio;
+                    color: Theme.fg;
+                    font-size: Theme.fs-title;
+                    font-weight: 650;
+                    letter-spacing: -0.2px;
+                }
+            }
+            if Sessao.selecionados == 0: VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Text {
+                    text: Sessao.fase == 0 ? "Os alunos aparecem aqui ao confirmar a matrícula"
+                        : Sessao.ocupados + " alunos · Ctrl+clique para selecionar";
+                    color: Theme.fg-3;
+                    font-size: Theme.fs-small;
+                    overflow: elide;
+                }
+            }
+            if Sessao.selecionados > 0: HorizontalLayout {
+                horizontal-stretch: 1;
+                alignment: start;
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        height: 26px;
+                        border-radius: 13px;
+                        background: Theme.accent-soft;
+                        HorizontalLayout {
+                            padding-left: 11px;
+                            padding-right: 3px;
+                            spacing: 3px;
+                            Text {
+                                text: Sessao.selecionados == 1 ? "1 selecionado" : Sessao.selecionados + " selecionados";
+                                color: Theme.accent;
+                                font-size: Theme.fs-small;
+                                font-weight: 650;
+                                vertical-alignment: center;
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                IconButton { icon: Icons.x; size: 20px; tint: Theme.accent; clicked => { Sessao.limpar-selecao(); } }
+                            }
+                        }
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                TextField {
+                    width: 210px;
+                    height: 32px;
+                    placeholder: "Buscar aluno, PC ou matrícula";
+                    icon: Icons.search;
+                    has-icon: true;
+                    font-size: Theme.fs-small;
+                    background: root.controle;
+                    text <=> Sessao.busca;
+                    edited(t) => { Sessao.busca-editada(t); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Segmented {
+                    width: 216px;
+                    background: root.controle;
+                    options: ["Compacto", "Miniaturas"];
+                    icons: [Icons.layout-grid, Icons.images];
+                    selected <=> Sessao.modo;
+                }
+            }
+        }
+
+        // ---- sala
+        rol := Rolagem {
+            vertical-stretch: 1;
+            content-height: root.mesa-h + 7 * root.seat-h + 6 * root.vao + 2 * root.borda;
+
+            // mesa do professor (frente da sala)
+            Rectangle {
+                x: (rol.width - self.width) / 2;
+                y: root.borda;
+                width: min(280px, rol.width - 2 * root.borda);
+                height: 30px;
+                border-radius: 15px;
+                background: Theme.hover;
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 7px;
+                    VerticalLayout { alignment: center; Icon { source: Icons.graduation-cap; width: 14px; height: 14px; tint: Theme.fg-3; } }
+                    Text {
+                        text: "Mesa do professor";
+                        color: Theme.fg-3;
+                        font-size: Theme.fs-small;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            for f in 7: Rectangle {
+                x: root.borda;
+                y: root.borda + root.mesa-h + f * (root.seat-h + root.vao);
+                width: rol.width - 2 * root.borda;
+                height: root.seat-h;
+                for c in 3: Assento {
+                    x: c * (root.seat-w + root.vao);
+                    y: 0;
+                    width: root.seat-w;
+                    height: root.seat-h;
+                    d: Sessao.assentos[f * 6 + c];
+                    miniaturas: root.mini;
+                    clicked(m) => { Sessao.assento-clicado(f * 6 + c, m); }
+                }
+                Text {
+                    x: root.lado-w;
+                    width: root.corredor;
+                    text: f + 1;
+                    color: Theme.fg-3.with-alpha(0.7);
+                    font-size: Theme.fs-caption;
+                    font-weight: 650;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                for c in 3: Assento {
+                    x: root.lado-w + root.corredor + c * (root.seat-w + root.vao);
+                    y: 0;
+                    width: root.seat-w;
+                    height: root.seat-h;
+                    d: Sessao.assentos[f * 6 + 3 + c];
+                    miniaturas: root.mini;
+                    clicked(m) => { Sessao.assento-clicado(f * 6 + 3 + c, m); }
+                }
+            }
+        }
+    }
+}

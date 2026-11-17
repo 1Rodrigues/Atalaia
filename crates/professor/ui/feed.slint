@@ -1,0 +1,139 @@
+// Feed ao vivo de ocorrências.
+
+import { Theme, Severity, Icons, Icon, Segmented, Panel, Badge } from "components.slint";
+import { Sessao, EventoData } from "estado.slint";
+import { Rolagem, IconeCaixa } from "pecas.slint";
+
+export component LinhaEvento inherits Rectangle {
+    in property <EventoData> d;
+    in property <bool> clicavel: d.assento >= 0;
+    callback clicked;
+    height: 52px;
+    border-radius: Theme.r-control;
+    background: !clicavel ? transparent : ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
+    animate background { duration: Theme.t-fast; }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 10px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            IconeCaixa {
+                icon: Icons.by-name(root.d.icone);
+                tint: Severity.color(root.d.severidade);
+                fill: Severity.soft(root.d.severidade);
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text {
+                text: root.d.titulo;
+                color: Theme.fg;
+                font-size: Theme.fs-small;
+                font-weight: root.d.severidade > 0 ? 600 : 500;
+                overflow: elide;
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                Text {
+                    text: root.d.detalhe == "" ? Severity.label(root.d.severidade) : root.d.detalhe;
+                    color: Theme.fg-3;
+                    font-size: Theme.fs-caption;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+                Text {
+                    text: root.d.hora;
+                    color: Theme.fg-3;
+                    font-size: Theme.fs-caption;
+                    horizontal-alignment: right;
+                }
+            }
+        }
+    }
+    ta := TouchArea {
+        enabled: root.clicavel;
+        mouse-cursor: root.clicavel ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component ListaEventos inherits Rolagem {
+    in property <[EventoData]> itens;
+    callback escolhido(int);
+    content-height: itens.length * 54px + 8px;
+    for e[i] in root.itens: LinhaEvento {
+        x: 0;
+        y: i * 54px;
+        width: root.width - 8px;
+        d: e;
+        clicked => { root.escolhido(e.assento); }
+    }
+}
+
+export component Feed inherits Panel {
+    VerticalLayout {
+        padding: 12px;
+        padding-right: 6px;
+        spacing: 10px;
+        HorizontalLayout {
+            padding-left: 6px;
+            padding-right: 6px;
+            spacing: 8px;
+            height: 26px;
+            VerticalLayout { alignment: center; Icon { source: Icons.activity; width: 15px; height: 15px; tint: Theme.fg-2; } }
+            Text {
+                text: "Ocorrências";
+                color: Theme.fg;
+                font-size: Theme.fs-title;
+                font-weight: 650;
+                letter-spacing: -0.2px;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            if Sessao.total-eventos > 0: VerticalLayout {
+                alignment: center;
+                Badge { text: Sessao.total-eventos; }
+            }
+        }
+        HorizontalLayout {
+            padding-right: 6px;
+            Segmented {
+                options: ["Todas", "Alertas", "Críticas"];
+                selected <=> Sessao.filtro-feed;
+                changed(i) => { Sessao.filtro-feed-mudou(i); }
+            }
+        }
+        if Sessao.eventos.length > 0: ListaEventos {
+            vertical-stretch: 1;
+            itens: Sessao.eventos;
+            escolhido(a) => { Sessao.abrir-detalhes(a); }
+        }
+        if Sessao.eventos.length == 0: VerticalLayout {
+            vertical-stretch: 1;
+            alignment: center;
+            spacing: 10px;
+            padding: 20px;
+            HorizontalLayout {
+                alignment: center;
+                IconeCaixa { icon: Icons.shield-check; size: 44px; tint: Theme.fg-3; }
+            }
+            Text {
+                text: Sessao.total-eventos == 0 ? "Nada por aqui ainda" : "Nenhuma ocorrência neste filtro";
+                color: Theme.fg-2;
+                font-size: Theme.fs-body;
+                font-weight: 600;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: Sessao.fase == 0 ? "Inicie a avaliação para acompanhar as ocorrências ao vivo." : "As ocorrências aparecem aqui em tempo real.";
+                color: Theme.fg-3;
+                font-size: Theme.fs-small;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+    }
+}

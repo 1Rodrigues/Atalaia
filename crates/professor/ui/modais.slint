@@ -1,0 +1,789 @@
+// Modais do painel. Todos ficam sempre na árvore; `Sessao.modal` controla qual está aberto.
+
+import { Theme, Status, Severity, Icons, Icon, IconButton, Button, Badge, Chip, Switch, Segmented, TextField, Avatar, Modal } from "components.slint";
+import { Sessao, ProcessoData, ResumoData } from "estado.slint";
+import { Rotulo, Rolagem, IconeCaixa, Pilula, TelaSimulada } from "pecas.slint";
+import { ListaEventos } from "feed.slint";
+
+// ---------------------------------------------------------------- peças
+
+component Nota inherits HorizontalLayout {
+    in property <string> text;
+    in property <image> icon: Icons.info;
+    spacing: 8px;
+    VerticalLayout {
+        alignment: start;
+        padding-top: 1px;
+        Icon { source: root.icon; width: 14px; height: 14px; tint: Theme.fg-3; }
+    }
+    Text { text: root.text; color: Theme.fg-3; font-size: Theme.fs-small; wrap: word-wrap; horizontal-stretch: 1; }
+}
+
+component Alvos inherits VerticalLayout {
+    spacing: 8px;
+    Rotulo { text: "DESTINATÁRIOS"; }
+    Segmented {
+        options: ["Todos (" + Sessao.ocupados + ")", "Selecionados (" + Sessao.selecionados + ")"];
+        icons: [Icons.users, Icons.user];
+        selected <=> Sessao.alvo;
+    }
+    if Sessao.alvo == 1 && Sessao.selecionados == 0: Nota {
+        text: "Nenhum aluno selecionado. Use Ctrl+clique na grade para selecionar.";
+    }
+}
+
+component Info inherits HorizontalLayout {
+    in property <string> rotulo;
+    in property <string> valor;
+    spacing: 8px;
+    Text { text: root.rotulo; color: Theme.fg-3; font-size: Theme.fs-small; vertical-alignment: center; }
+    Text {
+        text: root.valor;
+        color: Theme.fg;
+        font-size: Theme.fs-small;
+        font-weight: 550;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+        horizontal-stretch: 1;
+        overflow: elide;
+    }
+}
+
+component LinhaProcesso inherits Rectangle {
+    in property <ProcessoData> d;
+    callback encerrar;
+    height: 50px;
+    border-radius: Theme.r-control;
+    background: d.suspeito ? Theme.danger-soft : transparent;
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            IconeCaixa {
+                icon: root.d.protegido ? Icons.shield-check : Icons.app-window;
+                tint: root.d.suspeito ? Theme.danger : root.d.protegido ? Theme.accent : Theme.fg-2;
+                fill: root.d.suspeito ? Theme.danger-soft : root.d.protegido ? Theme.accent-soft : Theme.surface-3;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Text { text: root.d.nome; color: Theme.fg; font-size: Theme.fs-small; font-weight: 600; overflow: elide; vertical-alignment: center; }
+                if root.d.suspeito: Badge { text: "Suspeito"; tint: Theme.danger; fill: Theme.danger-soft; height: 18px; }
+            }
+            Text { text: root.d.descricao + " · PID " + root.d.pid; color: Theme.fg-3; font-size: Theme.fs-caption; overflow: elide; }
+        }
+        Text {
+            text: root.d.memoria;
+            color: Theme.fg-2;
+            font-size: Theme.fs-small;
+            vertical-alignment: center;
+            horizontal-alignment: right;
+            min-width: 64px;
+        }
+        VerticalLayout {
+            alignment: center;
+            width: 84px;
+            if !root.d.protegido: Button {
+                text: "Encerrar";
+                kind: root.d.suspeito ? "danger" : "secondary";
+                compact: true;
+                clicked => { root.encerrar(); }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- detalhes do aluno
+
+component ModalDetalhes inherits Modal {
+    open: Sessao.modal == 1;
+    card-width: 900px;
+    card-height: 640px;
+    title: "Detalhes do aluno";
+    subtitle: Sessao.detalhe-lugar;
+    close => { Sessao.fechar-modal(); }
+
+    private property <int> st: Sessao.detalhe.status;
+
+    HorizontalLayout {
+        spacing: 22px;
+        vertical-stretch: 1;
+
+        // ---- coluna do aluno
+        VerticalLayout {
+            width: 248px;
+            spacing: 0;
+            HorizontalLayout {
+                spacing: 14px;
+                Avatar { initials: Sessao.detalhe.iniciais; tint: Sessao.detalhe.tint; size: 60px; }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 6px;
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: 6px;
+                        Badge {
+                            text: Status.label(root.st);
+                            tint: root.st == 2 || root.st == 3 ? Status.color(root.st) : root.st == 1 ? Theme.accent : Theme.fg-2;
+                            fill: root.st == 2 || root.st == 3 ? Status.soft(root.st) : root.st == 1 ? Theme.accent-soft : Theme.surface-3;
+                        }
+                        if Sessao.detalhe.atrasado: Badge { text: "Atrasado"; tint: Theme.warn; fill: Theme.warn-soft; }
+                    }
+                    if Sessao.detalhe.bloqueada || Sessao.detalhe.transmissao: HorizontalLayout {
+                        alignment: start;
+                        spacing: 6px;
+                        if Sessao.detalhe.bloqueada: Badge { text: "Tela bloqueada"; }
+                        if Sessao.detalhe.transmissao: Badge { text: "Em transmissão"; tint: Theme.accent; fill: Theme.accent-soft; }
+                    }
+                }
+            }
+            Rectangle { height: 14px; }
+            Text {
+                text: Sessao.detalhe.nome-completo;
+                color: Theme.fg;
+                font-size: 17px;
+                font-weight: 650;
+                letter-spacing: -0.3px;
+                wrap: word-wrap;
+            }
+            Rectangle { height: 16px; }
+            Rectangle {
+                border-radius: Theme.r-card;
+                background: Theme.surface-2;
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 9px;
+                    Info { rotulo: "Matrícula"; valor: Sessao.detalhe.matricula; }
+                    Info { rotulo: "Máquina"; valor: Sessao.detalhe.pc; }
+                    Info { rotulo: "Entrada"; valor: Sessao.detalhe-entrada; }
+                    Info { rotulo: "Ocorrências"; valor: Sessao.detalhe.ocorrencias; }
+                }
+            }
+            Rectangle { vertical-stretch: 1; min-height: 12px; }
+            VerticalLayout {
+                spacing: 8px;
+                Button {
+                    text: "Marcar como visto";
+                    kind: "primary";
+                    icon: Icons.check;
+                    has-icon: true;
+                    enabled: root.st == 2 || root.st == 3;
+                    clicked => { Sessao.marcar-visto(); }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Button {
+                        horizontal-stretch: 1;
+                        text: "Mensagem";
+                        icon: Icons.message-square;
+                        has-icon: true;
+                        clicked => { Sessao.mensagem-para-detalhe(); }
+                    }
+                    Button {
+                        horizontal-stretch: 1;
+                        text: Sessao.detalhe.bloqueada ? "Desbloquear" : "Bloquear";
+                        icon: Sessao.detalhe.bloqueada ? Icons.lock-open : Icons.lock;
+                        has-icon: true;
+                        clicked => { Sessao.alternar-bloqueio-detalhe(); }
+                    }
+                }
+            }
+        }
+
+        // ---- abas
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 12px;
+            Segmented {
+                options: ["Linha do tempo", "Processos", "Tela"];
+                icons: [Icons.clock, Icons.cpu, Icons.monitor];
+                selected <=> Sessao.detalhe-aba;
+            }
+            Rectangle {
+                vertical-stretch: 1;
+                border-radius: Theme.r-card;
+                background: Theme.surface-2;
+
+                if Sessao.detalhe-aba == 0 && Sessao.detalhe-eventos.length > 0: ListaEventos {
+                    x: 6px;
+                    y: 6px;
+                    width: parent.width - 8px;
+                    height: parent.height - 12px;
+                    itens: Sessao.detalhe-eventos;
+                }
+                if Sessao.detalhe-aba == 0 && Sessao.detalhe-eventos.length == 0: Text {
+                    text: "Nenhum evento registrado para este aluno.";
+                    color: Theme.fg-3;
+                    font-size: Theme.fs-small;
+                }
+
+                if Sessao.detalhe-aba == 1: Rolagem {
+                    x: 6px;
+                    y: 6px;
+                    width: parent.width - 8px;
+                    height: parent.height - 12px;
+                    content-height: Sessao.detalhe-processos.length * 54px;
+                    for p[i] in Sessao.detalhe-processos: LinhaProcesso {
+                        x: 0;
+                        y: i * 54px;
+                        width: parent.width - 8px;
+                        d: p;
+                        encerrar => { Sessao.encerrar-processo(p.pid); }
+                    }
+                }
+
+                if Sessao.detalhe-aba == 2: VerticalLayout {
+                    padding: 16px;
+                    spacing: 12px;
+                    Rectangle {
+                        vertical-stretch: 1;
+                        TelaSimulada {
+                            width: min(parent.width, parent.height / 0.6);
+                            height: self.width * 0.6;
+                            kind: Sessao.detalhe.tela;
+                            label: Sessao.detalhe.tela-texto;
+                            border-radius: 10px;
+                            drop-shadow-blur: 20px;
+                            drop-shadow-offset-y: 6px;
+                            drop-shadow-color: Theme.shadow-soft;
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Nota { text: "Visualização simulada da tela de " + Sessao.detalhe.pc + "."; icon: Icons.scan-eye; }
+                        }
+                        Button {
+                            text: "Capturar tela";
+                            icon: Icons.camera;
+                            has-icon: true;
+                            clicked => { Sessao.capturar-tela(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- sites permitidos
+
+component ModalSites inherits Modal {
+    open: Sessao.modal == 2;
+    card-width: 580px;
+    title: "Sites permitidos";
+    subtitle: "Durante a avaliação, os alunos só acessam os domínios desta lista.";
+    close => { Sessao.fechar-modal(); }
+
+    HorizontalLayout {
+        spacing: 8px;
+        campo := TextField {
+            horizontal-stretch: 1;
+            placeholder: "exemplo.com.br";
+            icon: Icons.globe;
+            has-icon: true;
+            accepted(t) => {
+                Sessao.adicionar-site(t);
+                self.text = "";
+            }
+        }
+        Button {
+            text: "Adicionar";
+            kind: "primary";
+            icon: Icons.plus;
+            has-icon: true;
+            height: 36px;
+            enabled: campo.text != "";
+            clicked => {
+                Sessao.adicionar-site(campo.text);
+                campo.text = "";
+            }
+        }
+    }
+
+    VerticalLayout {
+        spacing: 8px;
+        Rotulo { text: "PERMITIDOS · " + Sessao.total-sites; }
+        if Sessao.total-sites == 0: Text {
+            text: "Nenhum site permitido: toda a navegação está bloqueada.";
+            color: Theme.fg-3;
+            font-size: Theme.fs-small;
+        }
+        for linha in Sessao.sites: HorizontalLayout {
+            alignment: start;
+            spacing: 8px;
+            for s in linha: Chip {
+                text: s;
+                remove => { Sessao.remover-site(s); }
+            }
+        }
+    }
+
+    VerticalLayout {
+        spacing: 8px;
+        Rotulo { text: "ADIÇÃO RÁPIDA"; }
+        for linha in Sessao.presets: HorizontalLayout {
+            alignment: start;
+            spacing: 8px;
+            for p in linha: Pilula {
+                text: p.rotulo;
+                icon: p.presente ? Icons.check : Icons.plus;
+                has-icon: true;
+                enabled: !p.presente;
+                clicked => { Sessao.adicionar-site(p.dominio); }
+            }
+        }
+    }
+
+    Rectangle {
+        border-radius: Theme.r-control;
+        background: Theme.warn-soft;
+        HorizontalLayout {
+            padding: 11px;
+            spacing: 9px;
+            VerticalLayout { alignment: center; Icon { source: Icons.triangle-alert; width: 15px; height: 15px; tint: Theme.warn; } }
+            Text {
+                text: "Qualquer outro domínio é bloqueado e gera alerta.";
+                color: Theme.fg;
+                font-size: Theme.fs-small;
+                vertical-alignment: center;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- programas bloqueados
+
+component ModalProgramas inherits Modal {
+    open: Sessao.modal == 3;
+    card-width: 560px;
+    card-height: 680px;
+    title: "Programas bloqueados";
+    subtitle: "Aplicativos e extensões que não podem rodar durante a avaliação.";
+    close => { Sessao.fechar-modal(); }
+
+    Rectangle {
+        height: 62px;
+        border-radius: Theme.r-card;
+        background: Sessao.bloqueio-ativo ? Theme.accent-soft : Theme.surface-2;
+        animate background { duration: Theme.t-base; }
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 14px;
+            spacing: 12px;
+            VerticalLayout {
+                alignment: center;
+                Icon { source: Icons.zap; width: 18px; height: 18px; tint: Sessao.bloqueio-ativo ? Theme.accent : Theme.fg-3; }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                horizontal-stretch: 1;
+                Text { text: "Bloqueio ativo"; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; }
+                Text {
+                    text: Sessao.bloqueio-ativo ? "Encerrar o processo automaticamente e registrar" : "Apenas registrar a ocorrência, sem encerrar";
+                    color: Theme.fg-2;
+                    font-size: Theme.fs-small;
+                    overflow: elide;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Switch {
+                    checked <=> Sessao.bloqueio-ativo;
+                    toggled(v) => { Sessao.bloqueio-ativo-mudou(v); }
+                }
+            }
+        }
+    }
+
+    Rolagem {
+        vertical-stretch: 1;
+        content-height: lista.preferred-height;
+        lista := VerticalLayout {
+            alignment: start;
+            padding-right: 10px;
+            spacing: 0;
+            for p in Sessao.programas: VerticalLayout {
+                spacing: 0;
+                if p.cabecalho != "": Rectangle {
+                    height: p.indice == 0 ? 22px : 36px;
+                    Rotulo {
+                        x: 4px;
+                        y: parent.height - 18px;
+                        text: p.cabecalho;
+                    }
+                }
+                Rectangle {
+                    height: 46px;
+                    HorizontalLayout {
+                        padding-left: 4px;
+                        padding-right: 4px;
+                        spacing: 12px;
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 1px;
+                            horizontal-stretch: 1;
+                            Text { text: p.nome; color: Theme.fg; font-size: Theme.fs-body; font-weight: 550; overflow: elide; }
+                            Text { text: p.executavel; color: Theme.fg-3; font-size: Theme.fs-caption; overflow: elide; }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Switch {
+                                checked: p.ativo;
+                                toggled(v) => { Sessao.alternar-programa(p.indice, v); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- transmitir tela
+
+component ModalTransmitir inherits Modal {
+    open: Sessao.modal == 4;
+    card-width: 500px;
+    title: "Transmitir tela";
+    subtitle: "Mostre a sua tela nas máquinas dos alunos.";
+    close => { Sessao.fechar-modal(); }
+
+    VerticalLayout {
+        spacing: 8px;
+        Rotulo { text: "MODO"; }
+        Segmented {
+            options: ["Tela cheia (bloqueia entrada)", "Janela"];
+            icons: [Icons.maximize2, Icons.app-window];
+            selected <=> Sessao.tx-modo;
+        }
+        Nota {
+            text: Sessao.tx-modo == 0
+                ? "A transmissão ocupa a tela inteira e o teclado e o mouse dos alunos ficam bloqueados."
+                : "A transmissão abre em uma janela; os alunos continuam trabalhando normalmente.";
+        }
+    }
+    Alvos { }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: end;
+        if Sessao.transmitindo: Button {
+            text: "Encerrar transmissão";
+            kind: "danger-soft";
+            icon: Icons.circle-stop;
+            has-icon: true;
+            clicked => { Sessao.encerrar-transmissao(); }
+        }
+        Button { text: "Cancelar"; kind: "ghost"; clicked => { Sessao.fechar-modal(); } }
+        Button {
+            text: Sessao.transmitindo ? "Reiniciar transmissão" : "Iniciar transmissão";
+            kind: "primary";
+            icon: Icons.screen-share;
+            has-icon: true;
+            clicked => { Sessao.iniciar-transmissao(); }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- mensagem
+
+component ModalMensagem inherits Modal {
+    open: Sessao.modal == 5;
+    card-width: 500px;
+    title: "Enviar mensagem";
+    subtitle: Sessao.alvo-unico != "" ? "Para " + Sessao.alvo-unico : "O aviso aparece sobre a tela dos alunos.";
+    close => { Sessao.fechar-modal(); }
+
+    TextField {
+        placeholder: "Escreva a mensagem…";
+        icon: Icons.message-square;
+        has-icon: true;
+        height: 40px;
+        text <=> Sessao.msg-texto;
+        accepted(t) => { Sessao.enviar-mensagem(t); }
+    }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 8px;
+        Pilula { text: "Faltam 10 minutos"; clicked => { Sessao.msg-texto = "Faltam 10 minutos para o fim da avaliação."; } }
+        Pilula { text: "Salvem o trabalho"; clicked => { Sessao.msg-texto = "Salvem o trabalho antes de continuar."; } }
+        Pilula { text: "Silêncio, por favor"; clicked => { Sessao.msg-texto = "Silêncio, por favor."; } }
+    }
+    if Sessao.alvo-unico == "": Alvos { }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: end;
+        Button { text: "Cancelar"; kind: "ghost"; clicked => { Sessao.fechar-modal(); } }
+        Button {
+            text: "Enviar";
+            kind: "primary";
+            icon: Icons.send;
+            has-icon: true;
+            enabled: Sessao.msg-texto != "";
+            clicked => { Sessao.enviar-mensagem(Sessao.msg-texto); }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- bloquear telas
+
+component ModalBloquear inherits Modal {
+    open: Sessao.modal == 6;
+    card-width: 460px;
+    title: "Bloquear telas";
+    subtitle: "A tela do aluno fica coberta até você desbloquear.";
+    close => { Sessao.fechar-modal(); }
+
+    Alvos { }
+    HorizontalLayout {
+        spacing: 8px;
+        Button {
+            horizontal-stretch: 1;
+            text: "Desbloquear";
+            icon: Icons.lock-open;
+            has-icon: true;
+            clicked => { Sessao.bloquear-telas(false); }
+        }
+        Button {
+            horizontal-stretch: 1;
+            text: "Bloquear";
+            kind: "primary";
+            icon: Icons.lock;
+            has-icon: true;
+            clicked => { Sessao.bloquear-telas(true); }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- relatório
+
+component Numero inherits Rectangle {
+    in property <string> valor;
+    in property <string> rotulo;
+    in property <color> tint: Theme.fg;
+    horizontal-stretch: 1;
+    height: 64px;
+    border-radius: Theme.r-card;
+    background: Theme.surface-2;
+    VerticalLayout {
+        padding-left: 14px;
+        alignment: center;
+        spacing: 1px;
+        Text {
+            text: root.valor;
+            color: root.tint;
+            font-size: 22px;
+            font-weight: 650;
+            letter-spacing: -0.5px;
+            font-family: Theme.font-display;
+        }
+        Text { text: root.rotulo; color: Theme.fg-3; font-size: Theme.fs-caption; }
+    }
+}
+
+component LinhaResumo inherits Rectangle {
+    in property <ResumoData> d;
+    in property <bool> cabecalho: false;
+    private property <color> c: cabecalho ? Theme.fg-3 : Theme.fg;
+    private property <length> fs: cabecalho ? Theme.fs-caption : Theme.fs-small;
+    height: cabecalho ? 26px : 46px;
+    border-radius: Theme.r-control;
+    background: cabecalho || d.ocorrencias == 0 ? transparent : Theme.surface-2;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 1px;
+            horizontal-stretch: 3;
+            preferred-width: 0;
+            Text { text: root.cabecalho ? "NOME" : root.d.titulo; color: root.c; font-size: root.fs; font-weight: 600; overflow: elide; }
+            if !root.cabecalho: Text { text: root.d.subtitulo; color: Theme.fg-3; font-size: Theme.fs-caption; overflow: elide; }
+        }
+        Text {
+            width: 84px;
+            text: root.cabecalho ? "OCORRÊNCIAS" : root.d.ocorrencias;
+            color: root.cabecalho ? root.c : root.d.ocorrencias > 0 ? Theme.fg : Theme.fg-3;
+            font-size: root.fs;
+            font-weight: 600;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+        Text {
+            width: 64px;
+            text: root.cabecalho ? "CRÍTICAS" : root.d.criticos;
+            color: root.cabecalho ? root.c : root.d.criticos > 0 ? Theme.danger : Theme.fg-3;
+            font-size: root.fs;
+            font-weight: 600;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+        Text {
+            horizontal-stretch: 4;
+            preferred-width: 0;
+            text: root.cabecalho ? "ÚLTIMA OCORRÊNCIA" : root.d.ultima;
+            color: root.cabecalho ? root.c : Theme.fg-2;
+            font-size: root.fs;
+            font-weight: root.cabecalho ? 600 : 400;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+component ModalRelatorio inherits Modal {
+    open: Sessao.modal == 7;
+    card-width: 820px;
+    card-height: 680px;
+    title: "Relatório da avaliação";
+    subtitle: Sessao.turma.disciplina + " · " + Sessao.turma.codigo;
+    close => { Sessao.fechar-modal(); }
+
+    HorizontalLayout {
+        spacing: 10px;
+        Numero { valor: Sessao.relatorio-total; rotulo: "Ocorrências registradas"; }
+        Numero { valor: Sessao.relatorio-criticos; rotulo: "Críticas"; tint: Sessao.relatorio-criticos > 0 ? Theme.danger : Theme.fg; }
+        Numero { valor: Sessao.relatorio-envolvidos; rotulo: "Alunos com ocorrência"; }
+        Numero { valor: Sessao.presentes + "/" + Sessao.total-alunos; rotulo: "Presença"; }
+    }
+    HorizontalLayout {
+        alignment: start;
+        Segmented {
+            width: 260px;
+            options: ["Por aluno", "Por máquina"];
+            icons: [Icons.user, Icons.monitor];
+            selected <=> Sessao.relatorio-grupo;
+            changed(i) => { Sessao.relatorio-agrupar(i); }
+        }
+    }
+    VerticalLayout {
+        vertical-stretch: 1;
+        spacing: 2px;
+        LinhaResumo { cabecalho: true; width: parent.width - 10px; }
+        if Sessao.relatorio.length == 0: Rectangle {
+            vertical-stretch: 1;
+            Text {
+                text: "Nenhum aluno entrou na avaliação ainda.";
+                color: Theme.fg-3;
+                font-size: Theme.fs-small;
+            }
+        }
+        if Sessao.relatorio.length > 0: Rolagem {
+            vertical-stretch: 1;
+            content-height: Sessao.relatorio.length * 50px;
+            for r[i] in Sessao.relatorio: LinhaResumo {
+                x: 0;
+                y: i * 50px;
+                width: parent.width - 10px;
+                d: r;
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Nota { text: "Prévia. A exportação é simulada neste protótipo."; }
+        }
+        Button {
+            text: "Exportar CSV";
+            icon: Icons.file-spreadsheet;
+            has-icon: true;
+            clicked => { Sessao.exportar("CSV"); }
+        }
+        Button {
+            text: "Exportar PDF";
+            kind: "primary";
+            icon: Icons.file-down;
+            has-icon: true;
+            clicked => { Sessao.exportar("PDF"); }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- demonstração
+
+component BotaoDemo inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    callback clicked;
+    height: 44px;
+    border-radius: Theme.r-control;
+    background: ta.pressed ? Theme.surface-3.mix(Theme.fg, 0.88) : ta.has-hover ? Theme.surface-3 : Theme.surface-2;
+    transform-scale: ta.pressed ? 0.97 : 1;
+    animate transform-scale { duration: Theme.t-press; easing: ease-out-quart; }
+    animate background { duration: Theme.t-fast; }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 10px;
+        VerticalLayout { alignment: center; Icon { source: root.icon; width: 16px; height: 16px; tint: Theme.fg-2; } }
+        Text { text: root.text; color: Theme.fg; font-size: Theme.fs-small; font-weight: 550; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component ModalDemo inherits Modal {
+    open: Sessao.modal == 8;
+    card-width: 520px;
+    title: "Demonstração";
+    subtitle: "Dispara ocorrências simuladas para apresentar o painel.";
+    close => { Sessao.fechar-modal(); }
+
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        VerticalLayout { alignment: center; Icon { source: Icons.user; width: 14px; height: 14px; tint: Theme.fg-3; } }
+        Text { text: Sessao.demo-alvo; color: Theme.fg-2; font-size: Theme.fs-small; vertical-alignment: center; }
+    }
+    GridLayout {
+        spacing: 8px;
+        for d[i] in Sessao.demos: BotaoDemo {
+            row: i / 2;
+            col: mod(i, 2);
+            text: d.rotulo;
+            icon: Icons.by-name(d.icone);
+            clicked => { Sessao.demo(i); }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Nota { text: "Atalho: Ctrl+Shift+D"; icon: Icons.keyboard; }
+        }
+        Button {
+            text: "Avançar 60 s";
+            icon: Icons.timer;
+            has-icon: true;
+            clicked => { Sessao.avancar-60(); }
+        }
+    }
+}
+
+export component Modais inherits Rectangle {
+    ModalSites { }
+    ModalProgramas { }
+    ModalTransmitir { }
+    ModalBloquear { }
+    ModalRelatorio { }
+    ModalDemo { }
+    ModalDetalhes { }
+    // Por último: pode abrir por cima do fluxo dos detalhes.
+    ModalMensagem { }
+}

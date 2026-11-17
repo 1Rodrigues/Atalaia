@@ -1,2 +1,83 @@
-import { Theme } from "components.slint";
-export component App inherits Window { background: Theme.bg; }
+// Atalaia — painel do professor (protótipo de interface, tudo simulado).
+
+import { Theme, TitleBar } from "components.slint";
+import { Sessao } from "estado.slint";
+import { BoasVindas } from "boas-vindas.slint";
+import { Painel } from "painel.slint";
+import { Modais } from "modais.slint";
+import { PilhaToasts } from "pecas.slint";
+
+export { Theme, Sessao }
+
+export component App inherits Window {
+    callback janela-arrastar();
+    callback janela-minimizar();
+    callback janela-maximizar();
+    callback janela-fechar();
+
+    title: "Atalaia — Painel do professor";
+    no-frame: true;
+    preferred-width: 1440px;
+    preferred-height: 900px;
+    min-width: 1200px;
+    min-height: 760px;
+    background: Theme.bg;
+    default-font-family: Theme.font;
+    default-font-size: Theme.fs-body;
+
+    // Brilho discreto de fundo: dá o que desfocar aos materiais translúcidos.
+    Rectangle {
+        x: -260px;
+        y: -320px;
+        width: 900px;
+        height: 900px;
+        background: @radial-gradient(circle, Theme.accent.with-alpha(Theme.dark ? 0.13 : 0.10) 0%, Theme.accent.with-alpha(0) 68%);
+    }
+
+    teclado := FocusScope {
+        capture-key-pressed(e) => {
+            if e.text == Key.Escape && Sessao.modal != 0 {
+                Sessao.fechar-modal();
+                return accept;
+            }
+            if e.modifiers.control && e.modifiers.shift && (e.text == "D" || e.text == "d" || e.text == "\u{4}") {
+                if Sessao.tela == 1 {
+                    if Sessao.modal == 8 {
+                        Sessao.fechar-modal();
+                    } else {
+                        Sessao.abrir-modal(8);
+                    }
+                }
+                return accept;
+            }
+            return reject;
+        }
+
+        VerticalLayout {
+            TitleBar {
+                title: Sessao.tela == 1 ? "Atalaia · " + Sessao.turma.sigla + " · " + Sessao.turma.laboratorio : "Atalaia";
+                drag => { root.janela-arrastar(); }
+                minimize => { root.janela-minimizar(); }
+                maximize => { root.janela-maximizar(); }
+                close => { root.janela-fechar(); }
+            }
+            Rectangle {
+                vertical-stretch: 1;
+                if Sessao.tela == 0: BoasVindas { }
+                if Sessao.tela == 1: Painel { }
+            }
+        }
+
+        Modais { }
+
+        PilhaToasts {
+            x: parent.width - self.width - 20px;
+            y: parent.height - self.height - 20px;
+            toasts: Sessao.toasts;
+            dismiss(id) => { Sessao.dispensar-toast(id); }
+            changed hovering => { Sessao.toasts-hover = self.hovering; }
+        }
+    }
+
+    init => { teclado.focus(); }
+}

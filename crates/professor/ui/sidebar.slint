@@ -1,0 +1,317 @@
+// Barra lateral: turma, sessão (cronômetro) e taxas.
+
+import { Theme, Icons, Icon, IconButton, Button, StatusDot, Avatar, Material, Badge } from "components.slint";
+import { Sessao, RankData, ViolacaoData } from "estado.slint";
+import { Rotulo, Rolagem, Barra } from "pecas.slint";
+
+component Digitos inherits HorizontalLayout {
+    in property <[string]> chars;
+    in property <length> size: 40px;
+    in property <color> tint: Theme.fg;
+    alignment: start;
+    spacing: 0;
+    for c in root.chars: Text {
+        width: c == ":" ? root.size * 0.30 : root.size * 0.60;
+        text: c;
+        color: root.tint;
+        font-family: Theme.font-display;
+        font-size: root.size;
+        font-weight: 700;
+        horizontal-alignment: center;
+        animate color { duration: Theme.t-base; }
+    }
+}
+
+component Contagem inherits VerticalLayout {
+    in property <int> valor;
+    in property <string> rotulo;
+    in property <color> tint;
+    spacing: 2px;
+    horizontal-stretch: 1;
+    HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        VerticalLayout { alignment: center; StatusDot { tint: root.tint; } }
+        Text {
+            text: root.valor;
+            color: Theme.fg;
+            font-size: 20px;
+            font-weight: 650;
+            letter-spacing: -0.4px;
+            font-family: Theme.font-display;
+        }
+    }
+    Text { text: root.rotulo; color: Theme.fg-3; font-size: Theme.fs-caption; overflow: elide; }
+}
+
+component LinhaRank inherits Rectangle {
+    in property <RankData> d;
+    callback clicked;
+    height: 36px;
+    border-radius: Theme.r-sm;
+    background: ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
+    animate background { duration: Theme.t-fast; }
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        spacing: 9px;
+        VerticalLayout { alignment: center; Avatar { initials: root.d.iniciais; tint: root.d.tint; size: 24px; } }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text { text: root.d.nome; color: Theme.fg; font-size: Theme.fs-small; font-weight: 550; overflow: elide; }
+            Text { text: root.d.pc; color: Theme.fg-3; font-size: 10px; overflow: elide; }
+        }
+        VerticalLayout { alignment: center; Badge { text: root.d.n; tint: Theme.fg; } }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component LinhaViolacao inherits VerticalLayout {
+    in property <ViolacaoData> d;
+    spacing: 5px;
+    HorizontalLayout {
+        spacing: 8px;
+        Text { text: root.d.nome; color: Theme.fg; font-size: Theme.fs-small; font-weight: 500; overflow: elide; horizontal-stretch: 1; }
+        Text { text: root.d.n; color: Theme.fg-2; font-size: Theme.fs-small; font-weight: 600; }
+    }
+    Barra { valor: root.d.fracao; tint: Theme.fg-3; height: 3px; }
+}
+
+component Vazio inherits Text {
+    color: Theme.fg-3;
+    font-size: Theme.fs-small;
+    wrap: word-wrap;
+}
+
+export component Sidebar inherits Material {
+    private property <bool> confirmar: false;
+    private property <color> fase-cor: Sessao.fase == 1 ? Theme.accent : Sessao.fase == 2 ? Theme.warn : Theme.fg-3;
+    Timer {
+        interval: 4s;
+        running: root.confirmar;
+        triggered => { root.confirmar = false; }
+    }
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 14px;
+
+        // ---- turma
+        HorizontalLayout {
+            spacing: 10px;
+            padding-left: 4px;
+            Rectangle {
+                width: 40px;
+                height: 40px;
+                border-radius: 12px;
+                background: Theme.accent-soft;
+                Text {
+                    text: Sessao.turma.sigla;
+                    color: Theme.accent;
+                    font-size: Sessao.turma.sigla.character-count > 3 ? 11px : 14px;
+                    font-weight: 700;
+                    font-family: Theme.font-display;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                horizontal-stretch: 1;
+                Text { text: Sessao.turma.disciplina; color: Theme.fg; font-size: Theme.fs-body; font-weight: 650; overflow: elide; }
+                Text { text: Sessao.turma.laboratorio + " · " + Sessao.turma.horario; color: Theme.fg-3; font-size: Theme.fs-caption; overflow: elide; }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton { icon: Icons.chevron-left; size: 28px; clicked => { Sessao.trocar-turma(); } }
+            }
+        }
+
+        // ---- sessão
+        Rectangle {
+            vertical-stretch: 0;
+            border-radius: Theme.r-card;
+            background: Theme.dark ? #ffffff0a : #0000000a;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 0;
+                HorizontalLayout {
+                    spacing: 7px;
+                    alignment: start;
+                    VerticalLayout { alignment: center; StatusDot { tint: root.fase-cor; } }
+                    Text {
+                        text: Sessao.fase-rotulo;
+                        color: Theme.fg-2;
+                        font-size: Theme.fs-small;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+                Rectangle { height: 6px; }
+                Digitos {
+                    chars: Sessao.cronometro;
+                    tint: Sessao.tempo-esgotado ? Theme.danger : Sessao.fase == 0 || Sessao.fase == 3 ? Theme.fg-2 : Theme.fg;
+                }
+                Text {
+                    text: Sessao.cronometro-legenda;
+                    color: Theme.fg-3;
+                    font-size: Theme.fs-caption;
+                }
+                Rectangle { height: 12px; }
+                Barra { valor: Sessao.progresso; tint: Sessao.tempo-esgotado ? Theme.danger : root.fase-cor; }
+                Rectangle { height: 14px; }
+
+                if Sessao.fase == 0: Button {
+                    text: "Iniciar avaliação";
+                    kind: "primary";
+                    icon: Icons.play;
+                    has-icon: true;
+                    clicked => { Sessao.iniciar(); }
+                }
+                if Sessao.fase == 1 || Sessao.fase == 2: VerticalLayout {
+                    spacing: 8px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        if Sessao.fase == 1: Button {
+                            horizontal-stretch: 1;
+                            text: "Pausar";
+                            icon: Icons.pause;
+                            has-icon: true;
+                            clicked => { Sessao.pausar(); }
+                        }
+                        if Sessao.fase == 2: Button {
+                            horizontal-stretch: 1;
+                            text: "Retomar";
+                            kind: "primary";
+                            icon: Icons.play;
+                            has-icon: true;
+                            clicked => { Sessao.retomar(); }
+                        }
+                        Button {
+                            horizontal-stretch: 1;
+                            text: "+10 min";
+                            icon: Icons.clock-plus;
+                            has-icon: true;
+                            clicked => { Sessao.mais-tempo(); }
+                        }
+                    }
+                    Button {
+                        text: root.confirmar ? "Confirmar encerramento" : "Encerrar avaliação";
+                        kind: root.confirmar ? "danger" : "danger-soft";
+                        icon: Icons.circle-stop;
+                        has-icon: true;
+                        clicked => {
+                            if root.confirmar {
+                                root.confirmar = false;
+                                Sessao.encerrar();
+                            } else {
+                                root.confirmar = true;
+                            }
+                        }
+                    }
+                }
+                if Sessao.fase == 3: Button {
+                    text: "Ver relatório";
+                    icon: Icons.file-text;
+                    has-icon: true;
+                    clicked => { Sessao.abrir-modal(7); }
+                }
+            }
+        }
+
+        // ---- taxas
+        Rolagem {
+            vertical-stretch: 1;
+            content-height: taxas.preferred-height;
+            taxas := VerticalLayout {
+                padding-left: 4px;
+                padding-right: 6px;
+                spacing: 18px;
+                alignment: start;
+
+                VerticalLayout {
+                    spacing: 7px;
+                    HorizontalLayout {
+                        Rotulo { text: "PRESENÇA"; vertical-alignment: center; horizontal-stretch: 1; }
+                        Text {
+                            text: Sessao.presentes + "/" + Sessao.total-alunos;
+                            color: Theme.fg;
+                            font-size: Theme.fs-title;
+                            font-weight: 650;
+                            letter-spacing: -0.2px;
+                        }
+                    }
+                    Barra { valor: Sessao.total-alunos > 0 ? Sessao.presentes / Sessao.total-alunos : 0; }
+                }
+
+                VerticalLayout {
+                    spacing: 8px;
+                    Rotulo { text: "MÁQUINAS"; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Contagem { valor: Sessao.maq-online; rotulo: "Online"; tint: Theme.ok; }
+                        Contagem { valor: Sessao.maq-alerta; rotulo: "Em alerta"; tint: Sessao.maq-alerta > 0 ? Theme.warn : Theme.fg-3; }
+                        Contagem { valor: Sessao.maq-desconectadas; rotulo: "Sem conexão"; tint: Sessao.maq-desconectadas > 0 ? Theme.danger : Theme.fg-3; }
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: 8px;
+                    Rotulo { text: "TAXA DE ALERTAS"; }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        VerticalLayout {
+                            alignment: end;
+                            Text {
+                                text: Sessao.taxa;
+                                color: Theme.fg;
+                                font-size: 24px;
+                                font-weight: 650;
+                                letter-spacing: -0.6px;
+                                font-family: Theme.font-display;
+                            }
+                            Text { text: "a cada 10 min"; color: Theme.fg-3; font-size: Theme.fs-caption; }
+                        }
+                        HorizontalLayout {
+                            horizontal-stretch: 1;
+                            height: 40px;
+                            spacing: 2px;
+                            for v[i] in Sessao.spark: Rectangle {
+                                horizontal-stretch: 1;
+                                Rectangle {
+                                    x: 0;
+                                    width: parent.width;
+                                    height: max(3px, parent.height * v);
+                                    y: parent.height - self.height;
+                                    border-radius: 1.5px;
+                                    background: v <= 0 ? Theme.surface-3 : i == Sessao.spark.length - 1 ? Theme.warn : Theme.fg-3;
+                                    animate height { duration: 400ms; easing: spring(0); }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: 6px;
+                    Rotulo { text: "ALUNOS COM MAIS OCORRÊNCIAS"; }
+                    if Sessao.ranking.length == 0: Vazio { text: "Nenhuma ocorrência até agora."; }
+                    VerticalLayout {
+                        spacing: 0;
+                        for r in Sessao.ranking: LinhaRank {
+                            d: r;
+                            clicked => { Sessao.abrir-detalhes(r.assento); }
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: 10px;
+                    Rotulo { text: "VIOLAÇÕES MAIS COMUNS"; }
+                    if Sessao.violacoes.length == 0: Vazio { text: "Os tipos mais frequentes aparecem aqui."; }
+                    for v in Sessao.violacoes: LinhaViolacao { d: v; }
+                }
+            }
+        }
+    }
+}

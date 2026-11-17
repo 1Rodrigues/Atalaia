@@ -1,0 +1,220 @@
+// Estado compartilhado do painel: o Rust preenche as propriedades e trata os callbacks.
+
+import { ToastData } from "components.slint";
+
+export struct TurmaData {
+    sigla: string,
+    disciplina: string,
+    curso: string,
+    horario: string,
+    laboratorio: string,
+    codigo: string,
+    alunos: int,
+    duracao: string,
+}
+
+/// tela: 0 IDE, 1 terminal, 2 navegador, 3 navegador bloqueado, 4 bloqueada, 5 transmissão, 6 desligada.
+export struct SeatData {
+    id: int,
+    ocupado: bool,
+    nome: string,
+    nome-completo: string,
+    iniciais: string,
+    tint: color,
+    matricula: string,
+    pc: string,
+    pc-curto: string,
+    status: int,
+    bloqueada: bool,
+    transmissao: bool,
+    selecionado: bool,
+    apagado: bool,
+    atrasado: bool,
+    tela: int,
+    tela-texto: string,
+    pulso: int,
+    ocorrencias: int,
+}
+
+export struct EventoData {
+    id: int,
+    assento: int,
+    severidade: int,
+    icone: string,
+    titulo: string,
+    detalhe: string,
+    hora: string,
+}
+
+export struct ProcessoData {
+    pid: int,
+    nome: string,
+    descricao: string,
+    memoria: string,
+    suspeito: bool,
+    protegido: bool,
+}
+
+export struct RankData {
+    assento: int,
+    nome: string,
+    iniciais: string,
+    tint: color,
+    pc: string,
+    n: int,
+}
+
+export struct ViolacaoData {
+    nome: string,
+    n: int,
+    fracao: float,
+}
+
+export struct ProgramaData {
+    indice: int,
+    cabecalho: string,
+    nome: string,
+    executavel: string,
+    ativo: bool,
+}
+
+export struct PresetData {
+    rotulo: string,
+    dominio: string,
+    presente: bool,
+}
+
+export struct ResumoData {
+    assento: int,
+    titulo: string,
+    subtitulo: string,
+    ocorrencias: int,
+    criticos: int,
+    ultima: string,
+}
+
+export struct DemoData {
+    rotulo: string,
+    icone: string,
+}
+
+export global Sessao {
+    // ---- navegação
+    in-out property <int> tela: 0;            // 0 boas-vindas, 1 painel
+    in-out property <int> modal: 0;           // 0 nenhum, 1 detalhes, 2 sites, 3 programas, 4 transmitir,
+                                              // 5 mensagem, 6 bloquear, 7 relatório, 8 demonstração
+    callback abrir-modal(int);
+    callback fechar-modal();
+
+    // ---- boas-vindas
+    in property <string> saudacao: "Bom dia";
+    in property <string> professor: "Prof. Ricardo";
+    in property <string> data-hoje;
+    in property <[TurmaData]> turmas;
+    callback escolher-turma(int);
+    callback trocar-turma();
+
+    // ---- sessão
+    in property <TurmaData> turma;
+    in property <int> fase: 0;                // 0 preparando, 1 em andamento, 2 pausada, 3 encerrada
+    in property <string> fase-rotulo: "Aguardando início";
+    in property <[string]> cronometro;        // um caractere por item (largura fixa)
+    in property <string> cronometro-legenda: "restantes";
+    in property <bool> tempo-esgotado: false;
+    in property <float> progresso: 0;
+    callback iniciar();
+    callback pausar();
+    callback retomar();
+    callback encerrar();
+    callback mais-tempo();
+
+    // ---- taxas
+    in property <int> presentes;
+    in property <int> total-alunos;
+    in property <int> maq-online;
+    in property <int> maq-alerta;
+    in property <int> maq-desconectadas;
+    in property <string> taxa: "0,0";
+    in property <[float]> spark;              // 0..1, mais antigo primeiro
+    in property <[RankData]> ranking;
+    in property <[ViolacaoData]> violacoes;
+
+    // ---- grade
+    in property <[SeatData]> assentos;
+    in-out property <string> busca;
+    in-out property <int> modo: 0;            // 0 compacto, 1 miniaturas
+    in property <int> selecionados: 0;
+    in property <int> ocupados: 0;
+    callback assento-clicado(int, bool);
+    callback limpar-selecao();
+    callback busca-editada(string);
+
+    // ---- feed
+    in property <[EventoData]> eventos;
+    in property <int> total-eventos;
+    in-out property <int> filtro-feed: 0;     // 0 todas, 1 alertas, 2 críticas
+    callback filtro-feed-mudou(int);
+    callback abrir-detalhes(int);
+
+    // ---- detalhes do aluno
+    in property <SeatData> detalhe;
+    in property <string> detalhe-entrada;
+    in property <string> detalhe-lugar;
+    in property <[EventoData]> detalhe-eventos;
+    in property <[ProcessoData]> detalhe-processos;
+    in-out property <int> detalhe-aba: 0;
+    callback marcar-visto();
+    callback encerrar-processo(int);
+    callback capturar-tela();
+    callback mensagem-para-detalhe();
+    callback alternar-bloqueio-detalhe();
+
+    // ---- alvos (transmitir, mensagem, bloquear)
+    in-out property <int> alvo: 0;            // 0 todos, 1 selecionados
+    in property <string> alvo-unico;          // nome do aluno quando a mensagem vem dos detalhes
+
+    // ---- sites permitidos
+    in property <[[string]]> sites;           // já quebrado em linhas pelo Rust
+    in property <int> total-sites;
+    in property <[[PresetData]]> presets;
+    callback adicionar-site(string);
+    callback remover-site(string);
+
+    // ---- programas bloqueados
+    in property <[ProgramaData]> programas;
+    in-out property <bool> bloqueio-ativo: true;
+    callback alternar-programa(int, bool);
+    callback bloqueio-ativo-mudou(bool);
+
+    // ---- transmissão
+    in-out property <int> tx-modo: 0;         // 0 tela cheia, 1 janela
+    in property <bool> transmitindo: false;
+    in property <string> tx-rotulo;
+    callback iniciar-transmissao();
+    callback encerrar-transmissao();
+
+    // ---- mensagem / bloqueio
+    in-out property <string> msg-texto;
+    callback enviar-mensagem(string);
+    callback bloquear-telas(bool);
+
+    // ---- relatório
+    in-out property <int> relatorio-grupo: 0; // 0 por aluno, 1 por máquina
+    in property <[ResumoData]> relatorio;
+    in property <int> relatorio-total;
+    in property <int> relatorio-criticos;
+    in property <int> relatorio-envolvidos;
+    callback relatorio-agrupar(int);
+    callback exportar(string);
+
+    // ---- demonstração
+    in property <[DemoData]> demos;
+    in property <string> demo-alvo;
+    callback demo(int);
+    callback avancar-60();
+
+    // ---- toasts
+    in property <[ToastData]> toasts;         // mais recente primeiro
+    in-out property <bool> toasts-hover: false;
+    callback dispensar-toast(int);
+}

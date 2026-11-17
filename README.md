@@ -1,1 +1,160 @@
 # Atalaia
+
+Painel do professor e aplicativo do aluno para acompanhar os computadores do laboratório durante avaliações práticas. Proposta para o **I Desafio NADIC** (IFRN – Campus Pau dos Ferros, Edital 01/2026).
+
+> **Protótipo de interface com dados simulados.**
+> Esta é uma prova de conceito visual. Não há monitoramento real, rede, integração com o SUAP, captura de tela, bloqueio de sites nem encerramento de processos. Toda ação altera apenas o estado em memória e exibe uma notificação; turmas, alunos e eventos são fictícios.
+
+## O que tem
+
+### Painel do professor (`atalaia`)
+
+- **Boas-vindas** com as turmas do dia vindas do SUAP (simulado); escolher uma turma abre o painel.
+- **Grade do laboratório**: 7 fileiras × (3 assentos + corredor + 3 assentos) = 42 PCs, com a mesa do professor no topo. Cada assento mostra avatar, nome, PC e status (livre, normal, alerta, crítico, desconectada, desligada), em modo Compacto ou Miniaturas.
+- **Barra lateral** com turma, sessão e cronômetro (iniciar, pausar, +10 min, encerrar) e as taxas: presença, máquinas, taxa de alertas, alunos com mais ocorrências e violações mais comuns.
+- **Feed ao vivo** de eventos, por severidade (info, alerta, crítico).
+- **Modais**:
+  - Detalhes do aluno: linha do tempo, processos com "Encerrar", captura de tela, marcar como visto
+  - Sites permitidos
+  - Programas bloqueados (IA, extensões de IDE, mensagens, acesso remoto, máquinas virtuais)
+  - Transmitir tela (tela cheia com bloqueio ou janela; para todos ou selecionados)
+  - Mensagem
+  - Bloquear telas
+  - Relatório (prévia por aluno ou por máquina)
+  - Demonstração (`Ctrl+Shift+D`): dispara eventos sob demanda
+
+### App do aluno (`atalaia-aluno`)
+
+- **Matrícula** com validação durante a digitação e confirmação de identidade.
+- **Consentimento**: o que é monitorado, e somente durante a avaliação.
+- **Pílula sempre no topo** da tela, com disciplina e tempo; expande ao passar o mouse e não pode ser fechada.
+- **Estados acionados pelo professor**, disponíveis no painel de demonstração (`Ctrl+Shift+D`): site bloqueado, mensagem do professor, tela bloqueada, transmissão (tela cheia ou janela) e avaliação encerrada.
+
+## Requisitos do edital na interface
+
+Como os requisitos dos itens 3.2 e 3.3 do edital aparecem no protótipo. Tudo é simulado.
+
+| Item | Requisito | Onde aparece na interface |
+| --- | --- | --- |
+| 3.2 a | Monitoramento de processos com lista de bloqueio configurável | Modal "Programas bloqueados"; processos nos detalhes do aluno |
+| 3.2 b | Monitoramento de rede (domínios de IA, lista configurável) | Modal "Sites permitidos"; evento "site bloqueado" no feed e aviso na pílula do aluno |
+| 3.2 c | Detecção de interrupção do agente | Evento crítico "Agente parou de responder" e assento desconectado |
+| 3.2 d | Painel em tempo real (normal, alerta, desconectada) | Grade de 42 PCs com status por assento, feed ao vivo e notificações |
+| 3.2 e | Registro de eventos com data, hora, máquina e descrição | Feed e linha do tempo nos detalhes do aluno |
+| 3.2 f | Relatório por estudante ou por máquina | Modal "Relatório" (exportar CSV/PDF apenas notifica) |
+| 3.2 g | Funcionamento em rede local | Fora do protótipo (sem rede) |
+| 3.2 h | Instalação documentada | Este README (seção "Como executar") |
+| 3.3 a | Extensões de IA em IDEs | Evento "extensão de IA na IDE"; categoria no modal de programas |
+| 3.3 b | Captura de tela sob demanda | "Capturar tela" nos detalhes do aluno; miniaturas na grade |
+| 3.3 c | Bloqueio ativo (encerrar processo) | Opção "Bloqueio ativo" e botão "Encerrar" nos processos |
+| 3.3 d | USB, máquina virtual, troca de usuário | Eventos de USB e máquina virtual no feed |
+| 3.3 e | Windows e Linux | Slint compila para ambos |
+| 3.3 f | Associação máquina ↔ matrícula | Tela de matrícula do app do aluno |
+| 3.3 g | Modo de sessão de avaliação | Iniciar, pausar, +10 min e encerrar na barra lateral; consentimento do aluno |
+
+Além do edital: transmissão da tela do professor, mensagens e bloqueio de telas (inspirados no Veyon).
+
+## Arquitetura
+
+Workspace Cargo com três crates e uma pasta de interface compartilhada:
+
+```
+Atalaia/
+├── crates/
+│   ├── core/        atalaia-core: modelos, SUAP simulado, estado da sala e simulador (sem UI)
+│   ├── professor/   binário `atalaia` (painel do professor)
+│   └── aluno/       binário `atalaia-aluno` (app do aluno)
+├── ui/              Slint compartilhado: theme.slint, icons.slint, components.slint, janela.rs
+└── docs/PLANO.md    especificação do protótipo
+```
+
+O estado fica em `atalaia_core::Sala`. Um temporizador chama `Sala::passo()` a cada segundo, que gera os eventos fictícios; as ações do professor chamam métodos de `Sala` que só alteram a memória.
+
+Na versão real, o simulador e os dados fictícios seriam substituídos por um agente em cada máquina e pela API do SUAP, sem mudar a interface:
+
+```mermaid
+flowchart LR
+    subgraph Hoje["Hoje (protótipo)"]
+        direction TB
+        SIM["Sala::passo()<br/>simulador de eventos"]
+        MOCK["suap.rs<br/>turmas e alunos fictícios"]
+    end
+
+    subgraph Real["Versão real (planejada)"]
+        direction TB
+        AG["Agente do aluno<br/>processos, sites, captura"]
+        SUAP["API do SUAP<br/>turmas, alunos, fotos"]
+    end
+
+    SALA["atalaia_core::Sala<br/>estado da sessão"]
+    PROF["Painel do professor<br/>(Slint)"]
+    ALUNO["App do aluno<br/>(Slint)"]
+
+    SIM --> SALA
+    MOCK --> SALA
+    AG <-. "rede local" .-> SALA
+    SUAP -.-> SALA
+    SALA --> PROF
+    PROF -- "ações" --> SALA
+    AG -.- ALUNO
+```
+
+Linhas cheias: o que existe hoje. Linhas tracejadas: o que a versão real conectaria.
+
+## Tecnologias
+
+- **Rust** (edição 2024)
+- **Slint 1.19**: interface nativa, sem webview e sem JavaScript
+- **Lucide**: ícones (licença ISC)
+- **chrono**: datas e horários
+- **rand**: simulador de eventos
+
+## Como executar
+
+### Requisitos
+
+- Rust stable ≥ 1.95 ([rustup.rs](https://rustup.rs))
+- Windows 10/11 (plataforma-alvo)
+- No Linux, para desenvolvimento: compilador C e as bibliotecas de desenvolvimento usadas pelo Slint (fontconfig, xkbcommon e Wayland ou X11)
+
+### Rodar
+
+```sh
+cargo run -p atalaia          # painel do professor
+cargo run -p atalaia-aluno    # app do aluno
+```
+
+### Build de release
+
+```sh
+cargo build --release
+```
+
+Os executáveis ficam em `target/release/`: `atalaia.exe` e `atalaia-aluno.exe` no Windows (sem a extensão no Linux).
+
+### Variáveis de ambiente para demonstração
+
+| Variável | Efeito |
+| --- | --- |
+| `ATALAIA_CENA` | Abre o app direto em uma tela específica. Veja a lista de cenas em `crates/*/src/main.rs`. |
+| `ATALAIA_TEMA` | Força o tema: `claro` ou `escuro`. Sem ela, segue o sistema. |
+
+```sh
+ATALAIA_TEMA=claro cargo run -p atalaia
+```
+
+No PowerShell: `$env:ATALAIA_TEMA="claro"; cargo run -p atalaia`.
+
+## Design
+
+- Segue o tema claro ou escuro do sistema.
+- Verde do IFRN como cor de destaque.
+- Sem bordas sólidas: painéis separados por espaço e sombras suaves; barra de título própria.
+- Materiais translúcidos com desfoque de fundo na barra lateral, na barra de ferramentas e na pílula.
+- Animações com molas no estilo Apple, curtas e sem ricochete, exceto em interações com momento.
+- Nenhuma animação em loop: um alerta novo pulsa uma única vez.
+
+## Créditos e licenças
+
+- Construído com [Slint](https://slint.dev).
+- Ícones [Lucide](https://lucide.dev), licença ISC.

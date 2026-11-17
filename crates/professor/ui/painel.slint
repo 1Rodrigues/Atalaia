@@ -1,0 +1,123 @@
+// Painel principal: barra lateral + barra de ferramentas + grade + feed.
+
+import { Theme, Icons, Icon, IconButton, Material } from "components.slint";
+import { Sessao } from "estado.slint";
+import { Sidebar } from "sidebar.slint";
+import { Grade } from "grade.slint";
+import { Feed } from "feed.slint";
+
+/// Botão fantasma da barra de ferramentas; a largura mínima vem do conteúdo.
+component Ferramenta inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> apertado: false;
+    in property <bool> solido: false;
+    callback clicked;
+    private property <color> base: solido ? Theme.surface-3 : transparent;
+    height: 34px;
+    border-radius: Theme.r-control;
+    background: ta.pressed ? (solido ? base.mix(Theme.fg, 0.86) : Theme.pressed)
+        : ta.has-hover ? (solido ? base.mix(Theme.fg, 0.93) : Theme.hover)
+        : base;
+    transform-scale: ta.pressed ? 0.97 : 1;
+    animate transform-scale { duration: Theme.t-press; easing: ease-out-quart; }
+    animate background { duration: Theme.t-fast; easing: ease-out; }
+    HorizontalLayout {
+        padding-left: root.text == "" ? 9px : root.apertado ? 8px : 12px;
+        padding-right: self.padding-left;
+        spacing: 7px;
+        VerticalLayout {
+            alignment: center;
+            Icon { source: root.icon; tint: Theme.fg; width: 16px; height: 16px; }
+        }
+        if root.text != "": Text {
+            text: root.text;
+            color: Theme.fg;
+            font-size: Theme.fs-body;
+            font-weight: 550;
+            vertical-alignment: center;
+        }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Ferramentas inherits Material {
+    height: 52px;
+    // Abaixo desta largura a barra aperta: rótulos mais curtos para tudo caber.
+    private property <bool> apertado: self.width < 1110px;
+    private property <float> tx: Sessao.transmitindo ? 1 : 0;
+    animate tx { duration: Theme.t-base; easing: ease-out-quart; }
+
+    // x/y explícitos: o layout não dita o tamanho da barra (evita laço com `apertado`).
+    HorizontalLayout {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        padding-left: 8px;
+        padding-right: 9px;
+        spacing: 2px;
+        VerticalLayout { alignment: center; Ferramenta { text: "Transmitir tela"; icon: Icons.screen-share; apertado: root.apertado; clicked => { Sessao.abrir-modal(4); } } }
+        VerticalLayout { alignment: center; Ferramenta { text: "Bloquear telas"; icon: Icons.lock; apertado: root.apertado; clicked => { Sessao.abrir-modal(6); } } }
+        VerticalLayout { alignment: center; Ferramenta { text: "Mensagem"; icon: Icons.message-square; apertado: root.apertado; clicked => { Sessao.abrir-modal(5); } } }
+        Rectangle { width: root.apertado ? 4px : 12px; }
+        VerticalLayout { alignment: center; Ferramenta { text: "Sites permitidos"; icon: Icons.globe; apertado: root.apertado; clicked => { Sessao.abrir-modal(2); } } }
+        VerticalLayout { alignment: center; Ferramenta { text: "Programas bloqueados"; icon: Icons.ban; apertado: root.apertado; clicked => { Sessao.abrir-modal(3); } } }
+        Rectangle { horizontal-stretch: 1; }
+        // pílula persistente enquanto a transmissão está ativa
+        if root.tx > 0.01: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                height: 32px;
+                border-radius: 16px;
+                background: Theme.accent-soft;
+                opacity: root.tx;
+                transform-scale: 0.94 + 0.06 * root.tx;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 3px;
+                    spacing: 7px;
+                    VerticalLayout { alignment: center; Icon { source: Icons.radio; width: 15px; height: 15px; tint: Theme.accent; } }
+                    Text {
+                        text: root.apertado ? "Ao vivo" : Sessao.tx-rotulo;
+                        color: Theme.accent;
+                        font-size: Theme.fs-small;
+                        font-weight: 650;
+                        vertical-alignment: center;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        IconButton { icon: Icons.circle-stop; size: 26px; tint: Theme.accent; clicked => { Sessao.encerrar-transmissao(); } }
+                    }
+                }
+            }
+        }
+        Rectangle { width: 6px; }
+        VerticalLayout { alignment: center; Ferramenta { text: root.apertado ? "" : "Relatório"; icon: Icons.file-text; solido: true; clicked => { Sessao.abrir-modal(7); } } }
+    }
+}
+
+export component Painel inherits Rectangle {
+    private property <bool> shown: false;
+    opacity: shown ? 1 : 0;
+    animate opacity { duration: Theme.t-base; easing: ease-out-quart; }
+    init => { shown = true; }
+
+    HorizontalLayout {
+        padding: 12px;
+        padding-top: 2px;
+        spacing: 12px;
+        Sidebar { width: 272px; }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 12px;
+            Ferramentas { }
+            HorizontalLayout {
+                vertical-stretch: 1;
+                spacing: 8px;
+                Grade { horizontal-stretch: 1; }
+                Feed { width: 308px; }
+            }
+        }
+    }
+}

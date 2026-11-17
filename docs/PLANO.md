@@ -18,7 +18,7 @@ e mostra um toast. Dados são simulados (`atalaia_core::suap`) e eventos ao vivo
 ## Decisões
 - Tema segue o sistema (claro/escuro, escuro desenhado primeiro). Destaque verde IFRN. Barra de título própria.
 - Laboratório: 7 fileiras; cada fileira tem 3 assentos à esquerda, corredor, 3 à direita (42 PCs). Mesa do professor no topo.
-- Card do assento: foto/avatar, nome, PC, status. Alternância Compacto/Miniaturas (miniatura = tela simulada em CSS).
+- Card do assento: foto/avatar, nome, PC, status. Alternância Compacto/Miniaturas (miniatura = tela simulada desenhada em Slint).
 - Severidades: info / alerta / crítico. Status: livre, normal, alerta, crítico, desconectada, desligada.
 - Sessão: professor inicia, alunos entram depois (atrasados sinalizados). Pausar, encerrar, +10 min.
 - Eventos automáticos + painel de demonstração oculto (`Ctrl+Shift+D`).

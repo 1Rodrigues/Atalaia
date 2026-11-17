@@ -1,0 +1,406 @@
+// Peças genéricas do painel do professor (o que não existe em ui/components.slint).
+
+import { Theme, Severity, Icons, Icon, IconButton, ToastData } from "components.slint";
+
+/// Rótulo pequeno de seção.
+export component Rotulo inherits Text {
+    color: Theme.fg-3;
+    font-size: Theme.fs-caption;
+    font-weight: 650;
+    letter-spacing: 0.4px;
+    overflow: elide;
+}
+
+/// Área rolável com indicador fino (sem barra de rolagem do sistema).
+export component Rolagem inherits Rectangle {
+    in property <length> content-height;
+    out property <length> scroll-y: -fl.content-y;
+    clip: true;
+    fl := Flickable {
+        interactive: false;
+        content-width: root.width;
+        content-height: max(root.content-height, root.height);
+        @children
+    }
+    if root.content-height > root.height + 1px: Rectangle {
+        x: root.width - 5px;
+        width: 3px;
+        height: max(28px, root.height * (root.height / root.content-height));
+        y: (root.scroll-y / (root.content-height - root.height)) * (root.height - self.height);
+        border-radius: 1.5px;
+        background: Theme.fg-3.with-alpha(0.45);
+    }
+}
+
+/// Barra de progresso fina.
+export component Barra inherits Rectangle {
+    in property <float> valor;       // 0..1
+    in property <color> tint: Theme.accent;
+    height: 4px;
+    border-radius: self.height / 2;
+    background: Theme.surface-3;
+    Rectangle {
+        x: 0;
+        width: max(parent.height, parent.width * clamp(root.valor, 0, 1));
+        visible: root.valor > 0;
+        border-radius: parent.border-radius;
+        background: root.tint;
+        animate width { duration: 400ms; easing: spring(0); }
+        animate background { duration: Theme.t-base; }
+    }
+}
+
+/// Ícone dentro de um quadrado arredondado.
+export component IconeCaixa inherits Rectangle {
+    in property <image> icon;
+    in property <color> tint: Theme.fg-2;
+    in property <color> fill: Theme.surface-3;
+    in property <length> size: 30px;
+    width: size;
+    height: size;
+    border-radius: size * 0.32;
+    background: fill;
+    Icon { source: root.icon; tint: root.tint; width: root.size * 0.52; height: self.width; }
+}
+
+/// Pílula clicável (sugestões, presets).
+export component Pilula inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: 30px;
+    border-radius: 15px;
+    background: !enabled ? Theme.hover : ta.pressed ? Theme.pressed.mix(Theme.surface-3, 0.5) : ta.has-hover ? Theme.surface-3.mix(Theme.fg, 0.93) : Theme.surface-3;
+    opacity: enabled ? 1 : 0.55;
+    transform-scale: ta.pressed && enabled ? 0.97 : 1;
+    animate transform-scale { duration: Theme.t-press; easing: ease-out-quart; }
+    animate background { duration: Theme.t-fast; }
+    HorizontalLayout {
+        padding-left: 11px;
+        padding-right: 12px;
+        spacing: 5px;
+        if root.has-icon: VerticalLayout {
+            alignment: center;
+            Icon { source: root.icon; width: 13px; height: 13px; tint: Theme.fg-2; }
+        }
+        Text { text: root.text; color: Theme.fg; font-size: Theme.fs-small; font-weight: 500; vertical-alignment: center; }
+    }
+    ta := TouchArea {
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { if root.enabled { root.clicked(); } }
+    }
+}
+
+// ---------------------------------------------------------------- Tela simulada
+
+struct LinhaCodigo { recuo: float, largura: float, cor: color }
+
+/// Miniatura da tela do aluno desenhada em Slint (nenhuma captura real).
+/// kind: 0 IDE, 1 terminal, 2 navegador, 3 navegador bloqueado, 4 bloqueada, 5 transmissão, 6 desligada.
+export component TelaSimulada inherits Rectangle {
+    in property <int> kind;
+    in property <string> label;
+    private property <length> u: self.width / 100;
+    private property <[LinhaCodigo]> codigo: [
+        { recuo: 0, largura: 26, cor: #c586c0 },
+        { recuo: 0, largura: 40, cor: #569cd6 },
+        { recuo: 6, largura: 30, cor: #9cdcfe },
+        { recuo: 6, largura: 46, cor: #dcdcaa },
+        { recuo: 12, largura: 34, cor: #ce9178 },
+        { recuo: 12, largura: 22, cor: #9cdcfe },
+        { recuo: 6, largura: 12, cor: #6a9955 },
+        { recuo: 0, largura: 6, cor: #569cd6 },
+    ];
+    private property <[LinhaCodigo]> saida: [
+        { recuo: 0, largura: 34, cor: #4ec972 },
+        { recuo: 0, largura: 58, cor: #b9bcc4 },
+        { recuo: 0, largura: 46, cor: #8b8f98 },
+        { recuo: 0, largura: 28, cor: #4ec972 },
+        { recuo: 0, largura: 64, cor: #b9bcc4 },
+        { recuo: 0, largura: 38, cor: #e5c07b },
+        { recuo: 0, largura: 16, cor: #4ec972 },
+    ];
+    border-radius: 6px;
+    clip: true;
+    background: kind == 0 ? #1e2028 : kind == 1 ? #0d0e11 : kind == 2 ? #ffffff : kind == 3 ? #fdeeee : kind == 4 ? #101116 : kind == 5 ? #10281a : #070708;
+    animate background { duration: Theme.t-base; easing: ease-out; }
+
+    if root.kind == 0: Rectangle {
+        Rectangle { x: 0; width: 7 * root.u; background: #15161b; }
+        Rectangle {
+            x: 7 * root.u;
+            width: 18 * root.u;
+            background: #191a20;
+            for i in 5: Rectangle {
+                x: 3 * root.u;
+                y: (14 + i * 5.4) * root.u;
+                width: (i == 2 ? 12 : i == 4 ? 8 : 10) * root.u;
+                height: 2 * root.u;
+                border-radius: root.u;
+                background: i == 1 ? #ffffff50 : #ffffff1c;
+            }
+        }
+        Rectangle {
+            x: 25 * root.u;
+            y: 0;
+            width: parent.width - self.x;
+            height: 10 * root.u;
+            background: #15161b;
+            Rectangle {
+                x: 0;
+                width: aba.preferred-width + 8 * root.u;
+                background: #1e2028;
+                Rectangle { x: 0; y: 0; height: max(1px, 0.6 * root.u); background: #3bb54f; }
+                aba := Text {
+                    text: root.label == "" ? "Main.java" : root.label;
+                    color: #d7dae0;
+                    font-size: 4.6 * root.u;
+                    vertical-alignment: center;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+        for l[i] in root.codigo: Rectangle {
+            x: (30 + l.recuo) * root.u;
+            y: (16.5 + i * 5.2) * root.u;
+            width: l.largura * root.u;
+            height: 2.2 * root.u;
+            border-radius: 1.1 * root.u;
+            background: l.cor.with-alpha(0.85);
+        }
+        // barra de status da IDE
+        Rectangle { x: 0; y: parent.height - 4 * root.u; height: 4 * root.u; background: #2a6b36; }
+    }
+
+    if root.kind == 1: Rectangle {
+        Rectangle {
+            y: 0;
+            height: 9 * root.u;
+            background: #1a1b20;
+            Text {
+                x: 4 * root.u;
+                text: "Terminal";
+                color: #9a9da6;
+                font-size: 4.4 * root.u;
+                vertical-alignment: center;
+            }
+        }
+        for l[i] in root.saida: Rectangle {
+            x: 5 * root.u;
+            y: (15 + i * 5.6) * root.u;
+            width: l.largura * root.u;
+            height: 2.2 * root.u;
+            border-radius: 1.1 * root.u;
+            background: l.cor.with-alpha(0.8);
+        }
+    }
+
+    if root.kind == 2 || root.kind == 3: Rectangle {
+        Rectangle {
+            y: 0;
+            height: 12 * root.u;
+            background: #e4e6eb;
+            for i in 3: Rectangle {
+                x: (3.5 + i * 3.6) * root.u;
+                y: 4.9 * root.u;
+                width: 2.2 * root.u;
+                height: 2.2 * root.u;
+                border-radius: 1.1 * root.u;
+                background: #b4b8c0;
+            }
+            Rectangle {
+                x: 17 * root.u;
+                y: 2.5 * root.u;
+                width: 70 * root.u;
+                height: 7 * root.u;
+                border-radius: 3.5 * root.u;
+                background: #ffffff;
+                Text {
+                    x: 4 * root.u;
+                    width: parent.width - 8 * root.u;
+                    text: root.label;
+                    color: root.kind == 3 ? #b42323 : #3c4048;
+                    font-size: 4.4 * root.u;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+        if root.kind == 2: Rectangle {
+            y: 12 * root.u;
+            height: parent.height - 12 * root.u;
+            Rectangle { x: 10 * root.u; y: 7 * root.u; width: 38 * root.u; height: 4 * root.u; border-radius: 2 * root.u; background: #c9ccd4; }
+            for i in 5: Rectangle {
+                x: 10 * root.u;
+                y: (16 + i * 5.4) * root.u;
+                width: (i == 1 ? 64 : i == 3 ? 52 : i == 4 ? 30 : 72) * root.u;
+                height: 2.2 * root.u;
+                border-radius: 1.1 * root.u;
+                background: #e3e5ea;
+            }
+        }
+        if root.kind == 3: Rectangle {
+            y: 12 * root.u;
+            height: parent.height - 12 * root.u;
+            Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: 6 * root.u;
+                width: 15 * root.u;
+                height: 15 * root.u;
+                border-radius: 7.5 * root.u;
+                background: #d33a3a22;
+                Icon { source: Icons.ban; tint: #d33a3a; width: 8.5 * root.u; height: 8.5 * root.u; }
+            }
+            Text {
+                y: 24.5 * root.u;
+                width: parent.width;
+                text: "Bloqueado pelo Atalaia";
+                color: #b42323;
+                font-size: 5.6 * root.u;
+                font-weight: 700;
+                horizontal-alignment: center;
+            }
+            Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: 35 * root.u;
+                width: 44 * root.u;
+                height: 2.2 * root.u;
+                border-radius: 1.1 * root.u;
+                background: #d33a3a30;
+            }
+        }
+    }
+
+    if root.kind == 4: Rectangle {
+        Icon {
+            y: parent.height / 2 - 13 * root.u;
+            source: Icons.lock;
+            tint: #ffffffd0;
+            width: 14 * root.u;
+            height: 14 * root.u;
+        }
+        Text {
+            y: parent.height / 2 + 5 * root.u;
+            width: parent.width;
+            text: "Tela bloqueada";
+            color: #ffffffa8;
+            font-size: 5.2 * root.u;
+            font-weight: 600;
+            horizontal-alignment: center;
+        }
+    }
+
+    if root.kind == 5: Rectangle {
+        background: @linear-gradient(160deg, #17402a 0%, #0c1c12 100%);
+        Icon {
+            y: parent.height / 2 - 13 * root.u;
+            source: Icons.screen-share;
+            tint: #6fdc85;
+            width: 14 * root.u;
+            height: 14 * root.u;
+        }
+        Text {
+            y: parent.height / 2 + 5 * root.u;
+            width: parent.width;
+            text: "Transmissão do professor";
+            color: #c9f2d2;
+            font-size: 5.2 * root.u;
+            font-weight: 600;
+            horizontal-alignment: center;
+        }
+    }
+
+    if root.kind == 6: Rectangle {
+        Icon { source: Icons.power; tint: #ffffff38; width: 12 * root.u; height: 12 * root.u; }
+    }
+}
+
+// ---------------------------------------------------------------- Toasts
+
+component Torrada inherits Rectangle {
+    in property <ToastData> data;
+    in property <int> index;      // 0 = mais recente
+    in property <bool> expanded;
+    in property <length> area-height;
+    callback dismiss(int);
+
+    private property <bool> shown: false;
+    private property <float> t: shown && !data.leaving ? 1 : 0;
+    animate t { duration: 400ms; easing: data.leaving ? ease-out-quart : spring(0); }
+    init => { shown = true; }
+
+    private property <length> offset: expanded ? index * (self.height + 8px) : index * 10px;
+    animate offset { duration: 400ms; easing: spring(0); }
+    private property <float> depth-scale: expanded ? 1 : 1 - index * 0.05;
+    animate depth-scale { duration: 400ms; easing: spring(0); }
+    private property <float> depth-opacity: index > 2 && !expanded ? 0 : (expanded || index == 0 ? 1 : 1 - index * 0.15);
+    animate depth-opacity { duration: 300ms; easing: ease-out-quart; }
+
+    x: 0;
+    z: -index; // o mais recente fica na frente
+    width: 360px;
+    height: 64px;
+    y: area-height - self.height - offset + (1 - t) * 24px;
+    opacity: t * depth-opacity;
+    transform-scale: depth-scale;
+    transform-origin: { x: self.width / 2, y: 0 };
+    background: Theme.elevated;
+    border-radius: 16px;
+    drop-shadow-blur: 24px;
+    drop-shadow-offset-y: 8px;
+    drop-shadow-color: Theme.shadow;
+
+    HorizontalLayout {
+        padding: 12px;
+        padding-left: 14px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 32px;
+                height: 32px;
+                border-radius: 10px;
+                background: Severity.soft(root.data.severity);
+                Icon { source: Icons.by-name(root.data.icon); tint: Severity.color(root.data.severity); width: 16px; height: 16px; }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text { text: root.data.title; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; overflow: elide; }
+            if root.data.body != "": Text { text: root.data.body; color: Theme.fg-2; font-size: Theme.fs-small; overflow: elide; }
+        }
+        VerticalLayout {
+            alignment: center;
+            IconButton { icon: Icons.x; size: 26px; clicked => { root.dismiss(root.data.id); } }
+        }
+    }
+}
+
+/// Pilha de toasts (estilo Sonner) no canto inferior direito. Variante local do `Toaster`
+/// compartilhado: o hover é medido por uma única área, então remover um toast sob o cursor
+/// não deixa a pilha presa no estado "hovering".
+export component PilhaToasts inherits Rectangle {
+    in property <[ToastData]> toasts; // mais recente primeiro
+    out property <bool> hovering: area.has-hover && toasts.length > 0;
+    callback dismiss(int);
+    private property <int> n: toasts.length;
+    width: 360px;
+    height: 400px;
+    area := TouchArea {
+        x: 0;
+        width: root.width;
+        height: root.n == 0 ? 0px : self.has-hover ? min(root.height, root.n * 72px) : 64px + min(root.n - 1, 2) * 10px;
+        y: root.height - self.height;
+        for toast[i] in root.toasts: Torrada {
+            data: toast;
+            index: i;
+            expanded: root.hovering;
+            area-height: area.height;
+            dismiss(id) => { root.dismiss(id); }
+        }
+    }
+}

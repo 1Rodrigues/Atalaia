@@ -1,0 +1,187 @@
+// Tela de boas-vindas: saudação + turmas de hoje (SUAP simulado).
+
+import { Theme, Icons, Icon, StatusDot, Badge } from "components.slint";
+import { Sessao, TurmaData } from "estado.slint";
+import { Rotulo } from "pecas.slint";
+
+component Meta inherits HorizontalLayout {
+    in property <image> icon;
+    in property <string> text;
+    spacing: 8px;
+    VerticalLayout {
+        alignment: center;
+        Icon { source: root.icon; width: 15px; height: 15px; tint: Theme.fg-3; }
+    }
+    Text { text: root.text; color: Theme.fg-2; font-size: Theme.fs-body; vertical-alignment: center; overflow: elide; }
+}
+
+component TurmaCard inherits Rectangle {
+    in property <TurmaData> d;
+    in property <int> ordem;
+    callback clicked;
+
+    private property <bool> shown: false;
+    private property <float> t: shown ? 1 : 0;
+    animate t { duration: 280ms; delay: ordem * 50ms; easing: ease-out-quart; }
+    init => { shown = true; }
+
+    min-width: 250px;
+    preferred-width: 320px;
+    max-width: 360px;
+    height: 264px;
+    border-radius: Theme.r-panel;
+    background: ta.has-hover ? Theme.surface.mix(Theme.fg, 0.975) : Theme.surface;
+    drop-shadow-blur: ta.has-hover ? 30px : 18px;
+    drop-shadow-offset-y: ta.has-hover ? 10px : 4px;
+    drop-shadow-color: Theme.shadow-soft;
+    opacity: t;
+    transform-scale: (ta.pressed ? 0.97 : 1) * (0.97 + 0.03 * t);
+    animate transform-scale { duration: Theme.t-press; easing: ease-out-quart; }
+    animate background { duration: Theme.t-fast; }
+    animate drop-shadow-blur, drop-shadow-offset-y { duration: Theme.t-base; easing: spring(0); }
+
+    VerticalLayout {
+        padding: 22px;
+        spacing: 0;
+        HorizontalLayout {
+            spacing: 10px;
+            Rectangle {
+                width: sig.preferred-width + 24px;
+                height: 40px;
+                border-radius: 12px;
+                background: Theme.accent-soft;
+                sig := Text {
+                    text: root.d.sigla;
+                    color: Theme.accent;
+                    font-size: 17px;
+                    font-weight: 700;
+                    letter-spacing: -0.2px;
+                    font-family: Theme.font-display;
+                }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 32px;
+                    height: 32px;
+                    border-radius: 16px;
+                    background: ta.has-hover ? Theme.accent : Theme.surface-3;
+                    animate background { duration: Theme.t-fast; }
+                    Icon {
+                        source: Icons.arrow-right;
+                        tint: ta.has-hover ? Theme.fg-on-accent : Theme.fg-2;
+                        width: 16px;
+                        height: 16px;
+                    }
+                }
+            }
+        }
+        Rectangle { height: 18px; }
+        Text {
+            text: root.d.disciplina;
+            color: Theme.fg;
+            font-size: 18px;
+            font-weight: 650;
+            letter-spacing: -0.3px;
+            wrap: word-wrap;
+            max-height: 48px;
+            overflow: elide;
+        }
+        Rectangle { height: 4px; }
+        Text { text: root.d.curso; color: Theme.fg-3; font-size: Theme.fs-small; overflow: elide; }
+        Rectangle { vertical-stretch: 1; }
+        VerticalLayout {
+            spacing: 9px;
+            Meta { icon: Icons.clock; text: root.d.horario + " · " + root.d.duracao; }
+            Meta { icon: Icons.map-pin; text: root.d.laboratorio; }
+            Meta { icon: Icons.users; text: root.d.alunos + " alunos matriculados"; }
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component BoasVindas inherits Rectangle {
+    VerticalLayout {
+        alignment: center;
+        padding: 40px;
+        padding-bottom: 80px;
+        spacing: 0;
+        HorizontalLayout {
+            alignment: center;
+            VerticalLayout {
+                spacing: 0;
+                max-width: 1080px;
+                HorizontalLayout {
+                    alignment: start;
+                    Rectangle {
+                        height: 28px;
+                        border-radius: 14px;
+                        background: Theme.accent-soft;
+                        HorizontalLayout {
+                            padding-left: 11px;
+                            padding-right: 13px;
+                            spacing: 7px;
+                            VerticalLayout { alignment: center; StatusDot { tint: Theme.accent; width: 7px; height: 7px; } }
+                            Text {
+                                text: "Conectado ao SUAP";
+                                color: Theme.accent;
+                                font-size: Theme.fs-small;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+                Rectangle { height: 18px; }
+                Text {
+                    text: Sessao.saudacao + ", " + Sessao.professor;
+                    color: Theme.fg;
+                    font-family: Theme.font-display;
+                    font-size: 40px;
+                    font-weight: 700;
+                    letter-spacing: -1.2px;
+                }
+                Rectangle { height: 8px; }
+                Text {
+                    text: Sessao.data-hoje + " · Escolha a turma para abrir o painel do laboratório.";
+                    color: Theme.fg-2;
+                    font-size: Theme.fs-title;
+                }
+                Rectangle { height: 36px; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    VerticalLayout { alignment: center; Icon { source: Icons.calendar-days; width: 14px; height: 14px; tint: Theme.fg-3; } }
+                    Rotulo { text: "TURMAS DE HOJE"; vertical-alignment: center; }
+                }
+                Rectangle { height: 14px; }
+                HorizontalLayout {
+                    spacing: 16px;
+                    alignment: start;
+                    for t[i] in Sessao.turmas: TurmaCard {
+                        d: t;
+                        ordem: i;
+                        clicked => { Sessao.escolher-turma(i); }
+                    }
+                }
+                Rectangle { height: 22px; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    VerticalLayout { alignment: center; Icon { source: Icons.shield-check; width: 14px; height: 14px; tint: Theme.fg-3; } }
+                    Text {
+                        text: "O monitoramento só começa quando você inicia a avaliação e termina ao encerrá-la.";
+                        color: Theme.fg-3;
+                        font-size: Theme.fs-small;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+}
