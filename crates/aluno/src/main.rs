@@ -2,7 +2,8 @@
 //! os estados que viriam do professor são disparados pelo painel de demonstração (Ctrl+Shift+D).
 //!
 //! Cenas para inspeção visual: `ATALAIA_CENA=<nome>` (ver `cena.rs`), `ATALAIA_TEMA=claro|escuro`
-//! e `ATALAIA_MATRICULA=<matrícula>` para trocar o aluno usado nas cenas.
+//! e `ATALAIA_MATRICULA=<matrícula>` para trocar o aluno usado nas cenas. Para testar dados extremos:
+//! `ATALAIA_SITE`, `ATALAIA_MENSAGEM` e `ATALAIA_DECORRIDO=<segundos>`.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -27,6 +28,22 @@ const DIGITOS_MATRICULA: usize = 14;
 const PC: &str = "LAB03-PC14";
 const SITE_BLOQUEADO: &str = "chatgpt.com";
 const MENSAGEM: &str = "Faltam 15 minutos. Salvem o projeto e confiram o nome do pacote antes de enviar.";
+/// Maior domínio mostrado por inteiro no aviso de site bloqueado (cabe em uma linha do cartão).
+const MAX_SITE: usize = 34;
+/// Tempo da animação de recolher a pílula (`pilula.slint`) mais uma folga: só então a janela encolhe.
+const RECOLHER_MS: u64 = 340;
+
+/// Abrevia no meio ("aluno.portal…exemplo.com.br"): domínios diferem no começo e no fim.
+fn abreviar_meio(texto: &str, max: usize) -> String {
+    let letras: Vec<char> = texto.chars().collect();
+    if letras.len() <= max {
+        return texto.to_string();
+    }
+    let fim = (max - 1) / 2;
+    let inicio = max - 1 - fim;
+    let cauda: String = letras[letras.len() - fim..].iter().collect();
+    format!("{}…{}", letras[..inicio].iter().collect::<String>(), cauda)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Modo {
@@ -224,7 +241,7 @@ impl Ctx {
         app.set_pilula_expandida(false);
         app.set_pilula_alerta(false);
         let ctx = self.clone();
-        self.t_encolher.start(TimerMode::SingleShot, Duration::from_millis(560), move || {
+        self.t_encolher.start(TimerMode::SingleShot, Duration::from_millis(RECOLHER_MS), move || {
             if !ctx.expandida.get() && ctx.modo.get() == Modo::Pilula {
                 ctx.app().set_pilula_visao(0);
                 geometria::aplicar(&ctx, false);
@@ -254,7 +271,8 @@ impl Ctx {
 
     fn site_bloqueado(self: &Rc<Self>) {
         let app = self.app();
-        app.set_site(SITE_BLOQUEADO.into());
+        let site = std::env::var("ATALAIA_SITE").unwrap_or_else(|_| SITE_BLOQUEADO.into());
+        app.set_site(abreviar_meio(site.trim(), MAX_SITE).into());
         app.set_pilula_visao(1);
         app.set_pilula_alerta(true);
         self.expandir(true);
@@ -266,7 +284,8 @@ impl Ctx {
         let app = self.app();
         self.t_aviso.stop();
         app.set_pilula_alerta(false);
-        app.set_mensagem(MENSAGEM.into());
+        let mensagem = std::env::var("ATALAIA_MENSAGEM").unwrap_or_else(|_| MENSAGEM.into());
+        app.set_mensagem(mensagem.trim().into());
         app.set_pilula_visao(2);
         self.expandir(true);
     }
@@ -291,12 +310,10 @@ impl Ctx {
                 geometria::aplicar(self, false);
                 app.set_demo_aberto(true);
             } else {
+                // Atalho de teclado: abre e fecha sem animação, a janela encolhe na hora.
                 app.set_demo_aberto(false);
-                let ctx = self.clone();
-                self.t_encolher.start(TimerMode::SingleShot, Duration::from_millis(200), move || {
-                    ctx.app().set_pilula_visao(0);
-                    geometria::aplicar(&ctx, false);
-                });
+                app.set_pilula_visao(0);
+                geometria::aplicar(self, false);
             }
         } else {
             app.set_demo_aberto(abrir);
@@ -307,13 +324,12 @@ impl Ctx {
     /// Dispara um estado "vindo do professor".
     pub fn acionar(self: &Rc<Self>, acao: &str) {
         self.garantir_sessao();
-        let estava_aberto = self.demo.replace(false);
+        self.demo.set(false);
         self.app().set_demo_aberto(false);
-        // Na pílula, espera o painel sair antes de mexer na janela.
-        let espera = if estava_aberto && self.modo.get() == Modo::Pilula { 180 } else { 0 };
+        // Fora da pilha do callback do Slint: a ação pode trocar a tela que disparou o clique.
         let ctx = self.clone();
         let acao = acao.to_string();
-        self.t_acao.start(TimerMode::SingleShot, Duration::from_millis(espera), move || ctx.executar(&acao));
+        self.t_acao.start(TimerMode::SingleShot, Duration::ZERO, move || ctx.executar(&acao));
     }
 
     fn executar(self: &Rc<Self>, acao: &str) {

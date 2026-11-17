@@ -34,6 +34,13 @@ pub fn aplicar(ctx: &Rc<Ctx>, troca_de_modo: bool) {
     ctx.t_janela.stop();
 
     app.set_no_topo(matches!(modo, Modo::Pilula | Modo::Bloqueada | Modo::TransmissaoCheia));
+    // A pílula é um indicador, não uma janela de trabalho: fica fora da barra de tarefas.
+    #[cfg(windows)]
+    {
+        use winit::platform::windows::WindowExtWindows;
+        let fora_da_barra = modo == Modo::Pilula;
+        app.window().with_winit_window(|w| w.set_skip_taskbar(fora_da_barra));
+    }
 
     if modo.tela_cheia() {
         // Primeiro solta as restrições de tamanho; a tela cheia entra no quadro seguinte
@@ -89,6 +96,8 @@ pub fn aplicar(ctx: &Rc<Ctx>, troca_de_modo: bool) {
             app.set_jan_min_h(400.0);
             app.set_jan_max_w(SEM_LIMITE);
             app.set_jan_max_h(SEM_LIMITE);
+            // Reforça o tamanho inicial: há gerenciadores que ainda não aplicaram o tamanho fixo.
+            app.window().set_size(tamanho);
         });
     }
 

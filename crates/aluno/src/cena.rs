@@ -43,7 +43,8 @@ pub fn aplicar(ctx: &Rc<Ctx>, nome: &str) {
         return;
     }
 
-    ctx.iniciar_sessao(DECORRIDO);
+    let decorrido = std::env::var("ATALAIA_DECORRIDO").ok().and_then(|v| v.parse().ok()).unwrap_or(DECORRIDO);
+    ctx.iniciar_sessao(decorrido);
     ctx.mudar_modo(Modo::Pilula);
     match nome {
         "pilula" => {}

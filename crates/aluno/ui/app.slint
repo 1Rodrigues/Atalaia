@@ -2,13 +2,13 @@
 // entrada → pílula sempre no topo → estados disparados pelo professor (painel de demonstração).
 // O Rust (src/main.rs) cuida do tamanho/posição/nível da janela; aqui fica só o desenho.
 
-import { Theme, Icons, TitleBar, Modal } from "components.slint";
+import { Theme, Icons, TitleBar } from "components.slint";
 import { LinhaSessao } from "comum.slint";
 import { Entrada } from "entrada.slint";
 import { Pilula } from "pilula.slint";
 import { Bloqueada, Encerrada } from "estados.slint";
 import { TelaProfessor, TransmissaoCheia, ChipTransmissao, AlcasRedimensionar } from "transmissao.slint";
-import { ListaDemo, PopoverDemo } from "demo.slint";
+import { PopoverDemo, SobreposicaoDemo } from "demo.slint";
 
 export { Theme }
 
@@ -117,6 +117,7 @@ export component App inherits Window {
                 }
                 entrada := Entrada {
                     laboratorio: root.laboratorio;
+                    pc: root.pc;
                     nome: root.nome;
                     iniciais: root.iniciais;
                     cor-avatar: root.cor-avatar;
@@ -223,14 +224,11 @@ export component App inherits Window {
         }
 
         // ---------------------------------------------------- Demonstração (demais telas)
-        Modal {
-            open: root.demo-aberto && root.tela != "pilula";
-            card-width: 340px;
+        SobreposicaoDemo {
+            aberto: root.demo-aberto && root.tela != "pilula";
             border-radius: root.com-moldura && !root.maximizada ? 12px : 0;
-            title: "Demonstração";
-            subtitle: "Dispara os estados que viriam do professor.";
-            close => { root.alternar-demo(); }
-            ListaDemo { acionar(a) => { root.demo(a); } }
+            acionar(a) => { root.demo(a); }
+            fechar => { root.alternar-demo(); }
         }
     }
 }

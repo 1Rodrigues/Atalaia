@@ -44,12 +44,13 @@ export component Bloqueada inherits Rectangle {
             color: Theme.fg-2;
             font-size: 17px;
             horizontal-alignment: center;
+            overflow: elide;
         }
         Rectangle { height: 8px; }
         Text {
             text: "Ela volta ao normal assim que o professor liberar.";
             color: Theme.fg-3;
-            font-size: Theme.fs-body;
+            font-size: 14px;
             horizontal-alignment: center;
         }
     }
@@ -71,12 +72,25 @@ export component Bloqueada inherits Rectangle {
     }
 }
 
+/// Linha "rótulo … valor". O valor quebra em mais de uma linha (nomes longos), alinhado à direita.
 component Fato inherits HorizontalLayout {
     in property <string> rotulo;
     in property <string> valor;
-    height: 20px;
-    Text { text: root.rotulo; color: Theme.fg-2; font-size: Theme.fs-body; vertical-alignment: center; }
-    Text { text: root.valor; color: Theme.fg; font-size: Theme.fs-body; font-weight: 550; horizontal-alignment: right; vertical-alignment: center; overflow: elide; }
+    spacing: 16px;
+    VerticalLayout {
+        alignment: start;
+        horizontal-stretch: 0;
+        Text { text: root.rotulo; color: Theme.fg-2; font-size: Theme.fs-body; }
+    }
+    Text {
+        text: root.valor;
+        color: Theme.fg;
+        font-size: Theme.fs-body;
+        font-weight: 550;
+        horizontal-alignment: right;
+        horizontal-stretch: 1;
+        wrap: word-wrap;
+    }
 }
 
 export component Encerrada inherits Rectangle {

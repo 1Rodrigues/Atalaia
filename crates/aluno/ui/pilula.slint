@@ -5,6 +5,23 @@
 import { Theme, Icons, Icon, Avatar, Button } from "components.slint";
 import { LinhaSessao, IconeSuave } from "comum.slint";
 
+/// Uma "batida" da entrada do conteúdo: fade + pequena subida (0 = só fade).
+component Batida inherits Rectangle {
+    in property <float> t;
+    in property <length> subida: 0px;
+    opacity: t;
+    // O layout interno sai do lugar durante a animação, então as medidas são repassadas à mão.
+    min-height: dentro.min-height;
+    preferred-height: dentro.preferred-height;
+    min-width: dentro.min-width;
+    preferred-width: dentro.preferred-width;
+    dentro := HorizontalLayout {
+        y: (1 - root.t) * root.subida;
+        height: root.height;
+        @children
+    }
+}
+
 export component Pilula inherits Rectangle {
     in property <bool> expandida;
     /// Conteúdo do cartão: 0 dados da sessão, 1 site bloqueado, 2 mensagem do professor.
@@ -30,12 +47,28 @@ export component Pilula inherits Rectangle {
     callback ok();
 
     private property <length> alt-cab: 36px;
+    /// Altura máxima do texto de uma mensagem do professor (8 linhas; os 2px descontados escondem
+    /// o topo dos acentos da linha seguinte); acima disso, rola.
+    private property <length> alt-max-msg: 8 * (linhas-msg.preferred-height - linha-msg.preferred-height) - 2px;
+    // Mede uma linha e o avanço entre linhas do texto: o corte da rolagem cai sempre entre linhas.
+    linha-msg := Text { visible: false; text: "Ag"; font-size: Theme.fs-body; }
+    linhas-msg := Text { visible: false; text: "Ag\nAg"; font-size: Theme.fs-body; }
     private property <length> w: expandida ? largura-cartao : cab.preferred-width;
     private property <length> h: expandida ? altura-expandida : alt-cab;
     private property <length> raio: expandida ? 20px : 18px;
-    private property <float> t: expandida ? 1 : 0;
-    animate w, h, raio { duration: 520ms; easing: spring(0.2); }
-    animate t { duration: expandida ? 280ms : 160ms; delay: expandida ? 60ms : 0ms; easing: ease-out-quart; }
+    // Recipiente (protagonista): spring com leve bounce só ao expandir; recolhe mais rápido e sem bounce.
+    animate w, h, raio {
+        duration: expandida ? 520ms : 300ms;
+        easing: expandida ? spring(0.2) : ease-out-quart;
+    }
+    // Conteúdo em três batidas que se sobrepõem (atrasos decrescentes, deslocamento menor a cada uma);
+    // tudo termina em ~340 ms. Na saída, as três saem juntas, pelo mesmo caminho e mais rápido.
+    private property <float> t1: expandida ? 1 : 0;
+    private property <float> t2: expandida ? 1 : 0;
+    private property <float> t3: expandida ? 1 : 0;
+    animate t1 { duration: expandida ? 260ms : 140ms; delay: expandida ? 40ms : 0ms; easing: ease-out-quart; }
+    animate t2 { duration: expandida ? 240ms : 140ms; delay: expandida ? 85ms : 0ms; easing: ease-out-quart; }
+    animate t3 { duration: expandida ? 220ms : 140ms; delay: expandida ? 120ms : 0ms; easing: ease-out-quart; }
 
     corpo := Rectangle {
         x: root.width - self.width - root.margem;
@@ -88,10 +121,9 @@ export component Pilula inherits Rectangle {
             // Conteúdo sempre na largura final: só a "janela" de recorte anima.
             Rectangle {
                 x: 0;
-                y: root.alt-cab - (1 - root.t) * 6px;
+                y: root.alt-cab;
                 width: root.largura-cartao;
                 height: root.altura-expandida - root.alt-cab;
-                opacity: root.t;
 
                 info := VerticalLayout {
                     visible: root.visao == 0;
@@ -99,43 +131,54 @@ export component Pilula inherits Rectangle {
                     padding-top: 8px;
                     spacing: 12px;
                     alignment: start;
-                    HorizontalLayout {
-                        spacing: 11px;
-                        Avatar { initials: root.iniciais; tint: root.cor-avatar; size: 38px; }
-                        VerticalLayout {
-                            alignment: center;
-                            spacing: 1px;
-                            Text {
-                                text: root.nome;
-                                color: Theme.fg;
-                                font-size: Theme.fs-title;
-                                font-weight: 620;
-                                letter-spacing: -0.2px;
-                                overflow: elide;
-                            }
-                            Text { text: root.matricula; color: Theme.fg-2; font-size: Theme.fs-small; overflow: elide; }
-                        }
-                    }
-                    Rectangle {
-                        height: 34px;
-                        border-radius: Theme.r-control;
-                        background: Theme.hover;
+                    Batida {
+                        t: root.t1;
+                        subida: 6px;
                         HorizontalLayout {
-                            padding-left: 11px;
-                            padding-right: 11px;
-                            spacing: 7px;
-                            VerticalLayout { alignment: center; Icon { source: Icons.monitor; width: 14px; height: 14px; tint: Theme.fg-3; } }
-                            Text { text: root.pc; color: Theme.fg-2; font-size: Theme.fs-small; font-weight: 550; vertical-alignment: center; }
-                            Rectangle { horizontal-stretch: 1; }
-                            VerticalLayout { alignment: center; Icon { source: Icons.clock; width: 14px; height: 14px; tint: Theme.fg-3; } }
-                            Text { text: "Iniciada às " + root.inicio; color: Theme.fg-2; font-size: Theme.fs-small; font-weight: 550; vertical-alignment: center; }
+                            spacing: 11px;
+                            Avatar { initials: root.iniciais; tint: root.cor-avatar; size: 38px; }
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 1px;
+                                Text {
+                                    text: root.nome;
+                                    color: Theme.fg;
+                                    font-size: Theme.fs-title;
+                                    font-weight: 620;
+                                    letter-spacing: -0.2px;
+                                    overflow: elide;
+                                }
+                                Text { text: root.matricula; color: Theme.fg-2; font-size: Theme.fs-small; overflow: elide; }
+                            }
                         }
                     }
-                    Text {
-                        text: "Ativo só durante a avaliação. Desliga sozinho ao final.";
-                        color: Theme.fg-3;
-                        font-size: Theme.fs-caption;
-                        wrap: word-wrap;
+                    Batida {
+                        t: root.t2;
+                        subida: 4px;
+                        Rectangle {
+                            height: 34px;
+                            border-radius: Theme.r-control;
+                            background: Theme.hover;
+                            HorizontalLayout {
+                                padding-left: 11px;
+                                padding-right: 11px;
+                                spacing: 7px;
+                                VerticalLayout { alignment: center; Icon { source: Icons.monitor; width: 14px; height: 14px; tint: Theme.fg-3; } }
+                                Text { text: root.pc; color: Theme.fg-2; font-size: Theme.fs-small; font-weight: 550; vertical-alignment: center; overflow: elide; }
+                                Rectangle { horizontal-stretch: 1; }
+                                VerticalLayout { alignment: center; Icon { source: Icons.clock; width: 14px; height: 14px; tint: Theme.fg-3; } }
+                                Text { text: "Iniciada às " + root.inicio; color: Theme.fg-2; font-size: Theme.fs-small; font-weight: 550; vertical-alignment: center; }
+                            }
+                        }
+                    }
+                    Batida {
+                        t: root.t3;
+                        Text {
+                            text: "Ativo só durante a avaliação. Desliga sozinho ao final.";
+                            color: Theme.fg-3;
+                            font-size: Theme.fs-caption;
+                            wrap: word-wrap;
+                        }
                     }
                 }
 
@@ -144,23 +187,33 @@ export component Pilula inherits Rectangle {
                     padding: 14px;
                     padding-top: 8px;
                     alignment: start;
-                    HorizontalLayout {
-                        spacing: 11px;
-                        VerticalLayout {
-                            alignment: start;
-                            IconeSuave { icone: Icons.globe; cor: Theme.warn; fundo: Theme.warn-soft; lado: 34px; }
-                        }
-                        VerticalLayout {
-                            spacing: 3px;
-                            alignment: center;
-                            Text {
-                                text: root.site + " não está permitido.";
-                                color: Theme.fg;
-                                font-size: Theme.fs-body;
-                                font-weight: 600;
-                                wrap: word-wrap;
+                    Batida {
+                        t: root.t1;
+                        subida: 6px;
+                        HorizontalLayout {
+                            spacing: 11px;
+                            VerticalLayout {
+                                alignment: start;
+                                IconeSuave { icone: Icons.globe; cor: Theme.warn; fundo: Theme.warn-soft; lado: 34px; }
                             }
-                            Text { text: "O professor foi notificado."; color: Theme.fg-2; font-size: Theme.fs-small; wrap: word-wrap; }
+                            VerticalLayout {
+                                spacing: 2px;
+                                alignment: center;
+                                // O domínio vem abreviado no meio pelo Rust; `elide` é só a rede de segurança.
+                                Text {
+                                    text: root.site;
+                                    color: Theme.fg;
+                                    font-size: Theme.fs-body;
+                                    font-weight: 600;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: "Não permitido. O professor foi notificado.";
+                                    color: Theme.fg-2;
+                                    font-size: Theme.fs-small;
+                                    wrap: word-wrap;
+                                }
+                            }
                         }
                     }
                 }
@@ -171,21 +224,52 @@ export component Pilula inherits Rectangle {
                     padding-top: 8px;
                     spacing: 12px;
                     alignment: start;
-                    HorizontalLayout {
-                        spacing: 11px;
-                        VerticalLayout {
-                            alignment: start;
-                            IconeSuave { icone: Icons.message-square; cor: Theme.info; fundo: Theme.info-soft; lado: 34px; }
-                        }
-                        VerticalLayout {
-                            spacing: 3px;
-                            Text { text: root.professor; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; overflow: elide; }
-                            Text { text: root.mensagem; color: Theme.fg-2; font-size: Theme.fs-body; wrap: word-wrap; }
+                    Batida {
+                        t: root.t1;
+                        subida: 6px;
+                        HorizontalLayout {
+                            spacing: 11px;
+                            VerticalLayout {
+                                alignment: start;
+                                IconeSuave { icone: Icons.message-square; cor: Theme.info; fundo: Theme.info-soft; lado: 34px; }
+                            }
+                            VerticalLayout {
+                                spacing: 3px;
+                                Text { text: root.professor; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; overflow: elide; }
+                                // Mensagens longas rolam dentro de uma altura máxima: o cartão nunca passa da tela
+                                // e o texto continua legível por inteiro.
+                                rolagem := Flickable {
+                                    height: min(texto-msg.preferred-height, root.alt-max-msg);
+                                    content-height: texto-msg.preferred-height;
+                                    texto-msg := Text {
+                                        x: 0;
+                                        y: 0;
+                                        width: rolagem.width;
+                                        height: self.preferred-height;
+                                        text: root.mensagem;
+                                        color: Theme.fg-2;
+                                        font-size: Theme.fs-body;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                            }
                         }
                     }
-                    HorizontalLayout {
-                        alignment: end;
-                        Button { text: "Ok"; kind: "primary"; compact: true; min-width: 64px; clicked => { root.ok(); } }
+                    Batida {
+                        t: root.t2;
+                        subida: 4px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: rolagem.content-height > rolagem.height + 1px ? "Role para ler tudo" : "";
+                                color: Theme.fg-3;
+                                font-size: Theme.fs-caption;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                            }
+                            Button { text: "Ok"; kind: "primary"; compact: true; min-width: 64px; clicked => { root.ok(); } }
+                        }
                     }
                 }
             }

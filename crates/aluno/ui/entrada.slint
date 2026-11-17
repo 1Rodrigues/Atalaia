@@ -28,6 +28,7 @@ export component Entrada inherits Rectangle {
     /// 0 digitando, 1 encontrado, 2 não encontrado.
     in property <int> busca;
     in property <string> laboratorio;
+    in property <string> pc;
     in property <string> nome;
     in property <string> iniciais;
     in property <color> cor-avatar;
@@ -57,8 +58,8 @@ export component Entrada inherits Rectangle {
         VerticalLayout {
             padding-left: 28px;
             padding-right: 28px;
-            padding-top: 14px;
-            padding-bottom: 24px;
+            padding-top: 20px;
+            padding-bottom: 22px;
             spacing: 0;
 
             HorizontalLayout {
@@ -88,7 +89,7 @@ export component Entrada inherits Rectangle {
                 font-size: Theme.fs-body;
                 horizontal-alignment: center;
             }
-            Rectangle { height: 30px; }
+            Rectangle { height: 28px; }
             Text { text: "Matrícula"; color: Theme.fg-2; font-size: Theme.fs-small; font-weight: 550; }
             Rectangle { height: 7px; }
             campo := TextField {
@@ -106,18 +107,18 @@ export component Entrada inherits Rectangle {
 
                 // Dica / não encontrada (crossfade no mesmo lugar)
                 Text {
-                    x: 2px;
+                    x: 0;
                     y: 10px;
-                    width: parent.width - 4px;
+                    width: parent.width;
                     text: "Use os 14 dígitos da sua matrícula do SUAP.";
                     color: Theme.fg-3;
                     font-size: Theme.fs-small;
                     opacity: (1 - root.achou) * (1 - root.nao-achou);
                 }
                 HorizontalLayout {
-                    x: 2px;
+                    x: 0;
                     y: 10px;
-                    width: parent.width - 4px;
+                    width: parent.width;
                     height: 16px;
                     spacing: 6px;
                     alignment: start;
@@ -128,6 +129,7 @@ export component Entrada inherits Rectangle {
                         color: Theme.fg-2;
                         font-size: Theme.fs-small;
                         vertical-alignment: center;
+                        overflow: elide;
                     }
                 }
 
@@ -144,32 +146,44 @@ export component Entrada inherits Rectangle {
 
                     cartao := VerticalLayout {
                         padding: 16px;
-                        spacing: 14px;
-                        Text {
-                            text: "Você é " + root.nome + "?";
-                            color: Theme.fg;
-                            font-size: Theme.fs-title;
-                            font-weight: 650;
-                            letter-spacing: -0.2px;
-                            wrap: word-wrap;
-                        }
+                        spacing: 16px;
                         HorizontalLayout {
                             spacing: 12px;
-                            Avatar { initials: root.iniciais; tint: root.cor-avatar; size: 42px; }
+                            // Alinhado ao topo: o nome pode quebrar em duas ou três linhas.
+                            VerticalLayout {
+                                alignment: start;
+                                Avatar { initials: root.iniciais; tint: root.cor-avatar; size: 44px; }
+                            }
                             VerticalLayout {
                                 alignment: center;
                                 spacing: 2px;
-                                Text { text: root.disciplina; color: Theme.fg; font-size: Theme.fs-body; font-weight: 550; overflow: elide; }
-                                Text { text: root.curso-turma; color: Theme.fg-2; font-size: Theme.fs-small; overflow: elide; }
+                                Text {
+                                    text: "Você é " + root.nome + "?";
+                                    color: Theme.fg;
+                                    font-size: Theme.fs-title;
+                                    font-weight: 650;
+                                    letter-spacing: -0.2px;
+                                    wrap: word-wrap;
+                                }
+                                Text { text: root.disciplina; color: Theme.fg-2; font-size: Theme.fs-small; overflow: elide; }
+                                Text { text: root.curso-turma; color: Theme.fg-3; font-size: Theme.fs-small; overflow: elide; }
                             }
                         }
-                        HorizontalLayout {
+                        botoes := HorizontalLayout {
                             spacing: 8px;
-                            Button { text: "Não sou eu"; horizontal-stretch: 1; clicked => { root.nao-sou-eu(); } }
-                            Button { text: "Sou eu"; kind: "primary"; horizontal-stretch: 1; clicked => { root.sou-eu(); } }
+                            Button { text: "Não sou eu"; width: (botoes.width - 8px) / 2; clicked => { root.nao-sou-eu(); } }
+                            Button { text: "Sou eu"; kind: "primary"; clicked => { root.sou-eu(); } }
                         }
                     }
                 }
+            }
+
+            // Rodapé: identifica a máquina e ancora a tela enquanto o cartão não aparece.
+            HorizontalLayout {
+                alignment: center;
+                spacing: 6px;
+                VerticalLayout { alignment: center; Icon { source: Icons.monitor; width: 13px; height: 13px; tint: Theme.fg-3; } }
+                Text { text: root.pc; color: Theme.fg-3; font-size: Theme.fs-small; font-weight: 500; vertical-alignment: center; }
             }
         }
     }

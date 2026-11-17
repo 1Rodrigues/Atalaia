@@ -1,6 +1,6 @@
 // Painel de demonstração oculto (Ctrl+Shift+D): dispara os estados que viriam do professor.
 
-import { Theme, Icons, Icon } from "components.slint";
+import { Theme, Icons, Icon, IconButton } from "components.slint";
 
 component ItemDemo inherits Rectangle {
     in property <image> icone;
@@ -36,21 +36,16 @@ export component ListaDemo inherits VerticalLayout {
     ItemDemo { icone: Icons.rotate-ccw; cor: Theme.accent; texto: "Voltar ao normal"; clicado => { root.acionar("normal"); } }
 }
 
-/// Versão popover, usada abaixo da pílula (cresce a partir do canto superior direito).
+/// Versão popover, usada abaixo da pílula.
+/// Abre e fecha sem animação: é acionado só pelo teclado (Ctrl+Shift+D).
 export component PopoverDemo inherits Rectangle {
     in property <bool> aberto;
     out property <length> altura: lay.preferred-height;
     callback acionar(string);
     callback fechar();
 
-    private property <float> t: aberto ? 1 : 0;
-    animate t { duration: aberto ? Theme.t-base : 160ms; easing: ease-out-quart; }
-
     height: self.altura;
-    visible: t > 0.01;
-    opacity: t;
-    transform-scale: 0.96 + 0.04 * t;
-    transform-origin: { x: self.width - 40px, y: 0px };
+    visible: aberto;
     border-radius: Theme.r-panel;
     background: Theme.elevated;
     drop-shadow-blur: 14px;
@@ -75,5 +70,59 @@ export component PopoverDemo inherits Rectangle {
             Text { text: "Ctrl+Shift+D"; color: Theme.fg-3; font-size: Theme.fs-caption; horizontal-alignment: right; vertical-alignment: center; }
         }
         ListaDemo { acionar(a) => { root.acionar(a); } }
+    }
+}
+
+/// Versão sobreposta, usada nas demais telas (entrada, bloqueada, transmissão, encerrada).
+/// Mesmo desenho do `Modal` compartilhado, mas sem animação: só abre pelo atalho de teclado.
+export component SobreposicaoDemo inherits Rectangle {
+    in property <bool> aberto;
+    callback acionar(string);
+    callback fechar();
+
+    visible: aberto;
+    background: Theme.scrim;
+
+    TouchArea { clicked => { root.fechar(); } }
+    FocusScope {
+        enabled: root.aberto;
+        key-pressed(e) => {
+            if e.text == Key.Escape { root.fechar(); return accept; }
+            return reject;
+        }
+    }
+    Rectangle {
+        width: min(340px, root.width - 48px);
+        height: min(cartao.preferred-height, root.height - 48px);
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        border-radius: Theme.r-modal;
+        background: Theme.elevated;
+        drop-shadow-blur: 48px;
+        drop-shadow-offset-y: 16px;
+        drop-shadow-color: Theme.shadow;
+        clip: true;
+        TouchArea { }
+        cartao := VerticalLayout {
+            padding: 14px;
+            padding-top: 20px;
+            spacing: 12px;
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 4px;
+                spacing: 12px;
+                VerticalLayout {
+                    spacing: 3px;
+                    alignment: center;
+                    Text { text: "Demonstração"; color: Theme.fg; font-size: Theme.fs-headline; font-weight: 650; letter-spacing: -0.3px; }
+                    Text { text: "Dispara os estados que viriam do professor."; color: Theme.fg-2; font-size: Theme.fs-small; wrap: word-wrap; }
+                }
+                VerticalLayout {
+                    alignment: start;
+                    IconButton { icon: Icons.x; clicked => { root.fechar(); } }
+                }
+            }
+            ListaDemo { acionar(a) => { root.acionar(a); } }
+        }
     }
 }
