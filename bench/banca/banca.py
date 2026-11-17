@@ -387,9 +387,10 @@ class Banca:
     # ---------------------------------------------------------------- rodada
     def rodar(self) -> int:
         import casos  # noqa: F401  (registra as tentativas)
-        escolhidos = [c for c in CASOS
-                      if (c.so == "todos" or c.so == ("windows" if WINDOWS else "linux"))
-                      or self.opcoes.todos]
+        escolhidos = list(CASOS)
+        for c in escolhidos:
+            if not (c.so == "todos" or c.so == ("windows" if WINDOWS else "linux") or self.opcoes.todos):
+                c.situacao, c.nota = "pulado", "só roda em Windows"
         if (self.opcoes.grupos or "").strip():
             grupos = {g.strip() for g in self.opcoes.grupos.split(",") if g.strip()}
             escolhidos = [c for c in escolhidos if c.grupo in grupos or c.codigo in grupos]
@@ -403,7 +404,8 @@ class Banca:
             self.iniciar_sessao()
             time.sleep(3)                       # o agente termina o inventário inicial
             for item in escolhidos:
-                self._rodar_caso(item)
+                if not item.situacao:
+                    self._rodar_caso(item)
             self.medir_consumo(self.opcoes.repouso, "em avaliação, máquina parada")
         except Exception:
             traceback.print_exc()
