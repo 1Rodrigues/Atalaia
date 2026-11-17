@@ -794,7 +794,7 @@ function pintaInicio(){
    <div class="cartao agora"><div class="feixe-g"></div>
      <div class="olho-t"><span class="suap">SUAP</span>Agora no seu diário</div>
      <h2>Programação Orientada a Objetos</h2><p>ADS · 3º período · turma 20242.3.ADS.1N</p>
-     <div class="fatos"><div><b>Laboratório 2</b><span>local da aula</span></div><div><b>19h00 – 20h40</b><span>horário do diário</span></div><div><b>24 alunos</b><span>lista importada do diário</span></div><div><b>24 de 24</b><span>máquinas conectadas</span></div></div>
+     <div class="fatos"><div><b>Laboratório 2</b><span>local da aula</span></div><div><b>${(t=>hora(t).slice(0,5).replace(':','h')+' – '+hora(t+100*60000).slice(0,5).replace(':','h'))(p.ativa?p.inicio:agora())}</b><span>horário do diário</span></div><div><b>24 alunos</b><span>lista importada do diário</span></div><div><b>24 de 24</b><span>máquinas conectadas</span></div></div>
      ${p.ativa?`<button class="bt" data-a="ir" data-v="sala">${ic('sala')}Acompanhar a sala</button>`:`<button class="bt pri" data-a="iniciar" style="height:46px;padding:0 20px;font-size:15px;background:var(--farol);border-color:var(--farol);color:#201700">${ic('tocar')}Iniciar avaliação agora</button>`}
    </div>
    <div class="grade-larga">
