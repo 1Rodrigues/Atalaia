@@ -1,0 +1,157 @@
+//! O que o agente guarda no disco da máquina do estudante.
+//!
+//! `config.json` (credencial do laboratório), `sessao.json` (a avaliação em curso), `pulso-*.json`
+//! (prova de vida de cada processo) e a pasta `fila/` (eventos ainda não confirmados pelo painel).
+//! No Windows tudo fica em `%ProgramData%\Atalaia\agente`, com acesso só para SYSTEM e
+//! Administradores.
+
+use crate::pareamento;
+use crate::protocolo::relogio;
+use serde_json::{json, Value};
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+pub fn pasta() -> PathBuf {
+    if let Ok(dados) = std::env::var("ATALAIA_DADOS") {
+        if !dados.is_empty() {
+            return PathBuf::from(dados);
+        }
+    }
+    if cfg!(windows) {
+        let base = std::env::var("ProgramData").unwrap_or_else(|_| r"C:\ProgramData".into());
+        PathBuf::from(base).join("Atalaia").join("agente")
+    } else {
+        PathBuf::from("/var/lib/atalaia-agente")
+    }
+}
+
+/// Grava um arquivo inteiro de uma vez: escreve ao lado e troca o nome (nunca fica pela metade).
+pub fn gravar_atomico(arquivo: &Path, conteudo: &[u8]) -> std::io::Result<()> {
+    let temporario = arquivo.with_extension(format!("tmp{}", std::process::id()));
+    {
+        let mut f = fs::File::create(&temporario)?;
+        f.write_all(conteudo)?;
+        f.sync_data()?;
+    }
+    fs::rename(&temporario, arquivo).or_else(|erro| {
+        let _ = fs::remove_file(&temporario);
+        Err(erro)
+    })
+}
+
+#[derive(Debug, Clone)]
+pub struct Config {
+    pub token: String,
+    pub impressao_digital: String,
+    pub porta: u16,
+    /// Endereço fixo do painel; vazio = descobrir na rede local.
+    pub painel: Option<String>,
+    pub instalacao: String,
+}
+
+impl Config {
+    pub fn carregar() -> Result<Config, String> {
+        let arquivo = pasta().join("config.json");
+        let texto = fs::read_to_string(&arquivo)
+            .map_err(|_| "Agente não configurado. Rode:  atalaia-agente configurar --codigo ATL1-...".to_string())?;
+        let v: Value = serde_json::from_str(&texto).map_err(|e| format!("config.json inválido: {e}"))?;
+        Ok(Config {
+            token: v["token"].as_str().ok_or("config.json sem token")?.to_string(),
+            impressao_digital: v["impressao_digital"].as_str().ok_or("config.json sem impressão digital")?.to_lowercase(),
+            porta: v["porta"].as_u64().unwrap_or(8443) as u16,
+            painel: v["painel"].as_str().filter(|p| !p.is_empty()).map(str::to_string),
+            instalacao: v["instalacao"].as_str().unwrap_or("").to_string(),
+        })
+    }
+
+    /// Identidade da máquina = instalação + nome do computador (clones de disco não colidem).
+    pub fn maquina_id(&self) -> String {
+        let bruto = format!("{}|{}", self.instalacao, crate::plataforma::nome_do_computador().to_lowercase());
+        pareamento::sha256_hex(bruto.as_bytes())[..32].to_string()
+    }
+}
+
+/// Grava a credencial a partir do código de pareamento. `painel` aceita "host" ou "host:porta".
+pub fn configurar(codigo: &str, painel: Option<&str>) -> Result<Config, String> {
+    let aberto = pareamento::abrir_codigo(codigo)?;
+    let pasta = pasta();
+    fs::create_dir_all(&pasta).map_err(|e| format!("não consegui criar {}: {e}", pasta.display()))?;
+    let arquivo = pasta.join("config.json");
+    let anterior: Value = fs::read_to_string(&arquivo).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
+    let instalacao = anterior["instalacao"].as_str().map(str::to_string).unwrap_or_else(crate::protocolo::novo_id);
+    let (mut host, mut porta) = (None, aberto.porta);
+    if let Some(p) = painel.filter(|p| !p.trim().is_empty()) {
+        match p.rsplit_once(':') {
+            Some((h, n)) if !h.contains(':') && n.parse::<u16>().is_ok() => {
+                host = Some(h.to_string());
+                porta = n.parse().unwrap();
+            }
+            _ => host = Some(p.trim().to_string()),
+        }
+    }
+    let config = json!({"token": aberto.token, "impressao_digital": aberto.impressao_digital,
+                        "porta": porta, "painel": host, "servico": cfg!(windows), "instalacao": instalacao});
+    gravar_atomico(&arquivo, serde_json::to_string_pretty(&config).unwrap().as_bytes())
+        .map_err(|e| format!("não consegui gravar {}: {e}", arquivo.display()))?;
+    Config::carregar()
+}
+
+// --- Bilhete da sessão -------------------------------------------------------------------
+
+/// Sessão em curso gravada no disco: (sessão, desvio do relógio). Bilhete vencido é apagado.
+pub fn ler_sessao() -> Option<(Value, f64)> {
+    let texto = fs::read_to_string(pasta().join("sessao.json")).ok()?;
+    let v: Value = serde_json::from_str(&texto).ok()?;
+    let limite = v["sessao"]["limite"].as_f64()?;
+    let desvio = v["desvio"].as_f64().unwrap_or(0.0);
+    if relogio() + desvio > limite {
+        limpar_sessao();
+        return None;
+    }
+    Some((v["sessao"].clone(), desvio))
+}
+
+pub fn gravar_sessao(sessao: &Value, desvio: f64) {
+    let _ = gravar_atomico(&pasta().join("sessao.json"), json!({"sessao": sessao, "desvio": desvio}).to_string().as_bytes());
+}
+
+pub fn limpar_sessao() {
+    let _ = fs::remove_file(pasta().join("sessao.json"));
+}
+
+// --- Pulso -------------------------------------------------------------------------------
+
+/// Registra "estou vivo agora" para o parceiro (núcleo ou vigia) conferir. `motivo` é preenchido
+/// quando a parada é ordenada (serviço parado, computador desligando).
+pub fn carimbar_pulso(papel: &str, motivo: Option<&str>) {
+    let dados = json!({"pid": std::process::id(), "ts": relogio(), "ligado_em": crate::plataforma::ligado_em(),
+                       "motivo": motivo});
+    let _ = fs::write(pasta().join(format!("pulso-{papel}.json")), dados.to_string());
+}
+
+pub fn ler_pulso(papel: &str) -> Option<Value> {
+    serde_json::from_str(&fs::read_to_string(pasta().join(format!("pulso-{papel}.json"))).ok()?).ok()
+}
+
+/// O desinstalador cria este arquivo para o agente sair sem se reerguer.
+pub fn em_manutencao() -> bool {
+    pasta().join("manutencao").exists()
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn gravacao_atomica_substitui_o_arquivo() {
+        let pasta = std::env::temp_dir().join(format!("atalaia-teste-{}", crate::protocolo::novo_id()));
+        fs::create_dir_all(&pasta).unwrap();
+        let arquivo = pasta.join("a.json");
+        gravar_atomico(&arquivo, b"um").unwrap();
+        gravar_atomico(&arquivo, b"dois").unwrap();
+        assert_eq!(fs::read_to_string(&arquivo).unwrap(), "dois");
+        assert_eq!(fs::read_dir(&pasta).unwrap().count(), 1);
+        fs::remove_dir_all(&pasta).unwrap();
+    }
+}
