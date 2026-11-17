@@ -1,0 +1,12 @@
+[package]
+name = "banca-ator"
+version = "0.1.0"
+edition = "2021"
+description = "Programa-ator da banca: faz o papel dos programas que o aluno abriria"
+
+[dependencies]
+
+[profile.release]
+opt-level = "s"
+strip = true
+panic = "abort"
