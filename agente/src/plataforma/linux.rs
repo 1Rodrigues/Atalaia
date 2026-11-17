@@ -102,7 +102,9 @@ fn processos(contexto: Contexto) {
         let mut atuais = std::collections::HashMap::new();
         for pid in pids() {
             let exe = fs::read_link(format!("/proc/{pid}/exe")).ok();
-            if vistos.get(&pid) != Some(&exe) {
+            // Processo morrendo perde o executável: não é um programa novo.
+            let morrendo = exe.is_none() && vistos.contains_key(&pid);
+            if vistos.get(&pid) != Some(&exe) && !morrendo {
                 if let Some(mut p) = ler_processo(pid) {
                     p.nome_do_pai = ler_processo(p.pai).map(|pai| pai.nome);
                     avaliador.avaliar(&p, &politica, &contexto, inicio);

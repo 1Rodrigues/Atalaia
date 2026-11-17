@@ -304,6 +304,16 @@ class Banca:
             shutil.copy2(self.ator_exe, destino)
         return destino
 
+    def pasta_neutra(self) -> Path:
+        """Pasta fora do perfil e fora da pasta Pública, onde um programa "instalado" ficaria."""
+        if not WINDOWS:
+            pasta = self.pasta / "programas"
+        else:
+            pasta = Path(os.environ.get("SystemDrive", "C:") + "\\") / "AtalaiaBancaProgramas"
+        pasta.mkdir(parents=True, exist_ok=True)
+        self.neutra = pasta
+        return pasta
+
     def abrir(self, linha: str, pasta: Path | None = None) -> Processo:
         processo = self.aluno.iniciar(linha, pasta)
         self.abertos.append(processo)
@@ -380,8 +390,8 @@ class Banca:
         escolhidos = [c for c in CASOS
                       if (c.so == "todos" or c.so == ("windows" if WINDOWS else "linux"))
                       or self.opcoes.todos]
-        if self.opcoes.grupos:
-            grupos = set(self.opcoes.grupos.split(","))
+        if (self.opcoes.grupos or "").strip():
+            grupos = {g.strip() for g in self.opcoes.grupos.split(",") if g.strip()}
             escolhidos = [c for c in escolhidos if c.grupo in grupos or c.codigo in grupos]
         try:
             self.subir_painel()
@@ -415,6 +425,9 @@ class Banca:
             if self.painel:
                 self.painel.terminate()
             shutil.rmtree(self.pasta, ignore_errors=True)
+            for sobra in (getattr(self, "neutra", None), self.aluno.publica if WINDOWS else None):
+                if sobra:
+                    shutil.rmtree(sobra, ignore_errors=True)
         reprovados = [c for c in escolhidos if c.situacao in ("reprovado", "erro")]
         return 1 if reprovados or getattr(self, "erro_geral", None) else 0
 
