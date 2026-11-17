@@ -63,6 +63,11 @@ fn principal() -> Result<(), String> {
 }
 
 fn main() {
+    // Qualquer falha interna fica anotada antes de o processo cair (o serviço é reerguido).
+    std::panic::set_hook(Box::new(|falha| {
+        estado::registrar(&format!("FALHA INTERNA em {}: {falha}",
+                                   std::thread::current().name().unwrap_or("?")));
+    }));
     if let Err(erro) = principal() {
         eprintln!("atalaia-agente: {erro}");
         std::process::exit(1);

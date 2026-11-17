@@ -97,6 +97,20 @@ pub fn configurar(codigo: &str, painel: Option<&str>) -> Result<Config, String> 
     Config::carregar()
 }
 
+// --- Registro de diagnóstico ---------------------------------------------------------------
+
+/// Anota uma linha no registro de diagnóstico do agente (`agente.log`, na pasta de dados).
+/// Só fatos do próprio agente: partidas, paradas e falhas. Nada sobre o estudante.
+pub fn registrar(mensagem: &str) {
+    let arquivo = pasta().join("agente.log");
+    if fs::metadata(&arquivo).map_or(false, |m| m.len() > 512 * 1024) {
+        let _ = fs::rename(&arquivo, pasta().join("agente.log.1"));
+    }
+    if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(&arquivo) {
+        let _ = writeln!(f, "{:.3} [{}] {}", relogio(), std::process::id(), mensagem);
+    }
+}
+
 // --- Bilhete da sessão -------------------------------------------------------------------
 
 /// Sessão em curso gravada no disco: (sessão, desvio do relógio). Bilhete vencido é apagado.

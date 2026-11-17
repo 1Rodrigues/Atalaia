@@ -112,10 +112,12 @@ impl Nucleo {
                 &format!("Monitoramento iniciado ({}, agente {VERSAO})", plataforma::descricao_do_sistema()),
                 json!({"usuario": plataforma::usuario_logado(), "agente": VERSAO}));
         }
+        estado::registrar(&format!("sessão {id} {} nesta máquina", if retomada { "retomada" } else { "iniciada" }));
         let mut detectores = plataforma::detectores();
         let mut ligados = Vec::new();
         for mut detector in detectores.drain(..) {
             let contexto = Contexto { emissor: emissor.clone(), politica: politica.clone(), parar: parar.clone(), retomada };
+            estado::registrar(&format!("ligando o detector de {}", detector.nome()));
             match detector.iniciar(contexto) {
                 Ok(()) => ligados.push(detector),
                 // Um detector com defeito não derruba os outros.
@@ -146,7 +148,7 @@ impl Nucleo {
         let ativa = self.iniciar(&sessao, true);
         if let Some(pulso) = pulso {
             let parado = relogio() - pulso["ts"].as_f64().unwrap_or_else(relogio);
-            if parado > 4.0 {
+            if parado > 1.5 {
                 let reiniciou = (plataforma::ligado_em() - pulso["ligado_em"].as_f64().unwrap_or(0.0)).abs() > 30.0;
                 let ordem = pulso["motivo"].as_str().unwrap_or("");
                 let (motivo, frase) = match (reiniciou, ordem) {
@@ -243,6 +245,7 @@ impl Nucleo {
     /// do Windows usa isso para avisar o gerenciador de serviços).
     pub fn rodar(self: &Arc<Nucleo>) -> Result<(), String> {
         let canal = Canal::novo(self.cfg.clone(), self.fila.clone(), self.parar.clone())?;
+        estado::registrar(&format!("núcleo {VERSAO} no ar ({})", plataforma::descricao_do_sistema()));
         self.conferir_retomada();
         estado::carimbar_pulso("nucleo", None);
         let eu = self.clone();
@@ -251,6 +254,7 @@ impl Nucleo {
         self.ronda();
         // Parada ordenada: registra o motivo, dá ao canal a chance de entregar e se despedir.
         let motivo = self.motivo_parada.lock().unwrap().clone();
+        estado::registrar(&format!("núcleo parando: {motivo}"));
         self.emitir("agente_parando", ALERTA, &format!("Agente está saindo do ar: {}",
             if motivo.is_empty() { "parada pedida" } else { &motivo }), json!({}));
         let _ = linha.join();
