@@ -1,0 +1,91 @@
+name: banca simulada
+
+# Compila o agente e roda a banca (bench/banca) num Windows de verdade, com o agente instalado
+# como serviço e as tentativas feitas por uma conta comum. O resultado vai para a branch
+# "banca/resultados", numa pasta com o nome da branch testada.
+
+on:
+  push:
+    branches: [develop, "feature/**"]
+    paths: ["agente/**", "bench/banca/**", "atalaia/**", ".github/workflows/banca.yml"]
+  workflow_dispatch:
+    inputs:
+      grupos:
+        description: "Grupos ou códigos de casos, separados por vírgula (vazio = todos)"
+        required: false
+
+concurrency:
+  group: banca-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  banca:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            agente/target
+            bench/banca/ator/target
+          key: banca-${{ runner.os }}-${{ hashFiles('agente/Cargo.lock') }}
+      - name: Dependências do painel
+        run: pip install -e .
+      - name: Testes de unidade do agente
+        run: cargo test --release --manifest-path agente/Cargo.toml
+      - name: Compila o agente e o programa-ator
+        run: |
+          cargo build --release --manifest-path agente/Cargo.toml
+          cargo build --release --manifest-path bench/banca/ator/Cargo.toml
+      - name: Ambiente
+        shell: cmd
+        run: |
+          ver
+          whoami /groups | findstr /i "S-1-5-32-544 S-1-16"
+          query session
+          dir /b "%ProgramFiles%\Google\Chrome\Application\chrome.exe" "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" "%ProgramFiles%\Mozilla Firefox\firefox.exe"
+          exit /b 0
+      - name: Banca
+        id: banca
+        continue-on-error: true
+        shell: cmd
+        run: python bench\banca\banca.py --agente agente\target\release\atalaia-agente.exe --ator bench\banca\ator\target\release\banca-ator.exe --saida resultado-banca --grupos "${{ github.event.inputs.grupos }}"
+      - name: Publica o resultado na branch banca/resultados
+        if: always()
+        shell: bash
+        run: |
+          pasta="$(echo "${GITHUB_REF_NAME}" | tr '/' '-')"
+          git config user.name "banca"
+          git config user.email "banca@users.noreply.github.com"
+          if git fetch origin banca/resultados 2>/dev/null; then
+            git worktree add ../publicar FETCH_HEAD
+            git -C ../publicar checkout -B banca/resultados
+          else
+            git worktree add --detach ../publicar
+            git -C ../publicar checkout --orphan banca/resultados
+            git -C ../publicar rm -rfq .
+          fi
+          mkdir -p "../publicar/${pasta}"
+          cp -r resultado-banca/. "../publicar/${pasta}/" 2>/dev/null || echo "a banca não gerou resultado" > "../publicar/${pasta}/ERRO.txt"
+          echo "${GITHUB_SHA}" > "../publicar/${pasta}/commit.txt"
+          git -C ../publicar add -A
+          git -C ../publicar commit -q -m "experimentos: resultado da banca para ${GITHUB_REF_NAME} (${GITHUB_SHA::8})"
+          git -C ../publicar push origin HEAD:banca/resultados
+      - name: Resumo
+        if: always()
+        shell: bash
+        run: cat resultado-banca/RESULTADOS.md >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Falha se algum caso reprovou
+        if: steps.banca.outcome == 'failure'
+        run: exit 1
