@@ -33,7 +33,6 @@ pub struct Politica {
     pub extensoes: Vec<(String, String)>,
     pub palavras_janela: Vec<String>,
     pub encerrar_processos: bool,
-    pub bruta: Value,
 }
 
 // ------------------------------------------------------------------ padrões do painel
@@ -272,7 +271,6 @@ impl Politica {
             extensoes,
             palavras_janela: palavras,
             encerrar_processos: valor["encerrar_processos"].as_bool().unwrap_or(false),
-            bruta: valor.clone(),
         }
     }
 
@@ -341,6 +339,7 @@ impl Politica {
     }
 
     /// Palavra da lista presente no título de uma janela, se houver.
+    #[cfg(test)]
     pub fn palavra_no_titulo(&self, titulo: &str) -> Option<String> {
         palavra_em(titulo, &self.palavras_janela)
     }

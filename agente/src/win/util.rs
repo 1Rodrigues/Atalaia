@@ -1,6 +1,5 @@
 //! Miudezas da API do Windows: textos em UTF-16, alças que se fecham sozinhas, registro.
 
-use std::ffi::c_void;
 use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, HANDLE, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::System::Registry::{RegCloseKey, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_LOCAL_MACHINE, KEY_READ};
 
