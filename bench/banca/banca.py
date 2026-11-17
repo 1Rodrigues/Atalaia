@@ -100,7 +100,12 @@ class Banca:
         self.agente_exe = Path(opcoes.agente).resolve()
         self.ator_exe = Path(opcoes.ator).resolve() if opcoes.ator else None
         self.pasta = Path(tempfile.mkdtemp(prefix="atalaia-banca-"))
-        self.aluno = Aluno()
+        # No Linux (desenvolvimento) o "aluno" ganha uma casa temporária: a banca nunca escreve no
+        # perfil de verdade de quem a roda, e o agente só enxerga essa casa.
+        self.aluno = Aluno() if WINDOWS else Aluno(pasta_publica=self.pasta / "publica")
+        if not WINDOWS:
+            self.aluno.perfil = self.pasta / "casa"
+            self.aluno.perfil.mkdir(parents=True, exist_ok=True)
         self.porta_interface = porta_livre()
         self.porta_agentes = porta_livre()
         self.painel: subprocess.Popen | None = None
@@ -199,7 +204,7 @@ class Banca:
             self.instalado = True
         else:
             dados = self.pasta / "agente"
-            ambiente = dict(os.environ, ATALAIA_DADOS=str(dados))
+            ambiente = dict(os.environ, ATALAIA_DADOS=str(dados), HOME=str(self.aluno.perfil))
             subprocess.run([str(self.agente_exe), "configurar", "--codigo", self.codigo,
                             "--painel", destino], check=True, env=ambiente)
             registro = open(self.pasta / "agente.log", "w", encoding="utf-8")
@@ -409,6 +414,7 @@ class Banca:
                 self.cabo.fechar()
             if self.painel:
                 self.painel.terminate()
+            shutil.rmtree(self.pasta, ignore_errors=True)
         reprovados = [c for c in escolhidos if c.situacao in ("reprovado", "erro")]
         return 1 if reprovados or getattr(self, "erro_geral", None) else 0
 
