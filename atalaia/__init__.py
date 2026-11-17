@@ -5,4 +5,4 @@ painel do professor, e cada computador do laboratório tem um pequeno
 agente que avisa a torre quando algo fora do combinado acontece.
 """
 
-__version__ = "1.0.0"
+__version__ = "0.1.0"
