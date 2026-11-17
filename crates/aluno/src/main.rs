@@ -1,8 +1,498 @@
+//! App do aluno do Atalaia (mock). Nada aqui monitora, bloqueia ou acessa a rede:
+//! os estados que viriam do professor são disparados pelo painel de demonstração (Ctrl+Shift+D).
+//!
+//! Cenas para inspeção visual: `ATALAIA_CENA=<nome>` (ver `cena.rs`), `ATALAIA_TEMA=claro|escuro`
+//! e `ATALAIA_MATRICULA=<matrícula>` para trocar o aluno usado nas cenas.
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 #[path = "../../../ui/janela.rs"]
 #[allow(dead_code)]
 mod janela;
+mod cena;
+mod geometria;
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use atalaia_core::{Aluno, Turma, suap};
+use chrono::Local;
+use slint::{ComponentHandle, Timer, TimerMode};
+
 slint::include_modules!();
 
-fn main() {
-    App::new().unwrap().run().unwrap();
+/// Tamanho de uma matrícula do SUAP (simulado).
+const DIGITOS_MATRICULA: usize = 14;
+const PC: &str = "LAB03-PC14";
+const SITE_BLOQUEADO: &str = "chatgpt.com";
+const MENSAGEM: &str = "Faltam 15 minutos. Salvem o projeto e confiram o nome do pacote antes de enviar.";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Modo {
+    Entrada,
+    Pilula,
+    Bloqueada,
+    TransmissaoCheia,
+    TransmissaoJanela,
+    Encerrada,
+}
+
+impl Modo {
+    fn nome(self) -> &'static str {
+        match self {
+            Modo::Entrada => "entrada",
+            Modo::Pilula => "pilula",
+            Modo::Bloqueada => "bloqueada",
+            Modo::TransmissaoCheia => "transmissao-cheia",
+            Modo::TransmissaoJanela => "transmissao-janela",
+            Modo::Encerrada => "encerrada",
+        }
+    }
+
+    pub fn tela_cheia(self) -> bool {
+        matches!(self, Modo::Bloqueada | Modo::TransmissaoCheia)
+    }
+}
+
+/// Estado do app. Tudo em memória.
+pub struct Ctx {
+    app: slint::Weak<App>,
+    modo: Cell<Modo>,
+    /// Aluno encontrado pela matrícula (ainda não necessariamente confirmado).
+    achado: RefCell<Option<(Aluno, Turma)>>,
+    /// Início da avaliação e segundos já decorridos antes dele (usado pelas cenas).
+    inicio: Cell<Option<Instant>>,
+    decorrido_base: Cell<u64>,
+    expandida: Cell<bool>,
+    /// Expansão presa por um aviso/mensagem: o hover não recolhe.
+    fixada: Cell<bool>,
+    demo: Cell<bool>,
+    maximizada: Cell<bool>,
+    t_relogio: Timer,
+    t_expandir: Timer,
+    t_recolher: Timer,
+    t_encolher: Timer,
+    t_aviso: Timer,
+    t_acao: Timer,
+    t_geometria: Timer,
+    /// Passos adiados de `geometria::aplicar` (tela cheia, tamanho inicial).
+    pub(crate) t_janela: Timer,
+}
+
+impl Ctx {
+    fn app(&self) -> App {
+        self.app.unwrap()
+    }
+
+    // ------------------------------------------------------------ Entrada
+
+    /// Valida enquanto o aluno digita: só consulta quando a matrícula está completa.
+    fn validar(&self, texto: &str) {
+        let app = self.app();
+        let texto = texto.trim();
+        let so_digitos = texto.chars().all(|c| c.is_ascii_digit());
+        if so_digitos && texto.len() < DIGITOS_MATRICULA {
+            app.set_busca(0);
+            return;
+        }
+        match suap::buscar_aluno(texto) {
+            Some((aluno, turma)) => {
+                self.preencher_aluno(&aluno, &turma);
+                *self.achado.borrow_mut() = Some((aluno, turma));
+                app.set_busca(1);
+            }
+            None => app.set_busca(2),
+        }
+    }
+
+    fn preencher_aluno(&self, aluno: &Aluno, turma: &Turma) {
+        let app = self.app();
+        app.set_nome(aluno.nome.as_str().into());
+        app.set_nome_curto(aluno.nome_curto().into());
+        app.set_iniciais(aluno.iniciais().into());
+        app.set_cor_avatar(janela::cor_avatar(aluno.matiz));
+        app.set_matricula_aluno(aluno.matricula.as_str().into());
+        app.set_disciplina(turma.disciplina.as_str().into());
+        app.set_sigla(turma.sigla.as_str().into());
+        app.set_curso_turma(format!("{} · {}", aluno.curso, turma.codigo).into());
+        let primeiro = turma.professor.split_whitespace().next().unwrap_or_default();
+        app.set_professor(format!("Prof. {primeiro}").into());
+    }
+
+    /// Garante que existe um aluno e uma avaliação em andamento (o painel de demonstração
+    /// pode ser aberto antes da entrada).
+    fn garantir_sessao(&self) {
+        if self.achado.borrow().is_none() {
+            let turma = suap::turmas_de_hoje().remove(0);
+            let aluno = turma.alunos[0].clone();
+            self.preencher_aluno(&aluno, &turma);
+            *self.achado.borrow_mut() = Some((aluno, turma));
+        }
+        if self.inicio.get().is_none() {
+            self.iniciar_sessao(0);
+        }
+    }
+
+    /// Começa a contar a avaliação. `ja_decorrido` simula uma sessão em andamento (cenas).
+    pub fn iniciar_sessao(&self, ja_decorrido: u64) {
+        let app = self.app();
+        self.inicio.set(Some(Instant::now()));
+        self.decorrido_base.set(ja_decorrido);
+        let comecou = Local::now() - chrono::Duration::seconds(ja_decorrido as i64);
+        app.set_inicio(comecou.format("%H:%M").to_string().into());
+        app.set_segundos(ja_decorrido as i32);
+    }
+
+    fn segundos(&self) -> u64 {
+        self.decorrido_base.get() + self.inicio.get().map_or(0, |i| i.elapsed().as_secs())
+    }
+
+    fn tique(&self) {
+        if self.modo.get() != Modo::Encerrada && self.inicio.get().is_some() {
+            self.app().set_segundos(self.segundos() as i32);
+        }
+    }
+
+    // ------------------------------------------------------------ Modos de janela
+
+    pub fn mudar_modo(self: &Rc<Self>, modo: Modo) {
+        let app = self.app();
+        let anterior = self.modo.replace(modo);
+        for t in [&self.t_expandir, &self.t_recolher, &self.t_encolher, &self.t_aviso, &self.t_geometria] {
+            t.stop();
+        }
+        self.expandida.set(false);
+        self.fixada.set(false);
+        self.demo.set(false);
+        // Sai de tela cheia/maximizada pelo nosso próprio estado: em Wayland o compositor
+        // pode reportar "maximizada" para janelas flutuantes e desfazer isso alterna o estado.
+        if anterior.tela_cheia() && !modo.tela_cheia() {
+            app.window().set_fullscreen(false);
+        }
+        if self.maximizada.replace(false) {
+            app.window().set_maximized(false);
+        }
+        app.set_demo_aberto(false);
+        app.set_maximizada(false);
+        app.set_pilula_expandida(false);
+        app.set_pilula_alerta(false);
+        app.set_pilula_visao(0);
+        if !modo.tela_cheia() {
+            // Em tela cheia, a troca de tela acontece junto com a janela (ver `geometria`).
+            app.set_tela(modo.nome().into());
+        }
+        geometria::aplicar(self, true);
+        if anterior.tela_cheia() && !modo.tela_cheia() {
+            // Alguns gerenciadores restauram o tamanho antigo ao sair da tela cheia: reaplica.
+            let ctx = self.clone();
+            self.t_geometria.start(TimerMode::SingleShot, Duration::from_millis(160), move || {
+                geometria::aplicar(&ctx, true);
+            });
+        }
+        app.invoke_focar();
+    }
+
+    // ------------------------------------------------------------ Pílula
+
+    /// Expande o cartão: primeiro a janela cresce, depois o conteúdo anima dentro dela.
+    fn expandir(self: &Rc<Self>, fixar: bool) {
+        self.t_recolher.stop();
+        self.t_encolher.stop();
+        if fixar {
+            self.fixada.set(true);
+        }
+        let ja_expandida = self.expandida.replace(true);
+        geometria::aplicar(self, false);
+        if !ja_expandida {
+            let ctx = self.clone();
+            self.t_expandir.start(TimerMode::SingleShot, Duration::from_millis(30), move || {
+                if ctx.expandida.get() {
+                    ctx.app().set_pilula_expandida(true);
+                }
+            });
+        }
+    }
+
+    /// Recolhe: o conteúdo anima de volta e só então a janela encolhe.
+    fn recolher(self: &Rc<Self>) {
+        self.t_expandir.stop();
+        self.t_aviso.stop();
+        self.fixada.set(false);
+        self.expandida.set(false);
+        let app = self.app();
+        app.set_pilula_expandida(false);
+        app.set_pilula_alerta(false);
+        let ctx = self.clone();
+        self.t_encolher.start(TimerMode::SingleShot, Duration::from_millis(560), move || {
+            if !ctx.expandida.get() && ctx.modo.get() == Modo::Pilula {
+                ctx.app().set_pilula_visao(0);
+                geometria::aplicar(&ctx, false);
+            }
+        });
+    }
+
+    fn hover(self: &Rc<Self>, dentro: bool) {
+        if self.modo.get() != Modo::Pilula || self.demo.get() || self.fixada.get() {
+            return;
+        }
+        if dentro {
+            if !self.expandida.get() {
+                self.app().set_pilula_visao(0);
+            }
+            self.expandir(false);
+        } else if self.expandida.get() {
+            // Pequena folga para o ponteiro sair e voltar sem o cartão piscar.
+            let ctx = self.clone();
+            self.t_recolher.start(TimerMode::SingleShot, Duration::from_millis(220), move || {
+                if !ctx.fixada.get() {
+                    ctx.recolher();
+                }
+            });
+        }
+    }
+
+    fn site_bloqueado(self: &Rc<Self>) {
+        let app = self.app();
+        app.set_site(SITE_BLOQUEADO.into());
+        app.set_pilula_visao(1);
+        app.set_pilula_alerta(true);
+        self.expandir(true);
+        let ctx = self.clone();
+        self.t_aviso.start(TimerMode::SingleShot, Duration::from_secs(5), move || ctx.recolher());
+    }
+
+    fn mensagem(self: &Rc<Self>) {
+        let app = self.app();
+        self.t_aviso.stop();
+        app.set_pilula_alerta(false);
+        app.set_mensagem(MENSAGEM.into());
+        app.set_pilula_visao(2);
+        self.expandir(true);
+    }
+
+    // ------------------------------------------------------------ Demonstração
+
+    fn alternar_demo(self: &Rc<Self>) {
+        let abrir = !self.demo.get();
+        self.demo.set(abrir);
+        let app = self.app();
+        if self.modo.get() == Modo::Pilula {
+            self.t_recolher.stop();
+            self.t_encolher.stop();
+            if abrir {
+                // O painel abre abaixo da pílula recolhida.
+                self.t_expandir.stop();
+                self.t_aviso.stop();
+                self.fixada.set(false);
+                self.expandida.set(false);
+                app.set_pilula_expandida(false);
+                app.set_pilula_alerta(false);
+                geometria::aplicar(self, false);
+                app.set_demo_aberto(true);
+            } else {
+                app.set_demo_aberto(false);
+                let ctx = self.clone();
+                self.t_encolher.start(TimerMode::SingleShot, Duration::from_millis(200), move || {
+                    ctx.app().set_pilula_visao(0);
+                    geometria::aplicar(&ctx, false);
+                });
+            }
+        } else {
+            app.set_demo_aberto(abrir);
+        }
+        app.invoke_focar();
+    }
+
+    /// Dispara um estado "vindo do professor".
+    pub fn acionar(self: &Rc<Self>, acao: &str) {
+        self.garantir_sessao();
+        let estava_aberto = self.demo.replace(false);
+        self.app().set_demo_aberto(false);
+        // Na pílula, espera o painel sair antes de mexer na janela.
+        let espera = if estava_aberto && self.modo.get() == Modo::Pilula { 180 } else { 0 };
+        let ctx = self.clone();
+        let acao = acao.to_string();
+        self.t_acao.start(TimerMode::SingleShot, Duration::from_millis(espera), move || ctx.executar(&acao));
+    }
+
+    fn executar(self: &Rc<Self>, acao: &str) {
+        match acao {
+            "site" | "mensagem" => {
+                if self.modo.get() != Modo::Pilula {
+                    self.mudar_modo(Modo::Pilula);
+                }
+                if acao == "site" { self.site_bloqueado() } else { self.mensagem() }
+            }
+            "bloqueada" => self.mudar_modo(Modo::Bloqueada),
+            "transmissao-cheia" => self.mudar_modo(Modo::TransmissaoCheia),
+            "transmissao-janela" => self.mudar_modo(Modo::TransmissaoJanela),
+            "encerrada" => {
+                let app = self.app();
+                app.set_segundos(self.segundos() as i32);
+                app.set_fim(Local::now().format("%H:%M").to_string().into());
+                self.mudar_modo(Modo::Encerrada);
+            }
+            _ => {
+                if self.modo.get() == Modo::Encerrada {
+                    // "Voltar ao normal" depois de encerrar recomeça a avaliação simulada.
+                    self.iniciar_sessao(0);
+                }
+                self.mudar_modo(Modo::Pilula);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ Janela
+
+    /// Fechar: a pílula e as telas bloqueadas não fecham; a janela de transmissão volta à pílula.
+    fn fechar(self: &Rc<Self>) {
+        match self.modo.get() {
+            Modo::Entrada | Modo::Encerrada => janela::fechar(self.app().window()),
+            Modo::TransmissaoJanela => self.mudar_modo(Modo::Pilula),
+            Modo::Pilula | Modo::Bloqueada | Modo::TransmissaoCheia => {}
+        }
+    }
+}
+
+fn main() -> Result<(), slint::PlatformError> {
+    let app = App::new()?;
+
+    match std::env::var("ATALAIA_TEMA").as_deref() {
+        Ok("claro") => app.global::<Theme>().set_dark(false),
+        Ok("escuro") => app.global::<Theme>().set_dark(true),
+        _ => {}
+    }
+    app.set_laboratorio(suap::LABORATORIO.into());
+    app.set_pc(PC.into());
+    app.set_fonte_mono(if cfg!(windows) { "Consolas" } else { "monospace" }.into());
+
+    let ctx = Rc::new(Ctx {
+        app: app.as_weak(),
+        modo: Cell::new(Modo::Entrada),
+        achado: RefCell::new(None),
+        inicio: Cell::new(None),
+        decorrido_base: Cell::new(0),
+        expandida: Cell::new(false),
+        fixada: Cell::new(false),
+        demo: Cell::new(false),
+        maximizada: Cell::new(false),
+        t_relogio: Timer::default(),
+        t_expandir: Timer::default(),
+        t_recolher: Timer::default(),
+        t_encolher: Timer::default(),
+        t_aviso: Timer::default(),
+        t_acao: Timer::default(),
+        t_geometria: Timer::default(),
+        t_janela: Timer::default(),
+    });
+
+    // Entrada
+    app.on_matricula_editada({
+        let ctx = ctx.clone();
+        move |t| ctx.validar(&t)
+    });
+    app.on_sou_eu({
+        let ctx = ctx.clone();
+        move || {
+            ctx.app().set_passo(1);
+            ctx.app().invoke_focar();
+        }
+    });
+    app.on_nao_sou_eu({
+        let ctx = ctx.clone();
+        move || {
+            let app = ctx.app();
+            app.set_matricula("".into());
+            app.set_busca(0);
+            app.invoke_focar();
+        }
+    });
+    app.on_voltar({
+        let ctx = ctx.clone();
+        move || {
+            ctx.app().set_passo(0);
+            ctx.app().invoke_focar();
+        }
+    });
+    app.on_ciente({
+        let ctx = ctx.clone();
+        move || {
+            ctx.iniciar_sessao(0);
+            ctx.mudar_modo(Modo::Pilula);
+        }
+    });
+
+    // Pílula e demonstração
+    app.on_pilula_hover({
+        let ctx = ctx.clone();
+        move |h| ctx.hover(h)
+    });
+    app.on_mensagem_ok({
+        let ctx = ctx.clone();
+        move || ctx.recolher()
+    });
+    app.on_alternar_demo({
+        let ctx = ctx.clone();
+        move || ctx.alternar_demo()
+    });
+    app.on_demo({
+        let ctx = ctx.clone();
+        move |a| ctx.acionar(&a)
+    });
+
+    // Janela sem moldura
+    app.on_arrastar({
+        let ctx = ctx.clone();
+        move || janela::arrastar(ctx.app().window())
+    });
+    app.on_minimizar({
+        let ctx = ctx.clone();
+        move || janela::minimizar(ctx.app().window())
+    });
+    app.on_maximizar({
+        let ctx = ctx.clone();
+        move || {
+            let app = ctx.app();
+            janela::alternar_maximizar(app.window());
+            let max = !ctx.maximizada.get();
+            ctx.maximizada.set(max);
+            app.set_maximizada(max);
+        }
+    });
+    app.on_fechar({
+        let ctx = ctx.clone();
+        move || ctx.fechar()
+    });
+    app.on_redimensionar({
+        let ctx = ctx.clone();
+        move |d| geometria::redimensionar(ctx.app().window(), &d)
+    });
+    app.window().on_close_requested({
+        let ctx = ctx.clone();
+        move || match ctx.modo.get() {
+            Modo::Entrada | Modo::Encerrada => slint::CloseRequestResponse::HideWindow,
+            Modo::TransmissaoJanela => {
+                ctx.mudar_modo(Modo::Pilula);
+                slint::CloseRequestResponse::KeepWindowShown
+            }
+            _ => slint::CloseRequestResponse::KeepWindowShown,
+        }
+    });
+
+    // Cronômetro: recalcula a partir do relógio monotônico (não acumula atraso).
+    ctx.t_relogio.start(TimerMode::Repeated, Duration::from_millis(250), {
+        let ctx = ctx.clone();
+        move || ctx.tique()
+    });
+
+    app.show()?;
+    geometria::aplicar(&ctx, true);
+    app.invoke_focar();
+    if let Ok(nome) = std::env::var("ATALAIA_CENA") {
+        // Depois do primeiro quadro, para a janela já existir quando a cena a redimensiona.
+        let ctx = ctx.clone();
+        Timer::single_shot(Duration::from_millis(200), move || cena::aplicar(&ctx, &nome));
+    }
+    slint::run_event_loop()
 }

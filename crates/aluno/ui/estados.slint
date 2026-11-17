@@ -1,0 +1,150 @@
+// Estados de tela inteira: tela bloqueada e avaliação encerrada.
+
+import { Theme, Icons, Icon, Button } from "components.slint";
+import { LinhaSessao, Relogio } from "comum.slint";
+
+export component Bloqueada inherits Rectangle {
+    in property <string> professor;
+    in property <string> sigla;
+    in property <int> segundos;
+    private property <float> t: 0;
+    animate t { duration: 400ms; easing: ease-out-quart; }
+    init => { t = 1; }
+    background: Theme.bg;
+    TouchArea { } // engole cliques: a tela está bloqueada
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 0;
+        opacity: root.t;
+        y: (1 - root.t) * 10px;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 104px;
+                height: 104px;
+                border-radius: 52px;
+                background: Theme.surface-2;
+                Icon { source: Icons.lock; tint: Theme.fg; width: 44px; height: 44px; }
+            }
+        }
+        Rectangle { height: 34px; }
+        Text {
+            text: "Atenção ao professor";
+            color: Theme.fg;
+            font-family: Theme.font-display;
+            font-size: 44px;
+            font-weight: 660;
+            letter-spacing: -1.4px;
+            horizontal-alignment: center;
+        }
+        Rectangle { height: 10px; }
+        Text {
+            text: "Sua tela foi bloqueada por " + root.professor;
+            color: Theme.fg-2;
+            font-size: 17px;
+            horizontal-alignment: center;
+        }
+        Rectangle { height: 8px; }
+        Text {
+            text: "Ela volta ao normal assim que o professor liberar.";
+            color: Theme.fg-3;
+            font-size: Theme.fs-body;
+            horizontal-alignment: center;
+        }
+    }
+
+    Rectangle {
+        x: (root.width - self.width) / 2;
+        y: root.height - self.height - 36px;
+        width: linha.preferred-width;
+        height: 34px;
+        border-radius: 17px;
+        background: Theme.surface-2;
+        opacity: root.t;
+        linha := LinhaSessao {
+            padding-left: 14px;
+            padding-right: 15px;
+            sigla: root.sigla;
+            segundos: root.segundos;
+        }
+    }
+}
+
+component Fato inherits HorizontalLayout {
+    in property <string> rotulo;
+    in property <string> valor;
+    height: 20px;
+    Text { text: root.rotulo; color: Theme.fg-2; font-size: Theme.fs-body; vertical-alignment: center; }
+    Text { text: root.valor; color: Theme.fg; font-size: Theme.fs-body; font-weight: 550; horizontal-alignment: right; vertical-alignment: center; overflow: elide; }
+}
+
+export component Encerrada inherits Rectangle {
+    in property <string> nome;
+    in property <string> disciplina;
+    in property <string> inicio;
+    in property <string> fim;
+    in property <int> segundos;
+    callback fechar();
+    private property <float> t: 0;
+    animate t { duration: 300ms; easing: ease-out-quart; }
+    init => { t = 1; }
+
+    VerticalLayout {
+        padding-left: 28px;
+        padding-right: 28px;
+        padding-top: 14px;
+        padding-bottom: 24px;
+        spacing: 0;
+        opacity: root.t;
+        y: (1 - root.t) * 8px;
+
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 56px;
+                height: 56px;
+                border-radius: 28px;
+                background: Theme.accent-soft;
+                Icon { source: Icons.check; tint: Theme.accent; width: 28px; height: 28px; }
+            }
+        }
+        Rectangle { height: 16px; }
+        Text {
+            text: "Avaliação encerrada";
+            color: Theme.fg;
+            font-family: Theme.font-display;
+            font-size: 26px;
+            font-weight: 650;
+            letter-spacing: -0.6px;
+            horizontal-alignment: center;
+        }
+        Rectangle { height: 5px; }
+        Text { text: "Monitoramento desligado"; color: Theme.fg-2; font-size: Theme.fs-body; horizontal-alignment: center; }
+        Rectangle { height: 26px; }
+
+        Rectangle {
+            border-radius: Theme.r-panel;
+            background: Theme.surface-2;
+            height: resumo.preferred-height;
+            resumo := VerticalLayout {
+                padding: 16px;
+                spacing: 12px;
+                HorizontalLayout {
+                    Text { text: "Duração"; color: Theme.fg-2; font-size: Theme.fs-body; vertical-alignment: center; }
+                    Rectangle { horizontal-stretch: 1; }
+                    Relogio { segundos: root.segundos; tamanho: 22px; peso: 650; cor: Theme.fg; }
+                }
+                Rectangle { height: 1px; }
+                Fato { rotulo: "Aluno"; valor: root.nome; }
+                Fato { rotulo: "Disciplina"; valor: root.disciplina; }
+                Fato { rotulo: "Horário"; valor: root.inicio + " – " + root.fim; }
+            }
+        }
+
+        Rectangle { vertical-stretch: 1; min-height: 14px; }
+        Text { text: "Pode fechar esta janela"; color: Theme.fg-3; font-size: Theme.fs-small; horizontal-alignment: center; }
+        Rectangle { height: 12px; }
+        Button { text: "Fechar"; kind: "primary"; clicked => { root.fechar(); } }
+    }
+}

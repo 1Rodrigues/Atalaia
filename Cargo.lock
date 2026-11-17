@@ -400,6 +400,7 @@ name = "atalaia"
 version = "0.1.0"
 dependencies = [
  "atalaia-core",
+ "chrono",
  "slint",
  "slint-build",
 ]
@@ -409,6 +410,7 @@ name = "atalaia-aluno"
 version = "0.1.0"
 dependencies = [
  "atalaia-core",
+ "chrono",
  "slint",
  "slint-build",
 ]

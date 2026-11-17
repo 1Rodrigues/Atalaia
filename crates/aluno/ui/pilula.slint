@@ -1,0 +1,194 @@
+// Pílula sempre no topo: estado principal durante a avaliação.
+// Recolhida: "● Monitorado · POO · 00:42:13". Expande (spring com leve bounce) em um cartão.
+// A janela é redimensionada pelo Rust antes de expandir e depois de recolher.
+
+import { Theme, Icons, Icon, Avatar, Button } from "components.slint";
+import { LinhaSessao, IconeSuave } from "comum.slint";
+
+export component Pilula inherits Rectangle {
+    in property <bool> expandida;
+    /// Conteúdo do cartão: 0 dados da sessão, 1 site bloqueado, 2 mensagem do professor.
+    in property <int> visao;
+    in property <bool> alerta;
+    in property <int> segundos;
+    in property <string> sigla;
+    in property <string> nome;
+    in property <string> matricula;
+    in property <string> iniciais;
+    in property <color> cor-avatar;
+    in property <string> pc;
+    in property <string> inicio;
+    in property <string> professor;
+    in property <string> mensagem;
+    in property <string> site;
+    in property <length> margem: 14px;
+    in property <length> largura-cartao: 316px;
+    /// Altura do cartão expandido para a visão atual (o Rust usa para dimensionar a janela).
+    out property <length> altura-expandida: root.alt-cab
+        + (visao == 1 ? aviso.preferred-height : visao == 2 ? msg.preferred-height : info.preferred-height);
+    callback hover(bool);
+    callback ok();
+
+    private property <length> alt-cab: 36px;
+    private property <length> w: expandida ? largura-cartao : cab.preferred-width;
+    private property <length> h: expandida ? altura-expandida : alt-cab;
+    private property <length> raio: expandida ? 20px : 18px;
+    private property <float> t: expandida ? 1 : 0;
+    animate w, h, raio { duration: 520ms; easing: spring(0.2); }
+    animate t { duration: expandida ? 280ms : 160ms; delay: expandida ? 60ms : 0ms; easing: ease-out-quart; }
+
+    corpo := Rectangle {
+        x: root.width - self.width - root.margem;
+        y: root.margem;
+        width: root.w;
+        height: root.h;
+        border-radius: root.raio;
+        background: Theme.material;
+        drop-shadow-blur: 14px;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-color: Theme.shadow-soft;
+
+        // Reforço de opacidade: a pílula fica sobre qualquer conteúdo, o texto precisa de contraste.
+        Rectangle {
+            border-radius: root.raio;
+            background: Theme.surface;
+            opacity: 0.55;
+        }
+
+        // Lavagem âmbar quando há aviso (crossfade, sem piscar).
+        Rectangle {
+            border-radius: root.raio;
+            background: Theme.warn-soft;
+            opacity: root.alerta ? 1 : 0;
+            animate opacity { duration: Theme.t-base; easing: ease-out; }
+        }
+
+        TouchArea {
+            changed has-hover => { root.hover(self.has-hover); }
+        }
+
+        Rectangle {
+            border-radius: root.raio;
+            clip: true;
+
+            cab := LinhaSessao {
+                x: 0;
+                y: 0;
+                width: self.preferred-width;
+                height: root.alt-cab;
+                padding-left: 14px;
+                padding-right: 15px;
+                rotulo: root.alerta ? "Site bloqueado" : "Monitorado";
+                sigla: root.sigla;
+                segundos: root.segundos;
+                cor-ponto: root.alerta ? Theme.warn : Theme.ok;
+                cor-rotulo: root.alerta ? Theme.warn : Theme.fg;
+            }
+
+            // Conteúdo sempre na largura final: só a "janela" de recorte anima.
+            Rectangle {
+                x: 0;
+                y: root.alt-cab - (1 - root.t) * 6px;
+                width: root.largura-cartao;
+                height: root.altura-expandida - root.alt-cab;
+                opacity: root.t;
+
+                info := VerticalLayout {
+                    visible: root.visao == 0;
+                    padding: 14px;
+                    padding-top: 8px;
+                    spacing: 12px;
+                    alignment: start;
+                    HorizontalLayout {
+                        spacing: 11px;
+                        Avatar { initials: root.iniciais; tint: root.cor-avatar; size: 38px; }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 1px;
+                            Text {
+                                text: root.nome;
+                                color: Theme.fg;
+                                font-size: Theme.fs-title;
+                                font-weight: 620;
+                                letter-spacing: -0.2px;
+                                overflow: elide;
+                            }
+                            Text { text: root.matricula; color: Theme.fg-2; font-size: Theme.fs-small; overflow: elide; }
+                        }
+                    }
+                    Rectangle {
+                        height: 34px;
+                        border-radius: Theme.r-control;
+                        background: Theme.hover;
+                        HorizontalLayout {
+                            padding-left: 11px;
+                            padding-right: 11px;
+                            spacing: 7px;
+                            VerticalLayout { alignment: center; Icon { source: Icons.monitor; width: 14px; height: 14px; tint: Theme.fg-3; } }
+                            Text { text: root.pc; color: Theme.fg-2; font-size: Theme.fs-small; font-weight: 550; vertical-alignment: center; }
+                            Rectangle { horizontal-stretch: 1; }
+                            VerticalLayout { alignment: center; Icon { source: Icons.clock; width: 14px; height: 14px; tint: Theme.fg-3; } }
+                            Text { text: "Iniciada às " + root.inicio; color: Theme.fg-2; font-size: Theme.fs-small; font-weight: 550; vertical-alignment: center; }
+                        }
+                    }
+                    Text {
+                        text: "Ativo só durante a avaliação. Desliga sozinho ao final.";
+                        color: Theme.fg-3;
+                        font-size: Theme.fs-caption;
+                        wrap: word-wrap;
+                    }
+                }
+
+                aviso := VerticalLayout {
+                    visible: root.visao == 1;
+                    padding: 14px;
+                    padding-top: 8px;
+                    alignment: start;
+                    HorizontalLayout {
+                        spacing: 11px;
+                        VerticalLayout {
+                            alignment: start;
+                            IconeSuave { icone: Icons.globe; cor: Theme.warn; fundo: Theme.warn-soft; lado: 34px; }
+                        }
+                        VerticalLayout {
+                            spacing: 3px;
+                            alignment: center;
+                            Text {
+                                text: root.site + " não está permitido.";
+                                color: Theme.fg;
+                                font-size: Theme.fs-body;
+                                font-weight: 600;
+                                wrap: word-wrap;
+                            }
+                            Text { text: "O professor foi notificado."; color: Theme.fg-2; font-size: Theme.fs-small; wrap: word-wrap; }
+                        }
+                    }
+                }
+
+                msg := VerticalLayout {
+                    visible: root.visao == 2;
+                    padding: 14px;
+                    padding-top: 8px;
+                    spacing: 12px;
+                    alignment: start;
+                    HorizontalLayout {
+                        spacing: 11px;
+                        VerticalLayout {
+                            alignment: start;
+                            IconeSuave { icone: Icons.message-square; cor: Theme.info; fundo: Theme.info-soft; lado: 34px; }
+                        }
+                        VerticalLayout {
+                            spacing: 3px;
+                            Text { text: root.professor; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; overflow: elide; }
+                            Text { text: root.mensagem; color: Theme.fg-2; font-size: Theme.fs-body; wrap: word-wrap; }
+                        }
+                    }
+                    HorizontalLayout {
+                        alignment: end;
+                        Button { text: "Ok"; kind: "primary"; compact: true; min-width: 64px; clicked => { root.ok(); } }
+                    }
+                }
+            }
+        }
+    }
+}

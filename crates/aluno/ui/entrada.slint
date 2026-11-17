@@ -1,0 +1,244 @@
+// Entrada do aluno: matrícula (valida enquanto digita) → confirmação → consentimento.
+// Passos deslizam no eixo X: avançar = esquerda, voltar = direita, mesmo caminho na ida e na volta.
+
+import { Theme, Icons, Icon, Avatar, Button, TextField } from "components.slint";
+import { IconeSuave } from "comum.slint";
+
+component ItemMonitorado inherits HorizontalLayout {
+    in property <image> icone;
+    in property <string> titulo;
+    in property <string> detalhe;
+    spacing: 12px;
+    VerticalLayout {
+        alignment: center;
+        IconeSuave { icone: root.icone; lado: 32px; }
+    }
+    VerticalLayout {
+        alignment: center;
+        spacing: 1px;
+        Text { text: root.titulo; color: Theme.fg; font-size: Theme.fs-body; font-weight: 550; overflow: elide; }
+        if root.detalhe != "": Text { text: root.detalhe; color: Theme.fg-2; font-size: Theme.fs-small; overflow: elide; }
+    }
+}
+
+export component Entrada inherits Rectangle {
+    in-out property <string> matricula <=> campo.text;
+    /// 0 matrícula, 1 consentimento.
+    in property <int> passo;
+    /// 0 digitando, 1 encontrado, 2 não encontrado.
+    in property <int> busca;
+    in property <string> laboratorio;
+    in property <string> nome;
+    in property <string> iniciais;
+    in property <color> cor-avatar;
+    in property <string> disciplina;
+    in property <string> curso-turma;
+    callback editada(string);
+    callback sou-eu();
+    callback nao-sou-eu();
+    callback voltar();
+    callback ciente();
+    public function focar-campo() { campo.focus(); }
+
+    private property <float> p: passo;
+    animate p { duration: 280ms; easing: ease-out-quart; }
+    private property <float> achou: busca == 1 ? 1 : 0;
+    animate achou { duration: Theme.t-base; easing: ease-out-quart; }
+    private property <float> nao-achou: busca == 2 ? 1 : 0;
+    animate nao-achou { duration: Theme.t-fast; easing: ease-out-quart; }
+
+    // ------------------------------------------------------------ Passo 0: matrícula
+    Rectangle {
+        x: -root.p * 32px;
+        width: root.width;
+        opacity: 1 - root.p;
+        visible: self.opacity > 0.01;
+
+        VerticalLayout {
+            padding-left: 28px;
+            padding-right: 28px;
+            padding-top: 14px;
+            padding-bottom: 24px;
+            spacing: 0;
+
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 56px;
+                    height: 56px;
+                    border-radius: 17px;
+                    background: Theme.accent-soft;
+                    Icon { source: Icons.shield-check; tint: Theme.accent; width: 28px; height: 28px; }
+                }
+            }
+            Rectangle { height: 16px; }
+            Text {
+                text: "Atalaia";
+                color: Theme.fg;
+                font-family: Theme.font-display;
+                font-size: Theme.fs-display;
+                font-weight: 650;
+                letter-spacing: -0.7px;
+                horizontal-alignment: center;
+            }
+            Rectangle { height: 4px; }
+            Text {
+                text: "Avaliação monitorada · " + root.laboratorio;
+                color: Theme.fg-2;
+                font-size: Theme.fs-body;
+                horizontal-alignment: center;
+            }
+            Rectangle { height: 30px; }
+            Text { text: "Matrícula"; color: Theme.fg-2; font-size: Theme.fs-small; font-weight: 550; }
+            Rectangle { height: 7px; }
+            campo := TextField {
+                height: 48px;
+                border-radius: 13px;
+                font-size: 18px;
+                placeholder: "Digite sua matrícula";
+                input-type: InputType.number;
+                edited(t) => { root.editada(t); }
+                accepted => { if root.busca == 1 { root.sou-eu(); } }
+            }
+
+            Rectangle {
+                vertical-stretch: 1;
+
+                // Dica / não encontrada (crossfade no mesmo lugar)
+                Text {
+                    x: 2px;
+                    y: 10px;
+                    width: parent.width - 4px;
+                    text: "Use os 14 dígitos da sua matrícula do SUAP.";
+                    color: Theme.fg-3;
+                    font-size: Theme.fs-small;
+                    opacity: (1 - root.achou) * (1 - root.nao-achou);
+                }
+                HorizontalLayout {
+                    x: 2px;
+                    y: 10px;
+                    width: parent.width - 4px;
+                    height: 16px;
+                    spacing: 6px;
+                    alignment: start;
+                    opacity: root.nao-achou;
+                    VerticalLayout { alignment: center; Icon { source: Icons.info; width: 13px; height: 13px; tint: Theme.warn; } }
+                    Text {
+                        text: "Matrícula não encontrada na turma de hoje";
+                        color: Theme.fg-2;
+                        font-size: Theme.fs-small;
+                        vertical-alignment: center;
+                    }
+                }
+
+                // Confirmação: entra subindo 8px + fade; sai pelo mesmo caminho.
+                Rectangle {
+                    x: 0;
+                    y: 14px + (1 - root.achou) * 8px;
+                    width: parent.width;
+                    height: cartao.preferred-height;
+                    opacity: root.achou;
+                    visible: self.opacity > 0.01;
+                    border-radius: Theme.r-panel;
+                    background: Theme.surface-2;
+
+                    cartao := VerticalLayout {
+                        padding: 16px;
+                        spacing: 14px;
+                        Text {
+                            text: "Você é " + root.nome + "?";
+                            color: Theme.fg;
+                            font-size: Theme.fs-title;
+                            font-weight: 650;
+                            letter-spacing: -0.2px;
+                            wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            spacing: 12px;
+                            Avatar { initials: root.iniciais; tint: root.cor-avatar; size: 42px; }
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 2px;
+                                Text { text: root.disciplina; color: Theme.fg; font-size: Theme.fs-body; font-weight: 550; overflow: elide; }
+                                Text { text: root.curso-turma; color: Theme.fg-2; font-size: Theme.fs-small; overflow: elide; }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Button { text: "Não sou eu"; horizontal-stretch: 1; clicked => { root.nao-sou-eu(); } }
+                            Button { text: "Sou eu"; kind: "primary"; horizontal-stretch: 1; clicked => { root.sou-eu(); } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ Passo 1: consentimento
+    Rectangle {
+        x: (1 - root.p) * 32px;
+        width: root.width;
+        opacity: root.p;
+        visible: self.opacity > 0.01;
+
+        VerticalLayout {
+            padding-left: 28px;
+            padding-right: 28px;
+            padding-top: 6px;
+            padding-bottom: 24px;
+            spacing: 0;
+
+            Text {
+                text: "Antes de começar";
+                color: Theme.fg;
+                font-family: Theme.font-display;
+                font-size: 24px;
+                font-weight: 650;
+                letter-spacing: -0.5px;
+            }
+            Rectangle { height: 5px; }
+            Text {
+                text: "Durante a avaliação, o Atalaia acompanha neste computador:";
+                color: Theme.fg-2;
+                font-size: Theme.fs-body;
+                wrap: word-wrap;
+            }
+            Rectangle { height: 18px; }
+            VerticalLayout {
+                spacing: 11px;
+                ItemMonitorado { icone: Icons.app-window; titulo: "Programas em execução"; }
+                ItemMonitorado { icone: Icons.globe; titulo: "Sites acessados"; }
+                ItemMonitorado { icone: Icons.puzzle; titulo: "Extensões da IDE"; }
+                ItemMonitorado { icone: Icons.usb; titulo: "Conexão de rede e dispositivos USB"; }
+                ItemMonitorado { icone: Icons.camera; titulo: "Captura de tela"; detalhe: "Só quando o professor solicitar"; }
+            }
+            Rectangle { vertical-stretch: 1; min-height: 14px; }
+            Rectangle {
+                border-radius: Theme.r-card;
+                background: Theme.accent-soft;
+                height: nota.preferred-height;
+                nota := HorizontalLayout {
+                    padding: 13px;
+                    spacing: 10px;
+                    VerticalLayout { alignment: start; padding-top: 1px; Icon { source: Icons.shield-check; tint: Theme.accent; width: 16px; height: 16px; } }
+                    VerticalLayout {
+                        spacing: 2px;
+                        Text { text: "Apenas durante a avaliação"; color: Theme.fg; font-size: Theme.fs-body; font-weight: 620; }
+                        Text {
+                            text: "O monitoramento acontece apenas durante a avaliação e é desligado ao final.";
+                            color: Theme.fg-2;
+                            font-size: Theme.fs-small;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+            Rectangle { height: 16px; }
+            HorizontalLayout {
+                spacing: 8px;
+                Button { text: "Voltar"; kind: "ghost"; clicked => { root.voltar(); } }
+                Button { text: "Estou ciente"; kind: "primary"; horizontal-stretch: 1; clicked => { root.ciente(); } }
+            }
+        }
+    }
+}

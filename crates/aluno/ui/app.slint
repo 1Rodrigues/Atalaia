@@ -1,2 +1,236 @@
-import { Theme } from "components.slint";
-export component App inherits Window { background: Theme.bg; }
+// App do aluno (mock). Uma única janela sem moldura que muda de forma conforme o estado:
+// entrada → pílula sempre no topo → estados disparados pelo professor (painel de demonstração).
+// O Rust (src/main.rs) cuida do tamanho/posição/nível da janela; aqui fica só o desenho.
+
+import { Theme, Icons, TitleBar, Modal } from "components.slint";
+import { LinhaSessao } from "comum.slint";
+import { Entrada } from "entrada.slint";
+import { Pilula } from "pilula.slint";
+import { Bloqueada, Encerrada } from "estados.slint";
+import { TelaProfessor, TransmissaoCheia, ChipTransmissao, AlcasRedimensionar } from "transmissao.slint";
+import { ListaDemo, PopoverDemo } from "demo.slint";
+
+export { Theme }
+
+export component App inherits Window {
+    /// "entrada" | "pilula" | "bloqueada" | "transmissao-cheia" | "transmissao-janela" | "encerrada"
+    in property <string> tela: "entrada";
+    in property <bool> maximizada;
+    // Restrições da janela (o Rust muda conforme o estado; mín. = máx. → tamanho fixo).
+    in property <length> jan-min-w: 420px;
+    in property <length> jan-min-h: 560px;
+    in property <length> jan-max-w: 420px;
+    in property <length> jan-max-h: 560px;
+    in property <bool> no-topo;
+    in property <bool> demo-aberto;
+    in property <string> fonte-mono: "Consolas";
+
+    // Entrada
+    in-out property <string> matricula <=> entrada.matricula;
+    in property <int> passo <=> entrada.passo;
+    in property <int> busca <=> entrada.busca;
+    in property <string> laboratorio;
+
+    // Aluno e sessão
+    in property <string> nome;
+    in property <string> nome-curto;
+    in property <string> iniciais;
+    in property <color> cor-avatar;
+    in property <string> matricula-aluno;
+    in property <string> disciplina;
+    in property <string> sigla;
+    in property <string> curso-turma;
+    in property <string> pc;
+    in property <string> professor;
+    in property <string> inicio;
+    in property <string> fim;
+    in property <int> segundos;
+
+    // Pílula
+    in property <bool> pilula-expandida <=> pilula.expandida;
+    in property <int> pilula-visao <=> pilula.visao;
+    in property <bool> pilula-alerta <=> pilula.alerta;
+    in property <string> mensagem;
+    in property <string> site;
+    in property <length> pilula-margem: 14px;
+    out property <length> pilula-altura <=> pilula.altura-expandida;
+    out property <length> demo-altura <=> pop.altura;
+
+    callback matricula-editada(string);
+    callback sou-eu();
+    callback nao-sou-eu();
+    callback voltar();
+    callback ciente();
+    callback pilula-hover(bool);
+    callback mensagem-ok();
+    callback alternar-demo();
+    callback demo(string);
+    callback arrastar();
+    callback minimizar();
+    callback maximizar();
+    callback fechar();
+    callback redimensionar(string);
+
+    public function focar() {
+        if tela == "entrada" && passo == 0 { entrada.focar-campo(); } else { fs.focus(); }
+    }
+
+    private property <bool> com-moldura: tela == "entrada" || tela == "encerrada" || tela == "transmissao-janela";
+
+    title: "Atalaia";
+    no-frame: true;
+    background: transparent;
+    min-width: root.jan-min-w;
+    min-height: root.jan-min-h;
+    max-width: root.jan-max-w;
+    max-height: root.jan-max-h;
+    preferred-width: root.jan-min-w;
+    preferred-height: root.jan-min-h;
+    always-on-top: root.no-topo;
+    default-font-family: Theme.font;
+    forward-focus: fs;
+
+    fs := FocusScope {
+        capture-key-pressed(e) => {
+            if e.modifiers.control && e.modifiers.shift && (e.text == "D" || e.text == "d" || e.text == "\u{4}") {
+                root.alternar-demo();
+                return accept;
+            }
+            return reject;
+        }
+
+        // ---------------------------------------------------- Janelas com moldura própria
+        Rectangle {
+            visible: root.com-moldura;
+            border-radius: root.maximizada ? 0 : 12px;
+            clip: true;
+            background: root.tela == "transmissao-janela" ? Theme.bg : Theme.surface;
+
+            // Entrada (matrícula + consentimento)
+            VerticalLayout {
+                visible: root.tela == "entrada";
+                TitleBar {
+                    show-maximize: false;
+                    drag => { root.arrastar(); }
+                    minimize => { root.minimizar(); }
+                    close => { root.fechar(); }
+                }
+                entrada := Entrada {
+                    laboratorio: root.laboratorio;
+                    nome: root.nome;
+                    iniciais: root.iniciais;
+                    cor-avatar: root.cor-avatar;
+                    disciplina: root.disciplina;
+                    curso-turma: root.curso-turma;
+                    editada(t) => { root.matricula-editada(t); }
+                    sou-eu => { root.sou-eu(); }
+                    nao-sou-eu => { root.nao-sou-eu(); }
+                    voltar => { root.voltar(); }
+                    ciente => { root.ciente(); }
+                }
+            }
+
+            if root.tela == "encerrada": VerticalLayout {
+                TitleBar {
+                    show-maximize: false;
+                    drag => { root.arrastar(); }
+                    minimize => { root.minimizar(); }
+                    close => { root.fechar(); }
+                }
+                Encerrada {
+                    nome: root.nome;
+                    disciplina: root.disciplina;
+                    inicio: root.inicio;
+                    fim: root.fim;
+                    segundos: root.segundos;
+                    fechar => { root.fechar(); }
+                }
+            }
+
+            if root.tela == "transmissao-janela": VerticalLayout {
+                TitleBar {
+                    title: "Atalaia";
+                    drag => { root.arrastar(); }
+                    minimize => { root.minimizar(); }
+                    maximize => { root.maximizar(); }
+                    close => { root.fechar(); }
+                    Rectangle { width: 6px; }
+                    LinhaSessao {
+                        sigla: root.sigla;
+                        segundos: root.segundos;
+                        tamanho: Theme.fs-small;
+                        cor-rotulo: Theme.fg-2;
+                    }
+                }
+                Rectangle {
+                    tp := TelaProfessor {
+                        x: 8px;
+                        y: 0;
+                        width: parent.width - 16px;
+                        height: parent.height - 8px;
+                        border-radius: 10px;
+                        fonte-mono: root.fonte-mono;
+                        professor: root.professor;
+                    }
+                    ChipTransmissao {
+                        x: (parent.width - self.width) / 2;
+                        y: 14px;
+                        texto: "Transmissão do professor";
+                    }
+                }
+            }
+            if root.tela == "transmissao-janela" && !root.maximizada: AlcasRedimensionar {
+                redimensionar(d) => { root.redimensionar(d); }
+            }
+        }
+
+        // ---------------------------------------------------- Tela cheia
+        if root.tela == "bloqueada": Bloqueada {
+            professor: root.professor;
+            sigla: root.sigla;
+            segundos: root.segundos;
+        }
+        if root.tela == "transmissao-cheia": TransmissaoCheia {
+            fonte-mono: root.fonte-mono;
+            professor: root.professor;
+        }
+
+        // ---------------------------------------------------- Pílula
+        pilula := Pilula {
+            visible: root.tela == "pilula";
+            margem: root.pilula-margem;
+            segundos: root.segundos;
+            sigla: root.sigla;
+            nome: root.nome-curto;
+            matricula: root.matricula-aluno;
+            iniciais: root.iniciais;
+            cor-avatar: root.cor-avatar;
+            pc: root.pc;
+            inicio: root.inicio;
+            professor: root.professor;
+            mensagem: root.mensagem;
+            site: root.site;
+            hover(h) => { root.pilula-hover(h); }
+            ok => { root.mensagem-ok(); }
+        }
+        pop := PopoverDemo {
+            aberto: root.demo-aberto && root.tela == "pilula";
+            x: root.pilula-margem;
+            y: root.pilula-margem + 36px + 8px;
+            width: root.width - 2 * root.pilula-margem;
+            acionar(a) => { root.demo(a); }
+            fechar => { root.alternar-demo(); }
+        }
+
+        // ---------------------------------------------------- Demonstração (demais telas)
+        Modal {
+            open: root.demo-aberto && root.tela != "pilula";
+            card-width: 340px;
+            border-radius: root.com-moldura && !root.maximizada ? 12px : 0;
+            title: "Demonstração";
+            subtitle: "Dispara os estados que viriam do professor.";
+            close => { root.alternar-demo(); }
+            ListaDemo { acionar(a) => { root.demo(a); } }
+        }
+    }
+}
