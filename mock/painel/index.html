@@ -230,6 +230,7 @@ button{cursor:pointer;border:0;background:none;padding:0}
 .tabela{width:100%;border-collapse:collapse;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
 .tabela th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);text-align:left;padding:10px 12px;background:var(--surface-2);font-weight:700}
 .tabela td{padding:9px 12px;border-top:1px solid var(--line);vertical-align:middle}
+.tabela td.mono{white-space:nowrap}
 .tabela tr.lin{cursor:pointer} .tabela tr.lin:hover td{background:var(--surface-2)}
 .rolagem{overflow-x:auto;border-radius:var(--r)}
 .pilula{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;border-radius:12px;font-size:12px;font-weight:700;white-space:nowrap}
@@ -394,8 +395,7 @@ button{cursor:pointer;border:0;background:none;padding:0}
 .dialogo .fim{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .atalhos{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;align-items:center}
 .demo{position:fixed;left:90px;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:30;display:flex;gap:6px;align-items:center;padding:6px 6px 6px 12px;border-radius:14px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);font-size:12px;color:var(--ink-3)}
-.discreto .nome-real{filter:blur(6px);user-select:none}
-.discreto .avatar{filter:grayscale(1);color:transparent}
+.discreto .avatar{background:var(--off);font-family:var(--f-mono);font-size:.8em}
 
 @media (max-width:1100px){#v-sala{grid-template-columns:minmax(0,1fr) 340px}}
 @media (max-width:860px){
@@ -602,11 +602,12 @@ function semear(){
   const ordem=le('ordem',null);S.ordem=(Array.isArray(ordem)&&ordem.length===24)?ordem:S.maquinas.map(m=>m.i);
 }
 function hue(nome){let h=0;for(const c of nome)h=(h*31+c.charCodeAt(0))%360;return h}
-const iniciais=n=>{const p=n.split(' ');return (p[0][0]+p[p.length-1][0]).toUpperCase()};
+const iniciais=n=>{if(S.discreto){const m=S.maquinas.find(x=>x.nome===n);return m?m.id.slice(5):'··'} const p=n.split(' ');return (p[0][0]+p[p.length-1][0]).toUpperCase()};
 const hora=t=>new Date(t).toLocaleTimeString('pt-BR',{hour12:false});
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-function rotuloM(m){return S.rotulo==='matricula'?`<span class="nome-real mono" style="font-size:12px">${m.mat}</span>`:nomeM(m,true)}
-function nomeM(m,curto){const n=curto?m.nome.split(' ').slice(0,2).join(' '):m.nome;return `<span class="nome-real">${esc(n)}</span>`}
+function rotuloM(m){return S.rotulo==='matricula'?`<span class="nome-real mono" style="font-size:12px">${matM(m)}</span>`:nomeM(m,true)}
+function nomeM(m,curto){if(S.discreto) return `Aluno ${m.id.slice(5)}`; const n=curto?m.nome.split(' ').slice(0,2).join(' '):m.nome;return `<span class="nome-real">${esc(n)}</span>`}
+const matM=m=>S.discreto?'••••••••••':m.mat;
 
 function novoEvento(mi,mod,quando,silencio){
   const [cat,tipo,,texto,alvo,prog]=mod; const nivel=S.regras.cats[cat];
@@ -767,10 +768,10 @@ function pintaFicha(){
   let corpo='';
   if(S.aba==='linha') corpo=ev.length?`<div class="linha">${ev.map(x=>`<div class="marco" data-g="${x.grav}"><b>${esc(x.desc)}</b><small class="mono">${hora(x.ts)}</small>${x.grav==='alerta'&&!x.visto?` <button class="bt sm" data-a="visto" data-ids="${x.id}" style="margin-left:6px">${ic('visto')}Visto</button>`:''}${x.grav!=='info'&&EXPL[x.cat]?`<details class="porque"><summary>O que isso quer dizer</summary><p>${EXPL[x.cat]}</p></details>`:''}</div>`).join('')}</div>`:`<div class="vazio">${cara('ok')}<br>Nada fora do combinado nesta máquina.</div>`;
   else if(S.aba==='progs') corpo=`<p style="margin:0 0 10px;color:var(--ink-3);font-size:12.5px">Programas abertos pelo aluno agora. Só os nomes: o Atalaia não lê o conteúdo das janelas.</p><div class="progs">${PROGS.slice(0,5+m.i%3).map(p=>`<div class="prog">${ic('janela')}<span class="mono">${p}</span></div>`).join('')}</div>`;
-  else corpo=`<dl class="dl"><dt>Aluno</dt><dd>${nomeM(m)}</dd><dt>Matrícula</dt><dd class="mono nome-real">${m.mat}</dd><dt>Máquina</dt><dd class="mono">${m.id}</dd><dt>Sistema</dt><dd>Windows 11 Pro 24H2</dd><dt>Agente</dt><dd>0.2.0 · ${m.off?'sem resposta':'respondendo a cada 2 s'}</dd><dt>Fila</dt><dd>${m.off?'eventos retidos até a rede voltar':'vazia'}</dd></dl>
+  else corpo=`<dl class="dl"><dt>Aluno</dt><dd>${nomeM(m)}</dd><dt>Matrícula</dt><dd class="mono nome-real">${matM(m)}</dd><dt>Máquina</dt><dd class="mono">${m.id}</dd><dt>Sistema</dt><dd>Windows 11 Pro 24H2</dd><dt>Agente</dt><dd>0.2.0 · ${m.off?'sem resposta':'respondendo a cada 2 s'}</dd><dt>Fila</dt><dd>${m.off?'eventos retidos até a rede voltar':'vazia'}</dd></dl>
     <p class="rot" style="margin:18px 0 6px">Anotação do professor</p><textarea class="nota" id="nota" placeholder="Ex.: conversei com o aluno às 19h40.">${esc(m.nota)}</textarea>`;
   $('#feed').innerHTML=`<div class="ficha"><div class="ficha-topo">
-      <div class="ficha-id"><span class="avatar" style="--h:${hue(m.nome)}">${iniciais(m.nome)}</span><div style="min-width:0"><h3>${nomeM(m)}</h3><p><span class="mono">${m.id}</span> · matrícula <span class="mono nome-real">${m.mat}</span></p></div><button class="xb x" data-a="fechar" title="Fechar (Esc)">${ic('x')}</button></div>
+      <div class="ficha-id"><span class="avatar" style="--h:${hue(m.nome)}">${iniciais(m.nome)}</span><div style="min-width:0"><h3>${nomeM(m)}</h3><p><span class="mono">${m.id}</span> · matrícula <span class="mono nome-real">${matM(m)}</span></p></div><button class="xb x" data-a="fechar" title="Fechar (Esc)">${ic('x')}</button></div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="pilula" data-e="${e}">${e==='alerta'?`Em alerta · ${pend.length} por ver`:e==='off'?`Desconectada há ${dur(agora()-m.desde)}`:'Normal'}</span>${e==='off'?'<span style="font-size:12.5px;color:var(--ink-3)">O que acontecer sem rede chega quando ela voltar.</span>':''}</div>
       <div class="resumo"><div><b>${al}</b><span>alertas</span></div><div><b>${ev.filter(x=>x.grav==='aviso').length}</b><span>avisos</span></div><div><b>${ev[ev.length-1]?hora(ev[ev.length-1].ts).slice(0,5):'—'}</b><span>primeiro registro</span></div></div>
       <div class="ficha-acoes">${pend.length?`<button class="bt sm pri" data-a="vermaq">${ic('vistos')}Marcar ${pend.length} como visto${pend.length>1?'s':''}</button>`:''}<button class="bt sm" data-a="relmaq">${ic('relatorio')}Relatório do aluno</button>${S.maquinas.some(x=>x.i!==m.i&&estado(x)==='alerta')?`<button class="bt sm" data-a="proximo" title="Abre a próxima máquina em alerta (N)" style="margin-left:auto">Próximo em alerta${ic('seta')}</button>`:''}</div>
@@ -857,7 +858,7 @@ function pintaRelatorios(){
    <div class="selo">${ic('selo')}<div><b>Registro íntegro: ${S.eventos.length} ocorrências conferidas</b><small>Cada ocorrência guarda a assinatura da anterior. Código final <span class="mono">a3f9 · 7c21 · e04b · 91dd</span>. Se alguém alterar uma linha, este selo fica vermelho.</small></div></div>
    <div class="numeros"><div><b>${al.length}</b><span>alertas</span></div><div><b>${S.eventos.filter(e=>e.grav==='aviso').length}</b><span>avisos</span></div><div><b>${new Set(al.map(e=>e.m)).size} de 24</b><span>alunos com alerta</span></div><div><b>${top?CAT[top[0]].n:'—'}</b><span>motivo mais comum</span></div></div>
    <div class="cartao" style="padding:0;overflow:hidden"><div class="rolagem"><table class="tabela" style="border:0"><thead><tr><th>Aluno</th><th>Máquina</th><th>Alertas</th><th>Avisos</th><th style="min-width:200px">Quando aconteceu <span style="text-transform:none;letter-spacing:0;font-weight:500">(${hora(t0).slice(0,5)} → ${hora(t1).slice(0,5)})</span></th></tr></thead><tbody>
-     ${linhas.map(({m,ev})=>`<tr class="lin" data-a="abrirrel" data-m="${m.i}"><td><div style="display:flex;gap:8px;align-items:center"><span class="avatar sm" style="--h:${hue(m.nome)}">${iniciais(m.nome)}</span><div>${nomeM(m)}<div class="mono nome-real" style="font-size:11px;color:var(--ink-3)">${m.mat}</div></div></div></td><td class="mono">${m.id}</td><td class="mono">${ev.filter(e=>e.grav==='alerta').length||'<span style="color:var(--ink-3)">0</span>'}</td><td class="mono">${ev.filter(e=>e.grav==='aviso').length||'<span style="color:var(--ink-3)">0</span>'}</td><td><div class="faixa">${ev.map(e=>`<i data-g="${e.grav}" style="left:${Math.max(2,Math.min(98,(e.ts-t0)/(t1-t0)*100))}%" title="${hora(e.ts)} ${esc(e.desc)}"></i>`).join('')}</div></td></tr>`).join('')}
+     ${linhas.map(({m,ev})=>`<tr class="lin" data-a="abrirrel" data-m="${m.i}"><td><div style="display:flex;gap:8px;align-items:center"><span class="avatar sm" style="--h:${hue(m.nome)}">${iniciais(m.nome)}</span><div>${nomeM(m)}<div class="mono nome-real" style="font-size:11px;color:var(--ink-3)">${matM(m)}</div></div></div></td><td class="mono">${m.id}</td><td class="mono">${ev.filter(e=>e.grav==='alerta').length||'<span style="color:var(--ink-3)">0</span>'}</td><td class="mono">${ev.filter(e=>e.grav==='aviso').length||'<span style="color:var(--ink-3)">0</span>'}</td><td><div class="faixa">${ev.map(e=>`<i data-g="${e.grav}" style="left:${Math.max(2,Math.min(98,(e.ts-t0)/(t1-t0)*100))}%" title="${hora(e.ts)} ${esc(e.desc)}"></i>`).join('')}</div></td></tr>`).join('')}
    </tbody></table></div></div></div>`;
 }
 function pintaInstalar(){
