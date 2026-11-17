@@ -65,9 +65,6 @@ component Assento inherits Rectangle {
     border-radius: Theme.r-card;
     opacity: d.apagado ? 0.22 : 1;
     background: ta.has-hover && !vazio ? base.mix(Theme.fg, 0.95) : base;
-    drop-shadow-blur: vazio ? 0px : 10px;
-    drop-shadow-offset-y: vazio ? 0px : 2px;
-    drop-shadow-color: vazio ? transparent : Theme.shadow-soft;
     transform-scale: ta.pressed && !vazio ? 0.97 : 1;
     animate transform-scale { duration: Theme.t-press; easing: ease-out-quart; }
     animate background { duration: Theme.t-base; easing: ease-out; }
@@ -115,30 +112,19 @@ component Assento inherits Rectangle {
             Marcas { d: root.d; }
         }
         Rectangle { vertical-stretch: 1; min-height: 6px; }
+        // O nome fica sempre na base do cartão; o status (se houver) aparece logo acima.
+        if root.d.status != 1: Text {
+            text: root.d.status == 4 ? "Offline" : Status.label(root.d.status);
+            color: Status.color(root.d.status);
+            font-size: Theme.fs-caption;
+            font-weight: 650;
+        }
         Text {
             text: root.d.nome;
             color: Theme.fg;
             font-size: Theme.fs-small;
             font-weight: 600;
             overflow: elide;
-        }
-        Rectangle { height: 1px; }
-        HorizontalLayout {
-            spacing: 4px;
-            alignment: start;
-            if root.d.status != 1: Text {
-                text: root.d.status == 4 ? "Offline" : Status.label(root.d.status);
-                color: Status.color(root.d.status);
-                font-size: Theme.fs-caption;
-                font-weight: 650;
-            }
-            // Em cartões estreitos o status tem prioridade; o PC completo está nos detalhes.
-            if root.d.status == 1 || root.width >= 104px: Text {
-                text: root.d.status != 1 ? "· " + root.d.pc-curto : root.width >= 104px ? root.d.pc : root.d.pc-curto;
-                color: Theme.fg-3;
-                font-size: Theme.fs-caption;
-                overflow: elide;
-            }
         }
     }
 
@@ -172,11 +158,11 @@ component Assento inherits Rectangle {
                     font-weight: 600;
                     overflow: elide;
                 }
-                Text {
-                    text: root.d.status == 1 ? root.d.pc-curto : root.d.status == 4 ? "Offline" : Status.label(root.d.status);
-                    color: root.d.status == 1 ? Theme.fg-3 : Status.color(root.d.status);
+                if root.d.status != 1: Text {
+                    text: root.d.status == 4 ? "Offline" : Status.label(root.d.status);
+                    color: Status.color(root.d.status);
                     font-size: 10px;
-                    font-weight: root.d.status == 1 ? 400 : 650;
+                    font-weight: 650;
                     overflow: elide;
                 }
             }

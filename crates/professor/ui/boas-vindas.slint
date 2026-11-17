@@ -31,14 +31,10 @@ component TurmaCard inherits Rectangle {
     height: 264px;
     border-radius: Theme.r-panel;
     background: ta.has-hover ? Theme.surface.mix(Theme.fg, 0.975) : Theme.surface;
-    drop-shadow-blur: ta.has-hover ? 30px : 18px;
-    drop-shadow-offset-y: ta.has-hover ? 10px : 4px;
-    drop-shadow-color: Theme.shadow-soft;
     opacity: t;
     transform-scale: (ta.pressed ? 0.97 : 1) * (0.97 + 0.03 * t);
     animate transform-scale { duration: Theme.t-press; easing: ease-out-quart; }
     animate background { duration: Theme.t-fast; easing: ease-out; }
-    animate drop-shadow-blur, drop-shadow-offset-y { duration: Theme.t-base; easing: spring(0); }
 
     VerticalLayout {
         padding: 22px;
@@ -157,7 +153,7 @@ export component BoasVindas inherits Rectangle {
                     spacing: 8px;
                     alignment: start;
                     VerticalLayout { alignment: center; Icon { source: Icons.calendar-days; width: 14px; height: 14px; tint: Theme.fg-3; } }
-                    Rotulo { text: "TURMAS DE HOJE"; vertical-alignment: center; }
+                    Rotulo { text: "Turmas de hoje"; vertical-alignment: center; }
                 }
                 Rectangle { height: 14px; }
                 HorizontalLayout {

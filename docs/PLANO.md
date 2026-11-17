@@ -7,7 +7,7 @@ e mostra um toast. Dados são simulados (`atalaia_core::suap`) e eventos ao vivo
 ## Stack
 - Rust + **Slint 1.19** (UI nativa, renderizador femtovg; sem webview, sem JS/TS).
 - `crates/core` — modelos, SUAP simulado, simulador (`Sala::passo()` a cada 1 s), métricas. Sem UI.
-- `ui/` — arquivos `.slint` compartilhados: `theme.slint` (tokens claro/escuro), `icons.slint` (Lucide, `Icons.shield`,
+- `ui/` — arquivos `.slint` compartilhados: `theme.slint` (tokens claro/escuro), `icons.slint` (Phosphor Fill, `Icons.shield`,
   `Icons.by-name("globe")`), `components.slint` (Button, IconButton, Badge, Chip, StatusDot, Switch, Segmented,
   TextField, Avatar, Panel, Material, Modal, Toaster, TitleBar). `ui/janela.rs`: arrastar/minimizar/maximizar/fechar
   e cor do avatar.

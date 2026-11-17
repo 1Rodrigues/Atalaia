@@ -21,21 +21,11 @@ pub fn fechar(w: &slint::Window) {
     let _ = w.hide();
 }
 
-/// Converte a matiz (0–360) do avatar simulado em uma cor.
+/// Cor do avatar simulado (no lugar da foto do SUAP): só duas cores lisas, verde e azul.
 pub fn cor_avatar(matiz: u16) -> slint::Color {
-    let h = matiz as f32 / 60.0;
-    let (s, v) = (0.55f32, 0.78f32);
-    let c = v * s;
-    let x = c * (1.0 - (h % 2.0 - 1.0).abs());
-    let (r, g, b) = match h as u32 {
-        0 => (c, x, 0.0),
-        1 => (x, c, 0.0),
-        2 => (0.0, c, x),
-        3 => (0.0, x, c),
-        4 => (x, 0.0, c),
-        _ => (c, 0.0, x),
-    };
-    let m = v - c;
-    let f = |u: f32| ((u + m) * 255.0) as u8;
-    slint::Color::from_rgb_u8(f(r), f(g), f(b))
+    if matiz % 2 == 0 {
+        slint::Color::from_rgb_u8(0x3a, 0x9d, 0x5b) // verde
+    } else {
+        slint::Color::from_rgb_u8(0x3b, 0x7d, 0xd8) // azul
+    }
 }

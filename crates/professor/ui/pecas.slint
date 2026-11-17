@@ -2,13 +2,36 @@
 
 import { Theme, Icons, Icon } from "components.slint";
 
-/// Rótulo pequeno de seção.
+/// Título de seção: capitalização normal, 14px, peso médio.
 export component Rotulo inherits Text {
-    color: Theme.fg-3;
-    font-size: Theme.fs-caption;
-    font-weight: 650;
-    letter-spacing: 0.4px;
+    color: Theme.fg-2;
+    font-size: 14px;
+    font-weight: 600;
     overflow: elide;
+}
+
+/// Bloco tonal da barra lateral, com título e conteúdo.
+export component Secao inherits Rectangle {
+    in property <string> titulo;
+    in property <string> detalhe;
+    background: Theme.hover;
+    border-radius: Theme.r-card;
+    VerticalLayout {
+        padding: 14px;
+        padding-top: 12px;
+        spacing: 10px;
+        HorizontalLayout {
+            Rotulo { text: root.titulo; vertical-alignment: center; horizontal-stretch: 1; }
+            if root.detalhe != "": Text {
+                text: root.detalhe;
+                color: Theme.fg;
+                font-size: Theme.fs-title;
+                font-weight: 650;
+                letter-spacing: -0.2px;
+            }
+        }
+        @children
+    }
 }
 
 /// Área rolável com indicador fino (sem barra de rolagem do sistema).

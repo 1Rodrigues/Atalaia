@@ -284,11 +284,11 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
     let restante = sala.restante_seg();
     let total = (sala.duracao_min as f32 * 60.0).max(1.0);
     let (texto, legenda) = match sala.fase {
-        FaseSessao::Preparando => (relogio(restante), format!("duração prevista · {} min", sala.duracao_min)),
+        FaseSessao::Preparando => (relogio(restante), format!("{} min", sala.duracao_min)),
         FaseSessao::Encerrada => (relogio(sala.decorrido_seg as i64), "de avaliação".to_string()),
         _ if restante < 0 => (relogio(-restante), "além do tempo previsto".to_string()),
-        FaseSessao::Pausada => (relogio(restante), "restantes · cronômetro parado".to_string()),
-        FaseSessao::EmAndamento => (relogio(restante), format!("restantes de {} min", sala.duracao_min)),
+        FaseSessao::Pausada => (relogio(restante), "pausado".to_string()),
+        FaseSessao::EmAndamento => (relogio(restante), format!("de {} min", sala.duracao_min)),
     };
     sincronizar(&m.cronometro, texto.chars().map(|c| SharedString::from(c.to_string())).collect());
     s.set_cronometro_legenda(legenda.into());
@@ -441,8 +441,8 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
     let recebendo = sala.maquinas.iter().filter(|x| x.recebendo_transmissao).count();
     s.set_tx_rotulo(
         match sala.transmissao {
-            Some(ModoTransmissao::TelaCheia) => format!("Transmitindo em tela cheia · {recebendo}"),
-            Some(ModoTransmissao::Janela) => format!("Transmitindo em janela · {recebendo}"),
+            Some(ModoTransmissao::TelaCheia) => format!("Ao vivo · {recebendo}"),
+            Some(ModoTransmissao::Janela) => format!("Ao vivo · {recebendo}"),
             None => String::new(),
         }
         .into(),

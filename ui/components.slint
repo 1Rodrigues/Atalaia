@@ -301,7 +301,7 @@ export component Avatar inherits Rectangle {
     height: size;
     border-radius: size / 2;
     clip: true;
-    background: @linear-gradient(140deg, tint.brighter(0.25) 0%, tint.darker(0.35) 100%);
+    background: tint;
     Text {
         text: root.initials;
         color: #ffffffee;
@@ -320,23 +320,16 @@ export component Avatar inherits Rectangle {
 
 // ---------------------------------------------------------------- Painel (ilha)
 
-/// Superfície principal ("ilha"): sem borda, separada por tom e sombra suave.
+/// Superfície principal ("ilha"): sem borda nem sombra, separada só por tom.
 export component Panel inherits Rectangle {
     background: Theme.surface;
     border-radius: Theme.r-panel;
-    drop-shadow-blur: 18px;
-    drop-shadow-offset-y: 4px;
-    drop-shadow-color: Theme.shadow-soft;
 }
 
 /// Material translúcido (barra lateral, toolbar, pílula).
 export component Material inherits Rectangle {
     background: Theme.material;
-    backdrop-blur: 24px;
     border-radius: Theme.r-panel;
-    drop-shadow-blur: 24px;
-    drop-shadow-offset-y: 6px;
-    drop-shadow-color: Theme.shadow-soft;
 }
 
 // ---------------------------------------------------------------- Modal
@@ -516,19 +509,36 @@ export component Toaster inherits Rectangle {
 
 // ---------------------------------------------------------------- Barra de título
 
+/// Botão da barra de título (`kind`: "min" | "max" | "close"), em traço fino.
 component WinControl inherits Rectangle {
-    in property <image> icon;
-    in property <bool> is-close: false;
-    in property <bool> small: false;
+    in property <string> kind: "min";
     callback clicked;
+    private property <bool> is-close: kind == "close";
+    private property <color> tint: ta.has-hover && is-close ? white : Theme.fg-2;
     width: 46px;
     background: ta.has-hover ? (is-close ? #c42b1c : Theme.hover) : transparent;
     animate background { duration: 100ms; easing: ease-out; }
-    Icon {
-        source: root.icon;
-        width: root.small ? 12px : 15px;
-        height: self.width;
-        tint: ta.has-hover && root.is-close ? white : Theme.fg-2;
+    if root.kind == "min": Rectangle {
+        width: 10px;
+        height: 1.4px;
+        background: root.tint;
+    }
+    if root.kind == "max": Rectangle {
+        width: 10px;
+        height: 10px;
+        border-radius: 2px;
+        border-width: 1.4px;
+        border-color: root.tint;
+    }
+    if root.kind == "close": Path {
+        width: 10px;
+        height: 10px;
+        viewbox-width: 10;
+        viewbox-height: 10;
+        commands: "M 0 0 L 10 10 M 10 0 L 0 10";
+        stroke: root.tint;
+        stroke-width: 1.4px;
+        stroke-line-cap: round;
     }
     ta := TouchArea { clicked => { root.clicked(); } }
 }
@@ -557,13 +567,12 @@ export component TitleBar inherits Rectangle {
         HorizontalLayout {
             spacing: 8px;
             alignment: start;
-            VerticalLayout { alignment: center; Icon { source: Icons.shield-check; tint: Theme.accent; width: 16px; height: 16px; } }
             Text { text: root.title; color: Theme.fg-2; font-size: Theme.fs-small; font-weight: 550; vertical-alignment: center; }
             @children
         }
         Rectangle { horizontal-stretch: 1; }
-        WinControl { icon: Icons.minus; clicked => { root.minimize(); } }
-        if root.show-maximize: WinControl { icon: Icons.square; small: true; clicked => { root.maximize(); } }
-        WinControl { icon: Icons.x; is-close: true; clicked => { root.close(); } }
+        WinControl { kind: "min"; clicked => { root.minimize(); } }
+        if root.show-maximize: WinControl { kind: "max"; clicked => { root.maximize(); } }
+        WinControl { kind: "close"; clicked => { root.close(); } }
     }
 }

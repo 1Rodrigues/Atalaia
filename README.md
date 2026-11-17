@@ -105,7 +105,7 @@ Linhas cheias: o que existe hoje. Linhas tracejadas: o que a versão real conect
 
 - **Rust** (edição 2024)
 - **Slint 1.19**: interface nativa, sem webview e sem JavaScript
-- **Lucide**: ícones (licença ISC)
+- **Phosphor Icons** (peso Fill): ícones (licença MIT)
 - **chrono**: datas e horários
 - **rand**: simulador de eventos
 
@@ -157,4 +157,4 @@ No PowerShell: `$env:ATALAIA_TEMA="claro"; cargo run -p atalaia`.
 ## Créditos e licenças
 
 - Construído com [Slint](https://slint.dev).
-- Ícones [Lucide](https://lucide.dev), licença ISC.
+- Ícones [Phosphor Icons](https://phosphoricons.com) (peso Fill), licença MIT.

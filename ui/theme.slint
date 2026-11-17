@@ -7,14 +7,14 @@ export global Theme {
     in-out property <bool> dark: Palette.color-scheme != ColorScheme.light;
 
     // Superfícies (do fundo para cima). Sem bordas sólidas: separação por tom e sombra.
-    out property <color> bg: dark ? #0d0e10 : #eef0f2;
+    out property <color> bg: dark ? #0d0e10 : #e8eaec;
     out property <color> surface: dark ? #16171a : #ffffff;
     out property <color> surface-2: dark ? #1d1e22 : #f5f6f8;
     out property <color> surface-3: dark ? #25262b : #eceef1;
     out property <color> elevated: dark ? #1f2024 : #ffffff;
-    /// Materiais translúceis (barra lateral, toolbar, pílula), usar com backdrop-blur.
-    out property <color> material: dark ? #16171ad0 : #ffffffc8;
-    out property <color> material-thin: dark ? #1d1e22a8 : #ffffffa0;
+    /// Materiais quase opacos (sem blur, por desempenho).
+    out property <color> material: dark ? #16171af2 : #fffffff2;
+    out property <color> material-thin: dark ? #1d1e22e6 : #ffffffe6;
     out property <color> hover: dark ? #ffffff0d : #0000000a;
     out property <color> pressed: dark ? #ffffff14 : #00000012;
     out property <color> hairline: dark ? #ffffff0f : #0000000d;
@@ -52,9 +52,9 @@ export global Theme {
     out property <length> gap: 10px;
     out property <length> pad: 16px;
 
-    // Tipografia (Segoe UI Variable no Windows)
-    out property <string> font: "Segoe UI Variable Text";
-    out property <string> font-display: "Segoe UI Variable Display";
+    // Tipografia (Google Sans Flex)
+    out property <string> font: "Google Sans Flex";
+    out property <string> font-display: "Google Sans Flex";
     out property <length> fs-caption: 11px;
     out property <length> fs-small: 12px;
     out property <length> fs-body: 13px;

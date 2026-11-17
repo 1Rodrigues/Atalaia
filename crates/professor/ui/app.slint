@@ -24,15 +24,6 @@ export component App inherits Window {
     default-font-family: Theme.font;
     default-font-size: Theme.fs-body;
 
-    // Brilho discreto de fundo: dá o que desfocar aos materiais translúcidos.
-    Rectangle {
-        x: -260px;
-        y: -320px;
-        width: 900px;
-        height: 900px;
-        background: @radial-gradient(circle, Theme.accent.with-alpha(Theme.dark ? 0.13 : 0.10) 0%, Theme.accent.with-alpha(0) 68%);
-    }
-
     teclado := FocusScope {
         capture-key-pressed(e) => {
             if e.text == Key.Escape && Sessao.modal != 0 {

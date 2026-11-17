@@ -21,7 +21,7 @@ component Nota inherits HorizontalLayout {
 
 component Alvos inherits VerticalLayout {
     spacing: 8px;
-    Rotulo { text: "DESTINATÁRIOS"; }
+    Rotulo { text: "Destinatários"; }
     Segmented {
         options: ["Todos (" + Sessao.ocupados + ")", "Selecionados (" + Sessao.selecionados + ")"];
         icons: [Icons.users, Icons.user];
@@ -314,7 +314,7 @@ component ModalSites inherits Modal {
 
     VerticalLayout {
         spacing: 8px;
-        Rotulo { text: "PERMITIDOS · " + Sessao.total-sites; }
+        Rotulo { text: "Permitidos · " + Sessao.total-sites; }
         if Sessao.total-sites == 0: Text {
             text: "Nenhum site permitido: toda a navegação está bloqueada.";
             color: Theme.fg-3;
@@ -332,7 +332,7 @@ component ModalSites inherits Modal {
 
     VerticalLayout {
         spacing: 8px;
-        Rotulo { text: "ADIÇÃO RÁPIDA"; }
+        Rotulo { text: "Adição rápida"; }
         for linha in Sessao.presets: HorizontalLayout {
             alignment: start;
             spacing: 8px;
@@ -467,7 +467,7 @@ component ModalTransmitir inherits Modal {
 
     VerticalLayout {
         spacing: 8px;
-        Rotulo { text: "MODO"; }
+        Rotulo { text: "Modo"; }
         Segmented {
             options: ["Tela cheia (bloqueia entrada)", "Janela"];
             icons: [Icons.maximize2, Icons.app-window];

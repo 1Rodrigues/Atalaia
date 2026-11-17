@@ -35,21 +35,10 @@ export component LinhaEvento inherits Rectangle {
                 font-weight: root.d.severidade > 0 ? 600 : 500;
                 overflow: elide;
             }
-            HorizontalLayout {
-                spacing: 6px;
-                Text {
-                    text: root.d.detalhe == "" ? Severity.label(root.d.severidade) : root.d.detalhe;
-                    color: Theme.fg-3;
-                    font-size: Theme.fs-caption;
-                    overflow: elide;
-                    horizontal-stretch: 1;
-                }
-                Text {
-                    text: root.d.hora;
-                    color: Theme.fg-3;
-                    font-size: Theme.fs-caption;
-                    horizontal-alignment: right;
-                }
+            Text {
+                text: root.d.hora;
+                color: Theme.fg-3;
+                font-size: Theme.fs-caption;
             }
         }
     }
