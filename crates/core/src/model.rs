@@ -1,0 +1,281 @@
+//! Modelos do domínio. Tudo aqui é simulado: nada fala com rede, SUAP ou sistema operacional.
+
+use chrono::{DateTime, Local};
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Aluno {
+    pub matricula: String,
+    pub nome: String,
+    pub curso: String,
+    /// Matiz (0–360) do avatar gerado, no lugar da foto do SUAP.
+    pub matiz: u16,
+}
+
+impl Aluno {
+    pub fn iniciais(&self) -> String {
+        let partes: Vec<&str> = self.nome.split_whitespace().collect();
+        let primeira = partes.first().and_then(|p| p.chars().next());
+        let ultima = partes.last().and_then(|p| p.chars().next());
+        match (primeira, ultima) {
+            (Some(a), Some(b)) if partes.len() > 1 => format!("{a}{b}"),
+            (Some(a), _) => a.to_string(),
+            _ => "?".into(),
+        }
+    }
+
+    /// Primeiro e último nome.
+    pub fn nome_curto(&self) -> String {
+        let partes: Vec<&str> = self.nome.split_whitespace().collect();
+        match partes.as_slice() {
+            [] => String::new(),
+            [um] => um.to_string(),
+            [primeiro, .., ultimo] => format!("{primeiro} {ultimo}"),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Turma {
+    pub codigo: String,
+    pub disciplina: String,
+    pub sigla: String,
+    pub curso: String,
+    pub professor: String,
+    pub horario: String,
+    pub laboratorio: String,
+    pub duracao_min: u32,
+    pub alunos: Vec<Aluno>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lado {
+    Esquerdo,
+    Direito,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Assento {
+    pub id: usize,
+    /// 1..=7, a fileira 1 fica mais perto da mesa do professor.
+    pub fileira: u8,
+    pub lado: Lado,
+    /// 0..3 da esquerda para a direita dentro do lado.
+    pub posicao: u8,
+    pub pc: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Severidade {
+    Info,
+    Alerta,
+    Critico,
+}
+
+impl Severidade {
+    pub fn rotulo(self) -> &'static str {
+        match self {
+            Severidade::Info => "Info",
+            Severidade::Alerta => "Alerta",
+            Severidade::Critico => "Crítico",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Status {
+    /// Máquina ligada, sem aluno.
+    Livre,
+    Normal,
+    Alerta,
+    Critico,
+    /// Tinha aluno e perdeu a conexão.
+    Desconectada,
+    /// Desligada e sem aluno.
+    Desligada,
+}
+
+impl Status {
+    pub fn rotulo(self) -> &'static str {
+        match self {
+            Status::Livre => "Livre",
+            Status::Normal => "Normal",
+            Status::Alerta => "Alerta",
+            Status::Critico => "Crítico",
+            Status::Desconectada => "Desconectada",
+            Status::Desligada => "Desligada",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TipoEvento {
+    SessaoIniciada,
+    SessaoPausada,
+    SessaoRetomada,
+    SessaoEncerrada,
+    TempoAdicionado,
+    Entrada,
+    EntradaAtrasada,
+    SiteBloqueado(String),
+    ProgramaBloqueado(String),
+    ExtensaoIde(String),
+    AgenteEncerrado,
+    AgenteRestaurado,
+    Desconexao,
+    Reconexao,
+    Usb,
+    MaquinaVirtual,
+    CapturaTela,
+    ProcessoEncerrado(String),
+    Mensagem,
+    TelaBloqueada,
+    TelaDesbloqueada,
+    TransmissaoIniciada,
+    TransmissaoEncerrada,
+    AlertaVisto,
+}
+
+impl TipoEvento {
+    pub fn rotulo(&self) -> &'static str {
+        use TipoEvento::*;
+        match self {
+            SessaoIniciada | SessaoPausada | SessaoRetomada | SessaoEncerrada | TempoAdicionado => "Sessão",
+            Entrada | EntradaAtrasada => "Entrada",
+            SiteBloqueado(_) => "Site bloqueado",
+            ProgramaBloqueado(_) => "Programa bloqueado",
+            ExtensaoIde(_) => "Extensão de IDE",
+            AgenteEncerrado | AgenteRestaurado => "Agente",
+            Desconexao | Reconexao => "Rede",
+            Usb => "USB",
+            MaquinaVirtual => "Máquina virtual",
+            CapturaTela => "Captura de tela",
+            ProcessoEncerrado(_) => "Processo encerrado",
+            Mensagem => "Mensagem",
+            TelaBloqueada | TelaDesbloqueada => "Bloqueio de tela",
+            TransmissaoIniciada | TransmissaoEncerrada => "Transmissão",
+            AlertaVisto => "Revisão",
+        }
+    }
+
+    /// Nome do ícone em `ui/icons` (sem extensão).
+    pub fn icone(&self) -> &'static str {
+        use TipoEvento::*;
+        match self {
+            SessaoIniciada | SessaoRetomada => "play",
+            SessaoPausada => "pause",
+            SessaoEncerrada => "circle-stop",
+            TempoAdicionado => "clock-plus",
+            Entrada | EntradaAtrasada => "log-out",
+            SiteBloqueado(_) => "globe",
+            ProgramaBloqueado(_) => "ban",
+            ExtensaoIde(_) => "puzzle",
+            AgenteEncerrado => "shield-alert",
+            AgenteRestaurado => "shield-check",
+            Desconexao => "wifi-off",
+            Reconexao => "wifi",
+            Usb => "usb",
+            MaquinaVirtual => "cpu",
+            CapturaTela => "camera",
+            ProcessoEncerrado(_) => "circle-x",
+            Mensagem => "message-square",
+            TelaBloqueada => "lock",
+            TelaDesbloqueada => "lock-open",
+            TransmissaoIniciada | TransmissaoEncerrada => "screen-share",
+            AlertaVisto => "check",
+        }
+    }
+
+    /// Conta como ocorrência suspeita (entra nas taxas e no ranking).
+    pub fn suspeito(&self) -> bool {
+        use TipoEvento::*;
+        matches!(
+            self,
+            SiteBloqueado(_)
+                | ProgramaBloqueado(_)
+                | ExtensaoIde(_)
+                | AgenteEncerrado
+                | Desconexao
+                | Usb
+                | MaquinaVirtual
+        )
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Evento {
+    pub id: u64,
+    pub hora: DateTime<Local>,
+    pub assento: Option<usize>,
+    pub tipo: TipoEvento,
+    pub severidade: Severidade,
+    pub titulo: String,
+    pub detalhe: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Processo {
+    pub pid: u32,
+    pub nome: String,
+    pub descricao: String,
+    pub memoria_mb: u32,
+    pub suspeito: bool,
+}
+
+/// O que aparece na miniatura simulada da tela do aluno.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Tela {
+    Ide { arquivo: String },
+    Terminal,
+    Navegador { dominio: String, bloqueado: bool },
+    Bloqueada,
+    Transmissao,
+    Desligada,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Maquina {
+    pub aluno: Option<usize>,
+    pub online: bool,
+    pub entrou_em: Option<DateTime<Local>>,
+    pub atrasado: bool,
+    pub processos: Vec<Processo>,
+    pub tela: Tela,
+    /// Maior severidade ainda não revisada pelo professor.
+    pub pendente: Option<Severidade>,
+    pub ocorrencias: u32,
+    pub bloqueada: bool,
+    pub recebendo_transmissao: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FaseSessao {
+    Preparando,
+    EmAndamento,
+    Pausada,
+    Encerrada,
+}
+
+impl FaseSessao {
+    pub fn rotulo(self) -> &'static str {
+        match self {
+            FaseSessao::Preparando => "Aguardando início",
+            FaseSessao::EmAndamento => "Em andamento",
+            FaseSessao::Pausada => "Pausada",
+            FaseSessao::Encerrada => "Encerrada",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ModoTransmissao {
+    TelaCheia,
+    Janela,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct RegraPrograma {
+    pub categoria: String,
+    pub nome: String,
+    pub executavel: String,
+    pub ativo: bool,
+}

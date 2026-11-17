@@ -1,0 +1,517 @@
+//! Estado da sala durante a avaliação + simulador de eventos.
+//! Todas as ações do professor só alteram este estado (mock).
+
+use chrono::{DateTime, Local};
+use rand::rngs::SmallRng;
+use rand::seq::SliceRandom;
+use rand::{Rng, SeedableRng};
+
+use crate::model::*;
+use crate::suap;
+
+pub const FILEIRAS: u8 = 7;
+pub const POR_LADO: u8 = 3;
+
+/// Tipos de burla que o painel de demonstração pode disparar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Demo {
+    SiteIa,
+    ExtensaoIde,
+    ProgramaMensagem,
+    EncerrarAgente,
+    Desconectar,
+    Usb,
+    MaquinaVirtual,
+}
+
+impl Demo {
+    pub const TODOS: [Demo; 7] = [
+        Demo::SiteIa,
+        Demo::ExtensaoIde,
+        Demo::ProgramaMensagem,
+        Demo::EncerrarAgente,
+        Demo::Desconectar,
+        Demo::Usb,
+        Demo::MaquinaVirtual,
+    ];
+
+    pub fn rotulo(self) -> &'static str {
+        match self {
+            Demo::SiteIa => "Acessar site de IA",
+            Demo::ExtensaoIde => "Ativar extensão de IA na IDE",
+            Demo::ProgramaMensagem => "Abrir aplicativo de mensagens",
+            Demo::EncerrarAgente => "Encerrar o agente",
+            Demo::Desconectar => "Desconectar da rede",
+            Demo::Usb => "Conectar pendrive",
+            Demo::MaquinaVirtual => "Iniciar máquina virtual",
+        }
+    }
+}
+
+pub struct Sala {
+    pub turma: Turma,
+    pub assentos: Vec<Assento>,
+    pub maquinas: Vec<Maquina>,
+    pub eventos: Vec<Evento>,
+    pub fase: FaseSessao,
+    pub inicio: Option<DateTime<Local>>,
+    /// Segundos efetivos de avaliação (pausas não contam).
+    pub decorrido_seg: u64,
+    pub duracao_min: u32,
+    pub sites_permitidos: Vec<String>,
+    pub programas: Vec<RegraPrograma>,
+    pub bloqueio_ativo: bool,
+    pub transmissao: Option<ModoTransmissao>,
+    proximo_id: u64,
+    rng: SmallRng,
+    /// Alunos que ainda vão entrar, com o segundo em que entram.
+    fila_entrada: Vec<(u64, usize)>,
+    /// Máquinas que voltam sozinhas depois de N passos (agente/rede).
+    retornos: Vec<(u64, usize, TipoEvento)>,
+}
+
+impl Sala {
+    pub fn nova(turma: Turma) -> Self {
+        let mut rng = SmallRng::seed_from_u64(42);
+        let mut assentos = Vec::new();
+        for fileira in 1..=FILEIRAS {
+            for lado in [Lado::Esquerdo, Lado::Direito] {
+                for posicao in 0..POR_LADO {
+                    let id = assentos.len();
+                    assentos.push(Assento { id, fileira, lado, posicao, pc: format!("LAB03-PC{:02}", id + 1) });
+                }
+            }
+        }
+        let maquinas = assentos
+            .iter()
+            .map(|_| {
+                let online = rng.gen_bool(0.93);
+                Maquina {
+                    aluno: None,
+                    online,
+                    entrou_em: None,
+                    atrasado: false,
+                    processos: Vec::new(),
+                    tela: if online { Tela::Ide { arquivo: String::new() } } else { Tela::Desligada },
+                    pendente: None,
+                    ocorrencias: 0,
+                    bloqueada: false,
+                    recebendo_transmissao: false,
+                }
+            })
+            .collect();
+        let duracao_min = turma.duracao_min;
+        Sala {
+            turma,
+            assentos,
+            maquinas,
+            eventos: Vec::new(),
+            fase: FaseSessao::Preparando,
+            inicio: None,
+            decorrido_seg: 0,
+            duracao_min,
+            sites_permitidos: suap::sites_permitidos_padrao(),
+            programas: suap::programas_bloqueados_padrao(),
+            bloqueio_ativo: true,
+            transmissao: None,
+            proximo_id: 1,
+            rng,
+            fila_entrada: Vec::new(),
+            retornos: Vec::new(),
+        }
+    }
+
+    // ---------- consultas ----------
+
+    pub fn status(&self, assento: usize) -> Status {
+        let m = &self.maquinas[assento];
+        match (m.online, m.aluno) {
+            (false, Some(_)) => Status::Desconectada,
+            (false, None) => Status::Desligada,
+            (true, None) => Status::Livre,
+            (true, Some(_)) => match m.pendente {
+                Some(Severidade::Critico) => Status::Critico,
+                Some(Severidade::Alerta) => Status::Alerta,
+                _ => Status::Normal,
+            },
+        }
+    }
+
+    pub fn aluno_do_assento(&self, assento: usize) -> Option<&Aluno> {
+        self.maquinas[assento].aluno.map(|i| &self.turma.alunos[i])
+    }
+
+    pub fn eventos_do_assento(&self, assento: usize) -> impl Iterator<Item = &Evento> {
+        self.eventos.iter().rev().filter(move |e| e.assento == Some(assento))
+    }
+
+    pub fn restante_seg(&self) -> i64 {
+        self.duracao_min as i64 * 60 - self.decorrido_seg as i64
+    }
+
+    pub fn presenca(&self) -> (usize, usize) {
+        let presentes = self.maquinas.iter().filter(|m| m.aluno.is_some()).count();
+        (presentes, self.turma.alunos.len())
+    }
+
+    /// (online com aluno, em alerta/crítico, desconectadas)
+    pub fn resumo_maquinas(&self) -> (usize, usize, usize) {
+        let mut r = (0, 0, 0);
+        for i in 0..self.maquinas.len() {
+            match self.status(i) {
+                Status::Normal => r.0 += 1,
+                Status::Alerta | Status::Critico => {
+                    r.0 += 1;
+                    r.1 += 1
+                }
+                Status::Desconectada => r.2 += 1,
+                _ => {}
+            }
+        }
+        r
+    }
+
+    /// Ocorrências por intervalos de 30 s nos últimos `n` intervalos (mais antigo primeiro).
+    pub fn sparkline(&self, n: usize) -> Vec<u32> {
+        let agora = Local::now();
+        let mut baldes = vec![0u32; n];
+        for e in self.eventos.iter().filter(|e| e.tipo.suspeito()) {
+            let idade = (agora - e.hora).num_seconds().max(0) as usize / 30;
+            if idade < n {
+                baldes[n - 1 - idade] += 1;
+            }
+        }
+        baldes
+    }
+
+    /// Ocorrências suspeitas por 10 minutos de avaliação.
+    pub fn taxa_alertas(&self) -> f32 {
+        let total = self.eventos.iter().filter(|e| e.tipo.suspeito()).count() as f32;
+        let minutos = (self.decorrido_seg as f32 / 60.0).max(1.0);
+        total / minutos * 10.0
+    }
+
+    /// Alunos com mais ocorrências: (assento, quantidade).
+    pub fn ranking_alunos(&self, n: usize) -> Vec<(usize, u32)> {
+        let mut v: Vec<(usize, u32)> = self
+            .maquinas
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| m.aluno.is_some() && m.ocorrencias > 0)
+            .map(|(i, m)| (i, m.ocorrencias))
+            .collect();
+        v.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+        v.truncate(n);
+        v
+    }
+
+    /// Violações mais comuns: (descrição, quantidade).
+    pub fn violacoes_comuns(&self, n: usize) -> Vec<(String, u32)> {
+        let mut contagem: Vec<(String, u32)> = Vec::new();
+        for e in self.eventos.iter().filter(|e| e.tipo.suspeito()) {
+            let chave = match &e.tipo {
+                TipoEvento::SiteBloqueado(d) => d.clone(),
+                TipoEvento::ProgramaBloqueado(p) | TipoEvento::ExtensaoIde(p) => p.clone(),
+                outro => outro.rotulo().to_string(),
+            };
+            match contagem.iter_mut().find(|(k, _)| *k == chave) {
+                Some((_, c)) => *c += 1,
+                None => contagem.push((chave, 1)),
+            }
+        }
+        contagem.sort_by(|a, b| b.1.cmp(&a.1));
+        contagem.truncate(n);
+        contagem
+    }
+
+    // ---------- ações do professor (mock) ----------
+
+    pub fn iniciar(&mut self) {
+        if self.fase != FaseSessao::Preparando {
+            return;
+        }
+        self.fase = FaseSessao::EmAndamento;
+        self.inicio = Some(Local::now());
+        self.registrar(None, TipoEvento::SessaoIniciada, Severidade::Info, "Avaliação iniciada", "Monitoramento ativo em todas as máquinas");
+        // Quem vai entrar e quando: a maioria nos primeiros 20 s, alguns atrasados, alguns faltam.
+        let mut alunos: Vec<usize> = (0..self.turma.alunos.len()).collect();
+        alunos.shuffle(&mut self.rng);
+        let faltas = (alunos.len() / 12).max(1);
+        alunos.truncate(alunos.len() - faltas);
+        self.fila_entrada = alunos
+            .into_iter()
+            .enumerate()
+            .map(|(k, a)| {
+                let seg = if k % 11 == 10 { 35 + self.rng.gen_range(0..40) } else { 1 + self.rng.gen_range(0..18) };
+                (seg, a)
+            })
+            .collect();
+    }
+
+    pub fn pausar(&mut self) {
+        if self.fase == FaseSessao::EmAndamento {
+            self.fase = FaseSessao::Pausada;
+            self.registrar(None, TipoEvento::SessaoPausada, Severidade::Info, "Avaliação pausada", "O monitoramento continua registrando eventos");
+        }
+    }
+
+    pub fn retomar(&mut self) {
+        if self.fase == FaseSessao::Pausada {
+            self.fase = FaseSessao::EmAndamento;
+            self.registrar(None, TipoEvento::SessaoRetomada, Severidade::Info, "Avaliação retomada", "");
+        }
+    }
+
+    pub fn encerrar(&mut self) {
+        if matches!(self.fase, FaseSessao::EmAndamento | FaseSessao::Pausada) {
+            self.fase = FaseSessao::Encerrada;
+            self.transmissao = None;
+            for m in &mut self.maquinas {
+                m.bloqueada = false;
+                m.recebendo_transmissao = false;
+            }
+            self.registrar(None, TipoEvento::SessaoEncerrada, Severidade::Info, "Avaliação encerrada", "Monitoramento desligado nas máquinas dos alunos");
+        }
+    }
+
+    pub fn adicionar_tempo(&mut self, minutos: u32) {
+        self.duracao_min += minutos;
+        self.registrar(None, TipoEvento::TempoAdicionado, Severidade::Info, &format!("+{minutos} min de avaliação"), "");
+    }
+
+    pub fn marcar_visto(&mut self, assento: usize) {
+        if self.maquinas[assento].pendente.take().is_some() {
+            self.registrar(Some(assento), TipoEvento::AlertaVisto, Severidade::Info, "Ocorrência revisada pelo professor", "");
+        }
+    }
+
+    pub fn capturar_tela(&mut self, assento: usize) {
+        self.registrar(Some(assento), TipoEvento::CapturaTela, Severidade::Info, "Captura de tela solicitada", "Imagem anexada ao histórico");
+    }
+
+    pub fn encerrar_processo(&mut self, assento: usize, pid: u32) {
+        let m = &mut self.maquinas[assento];
+        if let Some(pos) = m.processos.iter().position(|p| p.pid == pid) {
+            let p = m.processos.remove(pos);
+            if matches!(m.tela, Tela::Navegador { .. }) && p.nome.contains("chrome") {
+                m.tela = Tela::Ide { arquivo: "Main.java".into() };
+            }
+            self.registrar(Some(assento), TipoEvento::ProcessoEncerrado(p.nome.clone()), Severidade::Info, &format!("{} encerrado pelo professor", p.nome), &format!("PID {}", p.pid));
+        }
+    }
+
+    pub fn bloquear_telas(&mut self, alvos: &[usize], bloquear: bool) {
+        for &a in alvos {
+            if self.maquinas[a].aluno.is_none() {
+                continue;
+            }
+            self.maquinas[a].bloqueada = bloquear;
+            let (tipo, titulo) = if bloquear {
+                (TipoEvento::TelaBloqueada, "Tela bloqueada")
+            } else {
+                (TipoEvento::TelaDesbloqueada, "Tela desbloqueada")
+            };
+            self.registrar(Some(a), tipo, Severidade::Info, titulo, "");
+        }
+    }
+
+    pub fn enviar_mensagem(&mut self, alvos: &[usize], texto: &str) {
+        for &a in alvos {
+            if self.maquinas[a].aluno.is_some() {
+                self.registrar(Some(a), TipoEvento::Mensagem, Severidade::Info, "Mensagem enviada", texto);
+            }
+        }
+    }
+
+    pub fn iniciar_transmissao(&mut self, alvos: &[usize], modo: ModoTransmissao) {
+        self.transmissao = Some(modo);
+        for &a in alvos {
+            if self.maquinas[a].aluno.is_some() {
+                self.maquinas[a].recebendo_transmissao = true;
+            }
+        }
+        let n = alvos.iter().filter(|&&a| self.maquinas[a].aluno.is_some()).count();
+        let modo_txt = match modo {
+            ModoTransmissao::TelaCheia => "tela cheia, entrada bloqueada",
+            ModoTransmissao::Janela => "em janela",
+        };
+        self.registrar(None, TipoEvento::TransmissaoIniciada, Severidade::Info, &format!("Transmitindo para {n} alunos"), modo_txt);
+    }
+
+    pub fn encerrar_transmissao(&mut self) {
+        if self.transmissao.take().is_some() {
+            for m in &mut self.maquinas {
+                m.recebendo_transmissao = false;
+            }
+            self.registrar(None, TipoEvento::TransmissaoEncerrada, Severidade::Info, "Transmissão encerrada", "");
+        }
+    }
+
+    /// Dispara uma burla do painel de demonstração. Sem `assento`, escolhe um aluno ao acaso.
+    pub fn demo(&mut self, tipo: Demo, assento: Option<usize>) -> Option<u64> {
+        let alvo = assento.or_else(|| self.aluno_aleatorio())?;
+        Some(self.aplicar_burla(tipo, alvo))
+    }
+
+    // ---------- simulação ----------
+
+    /// Avança a simulação em 1 segundo. Retorna os ids dos eventos novos (para toasts).
+    pub fn passo(&mut self) -> Vec<u64> {
+        let antes = self.proximo_id;
+        if self.fase == FaseSessao::EmAndamento {
+            self.decorrido_seg += 1;
+        }
+        if matches!(self.fase, FaseSessao::EmAndamento | FaseSessao::Pausada) {
+            self.processar_entradas();
+            self.processar_retornos();
+            // ~1 ocorrência a cada 9 s depois que a turma entrou.
+            if self.decorrido_seg > 12 && self.rng.gen_bool(0.11) {
+                if let Some(alvo) = self.aluno_aleatorio() {
+                    let tipo = *[
+                        Demo::SiteIa, Demo::SiteIa, Demo::SiteIa, Demo::ExtensaoIde, Demo::ExtensaoIde,
+                        Demo::ProgramaMensagem, Demo::Usb, Demo::Desconectar, Demo::EncerrarAgente,
+                    ]
+                    .choose(&mut self.rng)
+                    .unwrap();
+                    self.aplicar_burla(tipo, alvo);
+                }
+            }
+        }
+        (antes..self.proximo_id).collect()
+    }
+
+    fn processar_entradas(&mut self) {
+        let agora = self.decorrido_seg;
+        let prontos: Vec<usize> = self.fila_entrada.iter().filter(|(s, _)| *s <= agora).map(|(_, a)| *a).collect();
+        self.fila_entrada.retain(|(s, _)| *s > agora);
+        for aluno in prontos {
+            // Prefere a máquina "dele" (mesmo índice), senão a primeira livre ligada.
+            let alvo = if aluno < self.maquinas.len() && self.maquinas[aluno].online && self.maquinas[aluno].aluno.is_none() {
+                Some(aluno)
+            } else {
+                self.maquinas.iter().position(|m| m.online && m.aluno.is_none())
+            };
+            let Some(a) = alvo else { continue };
+            let atrasado = agora > 30;
+            let arquivo = ["Main.java", "Conta.java", "Banco.java", "consultas.sql", "lista.py"][aluno % 5].to_string();
+            let m = &mut self.maquinas[a];
+            m.aluno = Some(aluno);
+            m.entrou_em = Some(Local::now());
+            m.atrasado = atrasado;
+            m.tela = if aluno % 7 == 3 { Tela::Terminal } else { Tela::Ide { arquivo } };
+            m.processos = processos_base(&mut self.rng);
+            let nome = self.turma.alunos[aluno].nome_curto();
+            if atrasado {
+                self.registrar(Some(a), TipoEvento::EntradaAtrasada, Severidade::Info, &format!("{nome} entrou atrasado"), "Matrícula confirmada após o início");
+            } else {
+                self.registrar(Some(a), TipoEvento::Entrada, Severidade::Info, &format!("{nome} entrou"), "Matrícula confirmada");
+            }
+        }
+    }
+
+    fn processar_retornos(&mut self) {
+        let agora = self.decorrido_seg;
+        let prontos: Vec<(usize, TipoEvento)> =
+            self.retornos.iter().filter(|(s, _, _)| *s <= agora).map(|(_, a, t)| (*a, t.clone())).collect();
+        self.retornos.retain(|(s, _, _)| *s > agora);
+        for (a, tipo) in prontos {
+            self.maquinas[a].online = true;
+            let titulo = match tipo {
+                TipoEvento::AgenteRestaurado => "Agente restaurado automaticamente",
+                _ => "Máquina reconectada",
+            };
+            self.registrar(Some(a), tipo, Severidade::Info, titulo, "");
+        }
+    }
+
+    fn aluno_aleatorio(&mut self) -> Option<usize> {
+        let ocupados: Vec<usize> = (0..self.maquinas.len())
+            .filter(|&i| self.maquinas[i].aluno.is_some() && self.maquinas[i].online)
+            .collect();
+        ocupados.choose(&mut self.rng).copied()
+    }
+
+    fn aplicar_burla(&mut self, tipo: Demo, a: usize) -> u64 {
+        let nome = self.aluno_do_assento(a).map(|al| al.nome_curto()).unwrap_or_else(|| self.assentos[a].pc.clone());
+        let pid = self.rng.gen_range(2000..30000);
+        let bloqueio = self.bloqueio_ativo;
+        let acao = if bloqueio { "bloqueado e registrado" } else { "registrado" };
+        match tipo {
+            Demo::SiteIa => {
+                let dominio = *["chatgpt.com", "claude.ai", "gemini.google.com", "copilot.microsoft.com", "deepseek.com", "perplexity.ai"]
+                    .choose(&mut self.rng)
+                    .unwrap();
+                self.maquinas[a].tela = Tela::Navegador { dominio: dominio.into(), bloqueado: bloqueio };
+                if !self.maquinas[a].processos.iter().any(|p| p.nome == "chrome.exe") {
+                    self.maquinas[a].processos.push(processo(pid, "chrome.exe", "Google Chrome", 412, true));
+                }
+                self.registrar(Some(a), TipoEvento::SiteBloqueado(dominio.into()), Severidade::Critico, &format!("{nome} tentou acessar {dominio}"), &format!("Domínio fora da lista de permitidos · {acao}"))
+            }
+            Demo::ExtensaoIde => {
+                let ext = *["GitHub Copilot", "Codeium", "Tabnine", "Continue"].choose(&mut self.rng).unwrap();
+                self.registrar(Some(a), TipoEvento::ExtensaoIde(ext.into()), Severidade::Critico, &format!("{nome} ativou {ext} na IDE"), &format!("Extensão de IA no VS Code · {acao}"))
+            }
+            Demo::ProgramaMensagem => {
+                let (prog, exe) = *[("WhatsApp", "WhatsApp.exe"), ("Discord", "Discord.exe"), ("Telegram", "Telegram.exe")]
+                    .choose(&mut self.rng)
+                    .unwrap();
+                if !bloqueio {
+                    self.maquinas[a].processos.push(processo(pid, exe, prog, 180, true));
+                }
+                self.registrar(Some(a), TipoEvento::ProgramaBloqueado(prog.into()), Severidade::Alerta, &format!("{nome} abriu {prog}"), &format!("{exe} está na lista de bloqueio · {acao}"))
+            }
+            Demo::EncerrarAgente => {
+                self.maquinas[a].online = false;
+                let volta = self.decorrido_seg + 6;
+                self.retornos.push((volta, a, TipoEvento::AgenteRestaurado));
+                self.registrar(Some(a), TipoEvento::AgenteEncerrado, Severidade::Critico, &format!("Agente parou de responder em {}", self.assentos[a].pc), &format!("{nome} · tentativa de encerrar atalaia-agente.exe"))
+            }
+            Demo::Desconectar => {
+                self.maquinas[a].online = false;
+                let volta = self.decorrido_seg + 10 + self.rng.gen_range(0..10);
+                self.retornos.push((volta, a, TipoEvento::Reconexao));
+                self.registrar(Some(a), TipoEvento::Desconexao, Severidade::Critico, &format!("{} desconectou da rede", self.assentos[a].pc), &format!("{nome} · sem sinal do agente"))
+            }
+            Demo::Usb => self.registrar(Some(a), TipoEvento::Usb, Severidade::Alerta, &format!("{nome} conectou um pendrive"), "Dispositivo USB de armazenamento · SanDisk 32 GB"),
+            Demo::MaquinaVirtual => {
+                self.maquinas[a].processos.push(processo(pid, "VirtualBoxVM.exe", "VirtualBox", 2048, true));
+                self.registrar(Some(a), TipoEvento::MaquinaVirtual, Severidade::Critico, &format!("{nome} iniciou uma máquina virtual"), "VirtualBox detectado")
+            }
+        }
+    }
+
+    fn registrar(&mut self, assento: Option<usize>, tipo: TipoEvento, severidade: Severidade, titulo: &str, detalhe: &str) -> u64 {
+        let id = self.proximo_id;
+        self.proximo_id += 1;
+        if let Some(a) = assento {
+            let m = &mut self.maquinas[a];
+            if tipo.suspeito() {
+                m.ocorrencias += 1;
+            }
+            if severidade > Severidade::Info && m.pendente.map_or(true, |p| severidade > p) {
+                m.pendente = Some(severidade);
+            }
+        }
+        self.eventos.push(Evento { id, hora: Local::now(), assento, tipo, severidade, titulo: titulo.into(), detalhe: detalhe.into() });
+        id
+    }
+
+    pub fn evento(&self, id: u64) -> Option<&Evento> {
+        self.eventos.iter().rev().find(|e| e.id == id)
+    }
+}
+
+fn processo(pid: u32, nome: &str, descricao: &str, memoria_mb: u32, suspeito: bool) -> Processo {
+    Processo { pid, nome: nome.into(), descricao: descricao.into(), memoria_mb, suspeito }
+}
+
+fn processos_base(rng: &mut SmallRng) -> Vec<Processo> {
+    let mut v = vec![
+        processo(rng.gen_range(4000..9000), "Code.exe", "Visual Studio Code", 380 + rng.gen_range(0..120), false),
+        processo(rng.gen_range(9000..12000), "java.exe", "Java Runtime", 160 + rng.gen_range(0..80), false),
+        processo(rng.gen_range(1000..2000), "explorer.exe", "Explorador do Windows", 90, false),
+        processo(rng.gen_range(600..900), "atalaia-agente.exe", "Agente Atalaia", 18, false),
+    ];
+    v.sort_by_key(|p| p.pid);
+    v
+}

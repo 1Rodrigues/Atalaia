@@ -1,0 +1,551 @@
+// Componentes compartilhados entre o painel do professor e o app do aluno.
+// Regras de design e interação: docs/DESIGN.md.
+
+import { Theme, Severity } from "theme.slint";
+import { Icons } from "icons.slint";
+
+export { Theme, Status, Severity } from "theme.slint";
+export { Icons } from "icons.slint";
+
+// ---------------------------------------------------------------- Ícone
+
+export component Icon inherits Image {
+    in property <color> tint: Theme.fg-2;
+    width: 18px;
+    height: 18px;
+    colorize: tint;
+    image-fit: contain;
+}
+
+// ---------------------------------------------------------------- Botão
+
+/// kind: "primary" | "secondary" | "ghost" | "danger" | "danger-soft"
+export component Button inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <string> kind: "secondary";
+    in property <bool> enabled: true;
+    in property <bool> compact: false;
+    out property <bool> hovered: ta.has-hover;
+    callback clicked;
+
+    private property <color> base: kind == "primary" ? Theme.accent
+        : kind == "danger" ? Theme.danger
+        : kind == "danger-soft" ? Theme.danger-soft
+        : kind == "ghost" ? transparent
+        : Theme.surface-3;
+    private property <color> fg: kind == "primary" || kind == "danger" ? Theme.fg-on-accent
+        : kind == "danger-soft" ? Theme.danger
+        : Theme.fg;
+
+    min-height: compact ? 28px : 34px;
+    min-width: self.min-height;
+    border-radius: Theme.r-control;
+    background: !enabled ? base.transparentize(0.5)
+        : ta.pressed ? base.mix(Theme.fg, 0.86)
+        : ta.has-hover ? (kind == "ghost" ? Theme.hover : base.mix(Theme.fg, 0.93))
+        : base;
+    opacity: enabled ? 1 : 0.5;
+    transform-scale: ta.pressed && enabled ? 0.97 : 1;
+    animate transform-scale { duration: Theme.t-press; easing: ease-out-quart; }
+    animate background { duration: Theme.t-fast; easing: ease-out; }
+
+    HorizontalLayout {
+        padding-left: root.text == "" ? 0 : (compact ? 10px : 14px);
+        padding-right: self.padding-left;
+        spacing: 7px;
+        alignment: center;
+        if root.has-icon: VerticalLayout {
+            alignment: center;
+            Icon { source: root.icon; tint: root.fg; width: compact ? 15px : 16px; height: self.width; }
+        }
+        if root.text != "": Text {
+            text: root.text;
+            color: root.fg;
+            font-size: compact ? Theme.fs-small : Theme.fs-body;
+            font-weight: 550;
+            vertical-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { if root.enabled { root.clicked(); } }
+    }
+}
+
+/// Botão só de ícone, quadrado, transparente.
+export component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <color> tint: Theme.fg-2;
+    in property <bool> active: false;
+    in property <length> size: 32px;
+    callback clicked;
+    width: size;
+    height: size;
+    border-radius: Theme.r-control;
+    background: ta.pressed ? Theme.pressed : (ta.has-hover || active) ? Theme.hover : transparent;
+    transform-scale: ta.pressed ? 0.94 : 1;
+    animate transform-scale { duration: Theme.t-press; easing: ease-out-quart; }
+    animate background { duration: Theme.t-fast; }
+    Icon {
+        source: root.icon;
+        tint: root.active ? Theme.fg : root.tint;
+        width: root.size * 0.5;
+        height: self.width;
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// ---------------------------------------------------------------- Rótulos
+
+/// Pílula pequena de status/contagem.
+export component Badge inherits Rectangle {
+    in property <string> text;
+    in property <color> tint: Theme.fg-2;
+    in property <color> fill: Theme.surface-3;
+    height: 20px;
+    border-radius: 10px;
+    background: fill;
+    animate background { duration: Theme.t-base; }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        Text {
+            text: root.text;
+            color: root.tint;
+            font-size: Theme.fs-caption;
+            font-weight: 600;
+            vertical-alignment: center;
+            animate color { duration: Theme.t-base; }
+        }
+    }
+}
+
+/// Chip de domínio/programa com botão de remover opcional.
+export component Chip inherits Rectangle {
+    in property <string> text;
+    in property <bool> removable: true;
+    callback remove;
+    height: 30px;
+    border-radius: 15px;
+    background: Theme.surface-3;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: root.removable ? 4px : 12px;
+        spacing: 4px;
+        Text { text: root.text; color: Theme.fg; font-size: Theme.fs-small; vertical-alignment: center; }
+        if root.removable: VerticalLayout {
+            alignment: center;
+            IconButton { icon: Icons.x; size: 22px; clicked => { root.remove(); } }
+        }
+    }
+}
+
+export component StatusDot inherits Rectangle {
+    in property <color> tint;
+    width: 8px;
+    height: 8px;
+    border-radius: self.width / 2;
+    background: tint;
+    animate background { duration: Theme.t-base; easing: ease-out; }
+}
+
+// ---------------------------------------------------------------- Controles
+
+export component Switch inherits Rectangle {
+    in-out property <bool> checked;
+    callback toggled(bool);
+    width: 38px;
+    height: 22px;
+    border-radius: 11px;
+    background: checked ? Theme.accent : Theme.surface-3;
+    animate background { duration: Theme.t-fast; }
+    knob := Rectangle {
+        width: 18px;
+        height: 18px;
+        y: 2px;
+        x: root.checked ? root.width - self.width - 2px : 2px;
+        border-radius: 9px;
+        background: white;
+        drop-shadow-blur: 3px;
+        drop-shadow-offset-y: 1px;
+        drop-shadow-color: #00000040;
+        animate x { duration: 280ms; easing: spring(0.15); }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+}
+
+/// Controle segmentado com indicador que desliza (spring sem bounce).
+export component Segmented inherits Rectangle {
+    in property <[string]> options;
+    in property <[image]> icons;
+    in-out property <int> selected: 0;
+    callback changed(int);
+    private property <length> seg-w: (self.width - 4px) / max(1, options.length);
+    height: 32px;
+    min-width: options.length * 84px;
+    border-radius: Theme.r-control;
+    background: Theme.surface-3;
+    Rectangle {
+        x: 2px + root.selected * root.seg-w;
+        y: 2px;
+        width: root.seg-w;
+        height: root.height - 4px;
+        border-radius: Theme.r-control - 2px;
+        background: Theme.dark ? #3a3b41 : #ffffff;
+        drop-shadow-blur: 4px;
+        drop-shadow-offset-y: 1px;
+        drop-shadow-color: Theme.shadow-soft;
+        animate x { duration: 300ms; easing: spring(0); }
+    }
+    for opt[i] in root.options: Rectangle {
+        x: 2px + i * root.seg-w;
+        width: root.seg-w;
+        HorizontalLayout {
+            alignment: center;
+            spacing: 6px;
+            if i < root.icons.length: VerticalLayout {
+                alignment: center;
+                Icon { source: root.icons[i]; width: 15px; height: 15px; tint: i == root.selected ? Theme.fg : Theme.fg-2; }
+            }
+            Text {
+                text: opt;
+                vertical-alignment: center;
+                font-size: Theme.fs-small;
+                font-weight: 550;
+                color: i == root.selected ? Theme.fg : Theme.fg-2;
+                animate color { duration: Theme.t-fast; }
+            }
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.selected = i;
+                root.changed(i);
+            }
+        }
+    }
+}
+
+/// Campo de texto sem borda, com placeholder e ícone opcional.
+export component TextField inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder;
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <bool> invalid: false;
+    in property <length> font-size: Theme.fs-body;
+    in property <InputType> input-type: InputType.text;
+    out property <bool> has-focus: input.has-focus;
+    callback edited(string);
+    callback accepted(string);
+    forward-focus: input;
+    height: 36px;
+    border-radius: Theme.r-control;
+    background: Theme.surface-3;
+    border-width: input.has-focus || invalid ? 1.5px : 0;
+    border-color: invalid ? Theme.danger : Theme.accent;
+    animate border-color { duration: Theme.t-fast; }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 8px;
+        if root.has-icon: VerticalLayout {
+            alignment: center;
+            Icon { source: root.icon; width: 15px; height: 15px; tint: Theme.fg-3; }
+        }
+        Rectangle {
+            Text {
+                x: 0;
+                width: parent.width;
+                text: root.placeholder;
+                visible: input.text == "";
+                color: Theme.fg-3;
+                font-size: root.font-size;
+                vertical-alignment: center;
+                height: parent.height;
+            }
+            input := TextInput {
+                height: parent.height;
+                color: Theme.fg;
+                font-size: root.font-size;
+                vertical-alignment: center;
+                input-type: root.input-type;
+                selection-background-color: Theme.accent-soft;
+                selection-foreground-color: Theme.fg;
+                edited => { root.edited(self.text); }
+                accepted => { root.accepted(self.text); }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Avatar
+
+/// Avatar gerado (no lugar da foto do SUAP). `tint` vem do Rust a partir da matiz do aluno.
+export component Avatar inherits Rectangle {
+    in property <string> initials;
+    in property <color> tint: Theme.accent;
+    in property <image> photo;
+    in property <bool> has-photo: false;
+    in property <length> size: 32px;
+    width: size;
+    height: size;
+    border-radius: size / 2;
+    clip: true;
+    background: @linear-gradient(140deg, tint.brighter(0.25) 0%, tint.darker(0.35) 100%);
+    Text {
+        text: root.initials;
+        color: #ffffffee;
+        font-size: root.size * 0.38;
+        font-weight: 650;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    if root.has-photo: Image {
+        source: root.photo;
+        width: root.size;
+        height: root.size;
+        image-fit: cover;
+    }
+}
+
+// ---------------------------------------------------------------- Painel (ilha)
+
+/// Superfície principal ("ilha"): sem borda, separada por tom e sombra suave.
+export component Panel inherits Rectangle {
+    background: Theme.surface;
+    border-radius: Theme.r-panel;
+    drop-shadow-blur: 18px;
+    drop-shadow-offset-y: 4px;
+    drop-shadow-color: Theme.shadow-soft;
+}
+
+/// Material translúcido (barra lateral, toolbar, pílula).
+export component Material inherits Rectangle {
+    background: Theme.material;
+    backdrop-blur: 24px;
+    border-radius: Theme.r-panel;
+    drop-shadow-blur: 24px;
+    drop-shadow-offset-y: 6px;
+    drop-shadow-color: Theme.shadow-soft;
+}
+
+// ---------------------------------------------------------------- Modal
+
+/// Modal centralizado. Fica sempre na árvore; `open` controla a aparição.
+/// Entrada: scale 0.96→1 + opacity com spring sem bounce. Saída: mesmo caminho, mais rápida.
+export component Modal inherits Rectangle {
+    in property <bool> open;
+    in property <length> card-width: 560px;
+    in property <length> card-height: 0; // 0 = altura do conteúdo
+    in property <string> title;
+    in property <string> subtitle;
+    callback close;
+
+    private property <float> t: open ? 1 : 0;
+    animate t { duration: open ? Theme.t-modal : 180ms; easing: open ? spring(0) : ease-out-quart; }
+
+    visible: t > 0.001;
+    background: Theme.scrim.transparentize(1 - t * Theme.scrim.to-hsv().alpha) ;
+
+    // Bloqueia cliques no conteúdo atrás; clique fora fecha.
+    TouchArea { clicked => { root.close(); } }
+    FocusScope {
+        enabled: root.open;
+        key-pressed(e) => {
+            if e.text == Key.Escape { root.close(); return accept; }
+            return reject;
+        }
+    }
+
+    card := Rectangle {
+        width: min(root.card-width, root.width - 48px);
+        height: root.card-height > 0 ? min(root.card-height, root.height - 48px) : min(lay.preferred-height, root.height - 48px);
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        background: Theme.elevated;
+        border-radius: Theme.r-modal;
+        drop-shadow-blur: 48px;
+        drop-shadow-offset-y: 16px;
+        drop-shadow-color: Theme.shadow;
+        opacity: root.t;
+        transform-scale: 0.96 + 0.04 * root.t;
+        clip: true;
+
+        TouchArea { } // impede que cliques no cartão fechem o modal
+
+        lay := VerticalLayout {
+            padding: 22px;
+            spacing: 16px;
+            HorizontalLayout {
+                spacing: 12px;
+                VerticalLayout {
+                    spacing: 3px;
+                    alignment: center;
+                    Text { text: root.title; color: Theme.fg; font-size: Theme.fs-headline; font-weight: 650; letter-spacing: -0.3px; }
+                    if root.subtitle != "": Text { text: root.subtitle; color: Theme.fg-2; font-size: Theme.fs-small; wrap: word-wrap; }
+                }
+                VerticalLayout {
+                    alignment: start;
+                    IconButton { icon: Icons.x; clicked => { root.close(); } }
+                }
+            }
+            @children
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Toasts
+
+export struct ToastData {
+    id: int,
+    title: string,
+    body: string,
+    severity: int, // 0 info, 1 alerta, 2 crítico
+    icon: string,
+    leaving: bool,
+}
+
+component Toast inherits Rectangle {
+    in property <ToastData> data;
+    in property <int> index;      // 0 = mais recente
+    in property <bool> expanded;
+    in property <length> area-height;
+    callback dismiss(int);
+    callback hovered(bool);
+
+    private property <bool> shown: false;
+    private property <float> t: shown && !data.leaving ? 1 : 0;
+    animate t { duration: 400ms; easing: data.leaving ? ease-out-quart : spring(0); }
+    init => { shown = true; }
+
+    // Pilha estilo Sonner: recolhida empilha atrás com escala; expandida vira lista.
+    private property <length> offset: expanded ? index * (self.height + 8px) : index * 10px;
+    animate offset { duration: 400ms; easing: spring(0); }
+    private property <float> depth-scale: expanded ? 1 : 1 - index * 0.05;
+    animate depth-scale { duration: 400ms; easing: spring(0); }
+
+    width: 360px;
+    height: 64px;
+    y: area-height - self.height - offset + (1 - t) * 24px;
+    opacity: index > 2 && !expanded ? 0 : t * (expanded || index == 0 ? 1 : 1 - index * 0.15);
+    transform-scale: depth-scale;
+    transform-origin: { x: self.width / 2, y: self.height };
+    background: Theme.elevated;
+    border-radius: 16px;
+    drop-shadow-blur: 24px;
+    drop-shadow-offset-y: 8px;
+    drop-shadow-color: Theme.shadow;
+
+    TouchArea {
+        changed has-hover => { root.hovered(self.has-hover); }
+    }
+
+    HorizontalLayout {
+        padding: 12px;
+        padding-left: 14px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 32px;
+                height: 32px;
+                border-radius: 10px;
+                background: Severity.soft(root.data.severity);
+                Icon { source: Icons.by-name(root.data.icon); tint: Severity.color(root.data.severity); width: 16px; height: 16px; }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            Text { text: root.data.title; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; overflow: elide; }
+            if root.data.body != "": Text { text: root.data.body; color: Theme.fg-2; font-size: Theme.fs-small; overflow: elide; }
+        }
+        VerticalLayout {
+            alignment: center;
+            IconButton { icon: Icons.x; size: 26px; clicked => { root.dismiss(root.data.id); } }
+        }
+    }
+}
+
+/// Área de toasts no canto inferior direito. O Rust controla a lista e o tempo de vida
+/// (pausa enquanto `hovering` for verdadeiro).
+export component Toaster inherits Rectangle {
+    in property <[ToastData]> toasts; // mais recente primeiro
+    out property <bool> hovering: hover-count > 0;
+    callback dismiss(int);
+    private property <int> hover-count: 0;
+    width: 360px;
+    height: 360px;
+    for toast[i] in root.toasts: Toast {
+        data: toast;
+        index: i;
+        expanded: root.hovering;
+        area-height: root.height;
+        dismiss(id) => { root.dismiss(id); }
+        hovered(h) => { root.hover-count += h ? 1 : -1; }
+    }
+}
+
+// ---------------------------------------------------------------- Barra de título
+
+component WinControl inherits Rectangle {
+    in property <image> icon;
+    in property <bool> is-close: false;
+    in property <bool> small: false;
+    callback clicked;
+    width: 46px;
+    background: ta.has-hover ? (is-close ? #c42b1c : Theme.hover) : transparent;
+    animate background { duration: 100ms; }
+    Icon {
+        source: root.icon;
+        width: root.small ? 12px : 15px;
+        height: self.width;
+        tint: ta.has-hover && root.is-close ? white : Theme.fg-2;
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+/// Barra de título própria (janela sem moldura). O Rust trata `drag`, `minimize`,
+/// `maximize` e `close` via winit.
+export component TitleBar inherits Rectangle {
+    in property <string> title;
+    in property <bool> show-maximize: true;
+    callback drag();
+    callback minimize();
+    callback maximize();
+    callback close();
+    height: 40px;
+
+    TouchArea {
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left { root.drag(); }
+        }
+        double-clicked => { if root.show-maximize { root.maximize(); } }
+    }
+
+    HorizontalLayout {
+        padding-left: 16px;
+        spacing: 0;
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            VerticalLayout { alignment: center; Icon { source: Icons.shield-check; tint: Theme.accent; width: 16px; height: 16px; } }
+            Text { text: root.title; color: Theme.fg-2; font-size: Theme.fs-small; font-weight: 550; vertical-alignment: center; }
+            @children
+        }
+        Rectangle { horizontal-stretch: 1; }
+        WinControl { icon: Icons.minus; clicked => { root.minimize(); } }
+        if root.show-maximize: WinControl { icon: Icons.square; small: true; clicked => { root.maximize(); } }
+        WinControl { icon: Icons.x; is-close: true; clicked => { root.close(); } }
+    }
+}

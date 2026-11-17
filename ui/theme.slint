@@ -1,0 +1,118 @@
+// Tokens de design do Atalaia. Tema segue o sistema; escuro desenhado primeiro.
+// Movimento: springs no modelo da Apple (bounce + duração). Padrão sem bounce.
+
+import { Palette } from "std-widgets.slint";
+
+export global Theme {
+    in-out property <bool> dark: Palette.color-scheme != ColorScheme.light;
+
+    // Superfícies (do fundo para cima). Sem bordas sólidas: separação por tom e sombra.
+    out property <color> bg: dark ? #0d0e10 : #eef0f2;
+    out property <color> surface: dark ? #16171a : #ffffff;
+    out property <color> surface-2: dark ? #1d1e22 : #f5f6f8;
+    out property <color> surface-3: dark ? #25262b : #eceef1;
+    out property <color> elevated: dark ? #1f2024 : #ffffff;
+    /// Materiais translúceis (barra lateral, toolbar, pílula), usar com backdrop-blur.
+    out property <color> material: dark ? #16171ad0 : #ffffffc8;
+    out property <color> material-thin: dark ? #1d1e22a8 : #ffffffa0;
+    out property <color> hover: dark ? #ffffff0d : #0000000a;
+    out property <color> pressed: dark ? #ffffff14 : #00000012;
+    out property <color> hairline: dark ? #ffffff0f : #0000000d;
+    out property <color> scrim: dark ? #00000099 : #0000004d;
+
+    // Texto
+    out property <color> fg: dark ? #f3f4f6 : #111214;
+    out property <color> fg-2: dark ? #a4a7ae : #5a5e66;
+    out property <color> fg-3: dark ? #6b6e76 : #8d9098;
+    out property <color> fg-on-accent: #ffffff;
+
+    // Destaque verde IFRN
+    out property <color> accent: dark ? #3bb54f : #2f9e41;
+    out property <color> accent-hover: dark ? #46c35a : #2a8f3b;
+    out property <color> accent-soft: dark ? #3bb54f24 : #2f9e411a;
+
+    // Status
+    out property <color> ok: accent;
+    out property <color> warn: dark ? #f5a524 : #c77c00;
+    out property <color> warn-soft: dark ? #f5a52426 : #c77c001a;
+    out property <color> danger: dark ? #f25555 : #d33a3a;
+    out property <color> danger-soft: dark ? #f2555526 : #d33a3a17;
+    out property <color> offline: dark ? #6b6e76 : #9a9da4;
+    out property <color> info: dark ? #6aa7ff : #2f6fde;
+    out property <color> info-soft: dark ? #6aa7ff22 : #2f6fde17;
+
+    // Raios
+    out property <length> r-sm: 8px;
+    out property <length> r-control: 10px;
+    out property <length> r-card: 14px;
+    out property <length> r-panel: 18px;
+    out property <length> r-modal: 22px;
+
+    // Espaçamento
+    out property <length> gap: 10px;
+    out property <length> pad: 16px;
+
+    // Tipografia (Segoe UI Variable no Windows)
+    out property <string> font: "Segoe UI Variable Text";
+    out property <string> font-display: "Segoe UI Variable Display";
+    out property <length> fs-caption: 11px;
+    out property <length> fs-small: 12px;
+    out property <length> fs-body: 13px;
+    out property <length> fs-title: 15px;
+    out property <length> fs-headline: 20px;
+    out property <length> fs-display: 28px;
+
+    // Sombras
+    out property <color> shadow: dark ? #00000080 : #0000001f;
+    out property <color> shadow-soft: dark ? #00000050 : #00000012;
+
+    // Movimento (durações). Curvas: usar `spring(0)` / `spring(0.2)` ou ease-out-quart.
+    out property <duration> t-press: 120ms;
+    out property <duration> t-fast: 160ms;
+    out property <duration> t-base: 240ms;
+    out property <duration> t-modal: 340ms;
+}
+
+/// Cor de status a partir do código vindo do Rust:
+/// 0 livre, 1 normal, 2 alerta, 3 crítico, 4 desconectada, 5 desligada.
+export global Status {
+    public pure function color(s: int) -> color {
+        if s == 1 { return Theme.ok; }
+        if s == 2 { return Theme.warn; }
+        if s == 3 { return Theme.danger; }
+        if s == 4 { return Theme.offline; }
+        return Theme.fg-3;
+    }
+    public pure function soft(s: int) -> color {
+        if s == 2 { return Theme.warn-soft; }
+        if s == 3 { return Theme.danger-soft; }
+        return transparent;
+    }
+    public pure function label(s: int) -> string {
+        if s == 0 { return "Livre"; }
+        if s == 1 { return "Normal"; }
+        if s == 2 { return "Alerta"; }
+        if s == 3 { return "Crítico"; }
+        if s == 4 { return "Desconectada"; }
+        return "Desligada";
+    }
+}
+
+/// Severidade: 0 info, 1 alerta, 2 crítico.
+export global Severity {
+    public pure function color(s: int) -> color {
+        if s == 1 { return Theme.warn; }
+        if s == 2 { return Theme.danger; }
+        return Theme.fg-2;
+    }
+    public pure function soft(s: int) -> color {
+        if s == 1 { return Theme.warn-soft; }
+        if s == 2 { return Theme.danger-soft; }
+        return Theme.surface-3;
+    }
+    public pure function label(s: int) -> string {
+        if s == 1 { return "Alerta"; }
+        if s == 2 { return "Crítico"; }
+        return "Info";
+    }
+}

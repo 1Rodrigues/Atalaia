@@ -1,0 +1,15 @@
+[workspace]
+resolver = "2"
+members = ["crates/core", "crates/professor", "crates/aluno"]
+
+[workspace.dependencies]
+slint = { version = "1.19.0", features = ["unstable-winit-030"] }
+slint-build = "1.19.0"
+rand = { version = "0.8", features = ["small_rng"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+atalaia-core = { path = "crates/core" }
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true
