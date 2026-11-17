@@ -1,0 +1,234 @@
+{
+  "maquina": {
+    "cpu": "11th Gen Intel(R) Core(TM) i7-1165G7 @ 2.80GHz",
+    "nucleos": 8,
+    "kernel": "7.3.0-4-cachyos",
+    "processos": 456,
+    "python": "Python 3.13.15",
+    "go": "go1.27.1-X:nodwarf5",
+    "rust": "1.99.1",
+    "processos_com_carga": 944
+  },
+  "versoes": {
+    "python": {
+      "tamanho_mb": 0.006436,
+      "rondas": {
+        "frio_ms": 5591.509217003477,
+        "mediana_ms": 13.428345999273006,
+        "p95_ms": 14.36398000078043,
+        "media_ms": 13.511640970245935,
+        "n": 300
+      },
+      "consumo_1s": {
+        "cpu_pct": 1.5999769905712933,
+        "rss_mb": 18.12109375,
+        "pico_mb": 18.12109375,
+        "inicio_ms": 3988.945935998345
+      },
+      "consumo_100ms": {
+        "cpu_pct": 13.999649034397343,
+        "rss_mb": 18.203125,
+        "pico_mb": 18.203125,
+        "inicio_ms": 3927.536301998771
+      },
+      "latencia": {
+        "processo": {
+          "mediana_ms": 758.4477715,
+          "max_ms": 1010.699774,
+          "pegos": 10,
+          "total": 10
+        },
+        "hash": {
+          "mediana_ms": 736.7983545,
+          "max_ms": 989.519479,
+          "pegos": 10,
+          "total": 10
+        },
+        "porta": {
+          "mediana_ms": 422.98479199999997,
+          "max_ms": 903.996361,
+          "pegos": 10,
+          "total": 10
+        }
+      },
+      "rondas_carga": {
+        "frio_ms": 3953.734965005424,
+        "mediana_ms": 24.07031300026574,
+        "p95_ms": 27.802402997622266,
+        "media_ms": 24.639086300351966,
+        "n": 300
+      },
+      "consumo_1s_carga": {
+        "cpu_pct": 3.0999536222137367,
+        "rss_mb": 18.2890625,
+        "pico_mb": 18.2890625,
+        "inicio_ms": 3983.9934069968876
+      }
+    },
+    "python-psutil": {
+      "tamanho_mb": 0.010207,
+      "rondas": {
+        "frio_ms": 4107.382526002766,
+        "mediana_ms": 144.70353000069736,
+        "p95_ms": 162.36914999899454,
+        "media_ms": 146.8702333802988,
+        "n": 300
+      },
+      "consumo_1s": {
+        "cpu_pct": 13.249708997970224,
+        "rss_mb": 22.49609375,
+        "pico_mb": 22.49609375,
+        "inicio_ms": 4063.4524859997327
+      },
+      "consumo_100ms": {
+        "cpu_pct": 60.198803946085064,
+        "rss_mb": 22.640625,
+        "pico_mb": 22.640625,
+        "inicio_ms": 4543.217012003879
+      },
+      "latencia": {
+        "processo": {
+          "mediana_ms": 1065.803618,
+          "max_ms": 1229.300265,
+          "pegos": 10,
+          "total": 10
+        },
+        "hash": {
+          "mediana_ms": 592.1641549999999,
+          "max_ms": 1231.810053,
+          "pegos": 10,
+          "total": 10
+        },
+        "porta": {
+          "mediana_ms": 496.94022900000004,
+          "max_ms": 1069.491205,
+          "pegos": 10,
+          "total": 10
+        }
+      },
+      "rondas_carga": {
+        "frio_ms": 4159.070554997015,
+        "mediana_ms": 220.54784599822597,
+        "p95_ms": 257.34202899911907,
+        "media_ms": 225.25910733044535,
+        "n": 300
+      },
+      "consumo_1s_carga": {
+        "cpu_pct": 19.49942740516223,
+        "rss_mb": 23.51953125,
+        "pico_mb": 23.51953125,
+        "inicio_ms": 4163.870912001585
+      }
+    },
+    "go": {
+      "tamanho_mb": 2.945184,
+      "rondas": {
+        "frio_ms": 3798.031722,
+        "media_ms": 11.50522335333334,
+        "mediana_ms": 11.442411,
+        "n": 300,
+        "p95_ms": 12.635185
+      },
+      "consumo_1s": {
+        "cpu_pct": 1.4499812633421842,
+        "rss_mb": 11.69921875,
+        "pico_mb": 11.69921875,
+        "inicio_ms": 3759.5419580029557
+      },
+      "consumo_100ms": {
+        "cpu_pct": 12.799594659882569,
+        "rss_mb": 10.66015625,
+        "pico_mb": 11.1875,
+        "inicio_ms": 3686.984811000002
+      },
+      "latencia": {
+        "processo": {
+          "mediana_ms": 501.173759,
+          "max_ms": 1025.038783,
+          "pegos": 10,
+          "total": 10
+        },
+        "hash": {
+          "mediana_ms": 376.6594655,
+          "max_ms": 967.702719,
+          "pegos": 10,
+          "total": 10
+        },
+        "porta": {
+          "mediana_ms": 348.14912100000004,
+          "max_ms": 936.366876,
+          "pegos": 10,
+          "total": 10
+        }
+      },
+      "rondas_carga": {
+        "frio_ms": 3878.13177,
+        "media_ms": 21.610858403333328,
+        "mediana_ms": 20.926896499999998,
+        "n": 300,
+        "p95_ms": 23.935046
+      },
+      "consumo_1s_carga": {
+        "cpu_pct": 2.4499439177211815,
+        "rss_mb": 11.48046875,
+        "pico_mb": 11.6015625,
+        "inicio_ms": 3790.7092000023113
+      }
+    },
+    "rust": {
+      "tamanho_mb": 0.401408,
+      "rondas": {
+        "frio_ms": 3708.070628,
+        "mediana_ms": 8.253261,
+        "p95_ms": 8.843667,
+        "media_ms": 8.271946273333333,
+        "n": 300
+      },
+      "consumo_1s": {
+        "cpu_pct": 1.0499836970084149,
+        "rss_mb": 2.88671875,
+        "pico_mb": 2.88671875,
+        "inicio_ms": 3690.1238579957862
+      },
+      "consumo_100ms": {
+        "cpu_pct": 9.99974903030446,
+        "rss_mb": 2.87109375,
+        "pico_mb": 2.87109375,
+        "inicio_ms": 3734.117337000498
+      },
+      "latencia": {
+        "processo": {
+          "mediana_ms": 391.897334,
+          "max_ms": 1018.803876,
+          "pegos": 10,
+          "total": 10
+        },
+        "hash": {
+          "mediana_ms": 449.153944,
+          "max_ms": 920.019484,
+          "pegos": 10,
+          "total": 10
+        },
+        "porta": {
+          "mediana_ms": 371.9095535,
+          "max_ms": 844.324179,
+          "pegos": 10,
+          "total": 10
+        }
+      },
+      "rondas_carga": {
+        "frio_ms": 3701.840417,
+        "mediana_ms": 15.747823,
+        "p95_ms": 17.169017,
+        "media_ms": 15.830983946666656,
+        "n": 300
+      },
+      "consumo_1s_carga": {
+        "cpu_pct": 1.649976956587184,
+        "rss_mb": 2.95703125,
+        "pico_mb": 2.95703125,
+        "inicio_ms": 3723.0672069999855
+      }
+    }
+  }
+}

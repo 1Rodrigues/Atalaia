@@ -1,0 +1,64 @@
+{
+ "rows": [
+  {
+   "nome": "Navegador em modo app (Chrome/Edge)",
+   "parte": "Painel do professor",
+   "ram_mb": 318.0,
+   "abrir_s": 0.55,
+   "processos": 14,
+   "disco": "já vem no Windows (Edge)"
+  },
+  {
+   "nome": "Electron",
+   "parte": "Painel do professor",
+   "ram_mb": 313.0,
+   "abrir_s": 0.42,
+   "processos": 8,
+   "disco": "286,9 MB"
+  },
+  {
+   "nome": "pywebview (Python)",
+   "parte": "Painel do professor",
+   "ram_mb": 276.0,
+   "abrir_s": 0.49,
+   "processos": 3,
+   "disco": "Python + pacote pequeno; usa o navegador do sistema"
+  },
+  {
+   "nome": "Tauri / wry (Rust)",
+   "parte": "Painel do professor",
+   "ram_mb": 243.0,
+   "abrir_s": 0.34,
+   "processos": 3,
+   "disco": "0,7 MB"
+  },
+  {
+   "nome": "tkinter (Python)",
+   "parte": "Aviso do aluno",
+   "ram_mb": 16.0,
+   "abrir_s": 0.28,
+   "processos": 1,
+   "disco": "vem com o Python"
+  },
+  {
+   "nome": "egui (Rust)",
+   "parte": "Aviso do aluno",
+   "ram_mb": 37.0,
+   "abrir_s": 0.03,
+   "processos": 1,
+   "disco": "5,6 MB"
+  }
+ ],
+ "meta": [
+  {
+   "label": "relatorio_dados.py",
+   "value": "#!/usr/bin/env python3\n\"\"\"Achata os resultados dos testes em tabelas (JSON {rows, meta}) para o relatório.\n\nEntrada: bench/linguagens/resultados.json e bench/interface/resultados.json.\nSaída:   bench/relatorio/linguagens.json, intervalos.json e interface.json.\n\"\"\"\n\nfrom __future__ import annotations\n\nimport json\nfrom pathlib import Path\n\nAQUI = Path(__file__).resolve().parent\nSAIDA = AQUI / \"relatorio\"\nCODIGO = Path(__file__).read_text(encoding=\"utf-8\")\n\nLINGUAGEM = {\"python\": \"Python\", \"python-psutil\": \"Python\", \"python-psutil-otimizado\": \"Python\", \"node\": \"JavaScript (Node)\",\n             \"java\": \"Java\", \"csharp\": \"C#\", \"csharp-aot\": \"C#\", \"go\": \"Go\", \"c\": \"C\", \"rust\": \"Rust\",\n             \"rust-so-novos\": \"Rust\"}\nROTULO = {\"python\": \"Python lendo /proc\", \"python-psutil\": \"Python + psutil (protótipo)\",\n          \"python-psutil-otimizado\": \"Python + psutil, só novos\", \"node\": \"JavaScript (Node)\", \"java\": \"Java\",\n          \"csharp\": \"C# (.NET)\", \"csharp-aot\": \"C# nativo (AOT)\", \"go\": \"Go\", \"c\": \"C\", \"rust\": \"Rust\",\n          \"rust-so-novos\": \"Rust, só novos\"}\nJEITO = {\"python-psutil\": \"psutil como o protótipo\", \"python-psutil-otimizado\": \"só processo novo\",\n         \"rust-so-novos\": \"só processo novo\"}\nINSTALAR = {\"python\": \"Python\", \"python-psutil\": \"Python\", \"python-psutil-otimizado\": \"Python\",\n            \"node\": \"Node.js (55 MB)\", \"java\": \"Java (JRE ~50 MB)\", \"csharp\": \".NET (74 MB)\",\n            \"csharp-aot\": \"nada\", \"go\": \"nada\", \"c\": \"libcrypto\", \"rust\": \"nada\", \"rust-so-novos\": \"nada\"}\nTESTE = {\"processo\": (\"Programa proibido\", \"abre um programa chamado ollama (IA local)\"),\n         \"hash\": (\"Programa renomeado\", \"abre uma cópia com nome inocente, editor: só o hash do arquivo denuncia\"),\n         \"porta\": (\"Porta de IA aberta\", \"abre a porta 11434, a mesma do Ollama\")}\nCOMPILADA = {\"csharp-aot\", \"go\", \"c\", \"rust\", \"rust-so-novos\"}\n\n\ndef gravar(nome, linhas, entrada):\n    SAIDA.mkdir(exist_ok=True)\n    meta = [{\"label\": \"relatorio_dados.py\", \"value\": CODIGO, \"type\": \"code\", \"lang\": \"python\"},\n            {\"label\": \"Entrada\", \"value\": entrada}]\n    (SAIDA / nome).write_text(json.dumps({\"rows\": linhas, \"meta\": meta}, ensure_ascii=False, indent=1), encoding=\"utf-8\")\n    print(f\"{nome}: {len(linhas)} linhas\")\n\n\ndef r(v, c=2):\n    return None if v is None else round(v, c)\n\n\ndef linguagens():\n    dados = json.loads((AQUI / \"linguagens\" / \"resultados.json\").read_text())\n    linhas, intervalos = [], []\n    for k, v in dados[\"versoes\"].items():\n        lat = v[\"latencia\"]\n        linhas.append({\n            \"versao\": k, \"nome\": ROTULO.get(k, k), \"linguagem\": LINGUAGEM.get(k, k),\n            \"jeito\": JEITO.get(k, \"relê tudo\"), \"compilada\": k in COMPILADA, \"instalar\": INSTALAR.get(k, \"?\"),\n            \"cpu_1s\": r(v[\"consumo_1s\"][\"cpu_pct\"]), \"cpu_100ms\": r(v[\"consumo_100ms\"][\"cpu_pct\"]),\n            \"cpu_1s_carga\": r(v.get(\"consumo_1s_carga\", {}).get(\"cpu_pct\")),\n            \"ram_mb\": r(v[\"consumo_1s\"][\"rss_mb\"], 1), \"programa_mb\": r(v[\"tamanho_mb\"], 3),\n            \"ronda_ms\": r(v[\"rondas\"][\"mediana_ms\"]), \"ronda_p95_ms\": r(v[\"rondas\"][\"p95_ms\"]),\n            \"ronda_carga_ms\": r(v.get(\"rondas_carga\", {}).get(\"mediana_ms\")),\n            \"primeira_ronda_ms\": r(v[\"rondas\"][\"frio_ms\"], 0),\n            \"alerta_processo_ms\": r(lat[\"processo\"][\"mediana_ms\"], 0), \"alerta_processo_max_ms\": r(lat[\"processo\"][\"max_ms\"], 0),\n            \"alerta_hash_ms\": r(lat[\"hash\"][\"mediana_ms\"], 0), \"alerta_hash_max_ms\": r(lat[\"hash\"][\"max_ms\"], 0),\n            \"alerta_porta_ms\": r(lat[\"porta\"][\"mediana_ms\"], 0), \"alerta_porta_max_ms\": r(lat[\"porta\"][\"max_ms\"], 0),\n            \"pegas\": sum(lat[t][\"pegos\"] for t in lat), \"tentativas\": sum(lat[t][\"total\"] for t in lat),\n            \"pegos_processo\": lat[\"processo\"][\"pegos\"], \"pegos_hash\": lat[\"hash\"][\"pegos\"], \"pegos_porta\": lat[\"porta\"][\"pegos\"],\n            \"tentativas_tipo\": lat[\"processo\"][\"total\"],\n        })\n        if \"consumo_intervalos\" in v:\n            pontos = {100: v[\"consumo_100ms\"], 1000: v[\"consumo_1s\"]}\n            pontos.update({int(ms): c for ms, c in v[\"consumo_intervalos\"].items()})\n            for ms in sorted(pontos):\n                intervalos.append({\"versao\": k, \"nome\": ROTULO.get(k, k), \"intervalo_ms\": ms,\n                                   \"cpu\": r(pontos[ms][\"cpu_pct\"])})\n    gravar(\"linguagens.json\", linhas, \"bench/linguagens/resultados.json\")\n    testes = []\n    for k, v in dados[\"versoes\"].items():\n        for tipo, valores in v.get(\"latencia_testes\", {}).items():\n            for i, ms in enumerate(valores, start=1):\n                testes.append({\"versao\": k, \"nome\": ROTULO.get(k, k), \"tipo\": TESTE[tipo][0],\n                               \"o_que\": TESTE[tipo][1], \"n\": i, \"id\": f\"{k}/{tipo}/{i}\",\n                               \"ms\": None if ms is None else round(ms), \"pegou\": ms is not None})\n    if testes:\n        gravar(\"testes.json\", testes, \"bench/linguagens/resultados.json\")\n    gravar(\"intervalos.json\", intervalos, \"bench/linguagens/resultados.json\")\n\n\ndef interface():\n    arq = AQUI / \"interface\" / \"resultados.json\"\n    if not arq.exists():\n        return\n    dados = json.loads(arq.read_text())\n    linhas = []\n    for o in dados[\"opcoes\"]:\n        if \"ram_mb\" not in o:\n            continue\n        linhas.append({\"nome\": o[\"nome\"], \"parte\": \"Painel do professor\" if o[\"tipo\"] == \"painel\" else \"Aviso do aluno\",\n                       \"ram_mb\": r(o[\"ram_mb\"], 0), \"abrir_s\": r(o[\"abrir_ms\"] / 1000, 2), \"processos\": o[\"processos\"],\n                       \"disco\": (f'{o[\"disco_mb\"]:.1f} MB'.replace(\".\", \",\") if o.get(\"disco_mb\") else o.get(\"disco_nota\") or \"—\")})\n    gravar(\"interface.json\", linhas, \"bench/interface/resultados.json\")\n\n\nif __name__ == \"__main__\":\n    linguagens()\n    interface()\n",
+   "type": "code",
+   "lang": "python"
+  },
+  {
+   "label": "Entrada",
+   "value": "bench/interface/resultados.json"
+  }
+ ]
+}

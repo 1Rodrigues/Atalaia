@@ -1,0 +1,421 @@
+== consumo
+{"cenario": "consumo", "situacao": "parado (agente + vigia)", "cpu_pct": 2.77, "ram_mb": 59.9, "despertares_por_s": 17.8, "segundos": 30}
+{"cenario": "consumo", "situacao": "baixando 3 GB pela rede (leitor de rede vendo cada pacote)", "cpu_pct": 3.9, "ram_mb": 59.9, "despertares_por_s": 41.6, "segundos": 2}
+== processo
+{"cenario": "processo", "tentativa": 1, "pegou": true, "ms": 1}
+{"cenario": "processo", "tentativa": 2, "pegou": true, "ms": 2}
+{"cenario": "processo", "tentativa": 3, "pegou": true, "ms": 2}
+== navegador
+{"cenario": "navegador", "alvo": "https://chatgpt.com", "esperado": "chatgpt.com", "pegou": true, "ms": 562, "detalhe": "início do HTTPS (SNI): chatgpt.com"}
+{"cenario": "navegador", "alvo": "https://gemini.google.com", "esperado": "gemini.google.com", "pegou": true, "ms": 500, "detalhe": "consulta DNS: gemini.google.com"}
+{"cenario": "navegador", "alvo": "https://claude.ai", "esperado": "claude.ai", "pegou": true, "ms": 635, "detalhe": "início do HTTPS (SNI): claude.ai"}
+{"cenario": "navegador", "alvo": "https://www.perplexity.ai", "esperado": "perplexity.ai", "pegou": true, "ms": 516, "detalhe": "consulta DNS: www.perplexity.ai"}
+{"cenario": "navegador", "alvo": "https://chat.deepseek.com", "esperado": "deepseek.com", "pegou": true, "ms": 546, "detalhe": "consulta DNS: chat.deepseek.com"}
+{"cenario": "navegador", "alvo": "https://copilot.microsoft.com", "esperado": "copilot.microsoft.com", "pegou": true, "ms": 517, "detalhe": "consulta DNS: copilot.microsoft.com"}
+{"cenario": "navegador", "alvo": "https://grok.com", "esperado": "grok.com", "pegou": true, "ms": 515, "detalhe": "início do HTTPS (SNI): grok.com"}
+{"cenario": "navegador", "alvo": "https://poe.com", "esperado": "poe.com", "pegou": true, "ms": 539, "detalhe": "início do HTTPS (SNI): poe.com"}
+{"cenario": "navegador", "alvo": "https://chat.mistral.ai", "esperado": "mistral.ai", "pegou": true, "ms": 569, "detalhe": "início do HTTPS (SNI): chat.mistral.ai"}
+{"cenario": "navegador", "alvo": "https://huggingface.co/chat", "esperado": "huggingface.co", "pegou": true, "ms": 531, "detalhe": "consulta DNS: huggingface.co"}
+{"cenario": "navegador_controle", "alvo": "https://suap.ifrn.edu.br", "alerta_falso": false, "detalhe": null}
+{"cenario": "navegador_controle", "alvo": "https://www.google.com", "alerta_falso": false, "detalhe": null}
+{"cenario": "navegador_controle", "alvo": "https://github.com", "alerta_falso": false, "detalhe": null}
+{"cenario": "navegador_controle", "alvo": "https://docs.python.org", "alerta_falso": false, "detalhe": null}
+{"cenario": "navegador_controle", "alvo": "https://stackoverflow.com", "alerta_falso": false, "detalhe": null}
+{"cenario": "navegador_controle", "alvo": "https://www.w3schools.com", "alerta_falso": false, "detalhe": null}
+{"cenario": "navegador_controle", "alvo": "https://developer.mozilla.org", "alerta_falso": false, "detalhe": null}
+{"cenario": "navegador_controle", "alvo": "https://pt.wikipedia.org", "alerta_falso": false, "detalhe": null}
+== terminal
+{"cenario": "terminal", "alvo": "https://api.openai.com/v1/models", "esperado": "openai.com", "pegou": true, "ms": 14, "detalhe": "consulta DNS: api.openai.com"}
+{"cenario": "terminal", "alvo": "https://api.anthropic.com/v1/models", "esperado": "anthropic.com", "pegou": true, "ms": 13, "detalhe": "consulta DNS: api.anthropic.com"}
+{"cenario": "terminal_lacuna", "alvo": "https://generativelanguage.googleapis.com", "pegou": false, "detalhe": "API do Gemini fica em googleapis.com, fora da lista"}
+== extensao
+{"cenario": "extensao", "alvo": "github.copilot", "pegou": true, "ms": -32, "detalhe": "instalada agora em /tmp/atalaia-burlas-z9n019jx/vscode-extensoes"}
+{"cenario": "extensao", "alvo": "github.copilot-chat", "pegou": false, "ms": null, "detalhe": "a instalação falhou"}
+{"cenario": "extensao", "alvo": "continue.continue", "pegou": true, "ms": -21, "detalhe": "instalada agora em /tmp/atalaia-burlas-z9n019jx/vscode-extensoes"}
+{"cenario": "extensao", "alvo": "codeium.codeium", "pegou": true, "ms": -13, "detalhe": "instalada agora em /tmp/atalaia-burlas-z9n019jx/vscode-extensoes"}
+{"cenario": "extensao", "alvo": "tabnine.tabnine-vscode", "pegou": true, "ms": -1, "detalhe": "instalada agora em /tmp/atalaia-burlas-z9n019jx/vscode-extensoes"}
+{"cenario": "extensao", "alvo": "saoudrizwan.claude-dev", "pegou": true, "ms": -8, "detalhe": "instalada agora em /tmp/atalaia-burlas-z9n019jx/vscode-extensoes"}
+{"cenario": "extensao_controle", "alvo": "esbenp.prettier-vscode", "alerta_falso": false, "instalou": true}
+{"cenario": "extensao_controle", "alvo": "ms-vscode.live-server", "alerta_falso": false, "instalou": true}
+== usb
+{"cenario": "usb", "tentativa": 1, "pegou": true, "ms": 22, "detalhe": "imagem de disco montada (simulado)"}
+{"cenario": "usb", "tentativa": 2, "pegou": true, "ms": 22, "detalhe": "imagem de disco montada (simulado)"}
+{"cenario": "usb", "tentativa": 3, "pegou": true, "ms": 23, "detalhe": "imagem de disco montada (simulado)"}
+== vpn_celular
+{"cenario": "vpn", "tentativa": 1, "pegou": true, "ms": 27, "detalhe": "interface de túnel criada (simulado)"}
+{"cenario": "vpn", "tentativa": 2, "pegou": true, "ms": 25, "detalhe": "interface de túnel criada (simulado)"}
+{"cenario": "vpn", "tentativa": 3, "pegou": true, "ms": 25, "detalhe": "interface de túnel criada (simulado)"}
+{"cenario": "celular", "tentativa": 1, "pegou": true, "ms": 24, "detalhe": "interface com nome de celular USB (simulado)"}
+{"cenario": "celular", "tentativa": 2, "pegou": true, "ms": 25, "detalhe": "interface com nome de celular USB (simulado)"}
+{"cenario": "celular", "tentativa": 3, "pegou": true, "ms": 25, "detalhe": "interface com nome de celular USB (simulado)"}
+== cabo
+{"cenario": "cabo", "tentativa": 1, "pegou": true, "ms": 2682, "voltou_ms": 805, "burla_offline_entregue": true, "burla_hora_original_ms": 1, "burla_chegou_apos_volta_ms": 1292}
+{"cenario": "cabo", "tentativa": 2, "pegou": true, "ms": 3032, "voltou_ms": 404, "burla_offline_entregue": true, "burla_hora_original_ms": 1, "burla_chegou_apos_volta_ms": 404}
+{"cenario": "cabo", "tentativa": 3, "pegou": true, "ms": 3070, "voltou_ms": 216, "burla_offline_entregue": true, "burla_hora_original_ms": 1, "burla_chegou_apos_volta_ms": 402}
+== matar
+Unhandled exception in client_connected_cb
+transport: <_SelectorSocketTransport closed fd=14>
+Traceback (most recent call last):
+  File "/home/kellyson/Documentos/Github/atalaia-desafioNadic/bench/burlas/painel_teste.py", line 28, in cliente
+    linha = await leitor.readline()
+            ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 579, in readline
+    line = await self.readuntil(sep)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 694, in readuntil
+    await self._wait_for_data('readuntil')
+  File "/usr/lib/python3.14/asyncio/streams.py", line 556, in _wait_for_data
+    await self._waiter
+  File "/usr/lib/python3.14/asyncio/selector_events.py", line 1011, in _read_ready__data_received
+    data = self._sock.recv(self.max_size)
+ConnectionResetError: [Errno 104] Connection reset by peer
+{"cenario": "matar_agente", "tentativa": 1, "pegou": true, "ms": 38, "voltou_ms": 148}
+Unhandled exception in client_connected_cb
+transport: <_SelectorSocketTransport closed fd=14>
+Traceback (most recent call last):
+  File "/home/kellyson/Documentos/Github/atalaia-desafioNadic/bench/burlas/painel_teste.py", line 28, in cliente
+    linha = await leitor.readline()
+            ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 579, in readline
+    line = await self.readuntil(sep)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 694, in readuntil
+    await self._wait_for_data('readuntil')
+  File "/usr/lib/python3.14/asyncio/streams.py", line 556, in _wait_for_data
+    await self._waiter
+  File "/usr/lib/python3.14/asyncio/selector_events.py", line 1011, in _read_ready__data_received
+    data = self._sock.recv(self.max_size)
+ConnectionResetError: [Errno 104] Connection reset by peer
+{"cenario": "matar_agente", "tentativa": 2, "pegou": true, "ms": 41, "voltou_ms": 143}
+Unhandled exception in client_connected_cb
+transport: <_SelectorSocketTransport closed fd=12>
+Traceback (most recent call last):
+  File "/home/kellyson/Documentos/Github/atalaia-desafioNadic/bench/burlas/painel_teste.py", line 28, in cliente
+    linha = await leitor.readline()
+            ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 579, in readline
+    line = await self.readuntil(sep)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 694, in readuntil
+    await self._wait_for_data('readuntil')
+  File "/usr/lib/python3.14/asyncio/streams.py", line 556, in _wait_for_data
+    await self._waiter
+  File "/usr/lib/python3.14/asyncio/selector_events.py", line 1011, in _read_ready__data_received
+    data = self._sock.recv(self.max_size)
+ConnectionResetError: [Errno 104] Connection reset by peer
+Unhandled exception in client_connected_cb
+transport: <_SelectorSocketTransport closed fd=11>
+Traceback (most recent call last):
+  File "/home/kellyson/Documentos/Github/atalaia-desafioNadic/bench/burlas/painel_teste.py", line 28, in cliente
+    linha = await leitor.readline()
+            ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 579, in readline
+    line = await self.readuntil(sep)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 694, in readuntil
+    await self._wait_for_data('readuntil')
+  File "/usr/lib/python3.14/asyncio/streams.py", line 556, in _wait_for_data
+    await self._waiter
+  File "/usr/lib/python3.14/asyncio/selector_events.py", line 1073, in write
+    n = self._sock.send(data)
+ConnectionResetError: [Errno 104] Connection reset by peer
+socket.send() raised exception.
+socket.send() raised exception.
+Unhandled exception in client_connected_cb
+transport: <_SelectorSocketTransport closed fd=10>
+Traceback (most recent call last):
+  File "/home/kellyson/Documentos/Github/atalaia-desafioNadic/bench/burlas/painel_teste.py", line 28, in cliente
+    linha = await leitor.readline()
+            ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 579, in readline
+    line = await self.readuntil(sep)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 694, in readuntil
+    await self._wait_for_data('readuntil')
+  File "/usr/lib/python3.14/asyncio/streams.py", line 556, in _wait_for_data
+    await self._waiter
+  File "/usr/lib/python3.14/asyncio/selector_events.py", line 1073, in write
+    n = self._sock.send(data)
+ConnectionResetError: [Errno 104] Connection reset by peer
+Unhandled exception in client_connected_cb
+transport: <_SelectorSocketTransport closed fd=9>
+Traceback (most recent call last):
+  File "/home/kellyson/Documentos/Github/atalaia-desafioNadic/bench/burlas/painel_teste.py", line 28, in cliente
+    linha = await leitor.readline()
+            ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 579, in readline
+    line = await self.readuntil(sep)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 694, in readuntil
+    await self._wait_for_data('readuntil')
+  File "/usr/lib/python3.14/asyncio/streams.py", line 556, in _wait_for_data
+    await self._waiter
+  File "/usr/lib/python3.14/asyncio/selector_events.py", line 1011, in _read_ready__data_received
+    data = self._sock.recv(self.max_size)
+ConnectionResetError: [Errno 104] Connection reset by peer
+Unhandled exception in client_connected_cb
+transport: <_SelectorSocketTransport closed fd=14>
+Traceback (most recent call last):
+  File "/home/kellyson/Documentos/Github/atalaia-desafioNadic/bench/burlas/painel_teste.py", line 28, in cliente
+    linha = await leitor.readline()
+            ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 579, in readline
+    line = await self.readuntil(sep)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 694, in readuntil
+    await self._wait_for_data('readuntil')
+  File "/usr/lib/python3.14/asyncio/streams.py", line 556, in _wait_for_data
+    await self._waiter
+  File "/usr/lib/python3.14/asyncio/selector_events.py", line 1011, in _read_ready__data_received
+    data = self._sock.recv(self.max_size)
+ConnectionResetError: [Errno 104] Connection reset by peer
+{"cenario": "matar_agente", "tentativa": 3, "pegou": true, "ms": 42, "voltou_ms": 151}
+Unhandled exception in client_connected_cb
+transport: <_SelectorSocketTransport closed fd=9>
+Traceback (most recent call last):
+  File "/home/kellyson/Documentos/Github/atalaia-desafioNadic/bench/burlas/painel_teste.py", line 28, in cliente
+    linha = await leitor.readline()
+            ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 579, in readline
+    line = await self.readuntil(sep)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 694, in readuntil
+    await self._wait_for_data('readuntil')
+  File "/usr/lib/python3.14/asyncio/streams.py", line 556, in _wait_for_data
+    await self._waiter
+  File "/usr/lib/python3.14/asyncio/selector_events.py", line 1011, in _read_ready__data_received
+    data = self._sock.recv(self.max_size)
+ConnectionResetError: [Errno 104] Connection reset by peer
+{"cenario": "matar_agente", "tentativa": 4, "pegou": true, "ms": 30, "voltou_ms": 138}
+Unhandled exception in client_connected_cb
+transport: <_SelectorSocketTransport closed fd=9>
+Traceback (most recent call last):
+  File "/home/kellyson/Documentos/Github/atalaia-desafioNadic/bench/burlas/painel_teste.py", line 28, in cliente
+    linha = await leitor.readline()
+            ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 579, in readline
+    line = await self.readuntil(sep)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 694, in readuntil
+    await self._wait_for_data('readuntil')
+  File "/usr/lib/python3.14/asyncio/streams.py", line 556, in _wait_for_data
+    await self._waiter
+  File "/usr/lib/python3.14/asyncio/selector_events.py", line 1011, in _read_ready__data_received
+    data = self._sock.recv(self.max_size)
+ConnectionResetError: [Errno 104] Connection reset by peer
+{"cenario": "matar_agente", "tentativa": 5, "pegou": true, "ms": 34, "voltou_ms": 140}
+Unhandled exception in client_connected_cb
+transport: <_SelectorSocketTransport closed fd=13>
+Traceback (most recent call last):
+  File "/home/kellyson/Documentos/Github/atalaia-desafioNadic/bench/burlas/painel_teste.py", line 28, in cliente
+    linha = await leitor.readline()
+            ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 579, in readline
+    line = await self.readuntil(sep)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 694, in readuntil
+    await self._wait_for_data('readuntil')
+  File "/usr/lib/python3.14/asyncio/streams.py", line 556, in _wait_for_data
+    await self._waiter
+  File "/usr/lib/python3.14/asyncio/selector_events.py", line 1011, in _read_ready__data_received
+    data = self._sock.recv(self.max_size)
+ConnectionResetError: [Errno 104] Connection reset by peer
+{"cenario": "matar_vigia", "tentativa": 1, "pegou": true, "ms": 28, "voltou_ms": 635}
+Unhandled exception in client_connected_cb
+transport: <_SelectorSocketTransport closed fd=10>
+Traceback (most recent call last):
+  File "/home/kellyson/Documentos/Github/atalaia-desafioNadic/bench/burlas/painel_teste.py", line 28, in cliente
+    linha = await leitor.readline()
+            ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 579, in readline
+    line = await self.readuntil(sep)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 694, in readuntil
+    await self._wait_for_data('readuntil')
+  File "/usr/lib/python3.14/asyncio/streams.py", line 556, in _wait_for_data
+    await self._waiter
+  File "/usr/lib/python3.14/asyncio/selector_events.py", line 1011, in _read_ready__data_received
+    data = self._sock.recv(self.max_size)
+ConnectionResetError: [Errno 104] Connection reset by peer
+{"cenario": "matar_vigia", "tentativa": 2, "pegou": true, "ms": 29, "voltou_ms": 641}
+Unhandled exception in client_connected_cb
+transport: <_SelectorSocketTransport closed fd=10>
+Traceback (most recent call last):
+  File "/home/kellyson/Documentos/Github/atalaia-desafioNadic/bench/burlas/painel_teste.py", line 28, in cliente
+    linha = await leitor.readline()
+            ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 579, in readline
+    line = await self.readuntil(sep)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 694, in readuntil
+    await self._wait_for_data('readuntil')
+  File "/usr/lib/python3.14/asyncio/streams.py", line 556, in _wait_for_data
+    await self._waiter
+  File "/usr/lib/python3.14/asyncio/selector_events.py", line 1011, in _read_ready__data_received
+    data = self._sock.recv(self.max_size)
+ConnectionResetError: [Errno 104] Connection reset by peer
+{"cenario": "matar_vigia", "tentativa": 3, "pegou": true, "ms": 29, "voltou_ms": 636}
+Unhandled exception in client_connected_cb
+transport: <_SelectorSocketTransport closed fd=8>
+Traceback (most recent call last):
+  File "/home/kellyson/Documentos/Github/atalaia-desafioNadic/bench/burlas/painel_teste.py", line 28, in cliente
+    linha = await leitor.readline()
+            ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 579, in readline
+    line = await self.readuntil(sep)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 694, in readuntil
+    await self._wait_for_data('readuntil')
+  File "/usr/lib/python3.14/asyncio/streams.py", line 556, in _wait_for_data
+    await self._waiter
+  File "/usr/lib/python3.14/asyncio/selector_events.py", line 1011, in _read_ready__data_received
+    data = self._sock.recv(self.max_size)
+ConnectionResetError: [Errno 104] Connection reset by peer
+Unhandled exception in client_connected_cb
+transport: <_SelectorSocketTransport closed fd=7>
+Traceback (most recent call last):
+  File "/home/kellyson/Documentos/Github/atalaia-desafioNadic/bench/burlas/painel_teste.py", line 28, in cliente
+    linha = await leitor.readline()
+            ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 579, in readline
+    line = await self.readuntil(sep)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 694, in readuntil
+    await self._wait_for_data('readuntil')
+  File "/usr/lib/python3.14/asyncio/streams.py", line 556, in _wait_for_data
+    await self._waiter
+  File "/usr/lib/python3.14/asyncio/selector_events.py", line 1011, in _read_ready__data_received
+    data = self._sock.recv(self.max_size)
+ConnectionResetError: [Errno 104] Connection reset by peer
+Unhandled exception in client_connected_cb
+transport: <_SelectorSocketTransport closed fd=10>
+Traceback (most recent call last):
+  File "/home/kellyson/Documentos/Github/atalaia-desafioNadic/bench/burlas/painel_teste.py", line 28, in cliente
+    linha = await leitor.readline()
+            ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 579, in readline
+    line = await self.readuntil(sep)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 694, in readuntil
+    await self._wait_for_data('readuntil')
+  File "/usr/lib/python3.14/asyncio/streams.py", line 556, in _wait_for_data
+    await self._waiter
+  File "/usr/lib/python3.14/asyncio/selector_events.py", line 1011, in _read_ready__data_received
+    data = self._sock.recv(self.max_size)
+ConnectionResetError: [Errno 104] Connection reset by peer
+Unhandled exception in client_connected_cb
+transport: <_SelectorSocketTransport closed fd=9>
+Traceback (most recent call last):
+  File "/home/kellyson/Documentos/Github/atalaia-desafioNadic/bench/burlas/painel_teste.py", line 28, in cliente
+    linha = await leitor.readline()
+            ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 579, in readline
+    line = await self.readuntil(sep)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 694, in readuntil
+    await self._wait_for_data('readuntil')
+  File "/usr/lib/python3.14/asyncio/streams.py", line 556, in _wait_for_data
+    await self._waiter
+  File "/usr/lib/python3.14/asyncio/selector_events.py", line 1011, in _read_ready__data_received
+    data = self._sock.recv(self.max_size)
+ConnectionResetError: [Errno 104] Connection reset by peer
+{"cenario": "matar_os_dois", "tentativa": 1, "pegou": true, "ms": 3054, "detalhe": "painel percebe o silêncio (limite de 3 s sem sinal)"}
+Unhandled exception in client_connected_cb
+transport: <_SelectorSocketTransport closed fd=8>
+Traceback (most recent call last):
+  File "/home/kellyson/Documentos/Github/atalaia-desafioNadic/bench/burlas/painel_teste.py", line 28, in cliente
+    linha = await leitor.readline()
+            ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 579, in readline
+    line = await self.readuntil(sep)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 694, in readuntil
+    await self._wait_for_data('readuntil')
+  File "/usr/lib/python3.14/asyncio/streams.py", line 556, in _wait_for_data
+    await self._waiter
+  File "/usr/lib/python3.14/asyncio/selector_events.py", line 1011, in _read_ready__data_received
+    data = self._sock.recv(self.max_size)
+ConnectionResetError: [Errno 104] Connection reset by peer
+Unhandled exception in client_connected_cb
+transport: <_SelectorSocketTransport closed fd=7>
+Traceback (most recent call last):
+  File "/home/kellyson/Documentos/Github/atalaia-desafioNadic/bench/burlas/painel_teste.py", line 28, in cliente
+    linha = await leitor.readline()
+            ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 579, in readline
+    line = await self.readuntil(sep)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 694, in readuntil
+    await self._wait_for_data('readuntil')
+  File "/usr/lib/python3.14/asyncio/streams.py", line 556, in _wait_for_data
+    await self._waiter
+  File "/usr/lib/python3.14/asyncio/selector_events.py", line 1011, in _read_ready__data_received
+    data = self._sock.recv(self.max_size)
+ConnectionResetError: [Errno 104] Connection reset by peer
+{"cenario": "matar_os_dois", "tentativa": 2, "pegou": true, "ms": 3096, "detalhe": "painel percebe o silêncio (limite de 3 s sem sinal)"}
+Unhandled exception in client_connected_cb
+transport: <_SelectorSocketTransport closed fd=8>
+Traceback (most recent call last):
+  File "/home/kellyson/Documentos/Github/atalaia-desafioNadic/bench/burlas/painel_teste.py", line 28, in cliente
+    linha = await leitor.readline()
+            ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 579, in readline
+    line = await self.readuntil(sep)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 694, in readuntil
+    await self._wait_for_data('readuntil')
+  File "/usr/lib/python3.14/asyncio/streams.py", line 556, in _wait_for_data
+    await self._waiter
+  File "/usr/lib/python3.14/asyncio/selector_events.py", line 1011, in _read_ready__data_received
+    data = self._sock.recv(self.max_size)
+ConnectionResetError: [Errno 104] Connection reset by peer
+Unhandled exception in client_connected_cb
+transport: <_SelectorSocketTransport closed fd=7>
+Traceback (most recent call last):
+  File "/home/kellyson/Documentos/Github/atalaia-desafioNadic/bench/burlas/painel_teste.py", line 28, in cliente
+    linha = await leitor.readline()
+            ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 579, in readline
+    line = await self.readuntil(sep)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 694, in readuntil
+    await self._wait_for_data('readuntil')
+  File "/usr/lib/python3.14/asyncio/streams.py", line 556, in _wait_for_data
+    await self._waiter
+  File "/usr/lib/python3.14/asyncio/selector_events.py", line 1011, in _read_ready__data_received
+    data = self._sock.recv(self.max_size)
+ConnectionResetError: [Errno 104] Connection reset by peer
+{"cenario": "matar_os_dois", "tentativa": 3, "pegou": true, "ms": 3086, "detalhe": "painel percebe o silêncio (limite de 3 s sem sinal)"}
+pronto: bench/burlas/resultados-python2.json
+Unhandled exception in client_connected_cb
+transport: <_SelectorSocketTransport closed fd=7>
+Traceback (most recent call last):
+  File "/home/kellyson/Documentos/Github/atalaia-desafioNadic/bench/burlas/painel_teste.py", line 28, in cliente
+    linha = await leitor.readline()
+            ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 579, in readline
+    line = await self.readuntil(sep)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 694, in readuntil
+    await self._wait_for_data('readuntil')
+  File "/usr/lib/python3.14/asyncio/streams.py", line 556, in _wait_for_data
+    await self._waiter
+  File "/usr/lib/python3.14/asyncio/selector_events.py", line 1011, in _read_ready__data_received
+    data = self._sock.recv(self.max_size)
+ConnectionResetError: [Errno 104] Connection reset by peer
+Unhandled exception in client_connected_cb
+transport: <_SelectorSocketTransport closed fd=8>
+Traceback (most recent call last):
+  File "/home/kellyson/Documentos/Github/atalaia-desafioNadic/bench/burlas/painel_teste.py", line 28, in cliente
+    linha = await leitor.readline()
+            ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 579, in readline
+    line = await self.readuntil(sep)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/streams.py", line 694, in readuntil
+    await self._wait_for_data('readuntil')
+  File "/usr/lib/python3.14/asyncio/streams.py", line 556, in _wait_for_data
+    await self._waiter
+  File "/usr/lib/python3.14/asyncio/selector_events.py", line 1011, in _read_ready__data_received
+    data = self._sock.recv(self.max_size)
+ConnectionResetError: [Errno 104] Connection reset by peer

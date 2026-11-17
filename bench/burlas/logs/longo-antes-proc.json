@@ -1,0 +1,24 @@
+[
+  {
+    "agente": "rust2",
+    "minutos": 20.0,
+    "cpu_pct_medio": 0.413,
+    "despertares_por_s": 20.95,
+    "rss_inicio_mb": null,
+    "rss_fim_mb": 6.46,
+    "trabalhos": 120,
+    "alertas_recebidos": 933,
+    "amostras": []
+  },
+  {
+    "agente": "python2",
+    "minutos": 20.0,
+    "cpu_pct_medio": 2.757,
+    "despertares_por_s": 21.86,
+    "rss_inicio_mb": null,
+    "rss_fim_mb": 63.28,
+    "trabalhos": 120,
+    "alertas_recebidos": 898,
+    "amostras": []
+  }
+]

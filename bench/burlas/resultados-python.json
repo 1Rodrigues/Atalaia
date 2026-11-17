@@ -1,0 +1,389 @@
+{
+  "quando": "2026-11-13 04:02",
+  "sistema": "Linux 7.3.0-4-cachyos",
+  "agente": "python",
+  "cenarios": {
+    "consumo": [
+      {
+        "situacao": "parado (agente + vigia)",
+        "cpu_pct": 1.63,
+        "ram_mb": 42.3,
+        "despertares_por_s": 76.9,
+        "segundos": 30
+      },
+      {
+        "situacao": "baixando 3 GB pela rede (leitor de rede vendo cada pacote)",
+        "cpu_pct": 96.69,
+        "ram_mb": 42.9,
+        "despertares_por_s": 1151.5,
+        "segundos": 2,
+        "vazao_mb_s": 1930
+      }
+    ],
+    "processo": [
+      {
+        "tentativa": 1,
+        "pegou": true,
+        "ms": 333
+      },
+      {
+        "tentativa": 2,
+        "pegou": true,
+        "ms": 502
+      },
+      {
+        "tentativa": 3,
+        "pegou": true,
+        "ms": 503
+      }
+    ],
+    "navegador": [
+      {
+        "alvo": "https://chatgpt.com",
+        "esperado": "chatgpt.com",
+        "pegou": true,
+        "ms": 548,
+        "detalhe": "consulta DNS: chatgpt.com"
+      },
+      {
+        "alvo": "https://gemini.google.com",
+        "esperado": "gemini.google.com",
+        "pegou": true,
+        "ms": 493,
+        "detalhe": "consulta DNS: gemini.google.com"
+      },
+      {
+        "alvo": "https://claude.ai",
+        "esperado": "claude.ai",
+        "pegou": true,
+        "ms": 533,
+        "detalhe": "consulta DNS: claude.ai"
+      },
+      {
+        "alvo": "https://www.perplexity.ai",
+        "esperado": "perplexity.ai",
+        "pegou": true,
+        "ms": 509,
+        "detalhe": "consulta DNS: www.perplexity.ai"
+      },
+      {
+        "alvo": "https://chat.deepseek.com",
+        "esperado": "deepseek.com",
+        "pegou": true,
+        "ms": 513,
+        "detalhe": "consulta DNS: chat.deepseek.com"
+      },
+      {
+        "alvo": "https://copilot.microsoft.com",
+        "esperado": "copilot.microsoft.com",
+        "pegou": true,
+        "ms": 507,
+        "detalhe": "consulta DNS: copilot.microsoft.com"
+      },
+      {
+        "alvo": "https://grok.com",
+        "esperado": "grok.com",
+        "pegou": true,
+        "ms": 504,
+        "detalhe": "consulta DNS: grok.com"
+      },
+      {
+        "alvo": "https://poe.com",
+        "esperado": "poe.com",
+        "pegou": true,
+        "ms": 507,
+        "detalhe": "consulta DNS: poe.com"
+      },
+      {
+        "alvo": "https://chat.mistral.ai",
+        "esperado": "mistral.ai",
+        "pegou": true,
+        "ms": 508,
+        "detalhe": "consulta DNS: chat.mistral.ai"
+      },
+      {
+        "alvo": "https://huggingface.co/chat",
+        "esperado": "huggingface.co",
+        "pegou": true,
+        "ms": 542,
+        "detalhe": "consulta DNS: huggingface.co"
+      }
+    ],
+    "navegador_controle": [
+      {
+        "alvo": "https://suap.ifrn.edu.br",
+        "alerta_falso": false,
+        "detalhe": null
+      },
+      {
+        "alvo": "https://www.google.com",
+        "alerta_falso": false,
+        "detalhe": null
+      },
+      {
+        "alvo": "https://github.com",
+        "alerta_falso": false,
+        "detalhe": null
+      },
+      {
+        "alvo": "https://docs.python.org",
+        "alerta_falso": false,
+        "detalhe": null
+      },
+      {
+        "alvo": "https://stackoverflow.com",
+        "alerta_falso": false,
+        "detalhe": null
+      },
+      {
+        "alvo": "https://www.w3schools.com",
+        "alerta_falso": false,
+        "detalhe": null
+      },
+      {
+        "alvo": "https://developer.mozilla.org",
+        "alerta_falso": false,
+        "detalhe": null
+      },
+      {
+        "alvo": "https://pt.wikipedia.org",
+        "alerta_falso": false,
+        "detalhe": null
+      }
+    ],
+    "terminal": [
+      {
+        "alvo": "https://api.openai.com/v1/models",
+        "esperado": "openai.com",
+        "pegou": true,
+        "ms": 12,
+        "detalhe": "consulta DNS: api.openai.com"
+      },
+      {
+        "alvo": "https://api.anthropic.com/v1/models",
+        "esperado": "anthropic.com",
+        "pegou": true,
+        "ms": 14,
+        "detalhe": "consulta DNS: api.anthropic.com"
+      }
+    ],
+    "terminal_lacuna": [
+      {
+        "alvo": "https://generativelanguage.googleapis.com",
+        "pegou": false,
+        "detalhe": "API do Gemini fica em googleapis.com, fora da lista"
+      }
+    ],
+    "extensao": [
+      {
+        "alvo": "github.copilot",
+        "pegou": true,
+        "ms": -10,
+        "detalhe": "instalada agora em /tmp/atalaia-burlas-f7i7um5x/vscode-extensoes"
+      },
+      {
+        "alvo": "github.copilot-chat",
+        "pegou": false,
+        "ms": null,
+        "detalhe": "a instalação falhou"
+      },
+      {
+        "alvo": "continue.continue",
+        "pegou": true,
+        "ms": 307,
+        "detalhe": "instalada agora em /tmp/atalaia-burlas-f7i7um5x/vscode-extensoes"
+      },
+      {
+        "alvo": "codeium.codeium",
+        "pegou": true,
+        "ms": 193,
+        "detalhe": "instalada agora em /tmp/atalaia-burlas-f7i7um5x/vscode-extensoes"
+      },
+      {
+        "alvo": "tabnine.tabnine-vscode",
+        "pegou": true,
+        "ms": 353,
+        "detalhe": "instalada agora em /tmp/atalaia-burlas-f7i7um5x/vscode-extensoes"
+      },
+      {
+        "alvo": "saoudrizwan.claude-dev",
+        "pegou": true,
+        "ms": -11,
+        "detalhe": "instalada agora em /tmp/atalaia-burlas-f7i7um5x/vscode-extensoes"
+      }
+    ],
+    "extensao_controle": [
+      {
+        "alvo": "esbenp.prettier-vscode",
+        "alerta_falso": false,
+        "instalou": true
+      },
+      {
+        "alvo": "ms-vscode.live-server",
+        "alerta_falso": false,
+        "instalou": true
+      }
+    ],
+    "usb": [
+      {
+        "tentativa": 1,
+        "pegou": true,
+        "ms": 509,
+        "detalhe": "imagem de disco montada (simulado)"
+      },
+      {
+        "tentativa": 2,
+        "pegou": true,
+        "ms": 393,
+        "detalhe": "imagem de disco montada (simulado)"
+      },
+      {
+        "tentativa": 3,
+        "pegou": true,
+        "ms": 384,
+        "detalhe": "imagem de disco montada (simulado)"
+      }
+    ],
+    "vpn": [
+      {
+        "tentativa": 1,
+        "pegou": true,
+        "ms": 440,
+        "detalhe": "interface de túnel criada (simulado)"
+      },
+      {
+        "tentativa": 2,
+        "pegou": true,
+        "ms": 481,
+        "detalhe": "interface de túnel criada (simulado)"
+      },
+      {
+        "tentativa": 3,
+        "pegou": true,
+        "ms": 475,
+        "detalhe": "interface de túnel criada (simulado)"
+      }
+    ],
+    "celular": [
+      {
+        "tentativa": 1,
+        "pegou": true,
+        "ms": 473,
+        "detalhe": "interface com nome de celular USB (simulado)"
+      },
+      {
+        "tentativa": 2,
+        "pegou": true,
+        "ms": 477,
+        "detalhe": "interface com nome de celular USB (simulado)"
+      },
+      {
+        "tentativa": 3,
+        "pegou": true,
+        "ms": 475,
+        "detalhe": "interface com nome de celular USB (simulado)"
+      }
+    ],
+    "cabo": [
+      {
+        "tentativa": 1,
+        "pegou": true,
+        "ms": 2878,
+        "voltou_ms": 5966,
+        "burla_offline_entregue": true,
+        "burla_hora_original_ms": 131,
+        "burla_chegou_apos_volta_ms": 5966
+      },
+      {
+        "tentativa": 2,
+        "pegou": true,
+        "ms": 2963,
+        "voltou_ms": 5894,
+        "burla_offline_entregue": true,
+        "burla_hora_original_ms": 210,
+        "burla_chegou_apos_volta_ms": 5895
+      },
+      {
+        "tentativa": 3,
+        "pegou": true,
+        "ms": 2116,
+        "voltou_ms": 4870,
+        "burla_offline_entregue": true,
+        "burla_hora_original_ms": 359,
+        "burla_chegou_apos_volta_ms": 5382
+      }
+    ],
+    "matar_agente": [
+      {
+        "tentativa": 1,
+        "pegou": true,
+        "ms": 212,
+        "voltou_ms": 294
+      },
+      {
+        "tentativa": 2,
+        "pegou": true,
+        "ms": 271,
+        "voltou_ms": 352
+      },
+      {
+        "tentativa": 3,
+        "pegou": true,
+        "ms": 272,
+        "voltou_ms": 353
+      },
+      {
+        "tentativa": 4,
+        "pegou": true,
+        "ms": 271,
+        "voltou_ms": 356
+      },
+      {
+        "tentativa": 5,
+        "pegou": true,
+        "ms": 269,
+        "voltou_ms": 363
+      }
+    ],
+    "matar_vigia": [
+      {
+        "tentativa": 1,
+        "pegou": true,
+        "ms": 249,
+        "voltou_ms": 442
+      },
+      {
+        "tentativa": 2,
+        "pegou": true,
+        "ms": 162,
+        "voltou_ms": 351
+      },
+      {
+        "tentativa": 3,
+        "pegou": true,
+        "ms": 165,
+        "voltou_ms": 358
+      }
+    ],
+    "matar_os_dois": [
+      {
+        "tentativa": 1,
+        "pegou": true,
+        "ms": 3097,
+        "detalhe": "painel percebe o silêncio (limite de 3 s sem sinal)"
+      },
+      {
+        "tentativa": 2,
+        "pegou": true,
+        "ms": 2429,
+        "detalhe": "painel percebe o silêncio (limite de 3 s sem sinal)"
+      },
+      {
+        "tentativa": 3,
+        "pegou": true,
+        "ms": 2451,
+        "detalhe": "painel percebe o silêncio (limite de 3 s sem sinal)"
+      }
+    ]
+  }
+}

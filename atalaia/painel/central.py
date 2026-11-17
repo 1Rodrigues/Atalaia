@@ -1,0 +1,482 @@
+"""A central do painel: quem está conectado, o que aconteceu, o que avisar.
+
+Analogia: a mesa do vigia na torre. Cada agente tem uma linha direta com
+a mesa (uma conexão WebSocket cifrada). A mesa anota tudo no livro
+(``banco.py``), mantém um quadro com a situação de cada máquina e repassa
+as novidades, na hora, para a tela do professor.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import json
+import logging
+import secrets
+import time
+from pathlib import Path
+
+from aiohttp import WSMsgType, web
+
+from .. import __version__
+from ..comum import pareamento, protocolo as P
+from ..comum.listas import normalizar_politica
+from . import certificado
+from .banco import Banco
+
+log = logging.getLogger("atalaia.painel")
+
+MAQUINA_PAINEL = "painel"       # "máquina" usada nos eventos do próprio painel
+
+
+class Maquina:
+    """Ficha viva de um computador do laboratório."""
+
+    def __init__(self, dados: dict):
+        self.id = dados["id"]
+        self.hostname = dados.get("hostname") or "?"
+        self.so = dados.get("so") or ""
+        self.versao = dados.get("versao") or ""
+        self.apelido = dados.get("apelido")
+        self.ip = None
+        self.ws = None                   # linha direta com o agente (None = sem linha)
+        self.conectada = False
+        self.ultimo_sinal = 0.0          # relógio monotônico do último "estou vivo"
+        self.caiu_em = None              # hora em que perdeu contato
+        self.despedida = None            # motivo informado pelo agente antes de sair
+        self.resumo = {}                 # dados leves do último sinal
+        self.alertas_pendentes = 0       # alertas que o professor ainda não viu
+        self.alertas = 0
+        self.avisos = 0
+        self.ultimo_evento = None
+        self.ultimo_alerta = None        # o que mostrar no cartão enquanto houver alerta pendente
+
+    def situacao(self) -> str:
+        """Exatamente as três situações pedidas no edital."""
+        if not self.conectada:
+            return P.DESCONECTADA
+        return P.EM_ALERTA if self.alertas_pendentes else P.NORMAL
+
+    def zerar_contagem(self):
+        self.alertas_pendentes = self.alertas = self.avisos = 0
+        self.ultimo_evento = self.ultimo_alerta = None
+
+    def publico(self, participante: dict | None) -> dict:
+        return {
+            "id": self.id, "hostname": self.hostname, "apelido": self.apelido,
+            "so": self.so, "versao": self.versao, "ip": self.ip,
+            "situacao": self.situacao(), "conectada": self.conectada,
+            "caiu_em": self.caiu_em, "resumo": self.resumo,
+            "alertas_pendentes": self.alertas_pendentes,
+            "alertas": self.alertas, "avisos": self.avisos,
+            "ultimo_evento": self.ultimo_evento, "ultimo_alerta": self.ultimo_alerta,
+            "participante": participante,
+        }
+
+
+class Central:
+    def __init__(self, pasta: Path, porta_agentes: int = P.PORTA_AGENTES):
+        self.pasta = pasta
+        self.porta_agentes = porta_agentes
+        self.banco = Banco(pasta / "atalaia.db")
+        self.token = self.banco.token()
+        self.arquivo_cert, self.arquivo_chave = certificado.garantir(pasta)
+        self.impressao = certificado.impressao_digital(self.arquivo_cert)
+        self.maquinas: dict[str, Maquina] = {
+            m["id"]: Maquina(m) for m in self.banco.maquinas()}
+        self.sessao: dict | None = self.banco.sessao_ativa()   # retoma após reinício do painel
+        self.telas: set[web.WebSocketResponse] = set()         # abas do professor abertas
+        self.pendentes: dict[str, asyncio.Future] = {}         # comandos aguardando resposta
+        self._janelas_sessao: dict[str, tuple[float, float | None] | None] = {}
+        if self.sessao:
+            self._recontar()
+
+    # ------------------------------------------------------------------ util
+    def codigo_pareamento(self) -> str:
+        return pareamento.montar_codigo(self.token, self.impressao, self.porta_agentes)
+
+    def _recontar(self):
+        """Refaz os contadores a partir do livro (usado ao retomar uma sessão)."""
+        for maquina in self.maquinas.values():
+            maquina.zerar_contagem()
+        for evento in self.banco.eventos(self.sessao["id"]):
+            self._contabilizar(evento)
+
+    def _contabilizar(self, evento: dict):
+        maquina = self.maquinas.get(evento["maquina_id"])
+        if not maquina:
+            return
+        if evento["gravidade"] == P.ALERTA:
+            maquina.alertas += 1
+            if not evento.get("visto"):
+                maquina.alertas_pendentes += 1
+        elif evento["gravidade"] == P.AVISO:
+            maquina.avisos += 1
+        maquina.ultimo_evento = {"descricao": evento["descricao"], "ts": evento["ts"],
+                                 "gravidade": evento["gravidade"]}
+        if evento["gravidade"] == P.ALERTA:
+            maquina.ultimo_alerta = maquina.ultimo_evento
+
+    def _participantes(self) -> dict:
+        return self.banco.participantes(self.sessao["id"]) if self.sessao else {}
+
+    def maquina_publica(self, maquina: Maquina) -> dict:
+        participante = (self.banco.participante(self.sessao["id"], maquina.id)
+                        if self.sessao else None)
+        return maquina.publico(participante)
+
+    def estado(self) -> dict:
+        """Retrato completo, enviado quando a tela do professor abre."""
+        participantes = self._participantes()
+        return {
+            "versao": __version__, "agora": time.time(),
+            "sessao": self.sessao,
+            "maquinas": [m.publico(participantes.get(m.id)) for m in self.maquinas.values()],
+            "politica": self.banco.politica(),
+            "pareamento": {"codigo": self.codigo_pareamento(), "porta": self.porta_agentes,
+                           "enderecos": enderecos_locais()},
+            "eventos": self.banco.eventos(self.sessao["id"])[-400:] if self.sessao else [],
+        }
+
+    async def difundir(self, mensagem: dict):
+        """Manda a novidade para todas as abas do painel abertas."""
+        texto = json.dumps(mensagem, ensure_ascii=False)
+        for tela in list(self.telas):
+            try:
+                await tela.send_str(texto)
+            except Exception:
+                self.telas.discard(tela)
+
+    async def difundir_maquina(self, maquina: Maquina):
+        await self.difundir({"t": "maquina", "maquina": self.maquina_publica(maquina)})
+
+    # ---------------------------------------------------------------- eventos
+    async def registrar(self, maquina_id: str, tipo: str, gravidade: str, descricao: str,
+                        detalhes: dict | None = None):
+        """Evento gerado pelo próprio painel (queda de conexão, início de sessão...)."""
+        if not self.sessao:
+            return None
+        evento = P.novo_evento(tipo, gravidade, descricao, detalhes, self.sessao["id"])
+        return await self._gravar(evento, maquina_id)
+
+    async def _gravar(self, evento: dict, maquina_id: str):
+        gravado = self.banco.gravar_evento(evento, maquina_id)
+        if gravado is None:
+            return None
+        if self.sessao and gravado["sessao_id"] == self.sessao["id"]:
+            self._contabilizar(gravado)
+            maquina = self.maquinas.get(maquina_id)
+            await self.difundir({"t": "evento", "evento": gravado,
+                                 "maquina": self.maquina_publica(maquina) if maquina else None})
+        return gravado
+
+    def _janela(self, sessao_id: str):
+        """(início, fim) da sessão, com memória para não consultar o banco toda hora."""
+        if self.sessao and sessao_id == self.sessao["id"]:
+            return self.sessao["inicio"], None
+        if sessao_id not in self._janelas_sessao:
+            sessao = self.banco.sessao(sessao_id)
+            self._janelas_sessao[sessao_id] = (sessao["inicio"], sessao["fim"]) if sessao else None
+        return self._janelas_sessao[sessao_id]
+
+    async def _receber_eventos(self, maquina: Maquina, lote: list) -> list[str]:
+        """Confere e grava o lote vindo de um agente; devolve os ids a confirmar."""
+        confirmados = []
+        for evento in lote[:500]:
+            try:
+                confirmados.append(str(evento["id"]))
+                janela = self._janela(str(evento.get("sessao_id")))
+                if janela is None or evento.get("gravidade") not in P.GRAVIDADES:
+                    continue                           # sessão desconhecida: descarta
+                inicio, fim = janela
+                ts = float(evento["ts"])
+                # Só vale o que aconteceu DENTRO da avaliação (privacidade):
+                if ts < inicio - 5 or (fim is not None and ts > fim + 5):
+                    continue
+                evento["ts"] = min(ts, time.time() + 5)   # relógio adiantado não "viaja" ao futuro
+                await self._gravar(evento, maquina.id)
+            except (KeyError, TypeError, ValueError):
+                continue                               # ficha mal preenchida: ignora
+        return confirmados
+
+    # ---------------------------------------------------------------- agentes
+    async def tratar_agente(self, request: web.Request):
+        """Atende a linha direta de um agente, do aperto de mão ao adeus."""
+        ws = web.WebSocketResponse(max_msg_size=12 * 1024 * 1024)
+        await ws.prepare(request)
+        maquina = None
+        try:
+            # 1) Desafio: o agente prova que conhece o segredo sem revelá-lo.
+            desafio = secrets.token_hex(16)
+            await ws.send_json({"t": "desafio", "nonce": desafio, "v": P.VERSAO_PROTOCOLO})
+            ola = await ws.receive_json(timeout=10)
+            maquina_id = str(ola.get("maquina_id", ""))[:64]
+            if (ola.get("t") != "ola" or ola.get("v") != P.VERSAO_PROTOCOLO or not maquina_id
+                    or maquina_id == MAQUINA_PAINEL
+                    or not pareamento.conferir(self.token, f"{desafio}|{maquina_id}",
+                                               ola.get("assinatura", ""))):
+                await ws.close(code=4401, message=b"pareamento invalido")
+                return ws
+
+            # 2) Cadastro (ou reencontro) da máquina.
+            self.banco.registrar_maquina(maquina_id, str(ola.get("hostname", "?"))[:80],
+                                         str(ola.get("so", ""))[:80], str(ola.get("versao", ""))[:20])
+            maquina = self.maquinas.get(maquina_id)
+            if maquina is None:
+                maquina = self.maquinas[maquina_id] = Maquina({"id": maquina_id})
+            if maquina.ws is not None and not maquina.ws.closed:
+                await maquina.ws.close(code=4409, message=b"substituida")   # linha antiga cai
+            maquina.hostname, maquina.so = str(ola.get("hostname", "?"))[:80], str(ola.get("so", ""))[:80]
+            maquina.versao = str(ola.get("versao", ""))[:20]
+            maquina.ip = request.remote
+            maquina.ws, maquina.conectada = ws, True
+            maquina.ultimo_sinal = time.monotonic()
+            maquina.resumo = {"usuario": ola.get("usuario")}
+            fora = (time.time() - maquina.caiu_em) if maquina.caiu_em else None
+            maquina.caiu_em = maquina.despedida = None
+
+            await ws.send_json({"t": "bemvindo", "hora": time.time(),
+                                "sessao": self._sessao_para_agente()})
+            if self.sessao:
+                if ola.get("usuario"):
+                    self.banco.identificar(self.sessao["id"], maquina.id, usuario_so=ola["usuario"])
+                if fora is not None:
+                    await self.registrar(maquina.id, "reconectou", P.INFO,
+                                         f"Voltou a responder após {fora:.0f} s fora do ar")
+            await self.difundir_maquina(maquina)
+
+            # 3) Conversa.
+            async for mensagem in ws:
+                if mensagem.type != WSMsgType.TEXT:
+                    continue
+                dados = json.loads(mensagem.data)
+                tipo = dados.get("t")
+                maquina.ultimo_sinal = time.monotonic()
+                if tipo == "sinal":
+                    mudou = dados.get("resumo") != maquina.resumo
+                    maquina.resumo = dados.get("resumo") or {}
+                    if mudou:
+                        await self.difundir_maquina(maquina)
+                elif tipo == "eventos":
+                    ids = await self._receber_eventos(maquina, dados.get("lote") or [])
+                    await ws.send_json({"t": "recebido", "ids": ids})
+                elif tipo == "resposta":
+                    futuro = self.pendentes.pop(str(dados.get("id")), None)
+                    if futuro and not futuro.done():
+                        futuro.set_result(dados)
+                elif tipo == "identificacao" and self.sessao:
+                    matricula = str(dados.get("matricula", "")).strip()[:30]
+                    nome = str(dados.get("nome", "")).strip()[:120]
+                    nome = await self._conferir_matricula(maquina, matricula, nome)
+                    self.banco.identificar(self.sessao["id"], maquina.id, matricula, nome)
+                    await self.registrar(maquina.id, "identificacao", P.INFO,
+                                         f"Estudante identificou-se: {nome or '—'} (matrícula {matricula or '—'})")
+                    await self.difundir_maquina(maquina)
+                elif tipo == "despedida":
+                    maquina.despedida = str(dados.get("motivo", ""))[:200]
+        except (asyncio.TimeoutError, json.JSONDecodeError, TypeError, ConnectionError):
+            pass
+        finally:
+            if maquina is not None and maquina.ws is ws:
+                motivo = (f"Agente avisou antes de sair: {maquina.despedida}" if maquina.despedida
+                          else "Conexão caiu de repente (agente encerrado, máquina desligada ou rede cortada)")
+                await self._marcar_desconectada(maquina, motivo)
+        return ws
+
+    async def _conferir_matricula(self, maquina: Maquina, matricula: str, nome: str) -> str:
+        """Confere a matrícula digitada com a lista da turma (importada do SUAP).
+
+        É a chamada da prova: se a matrícula está na lista, vale o nome da
+        lista; se não está, ou se já foi usada em outra máquina, o
+        professor é avisado.
+        """
+        lista = self.sessao.get("lista") or {}
+        if lista:
+            if matricula in lista:
+                nome = lista[matricula]
+            else:
+                await self.registrar(maquina.id, "matricula_desconhecida", P.AVISO,
+                                     f"Matrícula {matricula or '(vazia)'} não consta na lista da turma")
+        for outra, participante in self._participantes().items():
+            if matricula and outra != maquina.id and participante.get("matricula") == matricula:
+                await self.registrar(maquina.id, "matricula_repetida", P.AVISO,
+                                     f"Matrícula {matricula} já foi informada em outra máquina "
+                                     f"({self.maquinas[outra].hostname if outra in self.maquinas else outra[:8]})")
+        return nome
+
+    async def _marcar_desconectada(self, maquina: Maquina, descricao: str):
+        if not maquina.conectada:
+            return
+        maquina.conectada, maquina.ws = False, None
+        maquina.caiu_em = time.time()
+        await self.registrar(maquina.id, "desconectada", P.ALERTA, descricao)
+        await self.difundir_maquina(maquina)
+
+    async def vigiar_sinais(self):
+        """Ronda: quem ficou calado por mais de LIMITE_SEM_SINAL é dado como fora."""
+        while True:
+            await asyncio.sleep(1)
+            agora = time.monotonic()
+            for maquina in list(self.maquinas.values()):
+                if maquina.conectada and agora - maquina.ultimo_sinal > P.LIMITE_SEM_SINAL:
+                    ws = maquina.ws
+                    await self._marcar_desconectada(
+                        maquina, f"Sem sinal há {P.LIMITE_SEM_SINAL:.0f} s "
+                                 "(rede desconectada, máquina travada ou desligada)")
+                    if ws is not None:
+                        asyncio.ensure_future(ws.close())
+            # Sessão esquecida aberta: encerra sozinha no prazo máximo.
+            if self.sessao and time.time() > self.sessao["limite"]:
+                await self.encerrar_sessao(automatico=True)
+
+    async def _enviar(self, maquina: Maquina, mensagem: dict) -> bool:
+        if maquina.ws is None or maquina.ws.closed:
+            return False
+        try:
+            await maquina.ws.send_json(mensagem)
+            return True
+        except Exception:
+            return False
+
+    async def comando(self, maquina_id: str, acao: str, espera: float = 12.0, **extra) -> dict:
+        """Pede algo ao agente (captura, lista de processos) e aguarda a resposta."""
+        maquina = self.maquinas.get(maquina_id)
+        if maquina is None or not maquina.conectada:
+            return {"ok": False, "erro": "máquina desconectada"}
+        comando_id = secrets.token_hex(8)
+        futuro = asyncio.get_running_loop().create_future()
+        self.pendentes[comando_id] = futuro
+        if not await self._enviar(maquina, {"t": "comando", "id": comando_id, "acao": acao, **extra}):
+            self.pendentes.pop(comando_id, None)
+            return {"ok": False, "erro": "falha ao enviar o comando"}
+        try:
+            return await asyncio.wait_for(futuro, espera)
+        except asyncio.TimeoutError:
+            self.pendentes.pop(comando_id, None)
+            return {"ok": False, "erro": "o agente não respondeu a tempo"}
+
+    # ---------------------------------------------------------------- sessões
+    def _sessao_para_agente(self) -> dict | None:
+        if not self.sessao:
+            return None
+        # A lista da turma NÃO vai para as máquinas dos estudantes.
+        return {chave: self.sessao[chave] for chave in ("id", "nome", "inicio", "limite", "politica")}
+
+    async def iniciar_sessao(self, nome, turma, professor, duracao_min, politica, lista=None) -> dict:
+        if self.sessao:
+            raise ValueError("já existe uma sessão em andamento")
+        politica = normalizar_politica(politica)
+        self.sessao = self.banco.criar_sessao(nome, turma, professor, duracao_min, politica, lista)
+        for maquina in self.maquinas.values():
+            maquina.zerar_contagem()
+            if maquina.conectada and maquina.resumo.get("usuario"):
+                self.banco.identificar(self.sessao["id"], maquina.id,
+                                       usuario_so=maquina.resumo["usuario"])
+        conectadas = sum(m.conectada for m in self.maquinas.values())
+        await self.registrar(MAQUINA_PAINEL, "sessao_iniciada", P.INFO,
+                             f"Sessão iniciada: {nome} ({conectadas} máquina(s) conectada(s))")
+        for maquina in self.maquinas.values():
+            await self._enviar(maquina, {"t": "sessao", "estado": "iniciada",
+                                         "sessao": self._sessao_para_agente()})
+        await self.difundir({"t": "estado", "estado": self.estado()})
+        return self.sessao
+
+    async def atualizar_politica(self, politica) -> dict:
+        politica = normalizar_politica(politica)
+        if self.sessao:
+            self.sessao["politica"] = politica
+            self.banco.atualizar_politica_sessao(self.sessao["id"], politica)
+            await self.registrar(MAQUINA_PAINEL, "politica_alterada", P.INFO,
+                                 "Regras da sessão alteradas pelo professor")
+            for maquina in self.maquinas.values():
+                await self._enviar(maquina, {"t": "sessao", "estado": "iniciada",
+                                             "sessao": self._sessao_para_agente()})
+        else:
+            self.banco.salvar_config("politica", politica)
+        await self.difundir({"t": "estado", "estado": self.estado()})
+        return politica
+
+    async def encerrar_sessao(self, automatico: bool = False) -> dict | None:
+        if not self.sessao:
+            return None
+        await self.registrar(MAQUINA_PAINEL, "sessao_encerrada", P.INFO,
+                             "Sessão encerrada automaticamente (prazo máximo atingido)"
+                             if automatico else "Sessão encerrada pelo professor")
+        encerrada = self.sessao
+        encerrada["fim"] = self.banco.encerrar_sessao(encerrada["id"])
+        self._janelas_sessao[encerrada["id"]] = (encerrada["inicio"], encerrada["fim"])
+        self.sessao = None
+        for maquina in self.maquinas.values():
+            await self._enviar(maquina, {"t": "sessao", "estado": "encerrada", "id": encerrada["id"]})
+            maquina.zerar_contagem()
+        await self.difundir({"t": "estado", "estado": self.estado()})
+        return encerrada
+
+    # ------------------------------------------------------- ações do professor
+    async def capturar_tela(self, maquina_id: str) -> dict:
+        """Captura sob demanda — só existe durante a sessão e fica registrada."""
+        if not self.sessao:
+            return {"ok": False, "erro": "captura só é permitida durante uma sessão"}
+        if not self.sessao["politica"].get("permitir_captura", True):
+            return {"ok": False, "erro": "captura desativada nas regras desta sessão"}
+        resposta = await self.comando(maquina_id, "captura", espera=15)
+        if not resposta.get("ok"):
+            await self.registrar(maquina_id, "captura_tela", P.INFO,
+                                 f"Captura de tela pedida pelo professor falhou: {resposta.get('erro', '?')}")
+            return resposta
+        pasta = self.pasta / "capturas" / self.sessao["id"]
+        pasta.mkdir(parents=True, exist_ok=True)
+        arquivo = pasta / f"{maquina_id}-{int(time.time() * 1000)}.jpg"
+        arquivo.write_bytes(base64.b64decode(resposta["imagem"]))
+        captura_id = self.banco.gravar_captura(self.sessao["id"], maquina_id, str(arquivo))
+        await self.registrar(maquina_id, "captura_tela", P.INFO,
+                             "Captura de tela feita a pedido do professor", {"captura": captura_id})
+        return {"ok": True, "captura": captura_id}
+
+    async def listar_processos(self, maquina_id: str) -> dict:
+        if not self.sessao:
+            return {"ok": False, "erro": "consulta só é permitida durante uma sessão"}
+        resposta = await self.comando(maquina_id, "processos")
+        if resposta.get("ok"):
+            await self.registrar(maquina_id, "processos_consultados", P.INFO,
+                                 "Lista de programas abertos consultada pelo professor")
+        return resposta
+
+    async def identificar(self, maquina_id: str, matricula: str, nome: str):
+        if not self.sessao or maquina_id not in self.maquinas:
+            raise ValueError("sem sessão ativa ou máquina desconhecida")
+        matricula, nome = matricula.strip()[:30], nome.strip()[:120]
+        nome = nome or (self.sessao.get("lista") or {}).get(matricula, "")
+        self.banco.identificar(self.sessao["id"], maquina_id, matricula, nome)
+        await self.registrar(maquina_id, "identificacao", P.INFO,
+                             f"Professor associou a máquina a {nome.strip() or '—'} "
+                             f"(matrícula {matricula.strip() or '—'})")
+        await self.difundir_maquina(self.maquinas[maquina_id])
+
+    async def marcar_vistos(self, maquina_id: str):
+        if not self.sessao or maquina_id not in self.maquinas:
+            return
+        self.banco.marcar_vistos(self.sessao["id"], maquina_id)
+        maquina = self.maquinas[maquina_id]
+        maquina.alertas_pendentes = 0
+        await self.difundir({"t": "vistos", "maquina": self.maquina_publica(maquina)})
+
+    async def esquecer(self, maquina_id: str):
+        maquina = self.maquinas.pop(maquina_id, None)
+        if maquina and maquina.ws is not None:
+            await maquina.ws.close()
+        self.banco.esquecer_maquina(maquina_id)
+        await self.difundir({"t": "estado", "estado": self.estado()})
+
+
+def enderecos_locais() -> list[str]:
+    """Endereços IPv4 deste computador na rede (para mostrar no pareamento)."""
+    import socket
+
+    import psutil
+    saida = []
+    for enderecos in psutil.net_if_addrs().values():
+        for endereco in enderecos:
+            if endereco.family == socket.AF_INET and not endereco.address.startswith("127."):
+                saida.append(endereco.address)
+    return saida
