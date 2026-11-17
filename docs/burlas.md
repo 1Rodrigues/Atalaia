@@ -77,7 +77,7 @@ A coluna "Caso" aponta para o código da tentativa em `bench/banca/casos.py`.
 |---|---|---|---|---|---|
 | 36 | Navegador portátil a partir de Downloads ou da Área de Trabalho | Sim | Navegador rodando fora do local de instalação | 🟡 | P6 |
 | 37 | Qualquer programa a partir do pendrive | Sim | Executável em unidade removível ou em disco ligado por USB | 🟠 | — |
-| 38 | Máquina virtual (VirtualBox portátil) | Parcial (precisa de driver) | Processos de hipervisor; placa de rede virtual nova | 🟡 | D5 (processo) |
+| 38 | Máquina virtual (VirtualBox portátil) | Parcial (precisa de driver) | Processos de hipervisor; placa de rede virtual nova | 🟠 | — |
 | 39 | WSL | Sim, se já instalado | `wsl.exe`, `wslhost`, `vmmem` na lista | 🟡 | D4 |
 | 40 | A própria máquina do laboratório ser uma VM | — | Fabricante da BIOS | 🟡 | D1 |
 | 41 | AnyDesk / TeamViewer portáteis para um colega fazer a prova | Sim | Lista de processos (acesso remoto) | 🟡 | D5 |

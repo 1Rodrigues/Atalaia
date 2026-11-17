@@ -1,0 +1,73 @@
+# Protocolo entre o agente e o painel
+
+O agente novo (`agente/`, Rust) fala a **versão 1** do protocolo, a mesma do painel atual
+(`atalaia/painel`). Nada mudou no formato das mensagens: o painel não precisou de ajuste. Este
+documento registra o que o agente novo envia de diferente **dentro** do formato existente, para
+quem cuida da interface.
+
+A descrição geral (aperto de mão, desafio com HMAC, certificado conferido pela impressão digital)
+está em [`arquitetura.md`](arquitetura.md).
+
+## O que é igual
+
+- WebSocket sobre TLS em `wss://painel:8443/agente`; descoberta por UDP na porta 48555.
+- `desafio` → `ola` (assinado) → `bemvindo`; depois `sinal` a cada 2 s, `eventos` em lotes de até
+  100, confirmados por `recebido`.
+- `maquina_id` = primeiros 32 caracteres de `SHA-256(instalação|nome do computador)`.
+- Evento: `{id, sessao_id, ts, tipo, gravidade, descricao, detalhes}`.
+
+## O que o agente novo faz de diferente
+
+| Assunto | Comportamento |
+|---|---|
+| `ola.versao` | `"0.2.0"` |
+| `ola.so` | Ex.: `"Windows 11 Pro 24H2 (compilação 26100)"` |
+| `sinal.resumo` | `{usuario, em_sessao, auxiliar, fila, agente}`. `fila` = eventos ainda não confirmados. Não há mais `farejador` |
+| Sinal de vida | Além do `sinal`, o agente manda um *ping* de WebSocket a cada 2 s; sem nenhuma resposta do painel por 6 s ele dá a conexão como morta e reconecta |
+| `identificacao` | Enviada sozinha no início da sessão, com `matricula` = usuário logado no Windows e `nome` vazio |
+| Comando `processos` | Responde `{ok, processos: [{pid, nome, usuario}]}` só com os programas do usuário |
+| Comando `captura` | Responde `{ok: false, erro: "captura de tela não é feita por este agente"}` |
+| Vigia no lugar do núcleo | Se o núcleo cair durante a avaliação, o vigia conecta com o **mesmo** `maquina_id` até ele voltar. O `resumo` traz `vigia_no_lugar_do_nucleo: true` |
+| Política | O agente usa as listas enviadas pelo painel e soma complementos de fábrica (motores de plugins, extensões de navegador, proxies, DNS cifrado, VPN). O que estiver em `dominios_liberados` vence os complementos |
+
+## Tipos de evento
+
+`gravidade` continua sendo `info`, `aviso` ou `alerta`. A interface não depende do `tipo`; a lista
+serve para filtros e relatórios.
+
+| Tipo | Gravidade | Quando | `detalhes` |
+|---|---|---|---|
+| `processo_bloqueado` | alerta | Programa da lista do professor foi aberto | `programa, categoria, padrao, pid, caminho, nome_original` |
+| `plugin_ia_ativo` | alerta | Plugin de IA em uso numa IDE | `plugin, editor, sinal` (`processo`, `ativacao`, `rede` ou `login`) |
+| `extensao_ia` | aviso / alerta | Extensão de IA instalada (aviso se já estava; alerta se apareceu na prova) | `extensao, nome, onde, caminho, estado` |
+| `extensao_removida` | info | Extensão de IA removida | `extensao, onde` |
+| `site_bloqueado` | alerta / aviso | Acesso a domínio bloqueado | `dominio, categoria, programa, pid, via` (`dns`, `ip` ou `ip-compartilhado`) |
+| `internet` | conforme a regra `internet` | Acesso a site fora das listas | `dominio` ou `ip, porta`; `programa, pid` |
+| `dns_cifrado` | aviso | Programa usando DNS cifrado | `dominio` ou `ip`; `programa` |
+| `janela_ia` | alerta | Janela com palavra da lista no título | `palavra, programa, titulo, foco` |
+| `ia_local` | alerta | Servidor de modelos respondendo numa porta local, ou modelo `.gguf` carregado | `porta, programa, servidor` ou `modelo` |
+| `programa_portatil` | alerta | Navegador/editor fora do lugar de instalação, ou programa rodando do pendrive | `programa, caminho, origem` |
+| `processo_encerrado` | info | Bloqueio ativo encerrou um programa (`encerrar_processos`) | `programa, pid` |
+| `armazenamento` | alerta / aviso | Pendrive, disco USB, CD ou unidade de rede | `unidade, classe, rotulo` |
+| `armazenamento_removido`, `usb`, `usb_removido` | info / aviso | Dispositivos | `dispositivo` |
+| `interface_rede` | alerta / aviso | Rede nova (celular, Bluetooth, VPN, Wi-Fi) ou troca de rede | `classe, nome, descricao` |
+| `rede_caiu`, `rede_voltou`, `interface_rede_caiu` | alerta / info | Estado das placas | — |
+| `troca_usuario`, `sessao_remota`, `usuario_saiu`, `usuario_voltou` | alerta / aviso / info | Sessões do Windows | `usuario, sessao` |
+| `maquina_virtual` | aviso | O sistema roda dentro de uma VM | `hipervisor` |
+| `relogio_alterado` | alerta | Salto no relógio do sistema | `segundos` |
+| `maquina_suspensa` | alerta | Computador dormiu ou hibernou | `segundos` |
+| `agente_retomado` | alerta | Agente voltou depois de ficar fora | `segundos, motivo` (`reinicio`, `energia`, `parada`, `encerrado`) |
+| `agente_caiu`, `agente_suspenso`, `vigia_caiu` | alerta | Um dos dois serviços parou ou congelou | `segundos` |
+| `agente_parando`, `agente_interrompido` | alerta | Parada ordenada (administrador, desligamento, desinstalação) | — |
+| `auxiliar_ausente`, `auxiliar_falso` | alerta | Auxiliar da sessão encerrado, suspenso ou imitado | `usuario, sessao` |
+| `painel_inacessivel`, `painel_reencontrado`, `painel_falso` | aviso / info | Contato com o painel | `segundos`, `endereco` |
+| `detector_indisponivel` | aviso | Um detector não pôde ligar (ex.: ETW recusado) | `detector, erro` |
+| `monitoramento_iniciado`, `monitoramento_encerrado` | info | Início e fim nesta máquina | `usuario, agente` |
+
+## Sugestões para a interface (sem urgência)
+
+- Mostrar `resumo.fila` no cartão da máquina: fila grande = eventos retidos sem rede.
+- Tratar `captura` indisponível escondendo o botão quando `versao` começa com `0.2`.
+- Se quiser expor os complementos de fábrica ao professor, o agente já aceita as chaves atuais da
+  política; chaves novas precisariam passar por `normalizar_politica`, que hoje descarta o que não
+  conhece.
