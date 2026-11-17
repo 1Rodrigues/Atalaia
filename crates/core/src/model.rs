@@ -125,6 +125,12 @@ pub enum TipoEvento {
     Reconexao,
     Usb,
     MaquinaVirtual,
+    /// Ruído informativo: o aluno saiu da IDE por alguns segundos.
+    TrocaJanela,
+    /// Ruído informativo: texto colado no editor.
+    Colagem,
+    /// Ruído informativo: navegação em um domínio permitido.
+    SitePermitido(String),
     CapturaTela,
     ProcessoEncerrado(String),
     Mensagem,
@@ -148,6 +154,9 @@ impl TipoEvento {
             Desconexao | Reconexao => "Rede",
             Usb => "USB",
             MaquinaVirtual => "Máquina virtual",
+            TrocaJanela => "Troca de janela",
+            Colagem => "Área de transferência",
+            SitePermitido(_) => "Site permitido",
             CapturaTela => "Captura de tela",
             ProcessoEncerrado(_) => "Processo encerrado",
             Mensagem => "Mensagem",
@@ -175,6 +184,9 @@ impl TipoEvento {
             Reconexao => "wifi",
             Usb => "usb",
             MaquinaVirtual => "cpu",
+            TrocaJanela => "app-window",
+            Colagem => "copy",
+            SitePermitido(_) => "globe",
             CapturaTela => "camera",
             ProcessoEncerrado(_) => "circle-x",
             Mensagem => "message-square",

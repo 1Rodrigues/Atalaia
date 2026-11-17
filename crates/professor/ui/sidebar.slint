@@ -18,7 +18,7 @@ component Digitos inherits HorizontalLayout {
         font-size: root.size;
         font-weight: 700;
         horizontal-alignment: center;
-        animate color { duration: Theme.t-base; }
+        animate color { duration: Theme.t-base; easing: ease-out; }
     }
 }
 
@@ -50,7 +50,7 @@ component LinhaRank inherits Rectangle {
     height: 36px;
     border-radius: Theme.r-sm;
     background: ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
-    animate background { duration: Theme.t-fast; }
+    animate background { duration: Theme.t-fast; easing: ease-out; }
     HorizontalLayout {
         padding-left: 6px;
         padding-right: 6px;
@@ -102,16 +102,19 @@ export component Sidebar inherits Material {
             spacing: 10px;
             padding-left: 4px;
             Rectangle {
-                width: 40px;
+                // A sigla dita a largura (até um teto); siglas longas encolhem a fonte e, por fim, elidem.
+                width: clamp(sigla.preferred-width + 16px, 40px, 64px);
                 height: 40px;
                 border-radius: 12px;
                 background: Theme.accent-soft;
-                Text {
+                sigla := Text {
+                    width: min(self.preferred-width, parent.width - 10px);
                     text: Sessao.turma.sigla;
                     color: Theme.accent;
                     font-size: Sessao.turma.sigla.character-count > 3 ? 11px : 14px;
                     font-weight: 700;
                     font-family: Theme.font-display;
+                    overflow: elide;
                 }
             }
             VerticalLayout {
@@ -225,7 +228,7 @@ export component Sidebar inherits Material {
             content-height: taxas.preferred-height;
             taxas := VerticalLayout {
                 padding-left: 4px;
-                padding-right: 6px;
+                padding-right: 10px;
                 spacing: 18px;
                 alignment: start;
 
@@ -285,7 +288,7 @@ export component Sidebar inherits Material {
                                     y: parent.height - self.height;
                                     border-radius: 1.5px;
                                     background: v <= 0 ? Theme.surface-3 : i == Sessao.spark.length - 1 ? Theme.warn : Theme.fg-3;
-                                    animate height { duration: 400ms; easing: spring(0); }
+                                    animate height { duration: 300ms; easing: spring(0); }
                                 }
                             }
                         }

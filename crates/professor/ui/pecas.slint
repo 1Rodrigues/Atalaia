@@ -1,6 +1,6 @@
 // Peças genéricas do painel do professor (o que não existe em ui/components.slint).
 
-import { Theme, Severity, Icons, Icon, IconButton, ToastData } from "components.slint";
+import { Theme, Icons, Icon } from "components.slint";
 
 /// Rótulo pequeno de seção.
 export component Rotulo inherits Text {
@@ -45,8 +45,8 @@ export component Barra inherits Rectangle {
         visible: root.valor > 0;
         border-radius: parent.border-radius;
         background: root.tint;
-        animate width { duration: 400ms; easing: spring(0); }
-        animate background { duration: Theme.t-base; }
+        animate width { duration: 300ms; easing: spring(0); }
+        animate background { duration: Theme.t-base; easing: ease-out; }
     }
 }
 
@@ -76,7 +76,7 @@ export component Pilula inherits Rectangle {
     opacity: enabled ? 1 : 0.55;
     transform-scale: ta.pressed && enabled ? 0.97 : 1;
     animate transform-scale { duration: Theme.t-press; easing: ease-out-quart; }
-    animate background { duration: Theme.t-fast; }
+    animate background { duration: Theme.t-fast; easing: ease-out; }
     HorizontalLayout {
         padding-left: 11px;
         padding-right: 12px;
@@ -314,93 +314,5 @@ export component TelaSimulada inherits Rectangle {
 
     if root.kind == 6: Rectangle {
         Icon { source: Icons.power; tint: #ffffff38; width: 12 * root.u; height: 12 * root.u; }
-    }
-}
-
-// ---------------------------------------------------------------- Toasts
-
-component Torrada inherits Rectangle {
-    in property <ToastData> data;
-    in property <int> index;      // 0 = mais recente
-    in property <bool> expanded;
-    in property <length> area-height;
-    callback dismiss(int);
-
-    private property <bool> shown: false;
-    private property <float> t: shown && !data.leaving ? 1 : 0;
-    animate t { duration: 400ms; easing: data.leaving ? ease-out-quart : spring(0); }
-    init => { shown = true; }
-
-    private property <length> offset: expanded ? index * (self.height + 8px) : index * 10px;
-    animate offset { duration: 400ms; easing: spring(0); }
-    private property <float> depth-scale: expanded ? 1 : 1 - index * 0.05;
-    animate depth-scale { duration: 400ms; easing: spring(0); }
-    private property <float> depth-opacity: index > 2 && !expanded ? 0 : (expanded || index == 0 ? 1 : 1 - index * 0.15);
-    animate depth-opacity { duration: 300ms; easing: ease-out-quart; }
-
-    x: 0;
-    z: -index; // o mais recente fica na frente
-    width: 360px;
-    height: 64px;
-    y: area-height - self.height - offset + (1 - t) * 24px;
-    opacity: t * depth-opacity;
-    transform-scale: depth-scale;
-    transform-origin: { x: self.width / 2, y: 0 };
-    background: Theme.elevated;
-    border-radius: 16px;
-    drop-shadow-blur: 24px;
-    drop-shadow-offset-y: 8px;
-    drop-shadow-color: Theme.shadow;
-
-    HorizontalLayout {
-        padding: 12px;
-        padding-left: 14px;
-        spacing: 12px;
-        VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 32px;
-                height: 32px;
-                border-radius: 10px;
-                background: Severity.soft(root.data.severity);
-                Icon { source: Icons.by-name(root.data.icon); tint: Severity.color(root.data.severity); width: 16px; height: 16px; }
-            }
-        }
-        VerticalLayout {
-            alignment: center;
-            spacing: 2px;
-            horizontal-stretch: 1;
-            Text { text: root.data.title; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; overflow: elide; }
-            if root.data.body != "": Text { text: root.data.body; color: Theme.fg-2; font-size: Theme.fs-small; overflow: elide; }
-        }
-        VerticalLayout {
-            alignment: center;
-            IconButton { icon: Icons.x; size: 26px; clicked => { root.dismiss(root.data.id); } }
-        }
-    }
-}
-
-/// Pilha de toasts (estilo Sonner) no canto inferior direito. Variante local do `Toaster`
-/// compartilhado: o hover é medido por uma única área, então remover um toast sob o cursor
-/// não deixa a pilha presa no estado "hovering".
-export component PilhaToasts inherits Rectangle {
-    in property <[ToastData]> toasts; // mais recente primeiro
-    out property <bool> hovering: area.has-hover && toasts.length > 0;
-    callback dismiss(int);
-    private property <int> n: toasts.length;
-    width: 360px;
-    height: 400px;
-    area := TouchArea {
-        x: 0;
-        width: root.width;
-        height: root.n == 0 ? 0px : self.has-hover ? min(root.height, root.n * 72px) : 64px + min(root.n - 1, 2) * 10px;
-        y: root.height - self.height;
-        for toast[i] in root.toasts: Torrada {
-            data: toast;
-            index: i;
-            expanded: root.hovering;
-            area-height: area.height;
-            dismiss(id) => { root.dismiss(id); }
-        }
     }
 }

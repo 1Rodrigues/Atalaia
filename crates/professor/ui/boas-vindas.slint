@@ -37,7 +37,7 @@ component TurmaCard inherits Rectangle {
     opacity: t;
     transform-scale: (ta.pressed ? 0.97 : 1) * (0.97 + 0.03 * t);
     animate transform-scale { duration: Theme.t-press; easing: ease-out-quart; }
-    animate background { duration: Theme.t-fast; }
+    animate background { duration: Theme.t-fast; easing: ease-out; }
     animate drop-shadow-blur, drop-shadow-offset-y { duration: Theme.t-base; easing: spring(0); }
 
     VerticalLayout {
@@ -67,7 +67,7 @@ component TurmaCard inherits Rectangle {
                     height: 32px;
                     border-radius: 16px;
                     background: ta.has-hover ? Theme.accent : Theme.surface-3;
-                    animate background { duration: Theme.t-fast; }
+                    animate background { duration: Theme.t-fast; easing: ease-out; }
                     Icon {
                         source: Icons.arrow-right;
                         tint: ta.has-hover ? Theme.fg-on-accent : Theme.fg-2;

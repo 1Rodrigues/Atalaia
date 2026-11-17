@@ -105,6 +105,8 @@ export global Sessao {
                                               // 5 mensagem, 6 bloquear, 7 relatório, 8 demonstração
     callback abrir-modal(int);
     callback fechar-modal();
+    /// A última entrada veio do teclado: modais abrem e fecham sem animação.
+    in property <bool> via-teclado: false;
 
     // ---- boas-vindas
     in property <string> saudacao: "Bom dia";

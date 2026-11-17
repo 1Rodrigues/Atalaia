@@ -104,6 +104,7 @@ component LinhaProcesso inherits Rectangle {
 
 component ModalDetalhes inherits Modal {
     open: Sessao.modal == 1;
+    instant: Sessao.via-teclado;
     card-width: 900px;
     card-height: 640px;
     title: "Detalhes do aluno";
@@ -279,6 +280,7 @@ component ModalDetalhes inherits Modal {
 
 component ModalSites inherits Modal {
     open: Sessao.modal == 2;
+    instant: Sessao.via-teclado;
     card-width: 580px;
     title: "Sites permitidos";
     subtitle: "Durante a avaliação, os alunos só acessam os domínios desta lista.";
@@ -367,6 +369,7 @@ component ModalSites inherits Modal {
 
 component ModalProgramas inherits Modal {
     open: Sessao.modal == 3;
+    instant: Sessao.via-teclado;
     card-width: 560px;
     card-height: 680px;
     title: "Programas bloqueados";
@@ -377,7 +380,7 @@ component ModalProgramas inherits Modal {
         height: 62px;
         border-radius: Theme.r-card;
         background: Sessao.bloqueio-ativo ? Theme.accent-soft : Theme.surface-2;
-        animate background { duration: Theme.t-base; }
+        animate background { duration: Theme.t-base; easing: ease-out; }
         HorizontalLayout {
             padding-left: 14px;
             padding-right: 14px;
@@ -456,6 +459,7 @@ component ModalProgramas inherits Modal {
 
 component ModalTransmitir inherits Modal {
     open: Sessao.modal == 4;
+    instant: Sessao.via-teclado;
     card-width: 500px;
     title: "Transmitir tela";
     subtitle: "Mostre a sua tela nas máquinas dos alunos.";
@@ -501,6 +505,7 @@ component ModalTransmitir inherits Modal {
 
 component ModalMensagem inherits Modal {
     open: Sessao.modal == 5;
+    instant: Sessao.via-teclado;
     card-width: 500px;
     title: "Enviar mensagem";
     subtitle: Sessao.alvo-unico != "" ? "Para " + Sessao.alvo-unico : "O aviso aparece sobre a tela dos alunos.";
@@ -541,6 +546,7 @@ component ModalMensagem inherits Modal {
 
 component ModalBloquear inherits Modal {
     open: Sessao.modal == 6;
+    instant: Sessao.via-teclado;
     card-width: 460px;
     title: "Bloquear telas";
     subtitle: "A tela do aluno fica coberta até você desbloquear.";
@@ -646,6 +652,7 @@ component LinhaResumo inherits Rectangle {
 
 component ModalRelatorio inherits Modal {
     open: Sessao.modal == 7;
+    instant: Sessao.via-teclado;
     card-width: 820px;
     card-height: 680px;
     title: "Relatório da avaliação";
@@ -726,7 +733,7 @@ component BotaoDemo inherits Rectangle {
     background: ta.pressed ? Theme.surface-3.mix(Theme.fg, 0.88) : ta.has-hover ? Theme.surface-3 : Theme.surface-2;
     transform-scale: ta.pressed ? 0.97 : 1;
     animate transform-scale { duration: Theme.t-press; easing: ease-out-quart; }
-    animate background { duration: Theme.t-fast; }
+    animate background { duration: Theme.t-fast; easing: ease-out; }
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 12px;
@@ -739,6 +746,7 @@ component BotaoDemo inherits Rectangle {
 
 component ModalDemo inherits Modal {
     open: Sessao.modal == 8;
+    instant: Sessao.via-teclado;
     card-width: 520px;
     title: "Demonstração";
     subtitle: "Dispara ocorrências simuladas para apresentar o painel.";

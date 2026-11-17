@@ -11,7 +11,7 @@ export component LinhaEvento inherits Rectangle {
     height: 52px;
     border-radius: Theme.r-control;
     background: !clicavel ? transparent : ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
-    animate background { duration: Theme.t-fast; }
+    animate background { duration: Theme.t-fast; easing: ease-out; }
     HorizontalLayout {
         padding-left: 8px;
         padding-right: 10px;
@@ -62,14 +62,28 @@ export component LinhaEvento inherits Rectangle {
 
 export component ListaEventos inherits Rolagem {
     in property <[EventoData]> itens;
+    /// Total de eventos existentes; se for maior que `itens.length`, um rodapé avisa do corte.
+    in property <int> total: 0;
     callback escolhido(int);
-    content-height: itens.length * 54px + 8px;
+    private property <bool> cortado: total > itens.length;
+    content-height: itens.length * 54px + (cortado ? 44px : 8px);
     for e[i] in root.itens: LinhaEvento {
         x: 0;
         y: i * 54px;
         width: root.width - 8px;
         d: e;
         clicked => { root.escolhido(e.assento); }
+    }
+    if root.cortado: Text {
+        x: 0;
+        y: root.itens.length * 54px;
+        width: root.width - 8px;
+        height: 36px;
+        text: "Mostrando as " + root.itens.length + " mais recentes de " + root.total;
+        color: Theme.fg-3;
+        font-size: Theme.fs-caption;
+        horizontal-alignment: center;
+        vertical-alignment: center;
     }
 }
 
@@ -109,6 +123,7 @@ export component Feed inherits Panel {
         if Sessao.eventos.length > 0: ListaEventos {
             vertical-stretch: 1;
             itens: Sessao.eventos;
+            total: Sessao.total-eventos;
             escolhido(a) => { Sessao.abrir-detalhes(a); }
         }
         if Sessao.eventos.length == 0: VerticalLayout {

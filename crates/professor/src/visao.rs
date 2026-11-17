@@ -303,7 +303,9 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
     s.set_maq_online(online as i32);
     s.set_maq_alerta(alerta as i32);
     s.set_maq_desconectadas(desconectadas as i32);
-    s.set_taxa(format!("{:.1}", sala.taxa_alertas()).replace('.', ",").into());
+    // Uma casa decimal só enquanto o número é pequeno: "7,4", mas "128".
+    let taxa = sala.taxa_alertas();
+    s.set_taxa(if taxa >= 100.0 { format!("{taxa:.0}") } else { format!("{taxa:.1}").replace('.', ",") }.into());
     let spark = sala.sparkline(20);
     let pico = spark.iter().copied().max().unwrap_or(0).max(3) as f32;
     sincronizar(&m.spark, spark.iter().map(|x| *x as f32 / pico).collect());

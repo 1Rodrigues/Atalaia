@@ -1,11 +1,10 @@
 // Atalaia — painel do professor (protótipo de interface, tudo simulado).
 
-import { Theme, TitleBar } from "components.slint";
+import { Theme, TitleBar, Toaster } from "components.slint";
 import { Sessao } from "estado.slint";
 import { BoasVindas } from "boas-vindas.slint";
 import { Painel } from "painel.slint";
 import { Modais } from "modais.slint";
-import { PilhaToasts } from "pecas.slint";
 
 export { Theme, Sessao }
 
@@ -70,7 +69,7 @@ export component App inherits Window {
 
         Modais { }
 
-        PilhaToasts {
+        Toaster {
             x: parent.width - self.width - 20px;
             y: parent.height - self.height - 20px;
             toasts: Sessao.toasts;

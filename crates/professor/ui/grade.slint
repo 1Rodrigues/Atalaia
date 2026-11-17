@@ -108,7 +108,7 @@ component Assento inherits Rectangle {
         padding-bottom: 9px;
         spacing: 0;
         opacity: root.d.status == 4 ? 0.6 : 1;
-        animate opacity { duration: Theme.t-base; }
+        animate opacity { duration: Theme.t-base; easing: ease-out; }
         HorizontalLayout {
             Avatar { initials: root.d.iniciais; tint: root.d.tint; size: 28px; }
             Rectangle { horizontal-stretch: 1; }
@@ -127,13 +127,14 @@ component Assento inherits Rectangle {
             spacing: 4px;
             alignment: start;
             if root.d.status != 1: Text {
-                text: Status.label(root.d.status);
+                text: root.d.status == 4 ? "Offline" : Status.label(root.d.status);
                 color: Status.color(root.d.status);
                 font-size: Theme.fs-caption;
                 font-weight: 650;
             }
-            Text {
-                text: root.d.status != 1 ? "· " + root.d.pc-curto : root.d.pc;
+            // Em cartões estreitos o status tem prioridade; o PC completo está nos detalhes.
+            if root.d.status == 1 || root.width >= 104px: Text {
+                text: root.d.status != 1 ? "· " + root.d.pc-curto : root.width >= 104px ? root.d.pc : root.d.pc-curto;
                 color: Theme.fg-3;
                 font-size: Theme.fs-caption;
                 overflow: elide;
@@ -146,7 +147,7 @@ component Assento inherits Rectangle {
         padding: 6px;
         spacing: 0;
         opacity: root.d.status == 4 ? 0.6 : 1;
-        animate opacity { duration: Theme.t-base; }
+        animate opacity { duration: Theme.t-base; easing: ease-out; }
         TelaSimulada {
             kind: root.d.tela;
             label: root.d.tela-texto;
@@ -172,7 +173,7 @@ component Assento inherits Rectangle {
                     overflow: elide;
                 }
                 Text {
-                    text: root.d.status == 1 ? root.d.pc-curto : Status.label(root.d.status);
+                    text: root.d.status == 1 ? root.d.pc-curto : root.d.status == 4 ? "Offline" : Status.label(root.d.status);
                     color: root.d.status == 1 ? Theme.fg-3 : Status.color(root.d.status);
                     font-size: 10px;
                     font-weight: root.d.status == 1 ? 400 : 650;
@@ -216,39 +217,60 @@ export component Grade inherits Rectangle {
         ? (seat-w - 12px) * 0.6 + 44px
         : clamp((rol.height - mesa-h - 6 * vao - 2 * borda) / 7, 82px, 112px);
     private property <length> lado-w: 3 * seat-w + 2 * vao;
+    // Cabeçalho responsivo: na janela mínima a busca encolhe e o modo vira só ícones.
+    private property <bool> estreito: cab.width < 720px;
+    private property <length> busca-w: estreito ? 150px : 210px;
+    private property <length> modo-w: estreito ? 76px : 216px;
+    private property <length> titulo-max: cab.width - 2 * borda - busca-w - modo-w - 30px - (Sessao.selecionados > 0 ? 150px : 0px);
+    private property <length> sobra: titulo-max - min(titulo.preferred-width, max(80px, titulo-max));
+    private property <string> contagem: Sessao.ocupados == 1 ? "1 aluno" : Sessao.ocupados + " alunos";
 
     VerticalLayout {
         spacing: 10px;
 
-        // ---- cabeçalho
-        HorizontalLayout {
+        // ---- cabeçalho (x/y explícitos: o conteúdo não dita a largura da grade)
+        cab := Rectangle {
             height: 36px;
+        HorizontalLayout {
+            x: 0;
+            y: 0;
+            width: cab.width;
+            height: cab.height;
             padding-left: root.borda;
             padding-right: root.borda;
             spacing: 10px;
+            // Nome do laboratório: tem prioridade sobre a dica; elide só quando não cabe.
             VerticalLayout {
                 alignment: center;
-                Text {
+                width: min(titulo.preferred-width, max(80px, root.titulo-max));
+                titulo := Text {
                     text: Sessao.turma.laboratorio;
                     color: Theme.fg;
                     font-size: Theme.fs-title;
                     font-weight: 650;
                     letter-spacing: -0.2px;
+                    overflow: elide;
                 }
             }
-            if Sessao.selecionados == 0: VerticalLayout {
-                alignment: center;
+            // Dica: completa se couber, só a contagem se apertar, nada se não houver espaço.
+            Rectangle {
                 horizontal-stretch: 1;
-                Text {
-                    text: Sessao.fase == 0 ? "Os alunos aparecem aqui ao confirmar a matrícula"
-                        : Sessao.ocupados + " alunos · Ctrl+clique para selecionar";
+                min-width: 0;
+                if Sessao.selecionados == 0 && root.sobra >= 64px: Text {
+                    x: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    vertical-alignment: center;
+                    text: Sessao.fase == 0 ? (root.sobra >= 290px ? "Os alunos aparecem aqui ao confirmar a matrícula" : "")
+                        : Sessao.fase == 3 || root.sobra < 240px ? root.contagem
+                        : root.contagem + " · Ctrl+clique para selecionar";
                     color: Theme.fg-3;
                     font-size: Theme.fs-small;
                     overflow: elide;
                 }
-            }
             if Sessao.selecionados > 0: HorizontalLayout {
-                horizontal-stretch: 1;
+                x: 0;
+                height: parent.height;
                 alignment: start;
                 VerticalLayout {
                     alignment: center;
@@ -275,12 +297,13 @@ export component Grade inherits Rectangle {
                     }
                 }
             }
+            }
             VerticalLayout {
                 alignment: center;
                 TextField {
-                    width: 210px;
+                    width: root.busca-w;
                     height: 32px;
-                    placeholder: "Buscar aluno, PC ou matrícula";
+                    placeholder: root.estreito ? "Buscar" : "Buscar aluno, PC ou matrícula";
                     icon: Icons.search;
                     has-icon: true;
                     font-size: Theme.fs-small;
@@ -292,13 +315,14 @@ export component Grade inherits Rectangle {
             VerticalLayout {
                 alignment: center;
                 Segmented {
-                    width: 216px;
+                    width: root.modo-w;
                     background: root.controle;
-                    options: ["Compacto", "Miniaturas"];
+                    options: root.estreito ? ["", ""] : ["Compacto", "Miniaturas"];
                     icons: [Icons.layout-grid, Icons.images];
                     selected <=> Sessao.modo;
                 }
             }
+        }
         }
 
         // ---- sala

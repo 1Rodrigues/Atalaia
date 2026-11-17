@@ -1,8 +1,10 @@
 //! Cenas para capturas de tela: `ATALAIA_CENA=<nome>` abre o app direto em um estado.
 //! Nomes: boas-vindas, vazio, painel, miniaturas, selecao, detalhes, detalhes-processos,
 //! detalhes-tela, sites, programas, transmitir, mensagem, bloquear, relatorio, demo, toasts, encerrada.
+//! Pior caso (nomes longos, 42 máquinas em alerta, 500+ eventos): estresse, estresse-miniaturas,
+//! estresse-detalhes, estresse-relatorio, estresse-toasts, estresse-selecao.
 
-use atalaia_core::{Demo, ModoTransmissao, Sala};
+use atalaia_core::{Demo, ModoTransmissao, Sala, Turma};
 use chrono::Duration;
 use slint::ComponentHandle;
 
@@ -32,9 +34,96 @@ fn ocupados(sala: &Sala) -> Vec<usize> {
     (0..sala.maquinas.len()).filter(|i| sala.maquinas[*i].aluno.is_some() && sala.maquinas[*i].online).collect()
 }
 
+/// Turma de pior caso: nomes muito longos, sem espaços, de uma letra, com sufixos.
+fn turma_estresse(base: &Turma) -> Turma {
+    const NOMES: [&str; 8] = [
+        "Maria Antonieta Clementina de Albuquerque Cavalcanti Vasconcelos e Sá Neta",
+        "Wolfeschlegelsteinhausenbergerdorff Bartholomew",
+        "Ana",
+        "Þórgunnur Guðmundsdóttir Sigurðardóttir",
+        "João Pedro Francisco de Assis Bragança e Orléans Montenegro Filho",
+        "Lu Wu",
+        "Chukwuemeka Oluwaseun Adebayo-Okonkwo Nascimento",
+        "Francisca Auxiliadora das Graças Bezerra de Menezes Pinheiro Júnior",
+    ];
+    let mut t = base.clone();
+    t.disciplina = "Laboratório de Programação Orientada a Objetos e Padrões de Projeto Avançados".into();
+    t.sigla = "LPOOPPA".into();
+    t.curso = "Tecnologia em Análise e Desenvolvimento de Sistemas para Internet das Coisas".into();
+    t.laboratorio = "Laboratório de Informática 03 — Bloco Anexo".into();
+    // 46 matriculados: mesmo com as faltas simuladas, as 42 máquinas ficam ocupadas.
+    let modelo = t.alunos.clone();
+    t.alunos = (0..46)
+        .map(|i| {
+            let mut a = modelo[i % modelo.len()].clone();
+            a.nome = NOMES[i % NOMES.len()].to_string();
+            a.matricula = format!("2024109400{:04}", 1000 + i * 37);
+            a.matiz = ((i * 47) % 360) as u16;
+            a
+        })
+        .collect();
+    t
+}
+
+/// Sala lotada, todas as máquinas em alerta/crítico e mais de 500 eventos no feed.
+fn montar_estresse(ui: &App, e: &mut Estado, cena: &str) {
+    let s = ui.global::<Sessao>();
+    let turma = turma_estresse(&e.turmas[0]);
+    e.turmas.push(turma);
+    e.abrir_turma(ui, e.turmas.len() - 1);
+    let mut novos = Vec::new();
+    if let Some(sala) = &mut e.sala {
+        for m in &mut sala.maquinas {
+            m.online = true;
+        }
+        sala.iniciar();
+        avancar(sala, 80);
+        let burlas = [Demo::SiteIa, Demo::ProgramaMensagem, Demo::Usb, Demo::ExtensaoIde, Demo::MaquinaVirtual];
+        for rodada in 0..12 {
+            for a in ocupados(sala) {
+                let tipo = burlas[(a + rodada) % burlas.len()];
+                novos.extend(sala.demo(tipo, Some(a)));
+            }
+            avancar(sala, 5);
+        }
+        // Algumas sem conexão, para o contador e os cartões desconectados.
+        for a in [9, 20] {
+            sala.demo(Demo::Desconectar, Some(a));
+        }
+        sala.adicionar_tempo(600);
+    }
+    match cena {
+        "estresse-miniaturas" => s.set_modo(1),
+        "estresse-detalhes" => e.abrir_detalhes(ui, 0, 0),
+        "estresse-processos" => e.abrir_detalhes(ui, 0, 1),
+        "estresse-relatorio" => e.abrir_modal(ui, 7),
+        "estresse-selecao" => {
+            if let Some(sala) = &mut e.sala {
+                let o = ocupados(sala);
+                e.v.selecao.extend(o.iter().copied());
+                sala.iniciar_transmissao(&o, ModoTransmissao::TelaCheia);
+            }
+        }
+        "estresse-toasts" => {
+            let ultimos: Vec<u64> = novos.iter().rev().take(3).copied().collect();
+            e.avisar_eventos(&ultimos);
+            e.info(
+                "send",
+                "Mensagem enviada para todos os alunos presentes no Laboratório de Informática 03",
+                "Faltam 10 minutos para o fim da avaliação; salvem o trabalho e confiram o envio no AVA antes de sair.",
+            );
+        }
+        _ => {}
+    }
+}
+
 pub fn montar(ui: &App, e: &mut Estado, cena: &str) {
     let s = ui.global::<Sessao>();
     if cena == "boas-vindas" {
+        return;
+    }
+    if cena.starts_with("estresse") {
+        montar_estresse(ui, e, cena);
         return;
     }
     e.abrir_turma(ui, 0);
@@ -46,7 +135,8 @@ pub fn montar(ui: &App, e: &mut Estado, cena: &str) {
     let mut destaque = 0;
     if let Some(sala) = &mut e.sala {
         sala.iniciar();
-        avancar(sala, 90);
+        // Cinco minutos de sessão: algumas ocorrências espontâneas e o gráfico de taxa preenchido.
+        avancar(sala, 300);
         let livres = ocupados(sala);
         if let Some(&a) = livres.get(7) {
             destaque = a;

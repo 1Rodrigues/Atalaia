@@ -86,9 +86,9 @@ export component IconButton inherits Rectangle {
     height: size;
     border-radius: Theme.r-control;
     background: ta.pressed ? Theme.pressed : (ta.has-hover || active) ? Theme.hover : transparent;
-    transform-scale: ta.pressed ? 0.94 : 1;
+    transform-scale: ta.pressed ? 0.95 : 1;
     animate transform-scale { duration: Theme.t-press; easing: ease-out-quart; }
-    animate background { duration: Theme.t-fast; }
+    animate background { duration: Theme.t-fast; easing: ease-out; }
     Icon {
         source: root.icon;
         tint: root.active ? Theme.fg : root.tint;
@@ -108,7 +108,7 @@ export component Badge inherits Rectangle {
     height: 20px;
     border-radius: 10px;
     background: fill;
-    animate background { duration: Theme.t-base; }
+    animate background { duration: Theme.t-base; easing: ease-out; }
     HorizontalLayout {
         padding-left: 8px;
         padding-right: 8px;
@@ -118,7 +118,7 @@ export component Badge inherits Rectangle {
             font-size: Theme.fs-caption;
             font-weight: 600;
             vertical-alignment: center;
-            animate color { duration: Theme.t-base; }
+            animate color { duration: Theme.t-base; easing: ease-out; }
         }
     }
 }
@@ -161,7 +161,7 @@ export component Switch inherits Rectangle {
     height: 22px;
     border-radius: 11px;
     background: checked ? Theme.accent : Theme.surface-3;
-    animate background { duration: Theme.t-fast; }
+    animate background { duration: Theme.t-fast; easing: ease-out; }
     knob := Rectangle {
         width: 18px;
         height: 18px;
@@ -204,7 +204,7 @@ export component Segmented inherits Rectangle {
         drop-shadow-blur: 4px;
         drop-shadow-offset-y: 1px;
         drop-shadow-color: Theme.shadow-soft;
-        animate x { duration: 300ms; easing: spring(0); }
+        animate x { duration: 260ms; easing: spring(0); }
     }
     for opt[i] in root.options: Rectangle {
         x: 2px + i * root.seg-w;
@@ -216,13 +216,13 @@ export component Segmented inherits Rectangle {
                 alignment: center;
                 Icon { source: root.icons[i]; width: 15px; height: 15px; tint: i == root.selected ? Theme.fg : Theme.fg-2; }
             }
-            Text {
+            if opt != "": Text {
                 text: opt;
                 vertical-alignment: center;
                 font-size: Theme.fs-small;
                 font-weight: 550;
                 color: i == root.selected ? Theme.fg : Theme.fg-2;
-                animate color { duration: Theme.t-fast; }
+                animate color { duration: Theme.t-fast; easing: ease-out; }
             }
         }
         TouchArea {
@@ -253,7 +253,7 @@ export component TextField inherits Rectangle {
     background: Theme.surface-3;
     border-width: input.has-focus || invalid ? 1.5px : 0;
     border-color: invalid ? Theme.danger : Theme.accent;
-    animate border-color { duration: Theme.t-fast; }
+    animate border-color { duration: Theme.t-fast; easing: ease-out; }
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 12px;
@@ -341,18 +341,22 @@ export component Material inherits Rectangle {
 
 // ---------------------------------------------------------------- Modal
 
-/// Modal centralizado. Fica sempre na árvore; `open` controla a aparição.
-/// Entrada: scale 0.96→1 + opacity com spring sem bounce. Saída: mesmo caminho, mais rápida.
+/// Modal centralizado, sempre na árvore; `open` controla a aparição.
 export component Modal inherits Rectangle {
     in property <bool> open;
     in property <length> card-width: 560px;
     in property <length> card-height: 0; // 0 = altura do conteúdo
     in property <string> title;
     in property <string> subtitle;
+    /// Sem animação: para ações vindas do teclado.
+    in property <bool> instant: false;
     callback close;
 
     private property <float> t: open ? 1 : 0;
-    animate t { duration: open ? Theme.t-modal : 180ms; easing: open ? spring(0) : ease-out-quart; }
+    animate t {
+        duration: root.instant ? 0ms : open ? Theme.t-modal : 180ms;
+        easing: open ? spring(0) : ease-out-quart;
+    }
 
     visible: t > 0.001;
     background: Theme.scrim.transparentize(1 - t * Theme.scrim.to-hsv().alpha) ;
@@ -421,39 +425,43 @@ component Toast inherits Rectangle {
     in property <bool> expanded;
     in property <length> area-height;
     callback dismiss(int);
-    callback hovered(bool);
 
+    // Entrada a partir do `init`; a saída volta pelo mesmo caminho (o dono da lista marca
+    // `leaving` e só remove o item depois de `Toaster.exit-duration`).
     private property <bool> shown: false;
     private property <float> t: shown && !data.leaving ? 1 : 0;
     animate t { duration: 400ms; easing: data.leaving ? ease-out-quart : spring(0); }
     init => { shown = true; }
 
     // Pilha estilo Sonner: recolhida empilha atrás com escala; expandida vira lista.
-    private property <length> offset: expanded ? index * (self.height + 8px) : index * 10px;
+    private property <length> offset: expanded ? index * (self.height + 8px) : min(index, 3) * 10px;
     animate offset { duration: 400ms; easing: spring(0); }
-    private property <float> depth-scale: expanded ? 1 : 1 - index * 0.05;
-    animate depth-scale { duration: 400ms; easing: spring(0); }
+    private property <float> depth: expanded ? 0 : min(index, 3);
+    animate depth { duration: 400ms; easing: spring(0); }
+    private property <float> depth-opacity: index > 2 && !expanded ? 0 : 1;
+    animate depth-opacity { duration: 240ms; easing: ease-out-quart; }
 
+    x: 0;
+    z: -index; // o mais recente fica na frente
     width: 360px;
     height: 64px;
     y: area-height - self.height - offset + (1 - t) * 24px;
-    opacity: index > 2 && !expanded ? 0 : t * (expanded || index == 0 ? 1 : 1 - index * 0.15);
-    transform-scale: depth-scale;
-    transform-origin: { x: self.width / 2, y: self.height };
-    background: Theme.elevated;
+    opacity: t * depth-opacity;
+    transform-scale: 1 - depth * 0.05;
+    transform-origin: { x: self.width / 2, y: 0 };
+    // Os de trás escurecem um pouco: a pilha se lê mesmo sem bordas.
+    background: Theme.elevated.mix(Theme.dark ? #000000 : #dfe2e6, 1 - depth * 0.22);
     border-radius: 16px;
     drop-shadow-blur: 24px;
     drop-shadow-offset-y: 8px;
     drop-shadow-color: Theme.shadow;
 
-    TouchArea {
-        changed has-hover => { root.hovered(self.has-hover); }
-    }
-
     HorizontalLayout {
         padding: 12px;
         padding-left: 14px;
         spacing: 12px;
+        // Só o toast da frente mostra o conteúdo enquanto a pilha está recolhida.
+        opacity: 1 - min(1, root.depth);
         VerticalLayout {
             alignment: center;
             Rectangle {
@@ -467,6 +475,7 @@ component Toast inherits Rectangle {
         VerticalLayout {
             alignment: center;
             spacing: 2px;
+            horizontal-stretch: 1;
             Text { text: root.data.title; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; overflow: elide; }
             if root.data.body != "": Text { text: root.data.body; color: Theme.fg-2; font-size: Theme.fs-small; overflow: elide; }
         }
@@ -477,22 +486,31 @@ component Toast inherits Rectangle {
     }
 }
 
-/// Área de toasts no canto inferior direito. O Rust controla a lista e o tempo de vida
-/// (pausa enquanto `hovering` for verdadeiro).
+/// Pilha de toasts no canto inferior direito. O Rust controla a lista (mais recente primeiro)
+/// e o tempo de vida, que pausa enquanto `hovering`.
 export component Toaster inherits Rectangle {
     in property <[ToastData]> toasts; // mais recente primeiro
-    out property <bool> hovering: hover-count > 0;
+    out property <bool> hovering: area.has-hover && n > 0;
+    /// Tempo que um toast com `leaving: true` precisa ficar na lista antes de ser removido.
+    out property <duration> exit-duration: 400ms;
     callback dismiss(int);
-    private property <int> hover-count: 0;
+    private property <int> n: toasts.length;
     width: 360px;
-    height: 360px;
-    for toast[i] in root.toasts: Toast {
-        data: toast;
-        index: i;
-        expanded: root.hovering;
-        area-height: root.height;
-        dismiss(id) => { root.dismiss(id); }
-        hovered(h) => { root.hover-count += h ? 1 : -1; }
+    height: 400px;
+    area := TouchArea {
+        x: 0;
+        width: root.width;
+        height: root.n == 0 ? 0px
+            : self.has-hover ? min(root.height, root.n * 72px)
+            : 64px + min(root.n - 1, 2) * 10px;
+        y: root.height - self.height;
+        for toast[i] in root.toasts: Toast {
+            data: toast;
+            index: i;
+            expanded: root.hovering;
+            area-height: area.height;
+            dismiss(id) => { root.dismiss(id); }
+        }
     }
 }
 
@@ -505,7 +523,7 @@ component WinControl inherits Rectangle {
     callback clicked;
     width: 46px;
     background: ta.has-hover ? (is-close ? #c42b1c : Theme.hover) : transparent;
-    animate background { duration: 100ms; }
+    animate background { duration: 100ms; easing: ease-out; }
     Icon {
         source: root.icon;
         width: root.small ? 12px : 15px;

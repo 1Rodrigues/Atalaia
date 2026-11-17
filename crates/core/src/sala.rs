@@ -68,7 +68,35 @@ pub struct Sala {
     fila_entrada: Vec<(u64, usize)>,
     /// Máquinas que voltam sozinhas depois de N passos (agente/rede).
     retornos: Vec<(u64, usize, TipoEvento)>,
+    /// Passos de simulação desde o início (conta também durante a pausa).
+    tique: u64,
 }
+
+/// O que o simulador sorteia a cada ocorrência espontânea.
+#[derive(Clone, Copy)]
+enum Sorteio {
+    TrocaJanela,
+    Colagem,
+    SitePermitido,
+    Burla(Demo),
+}
+
+/// Em média, uma ocorrência espontânea a cada 30 s.
+const CHANCE_POR_SEGUNDO: f64 = 1.0 / 30.0;
+/// Segundos de avaliação antes da primeira ocorrência (a turma ainda está entrando).
+const CARENCIA_SEG: u64 = 25;
+/// Pesos (somam 100): 70 % ruído informativo, 20 % alerta, 10 % crítico.
+const PESOS: [(Sorteio, u32); 9] = [
+    (Sorteio::TrocaJanela, 34),
+    (Sorteio::SitePermitido, 20),
+    (Sorteio::Colagem, 16),
+    (Sorteio::Burla(Demo::ProgramaMensagem), 11),
+    (Sorteio::Burla(Demo::Usb), 9),
+    (Sorteio::Burla(Demo::SiteIa), 4),
+    (Sorteio::Burla(Demo::ExtensaoIde), 3),
+    (Sorteio::Burla(Demo::Desconectar), 2),
+    (Sorteio::Burla(Demo::EncerrarAgente), 1),
+];
 
 impl Sala {
     pub fn nova(turma: Turma) -> Self {
@@ -118,6 +146,7 @@ impl Sala {
             rng,
             fila_entrada: Vec::new(),
             retornos: Vec::new(),
+            tique: 0,
         }
     }
 
@@ -362,22 +391,75 @@ impl Sala {
             self.decorrido_seg += 1;
         }
         if matches!(self.fase, FaseSessao::EmAndamento | FaseSessao::Pausada) {
+            self.tique += 1;
             self.processar_entradas();
             self.processar_retornos();
-            // ~1 ocorrência a cada 9 s depois que a turma entrou.
-            if self.decorrido_seg > 12 && self.rng.gen_bool(0.11) {
-                if let Some(alvo) = self.aluno_aleatorio() {
-                    let tipo = *[
-                        Demo::SiteIa, Demo::SiteIa, Demo::SiteIa, Demo::ExtensaoIde, Demo::ExtensaoIde,
-                        Demo::ProgramaMensagem, Demo::Usb, Demo::Desconectar, Demo::EncerrarAgente,
-                    ]
-                    .choose(&mut self.rng)
-                    .unwrap();
-                    self.aplicar_burla(tipo, alvo);
+            self.ocorrencia_espontanea();
+        }
+        (antes..self.proximo_id).collect()
+    }
+
+    /// Sorteia, com pouca frequência, uma ocorrência espontânea. A maior parte é ruído
+    /// informativo; alertas e críticos são ocasionais e tendem a se repetir nos mesmos alunos.
+    fn ocorrencia_espontanea(&mut self) {
+        if self.decorrido_seg <= CARENCIA_SEG || !self.rng.gen_bool(CHANCE_POR_SEGUNDO) {
+            return;
+        }
+        let total: u32 = PESOS.iter().map(|(_, p)| p).sum();
+        let mut ponto = self.rng.gen_range(0..total);
+        let mut sorteio = PESOS[0].0;
+        for (s, peso) in PESOS {
+            if ponto < peso {
+                sorteio = s;
+                break;
+            }
+            ponto -= peso;
+        }
+        match sorteio {
+            Sorteio::Burla(tipo) => {
+                // Poucos alunos concentram as ocorrências: metade das vezes é um reincidente.
+                let reincidentes: Vec<usize> = (0..self.maquinas.len())
+                    .filter(|&i| self.maquinas[i].aluno.is_some() && self.maquinas[i].online && self.maquinas[i].ocorrencias > 0)
+                    .collect();
+                let alvo = if !reincidentes.is_empty() && self.rng.gen_bool(0.5) {
+                    reincidentes.choose(&mut self.rng).copied()
+                } else {
+                    self.aluno_aleatorio()
+                };
+                if let Some(a) = alvo {
+                    self.aplicar_burla(tipo, a);
+                }
+            }
+            ruido => {
+                if let Some(a) = self.aluno_aleatorio() {
+                    self.aplicar_ruido(ruido, a);
                 }
             }
         }
-        (antes..self.proximo_id).collect()
+    }
+
+    fn aplicar_ruido(&mut self, sorteio: Sorteio, a: usize) {
+        let nome = self.aluno_do_assento(a).map(|al| al.nome_curto()).unwrap_or_else(|| self.assentos[a].pc.clone());
+        match sorteio {
+            Sorteio::TrocaJanela => {
+                let seg = self.rng.gen_range(2..9);
+                let destino = *["Explorador de Arquivos", "Terminal", "Configurações", "Calculadora"].choose(&mut self.rng).unwrap();
+                self.registrar(Some(a), TipoEvento::TrocaJanela, Severidade::Info, &format!("{nome} alternou de janela"), &format!("{destino} · {seg} s fora da IDE"));
+            }
+            Sorteio::Colagem => {
+                let linhas = self.rng.gen_range(3..24);
+                self.registrar(Some(a), TipoEvento::Colagem, Severidade::Info, &format!("{nome} colou {linhas} linhas"), "Área de transferência · origem na própria máquina");
+            }
+            Sorteio::SitePermitido => {
+                let Some(dominio) = self.sites_permitidos.choose(&mut self.rng).cloned() else { return };
+                // Só troca a miniatura se a máquina não está mostrando uma tentativa bloqueada.
+                if matches!(self.maquinas[a].tela, Tela::Ide { .. } | Tela::Terminal) {
+                    self.maquinas[a].tela = Tela::Navegador { dominio: dominio.clone(), bloqueado: false };
+                }
+                self.registrar(Some(a), TipoEvento::SitePermitido(dominio.clone()), Severidade::Info, &format!("{nome} abriu {dominio}"), "Domínio na lista de permitidos");
+            }
+            Sorteio::Burla(_) => {}
+        }
     }
 
     fn processar_entradas(&mut self) {
@@ -410,7 +492,7 @@ impl Sala {
     }
 
     fn processar_retornos(&mut self) {
-        let agora = self.decorrido_seg;
+        let agora = self.tique;
         let prontos: Vec<(usize, TipoEvento)> =
             self.retornos.iter().filter(|(s, _, _)| *s <= agora).map(|(_, a, t)| (*a, t.clone())).collect();
         self.retornos.retain(|(s, _, _)| *s > agora);
@@ -462,13 +544,13 @@ impl Sala {
             }
             Demo::EncerrarAgente => {
                 self.maquinas[a].online = false;
-                let volta = self.decorrido_seg + 6;
+                let volta = self.tique + 6;
                 self.retornos.push((volta, a, TipoEvento::AgenteRestaurado));
                 self.registrar(Some(a), TipoEvento::AgenteEncerrado, Severidade::Critico, &format!("Agente parou de responder em {}", self.assentos[a].pc), &format!("{nome} · tentativa de encerrar atalaia-agente.exe"))
             }
             Demo::Desconectar => {
                 self.maquinas[a].online = false;
-                let volta = self.decorrido_seg + 10 + self.rng.gen_range(0..10);
+                let volta = self.tique + 10 + self.rng.gen_range(0..10);
                 self.retornos.push((volta, a, TipoEvento::Reconexao));
                 self.registrar(Some(a), TipoEvento::Desconexao, Severidade::Critico, &format!("{} desconectou da rede", self.assentos[a].pc), &format!("{nome} · sem sinal do agente"))
             }
@@ -514,4 +596,39 @@ fn processos_base(rng: &mut SmallRng) -> Vec<Processo> {
     ];
     v.sort_by_key(|p| p.pid);
     v
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    fn sala_rodando(passos: u32) -> Sala {
+        let mut sala = Sala::nova(suap::turmas_de_hoje().remove(0));
+        sala.iniciar();
+        for _ in 0..passos {
+            sala.passo();
+        }
+        sala
+    }
+
+    #[test]
+    fn simulador_calmo() {
+        let sala = sala_rodando(90);
+        assert!(sala.resumo_maquinas().1 <= 3, "poucas máquinas em alerta aos 90 s");
+
+        let sala = sala_rodando(600);
+        let taxa = sala.taxa_alertas();
+        assert!((1.0..=12.0).contains(&taxa), "taxa de alertas plausível em 10 min: {taxa}");
+        let espontaneos = sala.eventos.iter().filter(|e| e.tipo.suspeito() || matches!(e.tipo, TipoEvento::TrocaJanela | TipoEvento::Colagem | TipoEvento::SitePermitido(_))).count();
+        assert!((12..=30).contains(&espontaneos), "~1 ocorrência a cada 25–40 s: {espontaneos}");
+        eprintln!("10 min: {espontaneos} ocorrências, taxa {taxa:.1}, {} máquinas em alerta", sala.resumo_maquinas().1);
+    }
+
+    #[test]
+    fn demo_e_imediato() {
+        let mut sala = sala_rodando(30);
+        let antes = sala.eventos.len();
+        assert!(sala.demo(Demo::SiteIa, None).is_some());
+        assert_eq!(sala.eventos.len(), antes + 1);
+    }
 }

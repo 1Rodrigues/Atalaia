@@ -223,6 +223,27 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.on_janela_fechar(move || { if let Some(u) = f.upgrade() { janela::fechar(u.window()); } });
     }
 
+    // ---- modalidade da última entrada: ações de teclado (Esc, Ctrl+Shift+D, Enter) não animam modais
+    {
+        use slint::winit_030::winit::event::{ElementState, WindowEvent};
+        use slint::winit_030::{EventResult, WinitWindowAccessor};
+        let fraco = ui.as_weak();
+        ui.window().on_winit_window_event(move |_, evento| {
+            let teclado = match evento {
+                WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => Some(true),
+                WindowEvent::MouseInput { state: ElementState::Pressed, .. } | WindowEvent::Touch(_) => Some(false),
+                _ => None,
+            };
+            if let (Some(teclado), Some(u)) = (teclado, fraco.upgrade()) {
+                let s = u.global::<Sessao>();
+                if s.get_via_teclado() != teclado {
+                    s.set_via_teclado(teclado);
+                }
+            }
+            EventResult::Propagate
+        });
+    }
+
     // Liga um callback da interface: `e` é o estado, `u` a janela; redesenha ao final.
     macro_rules! ligar {
         ($metodo:ident, |$e:ident, $u:ident $(, $arg:ident)*| $corpo:block) => {{
