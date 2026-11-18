@@ -64,8 +64,10 @@ Atalaia/
 │   ├── core/        atalaia-core: modelos, SUAP simulado, estado da sala e simulador (sem UI)
 │   ├── professor/   binário `atalaia` (painel do professor)
 │   └── aluno/       binário `atalaia-aluno` (app do aluno)
-├── ui/              Slint compartilhado: theme.slint, icons.slint, components.slint, janela.rs
-└── docs/PLANO.md    especificação do protótipo
+├── ui/              Slint compartilhado: theme.slint, marca.slint, components.slint, icons.slint, fonts/
+└── docs/
+    ├── PLANO.md     especificação do protótipo
+    └── DESIGN.md    regras de design e UX
 ```
 
 O estado fica em `atalaia_core::Sala`. Um temporizador chama `Sala::passo()` a cada segundo, que gera os eventos fictícios; as ações do professor chamam métodos de `Sala` que só alteram a memória.
