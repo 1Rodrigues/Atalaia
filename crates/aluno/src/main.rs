@@ -107,7 +107,9 @@ impl Ctx {
     /// Valida enquanto o aluno digita: só consulta quando a matrícula está completa.
     fn validar(&self, texto: &str) {
         let app = self.app();
-        let texto = texto.trim();
+        // Aceita a matrícula como o aluno a escreve (espaços, pontos, traços) e usa só os dígitos.
+        let limpo: String = texto.chars().filter(|c| !c.is_whitespace() && !matches!(c, '.' | '-' | '/')).collect();
+        let texto = limpo.as_str();
         let so_digitos = texto.chars().all(|c| c.is_ascii_digit());
         if so_digitos && texto.len() < DIGITOS_MATRICULA {
             app.set_busca(0);

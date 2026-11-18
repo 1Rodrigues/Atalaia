@@ -73,14 +73,26 @@ pub fn turmas_de_hoje() -> Vec<Turma> {
     ]
 }
 
-/// Procura um aluno pela matrícula em todas as turmas (usado pelo app do aluno).
+/// Procura um aluno pela matrícula (app do aluno). Para testes, qualquer matrícula no
+/// formato do campus (`AAAA1094` + 6 dígitos) também vale e vira um aluno da primeira turma.
 pub fn buscar_aluno(matricula: &str) -> Option<(Aluno, Turma)> {
-    turmas_de_hoje().into_iter().find_map(|t| {
-        t.alunos
-            .iter()
-            .find(|a| a.matricula == matricula)
-            .cloned()
-            .map(|a| (a, t.clone()))
+    let turmas = turmas_de_hoje();
+    let exata = turmas.iter().find_map(|t| {
+        t.alunos.iter().find(|a| a.matricula == matricula).cloned().map(|a| (a, t.clone()))
+    });
+    exata.or_else(|| {
+        let formato = matricula.len() == 14
+            && matricula.chars().all(|c| c.is_ascii_digit())
+            && matricula[4..8] == *"1094"
+            && matches!(matricula[..4].parse::<u32>(), Ok(2015..=2026));
+        if !formato {
+            return None;
+        }
+        let turma = turmas.first()?.clone();
+        let semente: u64 = matricula.parse().ok()?;
+        let mut aluno = turma.alunos.get((semente % turma.alunos.len() as u64) as usize)?.clone();
+        aluno.matricula = matricula.to_string();
+        Some((aluno, turma))
     })
 }
 
@@ -130,4 +142,18 @@ pub fn programas_bloqueados_padrao() -> Vec<RegraPrograma> {
         r("Acesso remoto", "TeamViewer", "TeamViewer.exe"),
         r("Máquinas virtuais", "VirtualBox", "VirtualBox.exe"),
     ]
+}
+
+#[cfg(test)]
+mod testes {
+    use super::buscar_aluno;
+
+    #[test]
+    fn aceita_matricula_no_formato_do_campus() {
+        let (a, _) = buscar_aluno("20251094040004").expect("formato do campus");
+        assert_eq!(a.matricula, "20251094040004");
+        assert!(buscar_aluno("20251094").is_none());
+        assert!(buscar_aluno("20259999040004").is_none());
+        assert!(buscar_aluno("19991094040004").is_none());
+    }
 }
