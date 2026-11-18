@@ -9,8 +9,8 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::janela;
 use crate::{
-    App, DemoData, EventoData, PresetData, ProcessoData, ProgramaData, RankData, ResumoData, SeatData, Sessao,
-    ToastData, TurmaData, ViolacaoData,
+    App, DemoData, EventoData, PresetData, ProcessoData, ProgramaData, ResumoData, SeatData, Sessao,
+    ToastData, TurmaData,
 };
 
 pub const MAX_FEED: usize = 80;
@@ -22,11 +22,8 @@ pub struct Modelos {
     pub eventos: Rc<VecModel<EventoData>>,
     pub det_eventos: Rc<VecModel<EventoData>>,
     pub det_processos: Rc<VecModel<ProcessoData>>,
-    pub ranking: Rc<VecModel<RankData>>,
-    pub violacoes: Rc<VecModel<ViolacaoData>>,
     pub programas: Rc<VecModel<ProgramaData>>,
     pub relatorio: Rc<VecModel<ResumoData>>,
-    pub spark: Rc<VecModel<f32>>,
     pub cronometro: Rc<VecModel<SharedString>>,
     pub toasts: Rc<VecModel<ToastData>>,
 }
@@ -38,11 +35,8 @@ impl Modelos {
             eventos: Rc::default(),
             det_eventos: Rc::default(),
             det_processos: Rc::default(),
-            ranking: Rc::default(),
-            violacoes: Rc::default(),
             programas: Rc::default(),
             relatorio: Rc::default(),
-            spark: Rc::default(),
             cronometro: Rc::default(),
             toasts: Rc::default(),
         };
@@ -51,11 +45,8 @@ impl Modelos {
         s.set_eventos(m.eventos.clone().into());
         s.set_detalhe_eventos(m.det_eventos.clone().into());
         s.set_detalhe_processos(m.det_processos.clone().into());
-        s.set_ranking(m.ranking.clone().into());
-        s.set_violacoes(m.violacoes.clone().into());
         s.set_programas(m.programas.clone().into());
         s.set_relatorio(m.relatorio.clone().into());
-        s.set_spark(m.spark.clone().into());
         s.set_cronometro(m.cronometro.clone().into());
         s.set_toasts(m.toasts.clone().into());
         s.set_demos(ModelRc::new(VecModel::from(
@@ -74,6 +65,9 @@ pub struct Visao {
     pub msg_unico: Option<usize>,
     /// Última captura pedida pelo professor, por assento: (tipo, texto, hora).
     pub capturas: HashMap<usize, (i32, String, String)>,
+    /// Configurações que mudam o que a interface recebe.
+    pub mostrar_janela: bool,
+    pub captura_ligada: bool,
     status_ant: Vec<i32>,
     pulsos: Vec<i32>,
     sites_ant: Option<Vec<String>>,
@@ -87,6 +81,8 @@ impl Visao {
             detalhe: None,
             msg_unico: None,
             capturas: HashMap::new(),
+            mostrar_janela: true,
+            captura_ligada: true,
             status_ant: Vec::new(),
             pulsos: Vec::new(),
             sites_ant: None,
@@ -145,7 +141,7 @@ pub fn sincronizar<T: Clone + PartialEq + 'static>(m: &VecModel<T>, novo: Vec<T>
 }
 
 /// Minúsculas sem acento, para a busca.
-fn normalizar(s: &str) -> String {
+pub fn normalizar(s: &str) -> String {
     s.to_lowercase()
         .chars()
         .map(|c| match c {
@@ -200,7 +196,7 @@ fn assento_ui(sala: &Sala, i: usize, v: &Visao, busca: &str) -> SeatData {
     let m = &sala.maquinas[i];
     let aluno = sala.aluno_do_assento(i);
     let status = sala.status(i);
-    let janela_titulo = if !m.online || aluno.is_none() {
+    let janela_titulo = if !v.mostrar_janela || !m.online || aluno.is_none() {
         String::new()
     } else if m.bloqueada {
         Tela::Bloqueada.titulo_janela()
@@ -252,6 +248,7 @@ pub fn evento_ui(e: &Evento) -> EventoData {
         titulo: e.titulo.as_str().into(),
         detalhe: e.detalhe.as_str().into(),
         hora: e.hora.format("%H:%M:%S").to_string().into(),
+        hora_curta: e.hora.format("%H:%M").to_string().into(),
     }
 }
 
@@ -314,7 +311,7 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
     s.set_tempo_esgotado(restante < 0 && sala.fase != FaseSessao::Encerrada && sala.fase != FaseSessao::Preparando);
     s.set_progresso((sala.decorrido_seg as f32 / total).clamp(0.0, 1.0));
 
-    // ---- taxas
+    // ---- presença e máquinas
     let (presentes, total_alunos) = sala.presenca();
     s.set_presentes(presentes as i32);
     s.set_total_alunos(total_alunos as i32);
@@ -322,35 +319,6 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
     s.set_maq_online(online as i32);
     s.set_maq_alerta(alerta as i32);
     s.set_maq_desconectadas(desconectadas as i32);
-    // Uma casa decimal só enquanto o número é pequeno: "7,4", mas "128".
-    let taxa = sala.taxa_alertas();
-    s.set_taxa(if taxa >= 100.0 { format!("{taxa:.0}") } else { format!("{taxa:.1}").replace('.', ",") }.into());
-    let spark = sala.sparkline(20);
-    let pico = spark.iter().copied().max().unwrap_or(0).max(3) as f32;
-    sincronizar(&m.spark, spark.iter().map(|x| *x as f32 / pico).collect());
-    sincronizar(
-        &m.ranking,
-        sala.ranking_alunos(3)
-            .into_iter()
-            .filter_map(|(a, n)| {
-                let al = sala.aluno_do_assento(a)?;
-                Some(RankData {
-                    assento: a as i32,
-                    nome: al.nome_curto().into(),
-                    iniciais: al.iniciais().into(),
-                    tint: janela::cor_avatar(al.matiz),
-                    pc: sala.assentos[a].pc.as_str().into(),
-                    n: n as i32,
-                })
-            })
-            .collect(),
-    );
-    let violacoes = sala.violacoes_comuns(3);
-    let maior = violacoes.first().map(|x| x.1).unwrap_or(1).max(1) as f32;
-    sincronizar(
-        &m.violacoes,
-        violacoes.into_iter().map(|(nome, n)| ViolacaoData { nome: nome.into(), n: n as i32, fracao: n as f32 / maior }).collect(),
-    );
 
     // ---- grade (um pulso a cada vez que o status piora para alerta/crítico)
     let n = sala.maquinas.len();
@@ -400,7 +368,7 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
             }
             None => s.set_detalhe_captura(false),
         }
-        s.set_captura_permitida(matches!(sala.fase, FaseSessao::EmAndamento | FaseSessao::Pausada));
+        s.set_captura_permitida(v.captura_ligada && matches!(sala.fase, FaseSessao::EmAndamento | FaseSessao::Pausada));
         let entrada = match maq.entrou_em {
             Some(h) if maq.atrasado => format!("{} · atrasado", h.format("%H:%M:%S")),
             Some(h) => h.format("%H:%M:%S").to_string(),

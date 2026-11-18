@@ -58,6 +58,9 @@ component Assento inherits Rectangle {
     callback clicked(bool);
 
     private property <bool> vazio: !d.ocupado;
+    /// Cartão estreito (janela mínima): o status em palavra desce para a linha da janela.
+    private property <bool> estreito: self.width < 140px;
+    private property <string> status-texto: d.status == 4 ? "Offline" : Status.label(d.status);
     private property <bool> multi: false;
     // Selecionado: verde sólido com conteúdo branco (esmaecido pela busca, volta ao neutro).
     private property <bool> sel: d.selecionado && !vazio && !d.apagado;
@@ -73,7 +76,7 @@ component Assento inherits Rectangle {
     animate transform-scale { duration: Theme.t-press; easing: ease-out-quart; }
     animate background { duration: Theme.t-base; easing: ease-out; }
 
-    AnelPulso { gatilho: root.d.pulso; tint: Status.color(root.d.status == 2 ? 2 : 3); raio: Theme.r-card; w: root.width; h: root.height; }
+    if Sessao.pulso-ativo: AnelPulso { gatilho: root.d.pulso; tint: Status.color(root.d.status == 2 ? 2 : 3); raio: Theme.r-card; w: root.width; h: root.height; }
 
     // ---- máquina sem aluno (livre ou desligada): só um marcador discreto
     if root.vazio: VerticalLayout {
@@ -116,19 +119,27 @@ component Assento inherits Rectangle {
             }
             Rectangle { horizontal-stretch: 1; }
             // Status em palavra ao lado do ponto (a cor nunca fala sozinha).
-            if root.d.status != 1: Text {
-                text: root.d.status == 4 ? "Offline" : Status.label(root.d.status);
+            if root.d.status != 1 && !root.estreito: Text {
+                text: root.status-texto;
+                horizontal-stretch: 0;
                 color: root.sel ? Theme.fg-on-accent : Status.color(root.d.status);
                 font-size: Theme.fs-caption;
                 font-weight: 700;
                 vertical-alignment: center;
                 overflow: elide;
             }
-            Marcas { d: root.d; sobre-cor: root.sel; }
+            Marcas { d: root.d; sobre-cor: root.sel; horizontal-stretch: 0; }
         }
         Rectangle { vertical-stretch: 1; min-height: 4px; }
-        // Título da janela em primeiro plano.
-        if root.d.janela != "": Text {
+        // Título da janela em primeiro plano (no cartão estreito, o status ocupa esta linha).
+        if root.estreito && root.d.status != 1: Text {
+            text: root.status-texto;
+            color: root.sel ? Theme.fg-on-accent : Status.color(root.d.status);
+            font-size: Theme.fs-caption;
+            font-weight: 700;
+            overflow: elide;
+        }
+        if root.d.janela != "" && !(root.estreito && root.d.status != 1): Text {
             text: root.d.janela;
             color: root.sel ? Theme.fg-on-accent.with-alpha(0.85) : root.d.janela-alerta ? Status.color(root.d.status) : Theme.fg-3;
             font-size: Theme.fs-caption;

@@ -45,6 +45,30 @@ export struct EventoData {
     titulo: string,
     detalhe: string,
     hora: string,
+    hora-curta: string,
+}
+
+/// Uma linha das configurações. `tipo`: 0 interruptor, 1 opções, 2 passo, 3 info, 4 ação, 5 atalho.
+export struct ConfigItem {
+    id: string,
+    titulo: string,
+    descricao: string,
+    tipo: int,
+    /// Opções do seletor, ou as teclas do atalho.
+    opcoes: [string],
+    valor: int,
+    minimo: int,
+    maximo: int,
+    passo: int,
+    unidade: string,
+    /// Rótulo do botão (ação) ou valor fixo (info).
+    texto: string,
+    perigo: bool,
+    habilitado: bool,
+    /// Cabeçalho mostrado acima da linha (só na primeira do grupo).
+    grupo: string,
+    /// Posição no grupo, para arredondar os cantos: 0 única, 1 primeira, 2 meio, 3 última.
+    posicao: int,
 }
 
 export struct ProcessoData {
@@ -54,21 +78,6 @@ export struct ProcessoData {
     memoria: string,
     suspeito: bool,
     protegido: bool,
-}
-
-export struct RankData {
-    assento: int,
-    nome: string,
-    iniciais: string,
-    tint: color,
-    pc: string,
-    n: int,
-}
-
-export struct ViolacaoData {
-    nome: string,
-    n: int,
-    fracao: float,
 }
 
 export struct ProgramaData {
@@ -103,7 +112,7 @@ export global Sessao {
     // ---- navegação
     in-out property <int> tela: 0;            // 0 boas-vindas, 1 painel
     in-out property <int> modal: 0;           // 0 nenhum, 1 detalhes, 2 sites, 3 programas, 4 transmitir,
-                                              // 5 mensagem, 6 bloquear, 7 relatório, 8 demonstração
+                                              // 5 mensagem, 6 bloquear, 7 relatório, 8 demonstração, 9 configurações
     callback abrir-modal(int);
     callback fechar-modal();
     /// A última entrada veio do teclado: modais abrem e fecham sem animação.
@@ -130,17 +139,18 @@ export global Sessao {
     callback retomar();
     callback encerrar();
     callback mais-tempo();
+    /// Incrementado pelo menu Avaliação: a barra lateral pede a confirmação do encerramento.
+    in-out property <int> pedir-encerrar: 0;
+    /// F10 abre o primeiro menu da barra de título: `menu-alvo` diz qual, o gatilho dispara.
+    in-out property <int> menu-alvo: 0;
+    in-out property <int> menu-gatilho: 0;
 
-    // ---- taxas
+    // ---- presença e máquinas
     in property <int> presentes;
     in property <int> total-alunos;
     in property <int> maq-online;
     in property <int> maq-alerta;
     in property <int> maq-desconectadas;
-    in property <string> taxa: "0,0";
-    in property <[float]> spark;              // 0..1, mais antigo primeiro
-    in property <[RankData]> ranking;
-    in property <[ViolacaoData]> violacoes;
 
     // ---- grade
     in property <[SeatData]> assentos;
@@ -158,7 +168,7 @@ export global Sessao {
     // ---- feed
     in property <[EventoData]> eventos;
     in property <int> total-eventos;
-    in-out property <int> filtro-feed: 0;     // 0 todas, 1 alertas, 2 críticas
+    in-out property <int> filtro-feed: 0;     // 0 tudo, 1 só alertas e críticas
     callback filtro-feed-mudou(int);
     callback abrir-detalhes(int);
 
@@ -225,6 +235,19 @@ export global Sessao {
     in property <string> demo-alvo;
     callback demo(int);
     callback avancar-60();
+
+    // ---- configurações (modal 9)
+    in property <[ConfigItem]> config-itens;
+    in-out property <int> config-secao: 0;
+    in-out property <string> config-busca;
+    callback config-buscar(string);
+    callback config-ir(int);
+    callback config-mudar(string, int);
+    callback config-acao(string);
+    // efeitos das configurações no painel
+    in property <bool> pulso-ativo: true;
+    in property <bool> captura-ligada: true;
+    in property <int> tempo-extra: 10;
 
     // ---- toasts
     in property <[ToastData]> toasts;         // mais recente primeiro

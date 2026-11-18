@@ -12,6 +12,21 @@ use crate::suap;
 pub const FILEIRAS: u8 = 7;
 pub const POR_LADO: u8 = 3;
 
+/// Detecções que o professor pode desligar nas configurações.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Detectar {
+    pub usb: bool,
+    pub maquina_virtual: bool,
+    pub extensao_ide: bool,
+    pub colagem: bool,
+}
+
+impl Default for Detectar {
+    fn default() -> Self {
+        Detectar { usb: true, maquina_virtual: true, extensao_ide: true, colagem: true }
+    }
+}
+
 /// Tipos de burla que o painel de demonstração pode disparar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Demo {
@@ -61,6 +76,8 @@ pub struct Sala {
     pub sites_permitidos: Vec<String>,
     pub programas: Vec<RegraPrograma>,
     pub bloqueio_ativo: bool,
+    /// Detecções ligadas; uma desligada não gera ocorrência.
+    pub detectar: Detectar,
     pub transmissao: Option<ModoTransmissao>,
     proximo_id: u64,
     rng: SmallRng,
@@ -143,6 +160,7 @@ impl Sala {
             sites_permitidos: suap::sites_permitidos_padrao(),
             programas: suap::programas_bloqueados_padrao(),
             bloqueio_ativo: true,
+            detectar: Detectar::default(),
             transmissao: None,
             proximo_id: 1,
             rng,
@@ -203,57 +221,11 @@ impl Sala {
         r
     }
 
-    /// Ocorrências por intervalos de 30 s nos últimos `n` intervalos (mais antigo primeiro).
-    pub fn sparkline(&self, n: usize) -> Vec<u32> {
-        let agora = Local::now();
-        let mut baldes = vec![0u32; n];
-        for e in self.eventos.iter().filter(|e| e.tipo.suspeito()) {
-            let idade = (agora - e.hora).num_seconds().max(0) as usize / 30;
-            if idade < n {
-                baldes[n - 1 - idade] += 1;
-            }
-        }
-        baldes
-    }
-
     /// Ocorrências suspeitas por 10 minutos de avaliação.
     pub fn taxa_alertas(&self) -> f32 {
         let total = self.eventos.iter().filter(|e| e.tipo.suspeito()).count() as f32;
         let minutos = (self.decorrido_seg as f32 / 60.0).max(1.0);
         total / minutos * 10.0
-    }
-
-    /// Alunos com mais ocorrências: (assento, quantidade).
-    pub fn ranking_alunos(&self, n: usize) -> Vec<(usize, u32)> {
-        let mut v: Vec<(usize, u32)> = self
-            .maquinas
-            .iter()
-            .enumerate()
-            .filter(|(_, m)| m.aluno.is_some() && m.ocorrencias > 0)
-            .map(|(i, m)| (i, m.ocorrencias))
-            .collect();
-        v.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-        v.truncate(n);
-        v
-    }
-
-    /// Violações mais comuns: (descrição, quantidade).
-    pub fn violacoes_comuns(&self, n: usize) -> Vec<(String, u32)> {
-        let mut contagem: Vec<(String, u32)> = Vec::new();
-        for e in self.eventos.iter().filter(|e| e.tipo.suspeito()) {
-            let chave = match &e.tipo {
-                TipoEvento::SiteBloqueado(d) => d.clone(),
-                TipoEvento::ProgramaBloqueado(p) | TipoEvento::ExtensaoIde(p) => p.clone(),
-                outro => outro.rotulo().to_string(),
-            };
-            match contagem.iter_mut().find(|(k, _)| *k == chave) {
-                Some((_, c)) => *c += 1,
-                None => contagem.push((chave, 1)),
-            }
-        }
-        contagem.sort_by(|a, b| b.1.cmp(&a.1));
-        contagem.truncate(n);
-        contagem
     }
 
     // ---------- ações do professor (mock) ----------
@@ -311,9 +283,20 @@ impl Sala {
         self.registrar(None, TipoEvento::TempoAdicionado, Severidade::Info, &format!("+{minutos} min de avaliação"), "");
     }
 
-    pub fn marcar_visto(&mut self, assento: usize) {
-        if self.maquinas[assento].pendente.take().is_some() {
+    /// Marca as ocorrências do assento como revisadas e devolve a severidade que estava pendente.
+    pub fn marcar_visto(&mut self, assento: usize) -> Option<Severidade> {
+        let antes = self.maquinas[assento].pendente.take();
+        if antes.is_some() {
             self.registrar(Some(assento), TipoEvento::AlertaVisto, Severidade::Info, "Ocorrência revisada pelo professor", "");
+        }
+        antes
+    }
+
+    /// Volta a deixar o assento pendente (desfazer o "visto").
+    pub fn restaurar_pendente(&mut self, assento: usize, severidade: Severidade) {
+        let m = &mut self.maquinas[assento];
+        if m.pendente.map_or(true, |p| severidade > p) {
+            m.pendente = Some(severidade);
         }
     }
 
@@ -591,6 +574,17 @@ impl Sala {
     fn registrar(&mut self, assento: Option<usize>, tipo: TipoEvento, severidade: Severidade, titulo: &str, detalhe: &str) -> u64 {
         let id = self.proximo_id;
         self.proximo_id += 1;
+        let d = self.detectar;
+        let desligada = match tipo {
+            TipoEvento::Usb => !d.usb,
+            TipoEvento::MaquinaVirtual => !d.maquina_virtual,
+            TipoEvento::ExtensaoIde(_) => !d.extensao_ide,
+            TipoEvento::Colagem => !d.colagem,
+            _ => false,
+        };
+        if desligada {
+            return id;
+        }
         if let Some(a) = assento {
             let m = &mut self.maquinas[a];
             if tipo.suspeito() {

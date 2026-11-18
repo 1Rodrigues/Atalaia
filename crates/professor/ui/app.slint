@@ -5,6 +5,9 @@ import { Sessao } from "estado.slint";
 import { BoasVindas } from "boas-vindas.slint";
 import { Painel } from "painel.slint";
 import { Modais } from "modais.slint";
+import { Configuracoes } from "config.slint";
+import { BarraMenus } from "menus.slint";
+import { PilulaTransmissao } from "painel.slint";
 
 export { Theme, Sessao }
 
@@ -26,6 +29,23 @@ export component App inherits Window {
 
     teclado := FocusScope {
         capture-key-pressed(e) => {
+            // Nas configurações, Esc primeiro limpa a busca.
+            if e.text == Key.Escape && Sessao.modal == 9 && Sessao.config-busca != "" {
+                Sessao.config-busca = "";
+                Sessao.config-buscar("");
+                return accept;
+            }
+            // F10: abre os menus da barra de título (o primeiro disponível).
+            if e.text == Key.F10 && Sessao.modal == 0 {
+                Sessao.menu-alvo = Sessao.tela == 1 ? 0 : 2;
+                Sessao.menu-gatilho += 1;
+                return accept;
+            }
+            // Ctrl+,: configurações (abre e fecha).
+            if e.modifiers.control && !e.modifiers.shift && e.text == "," {
+                if Sessao.modal == 9 { Sessao.fechar-modal(); } else { Sessao.abrir-modal(9); }
+                return accept;
+            }
             if e.text == Key.Escape && Sessao.modal != 0 {
                 Sessao.fechar-modal();
                 return accept;
@@ -63,10 +83,14 @@ export component App inherits Window {
         VerticalLayout {
             TitleBar {
                 title: Sessao.tela == 1 ? Sessao.turma.sigla + " · " + Sessao.turma.laboratorio : "Painel do professor";
+                show-config: true;
+                config => { Sessao.abrir-modal(9); }
                 drag => { root.janela-arrastar(); }
                 minimize => { root.janela-minimizar(); }
                 maximize => { root.janela-maximizar(); }
                 close => { root.janela-fechar(); }
+                if Sessao.transmitindo: PilulaTransmissao { }
+                BarraMenus { }
             }
             Rectangle {
                 vertical-stretch: 1;
@@ -76,6 +100,7 @@ export component App inherits Window {
         }
 
         Modais { }
+        Configuracoes { }
 
         Toaster {
             x: parent.width - self.width - 20px;

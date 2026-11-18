@@ -7,7 +7,11 @@ import "fonts/OpenSans-Bold.ttf";
 import "fonts/OpenSans-ExtraBold.ttf";
 
 export global Theme {
-    in-out property <bool> dark: Palette.color-scheme != ColorScheme.light;
+    /// 0 claro (padrão), 1 escuro, 2 igual ao sistema.
+    in-out property <int> modo: 0;
+    out property <bool> dark: modo == 2 ? Palette.color-scheme == ColorScheme.dark : modo == 1;
+    /// Troca as transições por mudanças imediatas.
+    in-out property <bool> reduzir-movimento: false;
 
     // Superfícies (do fundo para cima). Sem bordas sólidas: separação por tom e sombra.
     out property <color> bg: dark ? #0d0e10 : #e8eaec;
@@ -85,10 +89,10 @@ export global Theme {
     out property <color> shadow-soft: dark ? #00000050 : #00000012;
 
     // Movimento (durações). Curvas: usar `spring(0)` / `spring(0.2)` ou ease-out-quart.
-    out property <duration> t-press: 120ms;
-    out property <duration> t-fast: 160ms;
-    out property <duration> t-base: 240ms;
-    out property <duration> t-modal: 340ms;
+    out property <duration> t-press: reduzir-movimento ? 0ms : 120ms;
+    out property <duration> t-fast: reduzir-movimento ? 0ms : 160ms;
+    out property <duration> t-base: reduzir-movimento ? 0ms : 240ms;
+    out property <duration> t-modal: reduzir-movimento ? 0ms : 340ms;
 }
 
 /// Cor de status a partir do código vindo do Rust:

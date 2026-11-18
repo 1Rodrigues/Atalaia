@@ -442,7 +442,7 @@ export component Modal inherits Rectangle {
 
     private property <float> t: open ? 1 : 0;
     animate t {
-        duration: root.instant ? 0ms : open ? Theme.t-modal : 180ms;
+        duration: root.instant || Theme.reduzir-movimento ? 0ms : open ? Theme.t-modal : 180ms;
         easing: open ? spring(0) : ease-out-quart;
     }
 
@@ -652,6 +652,9 @@ component WinControl inherits Rectangle {
 export component TitleBar inherits Rectangle {
     in property <string> title;
     in property <bool> show-maximize: true;
+    /// Mostra o botão de configurações antes dos controles da janela.
+    in property <bool> show-config: false;
+    callback config();
     callback drag();
     callback minimize();
     callback maximize();
@@ -689,9 +692,17 @@ export component TitleBar inherits Rectangle {
                 vertical-alignment: center;
                 overflow: elide;
             }
-            @children
         }
         Rectangle { horizontal-stretch: 1; }
+        HorizontalLayout {
+            spacing: 4px;
+            padding-right: 4px;
+            @children
+        }
+        if root.show-config: HorizontalLayout {
+            padding-right: 6px;
+            VerticalLayout { alignment: center; IconButton { icon: Icons.settings; size: 28px; dica: "Configurações (Ctrl+,)"; clicked => { root.config(); } } }
+        }
         WinControl { kind: "min"; clicked => { root.minimize(); } }
         if root.show-maximize: WinControl { kind: "max"; clicked => { root.maximize(); } }
         WinControl { kind: "close"; clicked => { root.close(); } }

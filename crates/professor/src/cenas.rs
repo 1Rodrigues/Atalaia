@@ -1,6 +1,8 @@
 //! Cenas para capturas de tela: `ATALAIA_CENA=<nome>` abre o app direto em um estado.
 //! Nomes: boas-vindas, vazio, painel, janelas, selecao, detalhes, detalhes-processos,
-//! detalhes-tela, detalhes-captura, sites, programas, transmitir, mensagem, bloquear, relatorio, demo, toasts, encerrada.
+//! detalhes-tela, detalhes-captura, sites, programas, transmitir, mensagem, bloquear, relatorio, demo, toasts,
+//! encerrada, configuracoes, configuracoes-avaliacao, configuracoes-monitoramento, configuracoes-busca,
+//! configuracoes-vazia, menu-avaliacao, menu-alunos, menu-ajuda.
 //! Pior caso (nomes longos, 42 máquinas em alerta, 500+ eventos): estresse,
 //! estresse-detalhes, estresse-relatorio, estresse-toasts, estresse-selecao.
 
@@ -11,7 +13,7 @@ use slint::ComponentHandle;
 use crate::{App, Estado, Sessao};
 
 /// Avança a simulação `passos` segundos, envelhecendo os horários para que
-/// o feed e a taxa de alertas pareçam uma sessão que já estava rodando.
+/// a atividade pareça de uma sessão que já estava rodando.
 fn avancar(sala: &mut Sala, passos: u32) {
     let um = Duration::seconds(1);
     for _ in 0..passos {
@@ -133,7 +135,7 @@ pub fn montar(ui: &App, e: &mut Estado, cena: &str) {
     let mut destaque = 0;
     if let Some(sala) = &mut e.sala {
         sala.iniciar();
-        // Cinco minutos de sessão: algumas ocorrências espontâneas e o gráfico de taxa preenchido.
+        // Cinco minutos de sessão: algumas ocorrências espontâneas na atividade.
         avancar(sala, 300);
         let livres = ocupados(sala);
         if let Some(&a) = livres.get(7) {
@@ -171,6 +173,29 @@ pub fn montar(ui: &App, e: &mut Estado, cena: &str) {
         "detalhes" => e.abrir_detalhes(ui, destaque, 0),
         "detalhes-processos" => e.abrir_detalhes(ui, destaque, 1),
         "detalhes-tela" => e.abrir_detalhes(ui, destaque, 2),
+        "configuracoes" => e.abrir_modal(ui, 9),
+        "menu-avaliacao" | "menu-alunos" | "menu-ajuda" => {
+            // Abre depois do primeiro quadro, quando a barra de título já existe.
+            let fraco = ui.as_weak();
+            let alvo = match cena { "menu-avaliacao" => 0, "menu-alunos" => 1, _ => 2 };
+            slint::Timer::single_shot(std::time::Duration::from_millis(400), move || {
+                if let Some(u) = fraco.upgrade() {
+                    let s = u.global::<Sessao>();
+                    s.set_menu_alvo(alvo);
+                    s.set_menu_gatilho(s.get_menu_gatilho() + 1);
+                }
+            });
+        }
+        "configuracoes-monitoramento" | "configuracoes-avaliacao" => {
+            ui.global::<Sessao>().set_config_secao(if cena.ends_with("monitoramento") { 3 } else { 1 });
+            e.abrir_modal(ui, 9);
+        }
+        "configuracoes-busca" | "configuracoes-vazia" => {
+            e.abrir_modal(ui, 9);
+            let s = ui.global::<Sessao>();
+            s.set_config_busca(if cena.ends_with("busca") { "captura" } else { "xyz" }.into());
+            e.config_ui(ui, true);
+        }
         "detalhes-captura" => {
             if let Some(sala) = &mut e.sala {
                 sala.capturar_tela(destaque);

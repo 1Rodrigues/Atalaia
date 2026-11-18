@@ -1,0 +1,429 @@
+// Configurações: barra lateral com busca e seções, conteúdo em grupos de linhas.
+// O Rust monta as linhas (seção atual ou resultados da busca) e aplica cada mudança na hora.
+
+import { Theme, Icons, Icon, IconButton, Button, Segmented, TextField, Foco } from "components.slint";
+import { Sessao, ConfigItem } from "estado.slint";
+import { Rolagem, Rotulo, Pilula, IconeCaixa } from "pecas.slint";
+
+struct SecaoConfig {
+    titulo: string,
+    icone: image,
+    descricao: string,
+}
+
+/// Interruptor sem estado próprio: mostra `ligado` e pede a troca ao dono.
+component Interruptor inherits Rectangle {
+    in property <bool> ligado;
+    callback alternar;
+    width: 38px;
+    height: 22px;
+    border-radius: 11px;
+    background: ligado ? Theme.accent : Theme.dark ? Theme.surface-3.brighter(0.3) : Theme.bg.darker(0.08);
+    animate background { duration: Theme.t-fast; easing: ease-out; }
+    Rectangle {
+        width: 18px;
+        height: 18px;
+        y: 2px;
+        x: root.ligado ? root.width - self.width - 2px : 2px;
+        border-radius: 9px;
+        background: white;
+        drop-shadow-blur: 3px;
+        drop-shadow-offset-y: 1px;
+        drop-shadow-color: #00000040;
+        animate x { duration: Theme.reduzir-movimento ? 0ms : 280ms; easing: spring(0.15); }
+    }
+    // Alvo de 32 px de altura, centrado no desenho.
+    TouchArea {
+        y: (root.height - 32px) / 2;
+        height: 32px;
+        mouse-cursor: pointer;
+        clicked => { root.alternar(); }
+    }
+    Foco { raio: root.border-radius; ativar => { root.alternar(); } }
+}
+
+/// Número com − e + (setas do teclado também mudam o valor).
+component Passo inherits HorizontalLayout {
+    in property <int> valor;
+    in property <int> minimo;
+    in property <int> maximo;
+    in property <int> passo: 1;
+    in property <string> unidade;
+    callback mudar(int);
+    spacing: 4px;
+    alignment: end;
+    IconButton {
+        icon: Icons.minus;
+        size: 30px;
+        dica: "Diminuir";
+        opacity: root.valor > root.minimo ? 1 : 0.35;
+        clicked => { if root.valor > root.minimo { root.mudar(root.valor - root.passo); } }
+    }
+    Rectangle {
+        min-width: 64px;
+        border-radius: Theme.r-control;
+        background: Theme.dark ? Theme.surface-3 : Theme.bg.darker(0.03);
+        Text {
+            text: root.valor + " " + root.unidade;
+            color: Theme.fg;
+            font-size: Theme.fs-body;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        Foco {
+            key-pressed(e) => {
+                if (e.text == Key.RightArrow || e.text == Key.UpArrow) && root.valor < root.maximo { root.mudar(root.valor + root.passo); return accept; }
+                if (e.text == Key.LeftArrow || e.text == Key.DownArrow) && root.valor > root.minimo { root.mudar(root.valor - root.passo); return accept; }
+                return reject;
+            }
+        }
+    }
+    IconButton {
+        icon: Icons.plus;
+        size: 30px;
+        dica: "Aumentar";
+        opacity: root.valor < root.maximo ? 1 : 0.35;
+        clicked => { if root.valor < root.maximo { root.mudar(root.valor + root.passo); } }
+    }
+}
+
+component Tecla inherits Rectangle {
+    in property <string> text;
+    height: 24px;
+    min-width: 26px;
+    border-radius: Theme.r-sm;
+    background: Theme.dark ? Theme.surface-3 : Theme.surface;
+    drop-shadow-blur: 0px;
+    drop-shadow-offset-y: 1px;
+    drop-shadow-color: Theme.dark ? #00000080 : #00000026;
+    HorizontalLayout {
+        padding-left: 7px;
+        padding-right: 7px;
+        Text {
+            text: root.text;
+            color: Theme.fg-2;
+            font-size: Theme.fs-small;
+            font-weight: 600;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+/// Uma linha de configuração: título e explicação à esquerda, o controle à direita.
+component LinhaConfig inherits VerticalLayout {
+    in property <ConfigItem> d;
+    private property <length> r: Theme.r-card;
+    // Ação perigosa: o primeiro clique pede confirmação, o segundo executa.
+    private property <bool> confirmar: false;
+
+    if root.d.grupo != "": HorizontalLayout {
+        padding-left: 4px;
+        padding-top: 14px;
+        padding-bottom: 8px;
+        Rotulo { text: root.d.grupo; }
+    }
+    Rectangle {
+        background: Theme.surface-2;
+        border-top-left-radius: root.d.posicao <= 1 ? root.r : 0;
+        border-top-right-radius: root.d.posicao <= 1 ? root.r : 0;
+        border-bottom-left-radius: root.d.posicao == 0 || root.d.posicao == 3 ? root.r : 0;
+        border-bottom-right-radius: root.d.posicao == 0 || root.d.posicao == 3 ? root.r : 0;
+        opacity: root.d.habilitado ? 1 : 0.55;
+
+        // Divisor entre linhas do mesmo grupo (fica dentro do bloco, não é borda).
+        if root.d.posicao >= 2: Rectangle {
+            x: 14px;
+            y: 0;
+            width: parent.width - 28px;
+            height: 1px;
+            background: Theme.divisor;
+        }
+
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 12px;
+            padding-top: 11px;
+            padding-bottom: 11px;
+            spacing: 16px;
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                horizontal-stretch: 1;
+                Text {
+                    text: root.d.titulo;
+                    color: Theme.fg;
+                    font-size: Theme.fs-body;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+                if root.d.descricao != "": Text {
+                    text: root.d.descricao;
+                    color: Theme.fg-2;
+                    font-size: Theme.fs-small;
+                    wrap: word-wrap;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 0;
+                if root.d.tipo == 0: Interruptor {
+                    ligado: root.d.valor == 1;
+                    alternar => { if root.d.habilitado { Sessao.config-mudar(root.d.id, root.d.valor == 1 ? 0 : 1); } }
+                }
+                if root.d.tipo == 1: Segmented {
+                    width: max(self.min-width, root.d.opcoes.length * 92px);
+                    options: root.d.opcoes;
+                    selected: root.d.valor;
+                    background: Theme.dark ? Theme.surface-3 : Theme.bg.darker(0.03);
+                    changed(i) => { Sessao.config-mudar(root.d.id, i); }
+                }
+                if root.d.tipo == 2: Passo {
+                    valor: root.d.valor;
+                    minimo: root.d.minimo;
+                    maximo: root.d.maximo;
+                    passo: root.d.passo;
+                    unidade: root.d.unidade;
+                    mudar(v) => { Sessao.config-mudar(root.d.id, v); }
+                }
+                if root.d.tipo == 3: Text {
+                    text: root.d.texto;
+                    color: Theme.fg-2;
+                    font-size: Theme.fs-body;
+                    horizontal-alignment: right;
+                }
+                if root.d.tipo == 4: Button {
+                    kind: root.d.perigo ? (root.confirmar ? "danger" : "danger-soft") : "secondary";
+                    compact: true;
+                    enabled: root.d.habilitado;
+                    text: root.confirmar ? "Confirmar" : root.d.texto;
+                    clicked => {
+                        if root.d.perigo && !root.confirmar {
+                            root.confirmar = true;
+                        } else {
+                            root.confirmar = false;
+                            Sessao.config-acao(root.d.id);
+                        }
+                    }
+                }
+                if root.d.tipo == 5: HorizontalLayout {
+                    spacing: 4px;
+                    alignment: end;
+                    for t in root.d.opcoes: Tecla { text: t; }
+                }
+            }
+        }
+    }
+    Timer {
+        interval: 4s;
+        running: root.confirmar;
+        triggered => { root.confirmar = false; }
+    }
+}
+
+component ItemSecao inherits Rectangle {
+    in property <SecaoConfig> s;
+    in property <bool> ativo;
+    callback clicked;
+    height: 36px;
+    border-radius: Theme.r-control;
+    background: ativo ? Theme.accent : ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
+    animate background { duration: Theme.t-fast; easing: ease-out; }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            Icon { source: root.s.icone; width: 16px; height: 16px; tint: root.ativo ? Theme.fg-on-accent : Theme.fg-2; }
+        }
+        Text {
+            text: root.s.titulo;
+            color: root.ativo ? Theme.fg-on-accent : Theme.fg;
+            font-size: Theme.fs-body;
+            font-weight: root.ativo ? 650 : 500;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    Foco { raio: root.border-radius; ativar => { root.clicked(); } }
+}
+
+export component Configuracoes inherits Rectangle {
+    in property <bool> open: Sessao.modal == 9;
+    private property <bool> buscando: Sessao.config-busca != "";
+    private property <[SecaoConfig]> secoes: [
+        { titulo: "Aparência", icone: Icons.monitor, descricao: "Tema e comportamento visual do painel." },
+        { titulo: "Avaliação", icone: Icons.timer, descricao: "Padrões usados ao abrir uma turma." },
+        { titulo: "Alertas", icone: Icons.triangle-alert, descricao: "Como o painel avisa sobre as ocorrências." },
+        { titulo: "Monitoramento", icone: Icons.scan-eye, descricao: "O que o agente observa nas máquinas. Colete só o necessário." },
+        { titulo: "Privacidade e dados", icone: Icons.shield-check, descricao: "Onde os dados ficam e por quanto tempo." },
+        { titulo: "Conta e SUAP", icone: Icons.user, descricao: "Sua conta e a conexão com o SUAP." },
+        { titulo: "Atalhos de teclado", icone: Icons.keyboard, descricao: "Tudo no painel funciona pelo teclado." },
+        { titulo: "Sobre", icone: Icons.info, descricao: "Versão e créditos do Atalaia." },
+    ];
+
+    private property <float> t: open ? 1 : 0;
+    animate t {
+        duration: Sessao.via-teclado || Theme.reduzir-movimento ? 0ms : open ? Theme.t-modal : 180ms;
+        easing: open ? spring(0) : ease-out-quart;
+    }
+    // Ao abrir, a busca já recebe o teclado: é só digitar.
+    changed open => { if self.open { busca.focus(); } }
+
+    visible: t > 0.001;
+    background: Theme.scrim.transparentize(1 - t * Theme.scrim.to-hsv().alpha);
+    TouchArea { clicked => { Sessao.fechar-modal(); } }
+
+    card := Rectangle {
+        width: min(940px, root.width - 48px);
+        height: min(680px, root.height - 48px);
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        background: Theme.elevated;
+        border-radius: Theme.r-modal;
+        drop-shadow-blur: 48px;
+        drop-shadow-offset-y: 16px;
+        drop-shadow-color: Theme.shadow;
+        opacity: root.t;
+        transform-scale: 0.96 + 0.04 * root.t;
+        clip: true;
+        TouchArea { }
+
+        HorizontalLayout {
+            // ---- barra lateral
+            Rectangle {
+                width: 248px;
+                background: Theme.dark ? Theme.surface : Theme.surface-2;
+                VerticalLayout {
+                    padding: 14px;
+                    padding-top: 18px;
+                    spacing: 4px;
+                    HorizontalLayout {
+                        padding-left: 6px;
+                        padding-bottom: 10px;
+                        Text {
+                            text: "Configurações";
+                            color: Theme.fg;
+                            font-size: Theme.fs-headline;
+                            font-weight: 700;
+                        }
+                    }
+                    busca := TextField {
+                        height: 34px;
+                        placeholder: "Buscar configuração";
+                        icon: Icons.search;
+                        has-icon: true;
+                        font-size: Theme.fs-small;
+                        background: Theme.dark ? Theme.surface-3 : Theme.surface;
+                        text <=> Sessao.config-busca;
+                        edited(t) => { Sessao.config-buscar(t); }
+                    }
+                    Rectangle { height: 8px; }
+                    for s[i] in root.secoes: ItemSecao {
+                        s: s;
+                        ativo: !root.buscando && Sessao.config-secao == i;
+                        clicked => { Sessao.config-ir(i); }
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                    HorizontalLayout {
+                        padding-left: 6px;
+                        spacing: 7px;
+                        VerticalLayout { alignment: center; Icon { source: Icons.circle-check; width: 13px; height: 13px; tint: Theme.fg-3; } }
+                        Text {
+                            text: "As alterações valem na hora.";
+                            color: Theme.fg-3;
+                            font-size: Theme.fs-caption;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+
+            // ---- conteúdo
+            VerticalLayout {
+                horizontal-stretch: 1;
+                padding: 24px;
+                padding-top: 18px;
+                padding-right: 14px;
+                spacing: 4px;
+                HorizontalLayout {
+                    spacing: 12px;
+                    padding-right: 6px;
+                    VerticalLayout {
+                        spacing: 3px;
+                        horizontal-stretch: 1;
+                        Text {
+                            text: root.buscando ? "Resultados da busca" : root.secoes[Sessao.config-secao].titulo;
+                            color: Theme.fg;
+                            font-size: Theme.fs-headline;
+                            font-weight: 700;
+                        }
+                        Text {
+                            text: !root.buscando ? root.secoes[Sessao.config-secao].descricao
+                                : Sessao.config-itens.length == 0 ? "Nada encontrado para \"" + Sessao.config-busca + "\"."
+                                : Sessao.config-itens.length == 1 ? "1 configuração para \"" + Sessao.config-busca + "\" · Esc limpa a busca"
+                                : Sessao.config-itens.length + " configurações para \"" + Sessao.config-busca + "\" · Esc limpa a busca";
+                            color: Theme.fg-2;
+                            font-size: Theme.fs-small;
+                            overflow: elide;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: start;
+                        IconButton { icon: Icons.x; dica: "Fechar (Esc)"; clicked => { Sessao.fechar-modal(); } }
+                    }
+                }
+
+                if Sessao.config-itens.length > 0: rol := Rolagem {
+                    vertical-stretch: 1;
+                    content-height: lista.preferred-height + 16px;
+                    lista := VerticalLayout {
+                        width: rol.width - 10px;
+                        alignment: start;
+                        spacing: 0;
+                        for it in Sessao.config-itens: LinhaConfig { d: it; }
+                    }
+                }
+
+                // Busca sem resultado: diz o que tentar.
+                if Sessao.config-itens.length == 0: VerticalLayout {
+                    vertical-stretch: 1;
+                    alignment: center;
+                    spacing: 10px;
+                    padding-bottom: 40px;
+                    HorizontalLayout { alignment: center; IconeCaixa { icon: Icons.search; size: 44px; tint: Theme.fg-3; } }
+                    Text {
+                        text: "Nenhuma configuração encontrada";
+                        color: Theme.fg-2;
+                        font-size: Theme.fs-body;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                    }
+                    Text {
+                        text: "Tente uma destas palavras ou aperte Esc para limpar a busca.";
+                        color: Theme.fg-3;
+                        font-size: Theme.fs-small;
+                        horizontal-alignment: center;
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 6px;
+                        for p in ["tema", "avisos", "captura", "relatório"]: Pilula {
+                            text: p;
+                            clicked => {
+                                Sessao.config-busca = p;
+                                Sessao.config-buscar(p);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

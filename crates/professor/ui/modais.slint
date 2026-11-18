@@ -266,8 +266,8 @@ component ModalDetalhes inherits Modal {
                             horizontal-alignment: center;
                         }
                         Text {
-                            text: Sessao.captura-permitida
-                                ? "A tela do aluno só é vista quando você pede uma captura. Ela fica registrada no histórico."
+                            text: !Sessao.captura-ligada ? "A captura de tela está desligada nas configurações (Monitoramento)."
+                                : Sessao.captura-permitida ? "A tela do aluno só é vista quando você pede uma captura. Ela fica registrada no histórico."
                                 : "A captura só pode ser feita durante a avaliação.";
                             color: Theme.fg-3;
                             font-size: Theme.fs-small;

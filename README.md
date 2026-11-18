@@ -3,7 +3,7 @@
 Painel do professor e aplicativo do aluno para acompanhar os computadores do laboratório durante avaliações práticas. Proposta para o **I Desafio NADIC** (IFRN – Campus Pau dos Ferros, Edital 01/2026).
 
 > **Protótipo de interface com dados simulados.**
-> Esta é uma prova de conceito visual. Não há monitoramento real, rede, integração com o SUAP, captura de tela, bloqueio de sites nem encerramento de processos. Toda ação altera apenas o estado em memória e exibe uma notificação; turmas, alunos e eventos são fictícios.
+> Esta é uma prova de conceito visual. Não há monitoramento real, rede, integração com o SUAP, captura de tela, bloqueio de sites nem encerramento de processos. Toda ação altera apenas o estado em memória e exibe uma notificação; turmas, alunos e eventos são fictícios. O único arquivo gravado são as preferências das configurações (`%APPDATA%\Atalaia\preferencias.ini` no Windows, `~/.config/atalaia/` nos demais).
 
 ## O que tem
 
@@ -11,8 +11,9 @@ Painel do professor e aplicativo do aluno para acompanhar os computadores do lab
 
 - **Boas-vindas** com as turmas do dia vindas do SUAP (simulado); escolher uma turma abre o painel.
 - **Grade do laboratório**: 7 fileiras × (3 assentos + corredor + 3 assentos) = 42 PCs, com a mesa do professor no topo. Cada assento mostra avatar, nome, status (livre, normal, alerta, crítico, desconectada, desligada) e, no máximo, o título da janela em primeiro plano. A tela do aluno nunca aparece na grade.
-- **Barra lateral** com turma, sessão e cronômetro (iniciar, pausar, +10 min, encerrar) e as taxas: presença, máquinas, taxa de alertas, alunos com mais ocorrências e violações mais comuns.
-- **Feed ao vivo** de eventos, por severidade (info, alerta, crítico).
+- **Menus na barra de título** (Avaliação, Alunos, Ajuda): transmitir tela, bloquear telas, mensagem, sites permitidos, programas bloqueados, relatório e demais ações.
+- **Barra lateral** com turma, sessão e cronômetro (iniciar, pausar, mais tempo, encerrar), presença, máquinas e a **atividade** ao vivo: o registro de tudo o que acontece.
+- **Configurações** (`Ctrl+,` ou a engrenagem na barra de título): seções na lateral, busca, tema claro, escuro ou igual ao sistema (o padrão é o claro), avisos, detecções, privacidade e atalhos. Tudo vale na hora.
 - **Modais**:
   - Detalhes do aluno: linha do tempo, processos com "Encerrar", captura de tela, marcar como visto
   - Sites permitidos

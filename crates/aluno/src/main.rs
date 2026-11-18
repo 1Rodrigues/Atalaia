@@ -377,8 +377,8 @@ fn main() -> Result<(), slint::PlatformError> {
     let app = App::new()?;
 
     match std::env::var("ATALAIA_TEMA").as_deref() {
-        Ok("claro") => app.global::<Theme>().set_dark(false),
-        Ok("escuro") => app.global::<Theme>().set_dark(true),
+        Ok("claro") => app.global::<Theme>().set_modo(0),
+        Ok("escuro") => app.global::<Theme>().set_modo(1),
         _ => {}
     }
     app.set_laboratorio(suap::LABORATORIO.into());

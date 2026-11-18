@@ -26,9 +26,8 @@ e mostra um toast. Dados são simulados (`atalaia_core::suap`) e eventos ao vivo
 
 ## Professor
 1. Boas-vindas: "Bom dia, Prof. …", turmas de hoje do SUAP (simulado) em cards → escolher abre o painel.
-2. Painel: barra lateral (turma, sessão com cronômetro, taxas: presença, máquinas, taxa de alertas com sparkline,
-   alunos com mais ocorrências, violações mais comuns) · barra de ferramentas (Transmitir tela, Bloquear telas,
-   Mensagem, Sites permitidos, Programas bloqueados, Relatório, busca) · grade · feed ao vivo.
+2. Painel: menus na barra de título (Avaliação, Alunos, Ajuda) · barra lateral (turma, sessão com cronômetro,
+   presença, máquinas e a atividade ao vivo) · grade com busca.
 3. Modais: detalhes do aluno (linha do tempo, processos + "Encerrar", captura simulada, marcar como visto),
    sites permitidos, programas bloqueados, transmitir tela (tela cheia+bloqueio ou janela; todos ou selecionados),
    mensagem, bloquear telas, relatório (prévia por aluno/máquina; "exportar" só mostra toast), demonstração.

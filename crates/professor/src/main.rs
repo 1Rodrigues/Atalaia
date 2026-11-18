@@ -3,9 +3,10 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod cenas;
+mod config;
 #[path = "../../../ui/janela.rs"]
 mod janela;
-mod cenas;
 mod visao;
 
 slint::include_modules!();
@@ -16,7 +17,7 @@ use std::time::Duration;
 
 use atalaia_core::{Demo, FaseSessao, ModoTransmissao, Sala, Severidade, Turma, suap};
 use chrono::{Datelike, Local, Timelike};
-use slint::{ComponentHandle, Model, ModelRc, Timer, TimerMode, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
 use visao::{Modelos, Visao, alvos, atualizar, cod_severidade, turma_ui};
 
@@ -39,6 +40,10 @@ enum Desfazer {
     Site { pos: usize, dominio: String },
     /// Seleção da grade que foi limpa.
     Selecao(std::collections::BTreeSet<usize>),
+    /// Ocorrência marcada como vista.
+    Visto { assento: usize, severidade: Severidade },
+    /// Configurações antes de "Restaurar padrões".
+    Config(config::Prefs),
 }
 
 pub struct Estado {
@@ -50,6 +55,10 @@ pub struct Estado {
     prox_toast: i32,
     /// Ações que ainda podem ser desfeitas, pelo id do toast que as oferece.
     desfazer: Vec<(i32, Desfazer)>,
+    prefs: config::Prefs,
+    config_itens: Rc<VecModel<ConfigItem>>,
+    /// As configurações mudaram fora de um callback com acesso à janela (desfazer).
+    config_pendente: bool,
 }
 
 impl Estado {
@@ -67,7 +76,12 @@ impl Estado {
     fn toast_com_acao(&mut self, severidade: i32, icone: &str, titulo: &str, corpo: &str, acao: &str) -> i32 {
         let id = self.prox_toast;
         self.prox_toast += 1;
-        let vida = if severidade >= 2 { TOAST_CRITICO_MS } else { TOAST_MS };
+        let escala = match self.prefs.get("duracao_avisos") {
+            0 => 0.7,
+            2 => 1.8,
+            _ => 1.0,
+        };
+        let vida = ((if severidade >= 2 { TOAST_CRITICO_MS } else { TOAST_MS }) as f32 * escala) as i32;
         self.toasts.insert(0, Torrada { id, restante_ms: vida, saindo_ms: None });
         self.m.toasts.insert(
             0,
@@ -107,6 +121,107 @@ impl Estado {
                 }
             }
             Desfazer::Selecao(sel) => self.v.selecao = sel,
+            Desfazer::Visto { assento, severidade } => {
+                if let Some(sala) = &mut self.sala {
+                    sala.restaurar_pendente(assento, severidade);
+                }
+            }
+            Desfazer::Config(antes) => {
+                self.prefs.substituir(&antes);
+                self.config_pendente = true;
+            }
+        }
+    }
+
+    /// Leva as configurações para o tema, a sala e a interface.
+    fn aplicar_prefs(&mut self, ui: &App) {
+        let p = &self.prefs;
+        let tema = ui.global::<Theme>();
+        if std::env::var_os("ATALAIA_TEMA").is_none() {
+            tema.set_modo(p.get("tema"));
+        }
+        tema.set_reduzir_movimento(p.liga("reduzir_movimento"));
+        let s = ui.global::<Sessao>();
+        s.set_pulso_ativo(p.liga("pulso"));
+        s.set_captura_ligada(p.liga("captura"));
+        s.set_tempo_extra(p.get("tempo_extra"));
+        self.v.mostrar_janela = p.liga("janela");
+        self.v.captura_ligada = p.liga("captura");
+        if let Some(sala) = &mut self.sala {
+            sala.detectar = atalaia_core::Detectar {
+                usb: p.liga("usb"),
+                maquina_virtual: p.liga("vm"),
+                extensao_ide: p.liga("ide"),
+                colagem: p.liga("colagem"),
+            };
+        }
+    }
+
+    /// Monta as linhas das configurações: a seção atual ou os resultados da busca.
+    /// `recriar` troca o modelo inteiro (outra seção, busca, restaurar); sem ele, as linhas
+    /// são atualizadas no lugar e o foco do teclado fica onde estava.
+    pub fn config_ui(&mut self, ui: &App, recriar: bool) {
+        use config::{SECOES, Tipo};
+        let s = ui.global::<Sessao>();
+        let busca = s.get_config_busca().to_string();
+        let buscando = !busca.trim().is_empty();
+        let secao = s.get_config_secao().clamp(0, SECOES.len() as i32 - 1) as usize;
+        let itens: Vec<&config::Item> = if buscando {
+            config::buscar(&busca, visao::normalizar)
+        } else {
+            config::ITENS.iter().filter(|i| i.secao == secao).collect()
+        };
+        let grupo_de = |it: &config::Item| if buscando { SECOES[it.secao].titulo } else { it.grupo };
+        let com_turma = self.sala.is_some();
+        let linhas: Vec<ConfigItem> = itens
+            .iter()
+            .enumerate()
+            .map(|(i, it)| {
+                let g = grupo_de(it);
+                let primeiro = i == 0 || grupo_de(itens[i - 1]) != g;
+                let ultimo = i + 1 == itens.len() || grupo_de(itens[i + 1]) != g;
+                let precisa_turma = matches!(it.id, "sites" | "programas");
+                let (min, max, passo, unidade) = it.faixa;
+                ConfigItem {
+                    id: it.id.into(),
+                    titulo: it.titulo.into(),
+                    descricao: if precisa_turma && !com_turma { "Abra uma turma para editar a lista.".into() } else { it.descricao.into() },
+                    tipo: it.tipo as i32,
+                    opcoes: ModelRc::new(VecModel::from(it.opcoes.iter().map(|o| SharedString::from(*o)).collect::<Vec<_>>())),
+                    valor: if matches!(it.tipo, Tipo::Interruptor | Tipo::Opcoes | Tipo::Passo) { self.prefs.get(it.id) } else { 0 },
+                    minimo: min,
+                    maximo: max,
+                    passo,
+                    unidade: unidade.into(),
+                    texto: config::texto_info(it).into(),
+                    perigo: it.perigo,
+                    habilitado: !precisa_turma || com_turma,
+                    grupo: if primeiro { g.into() } else { SharedString::new() },
+                    posicao: match (primeiro, ultimo) {
+                        (true, true) => 0,
+                        (true, false) => 1,
+                        (false, false) => 2,
+                        (false, true) => 3,
+                    },
+                }
+            })
+            .collect();
+        if recriar {
+            self.config_itens = Rc::new(VecModel::from(linhas));
+            s.set_config_itens(self.config_itens.clone().into());
+        } else {
+            visao::sincronizar(&self.config_itens, linhas);
+        }
+    }
+
+    fn marcar_visto(&mut self, a: usize) {
+        let Some(sala) = &mut self.sala else { return };
+        if a >= sala.maquinas.len() {
+            return;
+        }
+        if let Some(severidade) = sala.marcar_visto(a) {
+            let nome = sala.aluno_do_assento(a).map(|x| x.nome_curto()).unwrap_or_default();
+            self.feito("check", "Marcado como visto", &nome, Desfazer::Visto { assento: a, severidade });
         }
     }
 
@@ -158,10 +273,15 @@ impl Estado {
     /// Toasts para as ocorrências novas (alerta/crítico) vindas do simulador.
     fn avisar_eventos(&mut self, ids: &[u64]) {
         let Some(sala) = &self.sala else { return };
+        let minimo = match self.prefs.get("avisos") {
+            0 => Severidade::Alerta,
+            1 => Severidade::Critico,
+            _ => return,
+        };
         let novos: Vec<(i32, String, String, String)> = ids
             .iter()
             .filter_map(|id| sala.evento(*id))
-            .filter(|e| e.severidade > Severidade::Info)
+            .filter(|e| e.severidade >= minimo)
             .map(|e| (cod_severidade(e.severidade), e.tipo.icone().to_string(), e.titulo.clone(), e.detalhe.clone()))
             .collect();
         let pular = novos.len().saturating_sub(3);
@@ -171,6 +291,10 @@ impl Estado {
     }
 
     fn redesenhar(&mut self, ui: &App) {
+        if std::mem::take(&mut self.config_pendente) {
+            self.aplicar_prefs(ui);
+            self.config_ui(ui, true);
+        }
         if let Some(sala) = &self.sala {
             atualizar(ui, sala, &mut self.v, &self.m);
         }
@@ -180,9 +304,13 @@ impl Estado {
         let Some(turma) = self.turmas.get(indice) else { return };
         self.sala = Some(Sala::nova(turma.clone()));
         self.v = Visao::nova();
+        if let Some(sala) = &mut self.sala {
+            sala.bloqueio_ativo = self.prefs.liga("bloqueio");
+        }
+        self.aplicar_prefs(ui);
         let s = ui.global::<Sessao>();
         s.set_busca("".into());
-        s.set_filtro_feed(0);
+        s.set_filtro_feed(self.prefs.get("filtro"));
         s.set_modal(0);
         s.set_tela(1);
     }
@@ -199,6 +327,10 @@ impl Estado {
 
     pub fn abrir_modal(&mut self, ui: &App, modal: i32) {
         let s = ui.global::<Sessao>();
+        if modal == 9 {
+            s.set_config_busca("".into());
+            self.config_ui(ui, true);
+        }
         if matches!(modal, 4 | 5 | 6) {
             self.v.msg_unico = None;
             s.set_alvo(if self.v.selecao.is_empty() { 0 } else { 1 });
@@ -244,8 +376,8 @@ fn main() -> Result<(), slint::PlatformError> {
     let s = ui.global::<Sessao>();
 
     match std::env::var("ATALAIA_TEMA").as_deref() {
-        Ok("claro") => ui.global::<Theme>().set_dark(false),
-        Ok("escuro") => ui.global::<Theme>().set_dark(true),
+        Ok("claro") => ui.global::<Theme>().set_modo(0),
+        Ok("escuro") => ui.global::<Theme>().set_modo(1),
         _ => {}
     }
 
@@ -264,7 +396,15 @@ fn main() -> Result<(), slint::PlatformError> {
         toasts: Vec::new(),
         prox_toast: 1,
         desfazer: Vec::new(),
+        // As cenas de captura não leem nem gravam as preferências do usuário.
+        prefs: config::Prefs::carregar(std::env::var_os("ATALAIA_CENA").is_none()),
+        config_itens: Rc::new(VecModel::default()),
+        config_pendente: false,
     }));
+    {
+        let mut e = estado.borrow_mut();
+        e.aplicar_prefs(&ui);
+    }
 
     // ---- janela sem moldura
     {
@@ -365,8 +505,9 @@ fn main() -> Result<(), slint::PlatformError> {
     });
     ligar!(on_mais_tempo, |e, _u| {
         if let Some(sala) = &mut e.sala {
-            sala.adicionar_tempo(10);
-            e.info("clock-plus", "+10 minutos", "Tempo de avaliação estendido");
+            let min = e.prefs.get("tempo_extra");
+            sala.adicionar_tempo(min as u32);
+            e.info("clock-plus", &format!("+{min} minutos"), "Tempo de avaliação estendido");
         }
     });
 
@@ -400,10 +541,8 @@ fn main() -> Result<(), slint::PlatformError> {
 
     // ---- detalhes do aluno
     ligar!(on_marcar_visto, |e, _u| {
-        if let (Some(sala), Some(a)) = (&mut e.sala, e.v.detalhe) {
-            sala.marcar_visto(a);
-            let nome = sala.aluno_do_assento(a).map(|x| x.nome_curto()).unwrap_or_default();
-            e.info("check", "Ocorrência marcada como vista", &nome);
+        if let Some(a) = e.v.detalhe {
+            e.marcar_visto(a);
         }
     });
     ligar!(on_encerrar_processo, |e, _u, pid| {
@@ -419,7 +558,7 @@ fn main() -> Result<(), slint::PlatformError> {
     ligar!(on_capturar_tela, |e, _u| {
         if let (Some(sala), Some(a)) = (&mut e.sala, e.v.detalhe) {
             // Sob demanda e só durante a avaliação (edital, 3.3 b).
-            if !matches!(sala.fase, FaseSessao::EmAndamento | FaseSessao::Pausada) {
+            if !e.prefs.liga("captura") || !matches!(sala.fase, FaseSessao::EmAndamento | FaseSessao::Pausada) {
                 return;
             }
             sala.capturar_tela(a);
@@ -578,6 +717,40 @@ fn main() -> Result<(), slint::PlatformError> {
 
     // ---- toasts
     ligar!(on_dispensar_toast, |e, _u, id| { e.dispensar(id); });
+    // ---- configurações
+    ligar!(on_config_buscar, |e, u, _t| { e.config_ui(&u, true); });
+    ligar!(on_config_ir, |e, u, i| {
+        let s = u.global::<Sessao>();
+        s.set_config_secao(i);
+        s.set_config_busca("".into());
+        e.config_ui(&u, true);
+    });
+    ligar!(on_config_mudar, |e, u, id, valor| {
+        if e.prefs.set(&id, valor) {
+            e.aplicar_prefs(&u);
+        }
+        e.config_ui(&u, false);
+    });
+    ligar!(on_config_acao, |e, u, id| {
+        match id.as_str() {
+            "sites" | "programas" if e.sala.is_some() => {
+                e.abrir_modal(&u, if id == "sites" { 2 } else { 3 });
+            }
+            "sincronizar" => {
+                let n = e.turmas.len();
+                e.info("rotate-ccw", "Turmas sincronizadas", &format!("{n} turmas hoje no SUAP"));
+            }
+            "apagar" => e.info("trash2", "Dados apagados", "Relatórios e capturas removidos deste computador"),
+            "restaurar" => {
+                let antes = e.prefs.clone();
+                e.prefs.restaurar();
+                e.aplicar_prefs(&u);
+                e.config_ui(&u, true);
+                e.feito("rotate-ccw", "Configurações restauradas", "Todas as opções voltaram ao padrão", Desfazer::Config(antes));
+            }
+            _ => {}
+        }
+    });
     ligar!(on_acao_toast, |e, _u, id| { e.desfazer(Some(id)); });
     ligar!(on_desfazer, |e, _u| { e.desfazer(None); });
 
@@ -598,6 +771,13 @@ fn main() -> Result<(), slint::PlatformError> {
             let mut e = estado.borrow_mut();
             let Some(sala) = &mut e.sala else { return };
             let ids = sala.passo();
+            let esgotou = sala.fase == FaseSessao::EmAndamento && sala.restante_seg() <= 0;
+            if esgotou && e.prefs.get("ao_acabar") == 1 {
+                if let Some(sala) = &mut e.sala {
+                    sala.encerrar();
+                }
+                e.info("circle-stop", "Tempo esgotado", "Avaliação encerrada automaticamente");
+            }
             e.avisar_eventos(&ids);
             e.redesenhar(&u);
         });

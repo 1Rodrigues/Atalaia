@@ -1,8 +1,9 @@
-// Barra lateral: turma, sessão (cronômetro) e taxas.
+// Barra lateral: turma, sessão (cronômetro), presença, máquinas e atividade.
 
-import { Theme, Icons, Icon, IconButton, Button, StatusDot, Avatar, Material, Badge, Dica, Foco } from "components.slint";
-import { Sessao, RankData, ViolacaoData } from "estado.slint";
+import { Theme, Icons, Icon, IconButton, Button, StatusDot, Material, Segmented } from "components.slint";
+import { Sessao } from "estado.slint";
 import { Rotulo, Secao, Rolagem, Barra } from "pecas.slint";
+import { LinhaAtividade } from "feed.slint";
 
 component Digitos inherits HorizontalLayout {
     in property <[string]> chars;
@@ -44,130 +45,17 @@ component Contagem inherits VerticalLayout {
     Text { text: root.rotulo; color: Theme.fg-3; font-size: Theme.fs-caption; overflow: elide; }
 }
 
-component LinhaRank inherits Rectangle {
-    in property <RankData> d;
-    callback clicked;
-    height: 36px;
-    border-radius: Theme.r-sm;
-    background: ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
-    animate background { duration: Theme.t-fast; easing: ease-out; }
-    HorizontalLayout {
-        padding-left: 6px;
-        padding-right: 6px;
-        spacing: 9px;
-        VerticalLayout { alignment: center; Avatar { initials: root.d.iniciais; tint: root.d.tint; size: 24px; } }
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 1;
-            Text { text: root.d.nome; color: Theme.fg; font-size: Theme.fs-small; font-weight: 550; overflow: elide; }
-        }
-        VerticalLayout { alignment: center; Badge { text: root.d.n; tint: Theme.fg; } }
-    }
-    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
-    Foco { raio: root.border-radius; ativar => { root.clicked(); } }
-}
-
-component LinhaViolacao inherits VerticalLayout {
-    in property <ViolacaoData> d;
-    spacing: 5px;
-    HorizontalLayout {
-        spacing: 8px;
-        Text { text: root.d.nome; color: Theme.fg; font-size: Theme.fs-small; font-weight: 500; overflow: elide; horizontal-stretch: 1; }
-        Text { text: root.d.n; color: Theme.fg-2; font-size: Theme.fs-small; font-weight: 600; }
-    }
-    Barra { valor: root.d.fracao; tint: Theme.fg-3; height: 3px; }
-}
-
 component Vazio inherits Text {
     color: Theme.fg-3;
     font-size: Theme.fs-small;
     wrap: word-wrap;
 }
 
-component Dado inherits Rectangle {
-    in property <image> icon;
-    in property <string> valor;
-    in property <color> tint: Theme.fg-2;
-    /// O que o número significa (o trilho só mostra ícone e valor).
-    in property <string> dica;
-    height: 50px;
-    border-radius: Theme.r-control;
-    VerticalLayout {
-        alignment: center;
-        spacing: 3px;
-        HorizontalLayout { alignment: center; Icon { source: root.icon; tint: root.tint; width: 18px; height: 18px; } }
-        Text { text: root.valor; color: Theme.fg; font-size: Theme.fs-caption; font-weight: 600; horizontal-alignment: center; }
-    }
-    ta := TouchArea { }
-    Dica { text: root.dica; sobre: ta.has-hover; alvo-w: root.width; alvo-h: root.height; }
-}
-
-/// Versão recolhida: trilho estreito só com ícones e os números essenciais.
-component Trilho inherits Rectangle {
-    callback expandir;
-    private property <color> fase-cor: Sessao.fase == 1 ? Theme.accent : Sessao.fase == 2 ? Theme.warn : Theme.fg-3;
-    VerticalLayout {
-        // topo: o selo da turma fica centrado na altura da barra de ferramentas (52px)
-        padding: 12px;
-        padding-top: 6px;
-        spacing: 12px;
-        Rectangle {
-            height: 40px;
-            border-radius: Theme.r-control;
-            background: Theme.accent;
-            Text {
-                width: min(self.preferred-width, parent.width - 6px);
-                text: Sessao.turma.sigla;
-                color: Theme.fg-on-accent;
-                font-size: Sessao.turma.sigla.character-count > 3 ? 10px : 13px;
-                font-weight: 700;
-                font-family: Theme.font-display;
-                overflow: elide;
-            }
-        }
-        // sessão: ação principal com o progresso logo abaixo (a cor da barra indica a fase)
-        Rectangle {
-            vertical-stretch: 0;
-            border-radius: Theme.concentrico(12px, Theme.r-panel);
-            background: Theme.hover;
-            VerticalLayout {
-                padding-top: 4px;
-                padding-bottom: 9px;
-                spacing: 4px;
-                HorizontalLayout {
-                    alignment: center;
-                    IconButton {
-                        size: 32px;
-                        dica: Sessao.fase == 0 ? "Iniciar avaliação" : Sessao.fase == 1 ? "Pausar" : Sessao.fase == 2 ? "Retomar" : "Ver relatório";
-                        tint: Sessao.fase == 1 ? Theme.fg : Theme.accent;
-                        icon: Sessao.fase == 1 ? Icons.pause : Sessao.fase == 3 ? Icons.file-text : Icons.play;
-                        clicked => {
-                            if Sessao.fase == 0 { Sessao.iniciar(); }
-                            else if Sessao.fase == 1 { Sessao.pausar(); }
-                            else if Sessao.fase == 2 { Sessao.retomar(); }
-                            else { Sessao.abrir-modal(7); }
-                        }
-                    }
-                }
-                HorizontalLayout {
-                    padding-left: 9px;
-                    padding-right: 9px;
-                    Barra { height: 3px; valor: Sessao.progresso; tint: Sessao.tempo-esgotado ? Theme.danger : root.fase-cor; }
-                }
-            }
-        }
-        Dado { icon: Icons.users; dica: "Presença"; valor: Sessao.presentes + "/" + Sessao.total-alunos; }
-        Dado { icon: Icons.monitor; dica: "Máquinas online"; valor: Sessao.maq-online; tint: Theme.ok; }
-        Dado { icon: Icons.triangle-alert; dica: "Máquinas em alerta"; valor: Sessao.maq-alerta; tint: Sessao.maq-alerta > 0 ? Theme.warn : Theme.fg-3; }
-        Dado { icon: Icons.activity; dica: "Alertas a cada 10 min"; valor: Sessao.taxa; }
-        Rectangle { vertical-stretch: 1; }
-        HorizontalLayout { alignment: center; IconButton { icon: Icons.chevron-right; size: 32px; dica: "Expandir barra lateral"; clicked => { root.expandir(); } } }
-    }
-}
-
 component Conteudo inherits Rectangle {
-    callback recolher;
     private property <bool> confirmar: false;
+    // O menu Avaliação pede o encerramento: a confirmação acontece aqui, no botão.
+    private property <int> pedido: Sessao.pedir-encerrar;
+    changed pedido => { if Sessao.fase == 1 || Sessao.fase == 2 { self.confirmar = true; } }
     private property <color> fase-cor: Sessao.fase == 1 ? Theme.accent : Sessao.fase == 2 ? Theme.warn : Theme.fg-3;
     Timer {
         interval: 4s;
@@ -274,7 +162,7 @@ component Conteudo inherits Rectangle {
                         }
                         Button {
                             horizontal-stretch: 1;
-                            text: "+10 min";
+                            text: "+" + Sessao.tempo-extra + " min";
                             icon: Icons.clock-plus;
                             has-icon: true;
                             clicked => { Sessao.mais-tempo(); }
@@ -304,117 +192,78 @@ component Conteudo inherits Rectangle {
             }
         }
 
-        // ---- taxas
-        Rolagem {
-            vertical-stretch: 1;
-            content-height: taxas.preferred-height;
-            taxas := VerticalLayout {
-                padding-left: 4px;
-                padding-right: 10px;
-                spacing: 10px;
-                alignment: start;
-
-                Secao {
-                    titulo: "Presença";
-                    detalhe: Sessao.presentes + "/" + Sessao.total-alunos;
-                    Barra { valor: Sessao.total-alunos > 0 ? Sessao.presentes / Sessao.total-alunos : 0; }
-                }
-
-                Secao {
-                    titulo: "Máquinas";
-                    HorizontalLayout {
-                        spacing: 8px;
-                        Contagem { valor: Sessao.maq-online; rotulo: "Online"; tint: Theme.ok; }
-                        Contagem { valor: Sessao.maq-alerta; rotulo: "Em alerta"; tint: Sessao.maq-alerta > 0 ? Theme.warn : Theme.fg-3; }
-                        Contagem { valor: Sessao.maq-desconectadas; rotulo: "Sem conexão"; tint: Sessao.maq-desconectadas > 0 ? Theme.danger : Theme.fg-3; }
-                    }
-                }
-
-                Secao {
-                    titulo: "Taxa de alertas";
-                    HorizontalLayout {
-                        spacing: 12px;
-                        VerticalLayout {
-                            alignment: end;
-                            Text {
-                                text: Sessao.taxa;
-                                color: Theme.fg;
-                                font-size: 24px;
-                                font-weight: 650;
-                                letter-spacing: -0.6px;
-                                font-family: Theme.font-display;
-                            }
-                            Text { text: "a cada 10 min"; color: Theme.fg-3; font-size: Theme.fs-caption; }
-                        }
-                        HorizontalLayout {
-                            horizontal-stretch: 1;
-                            height: 40px;
-                            spacing: 2px;
-                            for v[i] in Sessao.spark: Rectangle {
-                                horizontal-stretch: 1;
-                                Rectangle {
-                                    x: 0;
-                                    width: parent.width;
-                                    height: max(3px, parent.height * v);
-                                    y: parent.height - self.height;
-                                    border-radius: 1.5px;
-                                    background: v <= 0 ? Theme.surface-3 : i == Sessao.spark.length - 1 ? Theme.warn : Theme.fg-3;
-                                    animate height { duration: 300ms; easing: spring(0); }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Secao {
-                    titulo: "Mais ocorrências";
-                    if Sessao.ranking.length == 0: Vazio { text: "Nenhuma ocorrência até agora."; }
-                    VerticalLayout {
-                        spacing: 0;
-                        for r in Sessao.ranking: LinhaRank {
-                            d: r;
-                            clicked => { Sessao.abrir-detalhes(r.assento); }
-                        }
-                    }
-                }
-
-                Secao {
-                    titulo: "Violações mais comuns";
-                    if Sessao.violacoes.length == 0: Vazio { text: "Os tipos mais frequentes aparecem aqui."; }
-                    for v in Sessao.violacoes: LinhaViolacao { d: v; }
-                }
+        // ---- turma agora
+        Secao {
+            titulo: "Presença";
+            detalhe: Sessao.presentes + "/" + Sessao.total-alunos;
+            Barra { valor: Sessao.total-alunos > 0 ? Sessao.presentes / Sessao.total-alunos : 0; }
+        }
+        Secao {
+            titulo: "Máquinas";
+            HorizontalLayout {
+                spacing: 8px;
+                Contagem { valor: Sessao.maq-online; rotulo: "Online"; tint: Theme.ok; }
+                Contagem { valor: Sessao.maq-alerta; rotulo: "Em alerta"; tint: Sessao.maq-alerta > 0 ? Theme.warn : Theme.fg-3; }
+                Contagem { valor: Sessao.maq-desconectadas; rotulo: "Sem conexão"; tint: Sessao.maq-desconectadas > 0 ? Theme.danger : Theme.fg-3; }
             }
         }
 
-        // ---- rodapé
-        HorizontalLayout {
-            alignment: end;
-            padding-right: 2px;
-            IconButton { icon: Icons.chevron-left; size: 30px; dica: "Recolher barra lateral"; clicked => { root.recolher(); } }
+        // ---- atividade: o registro de tudo, ocupando o resto da barra
+        VerticalLayout {
+            vertical-stretch: 1;
+            spacing: 4px;
+            HorizontalLayout {
+                height: 28px;
+                padding-left: 4px;
+                spacing: 8px;
+                Rotulo { text: "Atividade"; vertical-alignment: center; horizontal-stretch: 1; }
+                VerticalLayout {
+                    alignment: center;
+                    Segmented {
+                        width: 128px;
+                        height: 28px;
+                        options: ["Tudo", "Alertas"];
+                        selected <=> Sessao.filtro-feed;
+                        changed(i) => { Sessao.filtro-feed-mudou(i); }
+                    }
+                }
+            }
+            if Sessao.eventos.length > 0: rol := Rolagem {
+                vertical-stretch: 1;
+                content-height: lista.preferred-height + 4px;
+                lista := VerticalLayout {
+                    width: rol.width - 6px;
+                    alignment: start;
+                    spacing: 0;
+                    for e in Sessao.eventos: LinhaAtividade {
+                        d: e;
+                        clicked => { Sessao.abrir-detalhes(e.assento); }
+                    }
+                    if Sessao.total-eventos > Sessao.eventos.length: Text {
+                        height: 34px;
+                        text: "Mostrando as " + Sessao.eventos.length + " mais recentes de " + Sessao.total-eventos;
+                        color: Theme.fg-3;
+                        font-size: Theme.fs-caption;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+            if Sessao.eventos.length == 0: VerticalLayout {
+                vertical-stretch: 1;
+                padding: 6px;
+                alignment: start;
+                Vazio {
+                    text: Sessao.fase == 0 ? "Tudo o que acontecer nas máquinas aparece aqui quando a avaliação começar."
+                        : Sessao.filtro-feed == 1 ? "Nenhum alerta até agora." : "Nada registrado ainda.";
+                }
+            }
         }
     }
 }
 
+/// Barra lateral: turma, sessão, presença, máquinas e a atividade ao vivo.
 export component Sidebar inherits Material {
-    in property <bool> recolhido: false;
-    callback alternar;
     clip: true;
-    private property <float> p: recolhido ? 1 : 0;
-    animate p { duration: Theme.t-base; easing: ease-out-quart; }
-    if root.p < 0.99: Conteudo {
-        x: 0;
-        y: 0;
-        width: 272px;
-        height: root.height;
-        opacity: 1 - root.p;
-        recolher => { root.alternar(); }
-    }
-    if root.p > 0.01: Trilho {
-        x: 0;
-        y: 0;
-        width: 64px;
-        height: root.height;
-        opacity: root.p;
-        expandir => { root.alternar(); }
-    }
+    Conteudo { }
 }

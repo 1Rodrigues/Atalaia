@@ -1,0 +1,314 @@
+//! Configurações do painel: o catálogo (seções e opções), a busca e as preferências salvas.
+//!
+//! As preferências ficam num arquivo `chave=valor` na pasta de configuração do usuário
+//! (`%APPDATA%\Atalaia` no Windows, `~/.config/atalaia` nos demais). É o único arquivo
+//! que o protótipo grava.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use atalaia_core::suap;
+
+pub struct Secao {
+    pub titulo: &'static str,
+    pub descricao: &'static str,
+}
+
+pub const SECOES: [Secao; 8] = [
+    Secao { titulo: "Aparência", descricao: "Tema e comportamento visual do painel." },
+    Secao { titulo: "Avaliação", descricao: "Padrões usados ao abrir uma turma." },
+    Secao { titulo: "Alertas", descricao: "Como o painel avisa sobre as ocorrências." },
+    Secao { titulo: "Monitoramento", descricao: "O que o agente observa nas máquinas. Colete só o necessário." },
+    Secao { titulo: "Privacidade e dados", descricao: "Onde os dados ficam e por quanto tempo." },
+    Secao { titulo: "Conta e SUAP", descricao: "Sua conta e a conexão com o SUAP." },
+    Secao { titulo: "Atalhos de teclado", descricao: "Tudo no painel funciona pelo teclado." },
+    Secao { titulo: "Sobre", descricao: "Versão e créditos do Atalaia." },
+];
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Tipo {
+    Interruptor = 0,
+    Opcoes = 1,
+    Passo = 2,
+    Info = 3,
+    Acao = 4,
+    Atalho = 5,
+}
+
+pub struct Item {
+    pub id: &'static str,
+    pub secao: usize,
+    pub grupo: &'static str,
+    pub titulo: &'static str,
+    pub descricao: &'static str,
+    pub tipo: Tipo,
+    /// Opções do seletor, ou as teclas do atalho.
+    pub opcoes: &'static [&'static str],
+    pub padrao: i32,
+    /// Passo: (mínimo, máximo, incremento, unidade).
+    pub faixa: (i32, i32, i32, &'static str),
+    /// Rótulo do botão (ação) ou valor fixo (info).
+    pub texto: &'static str,
+    pub perigo: bool,
+    /// Sinônimos para a busca.
+    pub palavras: &'static str,
+}
+
+const BASE: Item = Item {
+    id: "",
+    secao: 0,
+    grupo: "",
+    titulo: "",
+    descricao: "",
+    tipo: Tipo::Info,
+    opcoes: &[],
+    padrao: 0,
+    faixa: (0, 0, 0, ""),
+    texto: "",
+    perigo: false,
+    palavras: "",
+};
+
+const fn liga(id: &'static str, secao: usize, grupo: &'static str, titulo: &'static str, descricao: &'static str, padrao: bool, palavras: &'static str) -> Item {
+    Item { id, secao, grupo, titulo, descricao, tipo: Tipo::Interruptor, padrao: padrao as i32, palavras, ..BASE }
+}
+
+const fn opcoes(id: &'static str, secao: usize, grupo: &'static str, titulo: &'static str, descricao: &'static str, opcoes: &'static [&'static str], padrao: i32, palavras: &'static str) -> Item {
+    Item { id, secao, grupo, titulo, descricao, tipo: Tipo::Opcoes, opcoes, padrao, palavras, ..BASE }
+}
+
+const fn info(id: &'static str, secao: usize, grupo: &'static str, titulo: &'static str, texto: &'static str) -> Item {
+    Item { id, secao, grupo, titulo, texto, ..BASE }
+}
+
+const fn acao(id: &'static str, secao: usize, grupo: &'static str, titulo: &'static str, descricao: &'static str, texto: &'static str, perigo: bool, palavras: &'static str) -> Item {
+    Item { id, secao, grupo, titulo, descricao, tipo: Tipo::Acao, texto, perigo, palavras, ..BASE }
+}
+
+const fn atalho(id: &'static str, grupo: &'static str, titulo: &'static str, teclas: &'static [&'static str]) -> Item {
+    Item { id, secao: 6, grupo, titulo, tipo: Tipo::Atalho, opcoes: teclas, palavras: "tecla teclado", ..BASE }
+}
+
+pub const ITENS: &[Item] = &[
+    // ---- aparência
+    opcoes("tema", 0, "Geral", "Tema", "O claro é o padrão, pensado para laboratórios bem iluminados.", &["Claro", "Escuro", "Sistema"], 0, "cor modo escuro claro noturno dark light"),
+    liga("reduzir_movimento", 0, "Geral", "Reduzir animações", "Troca as transições por mudanças imediatas.", false, "movimento animacao acessibilidade"),
+    liga("pulso", 0, "Grade", "Destacar quando um status piora", "O cartão do aluno pulsa uma vez ao entrar em alerta ou crítico.", true, "pulso anel animacao cartao"),
+    // ---- avaliação
+    Item {
+        id: "tempo_extra",
+        secao: 1,
+        grupo: "Tempo",
+        titulo: "Tempo extra por clique",
+        descricao: "Quanto o botão de mais tempo acrescenta à avaliação.",
+        tipo: Tipo::Passo,
+        padrao: 10,
+        faixa: (5, 30, 5, "min"),
+        palavras: "minutos acrescentar estender prorrogar",
+        ..BASE
+    },
+    opcoes("ao_acabar", 1, "Tempo", "Quando o tempo acabar", "Avisar mantém a avaliação aberta até você encerrar.", &["Avisar", "Encerrar"], 0, "fim termino encerrar automatico"),
+    liga("bloqueio", 1, "Bloqueio", "Bloquear o que estiver fora das listas", "Desligado, as tentativas só ficam registradas. Vale a partir da próxima turma aberta.", true, "bloquear site programa"),
+    acao("sites", 1, "Listas", "Sites permitidos", "Domínios que os alunos podem acessar durante a avaliação.", "Editar", false, "dominio url navegador lista"),
+    acao("programas", 1, "Listas", "Programas bloqueados", "Programas fechados assim que abrem.", "Editar", false, "aplicativo processo lista"),
+    // ---- alertas
+    opcoes("avisos", 2, "Avisos", "Mostrar avisos na tela para", "\"Alertas\" inclui as ocorrências críticas.", &["Alertas", "Só críticas", "Nenhum"], 0, "toast notificacao aviso popup"),
+    opcoes("duracao_avisos", 2, "Avisos", "Tempo dos avisos na tela", "Os avisos param de contar enquanto o cursor está sobre eles.", &["Curto", "Normal", "Longo"], 1, "toast duracao notificacao"),
+    opcoes("filtro", 2, "Ocorrências", "Filtro inicial da atividade", "Como a lista de atividade abre em cada turma.", &["Tudo", "Alertas"], 0, "feed atividade lista filtro"),
+    // ---- monitoramento
+    liga("janela", 3, "Na grade", "Título da janela em primeiro plano", "Aparece acima do nome do aluno. É o máximo que o painel mostra da máquina sem uma captura.", true, "janela programa titulo grade privacidade"),
+    liga("captura", 3, "Tela do aluno", "Captura de tela sob demanda", "Só quando você pede, nos detalhes do aluno, e só durante a avaliação.", true, "screenshot captura tela imagem privacidade"),
+    liga("usb", 3, "Detecções", "Pendrives e dispositivos USB", "Registra quando um dispositivo de armazenamento é conectado.", true, "pendrive usb dispositivo"),
+    liga("vm", 3, "Detecções", "Máquinas virtuais", "VirtualBox, VMware e semelhantes.", true, "virtualbox vmware maquina virtual"),
+    liga("ide", 3, "Detecções", "Extensões de IA na IDE", "Copilot, Codeium, Tabnine e semelhantes.", true, "copilot extensao inteligencia artificial vscode"),
+    liga("colagem", 3, "Detecções", "Texto colado no editor", "Registra só a quantidade de linhas, nunca o conteúdo.", true, "colar area de transferencia clipboard"),
+    // ---- privacidade e dados
+    opcoes("retencao", 4, "Relatórios", "Guardar relatórios por", "Depois disso, eles são apagados deste computador.", &["30 dias", "90 dias", "1 ano"], 1, "lgpd retencao prazo apagar"),
+    liga("rel_capturas", 4, "Relatórios", "Incluir capturas de tela no relatório", "Desligado, o relatório cita a captura sem a imagem.", false, "relatorio captura imagem"),
+    liga("rel_matricula", 4, "Relatórios", "Identificar alunos só pela matrícula", "Para compartilhar o relatório sem expor nomes.", false, "anonimo nome lgpd relatorio"),
+    info("local", 4, "Dados", "Onde ficam os dados", "Só neste computador"),
+    acao("apagar", 4, "Dados", "Apagar dados deste computador", "Remove relatórios e capturas guardados. Não dá para desfazer.", "Apagar", true, "excluir limpar lgpd"),
+    // ---- conta e SUAP
+    info("professor", 5, "Conta", "Professor", ""),
+    info("campus", 5, "Conta", "Campus", "Pau dos Ferros"),
+    info("suap", 5, "SUAP", "Conexão", "Conectado"),
+    acao("sincronizar", 5, "SUAP", "Turmas de hoje", "Busca de novo as turmas e os alunos no SUAP.", "Sincronizar", false, "atualizar turmas suap"),
+    // ---- atalhos
+    atalho("at_busca", "Painel", "Buscar aluno, PC ou matrícula", &["Ctrl", "F"]),
+    atalho("at_desfazer", "Painel", "Desfazer a última ação", &["Ctrl", "Z"]),
+    atalho("at_esc", "Painel", "Fechar ou voltar um passo", &["Esc"]),
+    atalho("at_config", "Painel", "Abrir as configurações", &["Ctrl", ","]),
+    atalho("at_menus", "Painel", "Abrir os menus", &["F10"]),
+    atalho("at_demo", "Painel", "Painel de demonstração", &["Ctrl", "Shift", "D"]),
+    atalho("at_detalhes", "Grade", "Abrir os detalhes do aluno", &["Enter"]),
+    atalho("at_selecao", "Grade", "Selecionar vários alunos", &["Ctrl", "Clique"]),
+    atalho("at_navegar", "Grade", "Ir para o próximo controle", &["Tab"]),
+    // ---- sobre
+    info("versao", 7, "Atalaia", "Versão", "0.1.0 · protótipo"),
+    info("edital", 7, "Atalaia", "Desafio", "I Desafio NADIC · IFRN"),
+    info("fonte", 7, "Créditos", "Fonte", "Open Sans (OFL 1.1)"),
+    info("icones", 7, "Créditos", "Ícones", "Phosphor (MIT)"),
+    acao("restaurar", 7, "Configurações", "Restaurar padrões", "Volta todas as opções ao padrão. Dá para desfazer.", "Restaurar", false, "resetar padrao redefinir"),
+];
+
+pub fn item(id: &str) -> Option<&'static Item> {
+    ITENS.iter().find(|i| i.id == id)
+}
+
+/// Valor fixo mostrado por um item informativo.
+pub fn texto_info(it: &Item) -> String {
+    match it.id {
+        "professor" => suap::PROFESSOR.to_string(),
+        _ => it.texto.to_string(),
+    }
+}
+
+/// Itens que batem com a busca (todas as palavras, sem acento), na ordem do catálogo.
+pub fn buscar(consulta: &str, normalizar: impl Fn(&str) -> String) -> Vec<&'static Item> {
+    let termos: Vec<String> = normalizar(consulta).split_whitespace().map(String::from).collect();
+    if termos.is_empty() {
+        return Vec::new();
+    }
+    ITENS
+        .iter()
+        .filter(|it| {
+            let alvo = normalizar(&format!(
+                "{} {} {} {} {} {} {}",
+                it.titulo,
+                it.descricao,
+                SECOES[it.secao].titulo,
+                SECOES[it.secao].descricao,
+                it.grupo,
+                it.palavras,
+                it.opcoes.join(" ")
+            ));
+            termos.iter().all(|t| alvo.contains(t.as_str()))
+        })
+        .collect()
+}
+
+#[derive(Clone)]
+pub struct Prefs {
+    valores: HashMap<&'static str, i32>,
+    arquivo: Option<PathBuf>,
+}
+
+impl Prefs {
+    /// Lê as preferências salvas. Sem `persistir` (cenas de captura), usa só os padrões.
+    pub fn carregar(persistir: bool) -> Self {
+        let mut p = Prefs { valores: HashMap::new(), arquivo: if persistir { arquivo() } else { None } };
+        if let Some(texto) = p.arquivo.as_ref().and_then(|a| std::fs::read_to_string(a).ok()) {
+            for linha in texto.lines() {
+                let Some((chave, valor)) = linha.split_once('=') else { continue };
+                if let (Some(it), Ok(v)) = (item(chave.trim()), valor.trim().parse::<i32>()) {
+                    p.valores.insert(it.id, v);
+                }
+            }
+        }
+        p
+    }
+
+    pub fn get(&self, id: &str) -> i32 {
+        let Some(it) = item(id) else { return 0 };
+        let v = self.valores.get(it.id).copied().unwrap_or(it.padrao);
+        valido(it, v).unwrap_or(it.padrao)
+    }
+
+    pub fn liga(&self, id: &str) -> bool {
+        self.get(id) != 0
+    }
+
+    pub fn set(&mut self, id: &str, v: i32) -> bool {
+        let Some(it) = item(id) else { return false };
+        let Some(v) = valido(it, v) else { return false };
+        if self.get(id) == v {
+            return false;
+        }
+        self.valores.insert(it.id, v);
+        self.salvar();
+        true
+    }
+
+    pub fn restaurar(&mut self) {
+        self.valores.clear();
+        self.salvar();
+    }
+
+    pub fn substituir(&mut self, outro: &Prefs) {
+        self.valores = outro.valores.clone();
+        self.salvar();
+    }
+
+    fn salvar(&self) {
+        let Some(a) = &self.arquivo else { return };
+        let mut chaves: Vec<_> = self.valores.iter().collect();
+        chaves.sort();
+        let texto: String = chaves.iter().map(|(k, v)| format!("{k}={v}\n")).collect();
+        if let Some(pasta) = a.parent() {
+            let _ = std::fs::create_dir_all(pasta);
+        }
+        let _ = std::fs::write(a, texto);
+    }
+}
+
+fn valido(it: &Item, v: i32) -> Option<i32> {
+    match it.tipo {
+        Tipo::Interruptor => (v == 0 || v == 1).then_some(v),
+        Tipo::Opcoes => (0..it.opcoes.len() as i32).contains(&v).then_some(v),
+        Tipo::Passo => {
+            let (min, max, passo, _) = it.faixa;
+            (v >= min && v <= max && (v - min) % passo == 0).then_some(v)
+        }
+        _ => None,
+    }
+}
+
+fn arquivo() -> Option<PathBuf> {
+    let pasta = if cfg!(windows) {
+        PathBuf::from(std::env::var_os("APPDATA")?).join("Atalaia")
+    } else {
+        let base = std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?;
+        base.join("atalaia")
+    };
+    Some(pasta.join("preferencias.ini"))
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    fn n(s: &str) -> String {
+        s.to_lowercase()
+    }
+
+    #[test]
+    fn ids_unicos_e_padroes_validos() {
+        for (i, a) in ITENS.iter().enumerate() {
+            assert!(ITENS[i + 1..].iter().all(|b| b.id != a.id), "id repetido: {}", a.id);
+            if matches!(a.tipo, Tipo::Interruptor | Tipo::Opcoes | Tipo::Passo) {
+                assert_eq!(valido(a, a.padrao), Some(a.padrao), "padrão inválido: {}", a.id);
+            }
+        }
+    }
+
+    #[test]
+    fn busca_por_todas_as_palavras() {
+        assert!(buscar("tema", n).iter().any(|i| i.id == "tema"));
+        assert!(buscar("escuro", n).iter().any(|i| i.id == "tema"));
+        let r = buscar("captura relatorio", n);
+        assert!(r.iter().any(|i| i.id == "rel_capturas"));
+        assert!(!r.iter().any(|i| i.id == "captura"));
+        assert!(buscar("   ", n).is_empty());
+    }
+
+    #[test]
+    fn valores_fora_da_faixa_sao_recusados() {
+        let mut p = Prefs { valores: HashMap::new(), arquivo: None };
+        assert!(!p.set("tempo_extra", 7));
+        assert!(!p.set("tema", 9));
+        assert!(p.set("tema", 1));
+        assert_eq!(p.get("tema"), 1);
+    }
+}

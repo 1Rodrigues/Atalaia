@@ -1,7 +1,8 @@
-// Feed ao vivo de ocorrências.
+// Linhas de ocorrências: o registro "Atividade" da barra lateral e a linha do tempo
+// dos detalhes do aluno.
 
-import { Theme, Severity, Icons, Icon, IconButton, Segmented, Panel, Badge, Foco } from "components.slint";
-import { Sessao, EventoData } from "estado.slint";
+import { Theme, Severity, Icons, Icon, Foco } from "components.slint";
+import { EventoData } from "estado.slint";
 import { Rolagem, IconeCaixa } from "pecas.slint";
 
 export component LinhaEvento inherits Rectangle {
@@ -77,126 +78,49 @@ export component ListaEventos inherits Rolagem {
     }
 }
 
-component FeedCheio inherits Rectangle {
-    callback recolher;
-    VerticalLayout {
-        padding: 12px;
-        padding-right: 6px;
-        spacing: 10px;
-        HorizontalLayout {
-            padding-left: 6px;
-            padding-right: 6px;
-            spacing: 8px;
-            height: 26px;
-            VerticalLayout { alignment: center; Icon { source: Icons.activity; width: 15px; height: 15px; tint: Theme.fg-2; } }
-            Text {
-                text: "Ocorrências";
-                color: Theme.fg;
-                font-size: Theme.fs-title;
-                font-weight: 650;
-                letter-spacing: -0.2px;
-                vertical-alignment: center;
-                horizontal-stretch: 1;
-            }
-            if Sessao.total-eventos > 0: VerticalLayout {
-                alignment: center;
-                Badge { text: Sessao.total-eventos; }
-            }
-            VerticalLayout { alignment: center; IconButton { icon: Icons.chevron-right; size: 26px; dica: "Recolher ocorrências"; clicked => { root.recolher(); } } }
+/// Uma linha do registro: hora, ícone na cor da severidade e o que aconteceu.
+export component LinhaAtividade inherits Rectangle {
+    in property <EventoData> d;
+    private property <bool> clicavel: d.assento >= 0;
+    callback clicked;
+    height: 30px;
+    border-radius: Theme.r-sm;
+    background: !clicavel ? transparent : ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
+    animate background { duration: Theme.t-fast; easing: ease-out; }
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 8px;
+        spacing: 8px;
+        Text {
+            width: 32px;
+            text: root.d.hora-curta;
+            color: Theme.fg-3;
+            font-size: Theme.fs-caption;
+            vertical-alignment: center;
         }
-        HorizontalLayout {
-            padding-right: 6px;
-            Segmented {
-                options: ["Todas", "Alertas", "Críticas"];
-                selected <=> Sessao.filtro-feed;
-                changed(i) => { Sessao.filtro-feed-mudou(i); }
-            }
-        }
-        if Sessao.eventos.length > 0: ListaEventos {
-            vertical-stretch: 1;
-            itens: Sessao.eventos;
-            total: Sessao.total-eventos;
-            escolhido(a) => { Sessao.abrir-detalhes(a); }
-        }
-        if Sessao.eventos.length == 0: VerticalLayout {
-            vertical-stretch: 1;
-            alignment: center;
-            spacing: 10px;
-            padding: 20px;
-            HorizontalLayout {
-                alignment: center;
-                IconeCaixa { icon: Icons.shield-check; size: 44px; tint: Theme.fg-3; }
-            }
-            Text {
-                text: Sessao.total-eventos == 0 ? "Nada por aqui ainda" : "Nenhuma ocorrência neste filtro";
-                color: Theme.fg-2;
-                font-size: Theme.fs-body;
-                font-weight: 600;
-                horizontal-alignment: center;
-            }
-            Text {
-                text: Sessao.fase == 0 ? "Inicie a avaliação para acompanhar as ocorrências ao vivo." : "As ocorrências aparecem aqui em tempo real.";
-                color: Theme.fg-3;
-                font-size: Theme.fs-small;
-                horizontal-alignment: center;
-                wrap: word-wrap;
-            }
-        }
-    }
-}
-
-component TrilhoFeed inherits Rectangle {
-    callback expandir;
-    VerticalLayout {
-        // topo: a seta fica na linha do cabeçalho da grade (36px)
-        padding: 12px;
-        padding-top: 4px;
-        spacing: 10px;
-        alignment: start;
-        HorizontalLayout { alignment: center; IconButton { icon: Icons.chevron-left; size: 32px; dica: "Expandir ocorrências"; clicked => { root.expandir(); } } }
-        // ícone do painel e total juntos, como um só rótulo
         VerticalLayout {
-            spacing: 5px;
-            padding-bottom: 2px;
-            HorizontalLayout { alignment: center; Icon { source: Icons.activity; width: 16px; height: 16px; tint: Theme.fg-2; } }
-            if Sessao.total-eventos > 0: HorizontalLayout { alignment: center; Badge { text: Sessao.total-eventos; } }
-        }
-        for e[i] in Sessao.eventos: Rectangle {
-            visible: i < 8;
-            height: i < 8 ? 36px : 0px;
-            border-radius: Theme.r-control;
-            background: ta.has-hover && e.assento >= 0 ? Theme.hover : transparent;
-            animate background { duration: Theme.t-fast; easing: ease-out; }
-            HorizontalLayout { alignment: center; IconeCaixa { icon: Icons.by-name(e.icone); tint: Severity.on(e.severidade); fill: Severity.fill(e.severidade); } }
-            ta := TouchArea {
-                enabled: e.assento >= 0;
-                mouse-cursor: e.assento >= 0 ? pointer : default;
-                clicked => { Sessao.abrir-detalhes(e.assento); }
+            alignment: center;
+            Icon {
+                source: Icons.by-name(root.d.icone);
+                width: 14px;
+                height: 14px;
+                tint: root.d.severidade == 0 ? Theme.fg-3 : Severity.color(root.d.severidade);
             }
         }
+        Text {
+            text: root.d.titulo;
+            color: root.d.severidade > 0 ? Theme.fg : Theme.fg-2;
+            font-size: Theme.fs-small;
+            font-weight: root.d.severidade > 0 ? 600 : 400;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
     }
-}
-
-export component Feed inherits Panel {
-    in property <bool> recolhido: false;
-    callback alternar;
-    clip: true;
-    private property <float> p: recolhido ? 1 : 0;
-    animate p { duration: Theme.t-base; easing: ease-out-quart; }
-    if root.p < 0.99: FeedCheio {
-        x: root.width - 308px;
-        y: 0;
-        width: 308px;
-        height: root.height;
-        opacity: 1 - root.p;
-        recolher => { root.alternar(); }
+    ta := TouchArea {
+        enabled: root.clicavel;
+        mouse-cursor: root.clicavel ? pointer : default;
+        clicked => { root.clicked(); }
     }
-    if root.p > 0.01: TrilhoFeed {
-        x: 0;
-        y: 0;
-        width: 64px;
-        height: root.height;
-        opacity: root.p;
-        expandir => { root.alternar(); }
-    }
+    Foco { enabled: root.clicavel; raio: root.border-radius; ativar => { root.clicked(); } }
 }

@@ -7,4 +7,4 @@ pub mod sala;
 pub mod suap;
 
 pub use model::*;
-pub use sala::{Demo, Sala};
+pub use sala::{Demo, Detectar, Sala};

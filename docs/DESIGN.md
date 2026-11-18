@@ -29,7 +29,8 @@ dos Institutos Federais.
 - **Status:** verde (normal), âmbar (alerta), vermelho (crítico), cinza (livre, desconectada,
   desligada). Severidade "info" é neutra, para os alertas saltarem.
 - **Seleção:** cartão verde sólido com conteúdo branco. Sem contorno e sem fundo claro esverdeado.
-- **Dois temas, claro e escuro:** toda tela é conferida nos dois.
+- **Dois temas, claro e escuro:** toda tela é conferida nos dois. O claro é o padrão; o
+  professor pode trocar para escuro ou seguir o sistema nas configurações.
 
 ## Superfícies e forma
 
@@ -69,10 +70,24 @@ dos Institutos Federais.
 - **Alvo mínimo de 32 px**, mesmo quando o desenho é menor.
 - **Botão só de ícone tem dica** (`Dica`), que aparece depois de um instante com o ponteiro em cima.
 - **Atalhos:** Esc fecha o modal ou volta um passo (limpa a busca); Ctrl+F vai para a busca;
+  Ctrl+, abre as configurações; F10 abre os menus;
   Ctrl+Z desfaz; Enter no assento abre os detalhes; Ctrl+Enter ou Ctrl+clique seleciona.
 - **Desfazer em vez de perguntar:** ações reversíveis (remover site, limpar seleção) acontecem na
   hora e oferecem "Desfazer" no toast. Confirmação só para o que não volta atrás, como encerrar
   a avaliação.
+- **Uma informação, um lugar:** quem está em alerta aparece no próprio cartão da grade (status em
+  palavra e cor) e é revisado nos detalhes do aluno; a "Atividade" da barra lateral é o registro
+  compacto de tudo (hora, ícone na cor da severidade e uma linha de texto). Nenhum painel repete
+  o que outro já mostra.
+- **Comandos nos menus da barra de título** (Avaliação, Alunos, Ajuda), como num app de desktop:
+  cada item diz o que faz, mostra o atalho quando há um, e itens indisponíveis aparecem apagados
+  em vez de sumir. Itens que abrem uma janela terminam em "…". F10 abre os menus pelo teclado.
+- **Encerrar pelo menu também confirma:** o menu leva ao botão da barra lateral já pedindo a
+  confirmação, em vez de abrir outra janela.
+- **Configurações valem na hora:** sem botão "Salvar". "Restaurar padrões" oferece "Desfazer";
+  só o que não volta atrás (apagar dados) pede um segundo clique para confirmar.
+- **Busca em toda lista longa:** as configurações abrem com o cursor na busca, que aceita
+  sinônimos ("escuro" encontra "Tema") e ignora acentos.
 - **Estados vazios ensinam:** dizem o que falta e como resolver ("Nenhum aluno encontrado ·
   Esc limpa a busca").
 - **Aceitar entrada bagunçada:** a matrícula pode vir com espaços, pontos ou traços; os domínios
