@@ -1,7 +1,10 @@
-// Tokens de design do Atalaia. Tema segue o sistema; escuro desenhado primeiro.
-// Movimento: springs no modelo da Apple (bounce + duração). Padrão sem bounce.
+// Tokens de design do Atalaia, alinhados à identidade visual do IFRN (docs/DESIGN.md).
 
 import { Palette } from "std-widgets.slint";
+import "fonts/OpenSans-Regular.ttf";
+import "fonts/OpenSans-SemiBold.ttf";
+import "fonts/OpenSans-Bold.ttf";
+import "fonts/OpenSans-ExtraBold.ttf";
 
 export global Theme {
     in-out property <bool> dark: Palette.color-scheme != ColorScheme.light;
@@ -18,43 +21,58 @@ export global Theme {
     out property <color> hover: dark ? #ffffff0d : #0000000a;
     out property <color> pressed: dark ? #ffffff14 : #00000012;
     out property <color> hairline: dark ? #ffffff0f : #0000000d;
+    /// Divisor entre áreas encaixadas (barra lateral, ferramentas, feed).
+    out property <color> divisor: dark ? #ffffff14 : #00000017;
     out property <color> scrim: dark ? #00000099 : #0000004d;
 
     // Texto
-    out property <color> fg: dark ? #f3f4f6 : #111214;
+    out property <color> fg: dark ? #f3f4f6 : #1d1d1b;
     out property <color> fg-2: dark ? #a4a7ae : #5a5e66;
     out property <color> fg-3: dark ? #6b6e76 : #8d9098;
     out property <color> fg-on-accent: #ffffff;
 
-    // Destaque verde IFRN
-    out property <color> accent: dark ? #3bb54f : #2f9e41;
-    out property <color> accent-hover: dark ? #46c35a : #2a8f3b;
-    out property <color> accent-soft: dark ? #3bb54f24 : #2f9e411a;
+    // Cores institucionais do IFRN (valores oficiais).
+    out property <color> ifrn-verde: #2f9e41;
+    out property <color> ifrn-verde-escuro: #237a32;
+    out property <color> ifrn-vermelho: #cd191e;
+    /// Colunas institucionais (verde chapado nos dois temas).
+    out property <color> faixa: dark ? #1f6b2b : #2f9e41;
+
+    // Destaque: verde IFRN
+    out property <color> accent: #2f9e41;
+    out property <color> accent-hover: #2a8f3b;
+    /// Verde para texto sobre a superfície (no escuro, mais claro para ler bem).
+    out property <color> accent-text: dark ? #52c062 : #2f9e41;
 
     // Status
     out property <color> ok: accent;
-    out property <color> warn: dark ? #f5a524 : #c77c00;
-    out property <color> warn-soft: dark ? #f5a52426 : #c77c001a;
-    out property <color> danger: dark ? #f25555 : #d33a3a;
-    out property <color> danger-soft: dark ? #f2555526 : #d33a3a17;
+    out property <color> warn: dark ? #f5a524 : #b86f00;
+    /// Conteúdo sobre fundo âmbar sólido: no escuro o âmbar é claro demais para branco.
+    out property <color> fg-on-warn: dark ? #1c1404 : #ffffff;
+    out property <color> danger: dark ? #e5383d : #cd191e;
     out property <color> offline: dark ? #6b6e76 : #9a9da4;
-    out property <color> info: dark ? #6aa7ff : #2f6fde;
-    out property <color> info-soft: dark ? #6aa7ff22 : #2f6fde17;
+    out property <color> info: dark ? #4f8ff0 : #2f6fde;
 
-    // Raios
-    out property <length> r-sm: 8px;
-    out property <length> r-control: 10px;
-    out property <length> r-card: 14px;
-    out property <length> r-panel: 18px;
-    out property <length> r-modal: 22px;
+    // Raios (contidos, como os módulos do símbolo do IF)
+    out property <length> r-sm: 6px;
+    out property <length> r-control: 7px;
+    out property <length> r-card: 9px;
+    out property <length> r-panel: 12px;
+    out property <length> r-modal: 14px;
+
+    /// Cantos concêntricos: uma forma a `d` de um canto de raio `R` usa `R − d`,
+    /// nunca abaixo de `r-sm`.
+    public pure function concentrico(d: length, r: length) -> length {
+        return max(r-sm, r - d);
+    }
 
     // Espaçamento
     out property <length> gap: 10px;
     out property <length> pad: 16px;
 
-    // Tipografia (Google Sans Flex)
-    out property <string> font: "Google Sans Flex";
-    out property <string> font-display: "Google Sans Flex";
+    // Tipografia: Open Sans, embutida no app.
+    out property <string> font: "Open Sans";
+    out property <string> font-display: "Open Sans";
     out property <length> fs-caption: 11px;
     out property <length> fs-small: 12px;
     out property <length> fs-body: 13px;
@@ -83,10 +101,10 @@ export global Status {
         if s == 4 { return Theme.offline; }
         return Theme.fg-3;
     }
-    public pure function soft(s: int) -> color {
-        if s == 2 { return Theme.warn-soft; }
-        if s == 3 { return Theme.danger-soft; }
-        return transparent;
+    /// Cor do conteúdo (texto/ícone) sobre um fundo sólido `color(s)`.
+    public pure function on(s: int) -> color {
+        if s == 2 { return Theme.fg-on-warn; }
+        return Theme.fg-on-accent;
     }
     public pure function label(s: int) -> string {
         if s == 0 { return "Livre"; }
@@ -105,10 +123,17 @@ export global Severity {
         if s == 2 { return Theme.danger; }
         return Theme.fg-2;
     }
-    public pure function soft(s: int) -> color {
-        if s == 1 { return Theme.warn-soft; }
-        if s == 2 { return Theme.danger-soft; }
+    /// Fundo sólido para ícones/pílulas da severidade. Info fica neutro para os alertas saltarem.
+    public pure function fill(s: int) -> color {
+        if s == 1 { return Theme.warn; }
+        if s == 2 { return Theme.danger; }
         return Theme.surface-3;
+    }
+    /// Cor do conteúdo sobre `fill(s)`.
+    public pure function on(s: int) -> color {
+        if s == 1 { return Theme.fg-on-warn; }
+        if s == 2 { return Theme.fg-on-accent; }
+        return Theme.fg-2;
     }
     public pure function label(s: int) -> string {
         if s == 1 { return "Alerta"; }

@@ -1,6 +1,6 @@
 // Modais do painel. Todos ficam sempre na árvore; `Sessao.modal` controla qual está aberto.
 
-import { Theme, Status, Severity, Icons, Icon, IconButton, Button, Badge, Chip, Switch, Segmented, TextField, Avatar, Modal } from "components.slint";
+import { Theme, Status, Severity, Icons, Icon, IconButton, Button, Badge, Chip, Switch, Segmented, TextField, Avatar, Modal, Foco } from "components.slint";
 import { Sessao, ProcessoData, ResumoData } from "estado.slint";
 import { Rotulo, Rolagem, IconeCaixa, Pilula, TelaSimulada } from "pecas.slint";
 import { ListaEventos } from "feed.slint";
@@ -54,7 +54,6 @@ component LinhaProcesso inherits Rectangle {
     callback encerrar;
     height: 50px;
     border-radius: Theme.r-control;
-    background: d.suspeito ? Theme.danger-soft : transparent;
     HorizontalLayout {
         padding-left: 8px;
         padding-right: 8px;
@@ -63,8 +62,8 @@ component LinhaProcesso inherits Rectangle {
             alignment: center;
             IconeCaixa {
                 icon: root.d.protegido ? Icons.shield-check : Icons.app-window;
-                tint: root.d.suspeito ? Theme.danger : root.d.protegido ? Theme.accent : Theme.fg-2;
-                fill: root.d.suspeito ? Theme.danger-soft : root.d.protegido ? Theme.accent-soft : Theme.surface-3;
+                tint: root.d.suspeito || root.d.protegido ? Theme.fg-on-accent : Theme.fg-2;
+                fill: root.d.suspeito ? Theme.danger : root.d.protegido ? Theme.accent : Theme.surface-3;
             }
         }
         VerticalLayout {
@@ -75,7 +74,7 @@ component LinhaProcesso inherits Rectangle {
                 spacing: 8px;
                 alignment: start;
                 Text { text: root.d.nome; color: Theme.fg; font-size: Theme.fs-small; font-weight: 600; overflow: elide; vertical-alignment: center; }
-                if root.d.suspeito: Badge { text: "Suspeito"; tint: Theme.danger; fill: Theme.danger-soft; height: 18px; }
+                if root.d.suspeito: Badge { text: "Suspeito"; tint: Theme.fg-on-accent; fill: Theme.danger; height: 18px; }
             }
             Text { text: root.d.descricao + " · PID " + root.d.pid; color: Theme.fg-3; font-size: Theme.fs-caption; overflow: elide; }
         }
@@ -132,16 +131,16 @@ component ModalDetalhes inherits Modal {
                         spacing: 6px;
                         Badge {
                             text: Status.label(root.st);
-                            tint: root.st == 2 || root.st == 3 ? Status.color(root.st) : root.st == 1 ? Theme.accent : Theme.fg-2;
-                            fill: root.st == 2 || root.st == 3 ? Status.soft(root.st) : root.st == 1 ? Theme.accent-soft : Theme.surface-3;
+                            tint: root.st >= 1 && root.st <= 3 ? Status.on(root.st) : Theme.fg-2;
+                            fill: root.st >= 1 && root.st <= 3 ? Status.color(root.st) : Theme.surface-3;
                         }
-                        if Sessao.detalhe.atrasado: Badge { text: "Atrasado"; tint: Theme.warn; fill: Theme.warn-soft; }
+                        if Sessao.detalhe.atrasado: Badge { text: "Atrasado"; tint: Theme.fg-on-warn; fill: Theme.warn; }
                     }
                     if Sessao.detalhe.bloqueada || Sessao.detalhe.transmissao: HorizontalLayout {
                         alignment: start;
                         spacing: 6px;
                         if Sessao.detalhe.bloqueada: Badge { text: "Tela bloqueada"; }
-                        if Sessao.detalhe.transmissao: Badge { text: "Em transmissão"; tint: Theme.accent; fill: Theme.accent-soft; }
+                        if Sessao.detalhe.transmissao: Badge { text: "Em transmissão"; tint: Theme.fg-on-accent; fill: Theme.accent; }
                     }
                 }
             }
@@ -240,20 +239,40 @@ component ModalDetalhes inherits Modal {
                     }
                 }
 
+                // Nada ao vivo: só a última captura pedida pelo professor (edital, 3.3 b).
                 if Sessao.detalhe-aba == 2: VerticalLayout {
                     padding: 16px;
                     spacing: 12px;
-                    Rectangle {
+                    if Sessao.detalhe-captura: Rectangle {
                         vertical-stretch: 1;
                         TelaSimulada {
                             width: min(parent.width, parent.height / 0.6);
                             height: self.width * 0.6;
-                            kind: Sessao.detalhe.tela;
-                            label: Sessao.detalhe.tela-texto;
-                            border-radius: 10px;
-                            drop-shadow-blur: 20px;
-                            drop-shadow-offset-y: 6px;
-                            drop-shadow-color: Theme.shadow-soft;
+                            kind: Sessao.detalhe-captura-tela;
+                            label: Sessao.detalhe-captura-texto;
+                            border-radius: Theme.r-card;
+                        }
+                    }
+                    if !Sessao.detalhe-captura: VerticalLayout {
+                        vertical-stretch: 1;
+                        alignment: center;
+                        spacing: 10px;
+                        HorizontalLayout { alignment: center; IconeCaixa { icon: Icons.camera; size: 44px; tint: Theme.fg-3; } }
+                        Text {
+                            text: "Nenhuma captura de " + Sessao.detalhe.nome;
+                            color: Theme.fg-2;
+                            font-size: Theme.fs-body;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                        }
+                        Text {
+                            text: Sessao.captura-permitida
+                                ? "A tela do aluno só é vista quando você pede uma captura. Ela fica registrada no histórico."
+                                : "A captura só pode ser feita durante a avaliação.";
+                            color: Theme.fg-3;
+                            font-size: Theme.fs-small;
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
                         }
                     }
                     HorizontalLayout {
@@ -261,12 +280,14 @@ component ModalDetalhes inherits Modal {
                         VerticalLayout {
                             alignment: center;
                             horizontal-stretch: 1;
-                            Nota { text: "Visualização simulada da tela de " + Sessao.detalhe.pc + "."; icon: Icons.scan-eye; }
+                            if Sessao.detalhe-captura: Nota { text: "Captura de " + Sessao.detalhe.pc + " às " + Sessao.detalhe-captura-hora + " (simulada)."; icon: Icons.scan-eye; }
                         }
                         Button {
-                            text: "Capturar tela";
+                            text: Sessao.detalhe-captura ? "Nova captura" : "Capturar tela";
+                            kind: Sessao.detalhe-captura ? "secondary" : "primary";
                             icon: Icons.camera;
                             has-icon: true;
+                            enabled: Sessao.captura-permitida;
                             clicked => { Sessao.capturar-tela(); }
                         }
                     }
@@ -348,7 +369,7 @@ component ModalSites inherits Modal {
 
     Rectangle {
         border-radius: Theme.r-control;
-        background: Theme.warn-soft;
+        background: Theme.surface-2;
         HorizontalLayout {
             padding: 11px;
             spacing: 9px;
@@ -379,8 +400,7 @@ component ModalProgramas inherits Modal {
     Rectangle {
         height: 62px;
         border-radius: Theme.r-card;
-        background: Sessao.bloqueio-ativo ? Theme.accent-soft : Theme.surface-2;
-        animate background { duration: Theme.t-base; easing: ease-out; }
+        background: Theme.surface-2;
         HorizontalLayout {
             padding-left: 14px;
             padding-right: 14px;
@@ -742,6 +762,7 @@ component BotaoDemo inherits Rectangle {
         Text { text: root.text; color: Theme.fg; font-size: Theme.fs-small; font-weight: 550; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
     }
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    Foco { raio: root.border-radius; ativar => { root.clicked(); } }
 }
 
 component ModalDemo inherits Modal {

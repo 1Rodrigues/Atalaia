@@ -233,15 +233,34 @@ pub struct Processo {
     pub suspeito: bool,
 }
 
-/// O que aparece na miniatura simulada da tela do aluno.
+/// O que está na tela da máquina (só lido numa captura pedida pelo professor).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Tela {
     Ide { arquivo: String },
     Terminal,
     Navegador { dominio: String, bloqueado: bool },
+    /// Qualquer outro programa em primeiro plano, pelo título da janela.
+    Outra { titulo: String },
     Bloqueada,
     Transmissao,
     Desligada,
+}
+
+impl Tela {
+    /// Título da janela em primeiro plano, como o agente o leria do sistema.
+    pub fn titulo_janela(&self) -> String {
+        match self {
+            Tela::Ide { arquivo } if arquivo.is_empty() => "Visual Studio Code".into(),
+            Tela::Ide { arquivo } => format!("{arquivo} — Visual Studio Code"),
+            Tela::Terminal => "Prompt de Comando".into(),
+            Tela::Navegador { dominio, bloqueado: false } => format!("{dominio} — Google Chrome"),
+            Tela::Navegador { dominio, bloqueado: true } => format!("{dominio} — bloqueado"),
+            Tela::Outra { titulo } => titulo.clone(),
+            Tela::Bloqueada => "Tela bloqueada pelo professor".into(),
+            Tela::Transmissao => "Transmissão do professor".into(),
+            Tela::Desligada => String::new(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -1,8 +1,8 @@
 // Grade do laboratório: mesa do professor + 7 fileiras (3 + corredor + 3).
 
-import { Theme, Status, Icons, Icon, IconButton, StatusDot, Avatar, TextField, Segmented } from "components.slint";
+import { Theme, Status, Icons, Icon, IconButton, StatusDot, Avatar, TextField, Foco } from "components.slint";
 import { Sessao, SeatData } from "estado.slint";
-import { Rolagem, TelaSimulada } from "pecas.slint";
+import { Rolagem } from "pecas.slint";
 
 /// Um único anel que expande e some a cada mudança de `gatilho` (nunca em loop).
 component AnelPulso inherits Rectangle {
@@ -24,43 +24,47 @@ component AnelPulso inherits Rectangle {
     height: h + k * 20px;
     border-radius: raio + k * 10px;
     border-width: 2px;
-    border-color: tint.with-alpha((1 - k) * 0.9);
-    background: tint.with-alpha((1 - k) * 0.12);
+    border-color: tint;
+    opacity: 1 - k;
 }
 
 component Marcas inherits HorizontalLayout {
     in property <SeatData> d;
+    /// Sobre o fundo verde sólido da seleção: tudo em branco.
+    in property <bool> sobre-cor: false;
     spacing: 5px;
     alignment: end;
     if root.d.bloqueada: VerticalLayout {
         alignment: center;
-        Icon { source: Icons.lock; width: 13px; height: 13px; tint: Theme.fg-2; }
+        Icon { source: Icons.lock; width: 13px; height: 13px; tint: root.sobre-cor ? Theme.fg-on-accent : Theme.fg-2; }
     }
     if root.d.transmissao: VerticalLayout {
         alignment: center;
-        Icon { source: Icons.screen-share; width: 13px; height: 13px; tint: Theme.accent; }
+        Icon { source: Icons.screen-share; width: 13px; height: 13px; tint: root.sobre-cor ? Theme.fg-on-accent : Theme.accent; }
     }
     if root.d.status == 4: VerticalLayout {
         alignment: center;
-        Icon { source: Icons.wifi-off; width: 13px; height: 13px; tint: Theme.danger; }
+        Icon { source: Icons.wifi-off; width: 13px; height: 13px; tint: root.sobre-cor ? Theme.fg-on-accent : Theme.danger; }
     }
     if root.d.status != 4: VerticalLayout {
         alignment: center;
-        StatusDot { tint: Status.color(root.d.status); }
+        StatusDot { tint: root.sobre-cor ? Theme.fg-on-accent : Status.color(root.d.status); }
     }
 }
 
+/// Cartão de uma máquina. Nunca mostra a tela do aluno, só o título da janela (edital, 3.3 b).
 component Assento inherits Rectangle {
     in property <SeatData> d;
-    in property <bool> miniaturas;
     callback clicked(bool);
 
     private property <bool> vazio: !d.ocupado;
-    private property <bool> excecao: d.status == 2 || d.status == 3;
     private property <bool> multi: false;
+    // Selecionado: verde sólido com conteúdo branco (esmaecido pela busca, volta ao neutro).
+    private property <bool> sel: d.selecionado && !vazio && !d.apagado;
     private property <color> base: vazio ? Theme.hover
-        : excecao ? Theme.surface.mix(Status.color(d.status), Theme.dark ? 0.86 : 0.9)
+        : sel ? Theme.accent
         : Theme.surface;
+    private property <color> texto: sel ? Theme.fg-on-accent : Theme.fg;
 
     border-radius: Theme.r-card;
     opacity: d.apagado ? 0.22 : 1;
@@ -91,91 +95,52 @@ component Assento inherits Rectangle {
             horizontal-alignment: center;
             overflow: elide;
         }
-        if root.d.status == 5 && root.miniaturas: Text {
-            text: "Desligada";
-            color: Theme.fg-3.with-alpha(0.6);
-            font-size: 10px;
-            horizontal-alignment: center;
-        }
     }
 
-    // ---- compacto
-    if !root.vazio && !root.miniaturas: VerticalLayout {
+    // ---- máquina com aluno
+    if !root.vazio: VerticalLayout {
         padding: 10px;
         padding-bottom: 9px;
-        spacing: 0;
+        spacing: 1px;
         opacity: root.d.status == 4 ? 0.6 : 1;
         animate opacity { duration: Theme.t-base; easing: ease-out; }
         HorizontalLayout {
-            Avatar { initials: root.d.iniciais; tint: root.d.tint; size: 28px; }
+            spacing: 6px;
+            Rectangle {
+                // Sobre o verde da seleção, um aro branco separa o avatar do fundo.
+                width: 28px;
+                height: 28px;
+                border-radius: 7px;
+                background: root.sel ? Theme.fg-on-accent : transparent;
+                Avatar { initials: root.d.iniciais; tint: root.d.tint; size: root.sel ? 24px : 28px; }
+            }
             Rectangle { horizontal-stretch: 1; }
-            Marcas { d: root.d; }
+            // Status em palavra ao lado do ponto (a cor nunca fala sozinha).
+            if root.d.status != 1: Text {
+                text: root.d.status == 4 ? "Offline" : Status.label(root.d.status);
+                color: root.sel ? Theme.fg-on-accent : Status.color(root.d.status);
+                font-size: Theme.fs-caption;
+                font-weight: 700;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Marcas { d: root.d; sobre-cor: root.sel; }
         }
-        Rectangle { vertical-stretch: 1; min-height: 6px; }
-        // O nome fica sempre na base do cartão; o status (se houver) aparece logo acima.
-        if root.d.status != 1: Text {
-            text: root.d.status == 4 ? "Offline" : Status.label(root.d.status);
-            color: Status.color(root.d.status);
+        Rectangle { vertical-stretch: 1; min-height: 4px; }
+        // Título da janela em primeiro plano.
+        if root.d.janela != "": Text {
+            text: root.d.janela;
+            color: root.sel ? Theme.fg-on-accent.with-alpha(0.85) : root.d.janela-alerta ? Status.color(root.d.status) : Theme.fg-3;
             font-size: Theme.fs-caption;
-            font-weight: 650;
+            overflow: elide;
         }
         Text {
             text: root.d.nome;
-            color: Theme.fg;
+            color: root.texto;
             font-size: Theme.fs-small;
             font-weight: 600;
             overflow: elide;
         }
-    }
-
-    // ---- miniaturas
-    if !root.vazio && root.miniaturas: VerticalLayout {
-        padding: 6px;
-        spacing: 0;
-        opacity: root.d.status == 4 ? 0.6 : 1;
-        animate opacity { duration: Theme.t-base; easing: ease-out; }
-        TelaSimulada {
-            kind: root.d.tela;
-            label: root.d.tela-texto;
-            height: (root.width - 12px) * 0.6;
-            border-radius: Theme.r-card - 5px;
-        }
-        HorizontalLayout {
-            padding-left: 3px;
-            padding-right: 3px;
-            spacing: 6px;
-            if root.width >= 100px: VerticalLayout {
-                alignment: center;
-                Avatar { initials: root.d.iniciais; tint: root.d.tint; size: 20px; }
-            }
-            VerticalLayout {
-                alignment: center;
-                horizontal-stretch: 1;
-                Text {
-                    text: root.d.nome;
-                    color: Theme.fg;
-                    font-size: Theme.fs-caption;
-                    font-weight: 600;
-                    overflow: elide;
-                }
-                if root.d.status != 1: Text {
-                    text: root.d.status == 4 ? "Offline" : Status.label(root.d.status);
-                    color: Status.color(root.d.status);
-                    font-size: 10px;
-                    font-weight: 650;
-                    overflow: elide;
-                }
-            }
-            Marcas { d: root.d; }
-        }
-    }
-
-    // ---- anel de seleção (sem animação)
-    if root.d.selecionado: Rectangle {
-        border-radius: root.border-radius;
-        border-width: 2px;
-        border-color: Theme.accent;
-        background: Theme.accent.with-alpha(0.06);
     }
 
     ta := TouchArea {
@@ -188,26 +153,36 @@ component Assento inherits Rectangle {
         }
         clicked => { root.clicked(root.multi); }
     }
+    // Teclado: Tab chega ao assento, Enter abre os detalhes (Ctrl+Enter seleciona).
+    Foco {
+        enabled: !root.vazio;
+        raio: root.border-radius;
+        ativar => { root.clicked(false); }
+        key-pressed(e) => {
+            if e.text == Key.Return && e.modifiers.control { root.clicked(true); return accept; }
+            if e.text == Key.Return || e.text == " " { root.clicked(false); return accept; }
+            return reject;
+        }
+    }
 }
 
 export component Grade inherits Rectangle {
+    // Ctrl+F (no App) pede o foco da busca.
+    private property <int> pedido-busca: Sessao.pedir-busca;
+    changed pedido-busca => { campo-busca.focus(); }
     private property <length> vao: 8px;
     private property <length> corredor: 40px;
     private property <length> borda: 8px;
     private property <length> mesa-h: 46px;
-    private property <bool> mini: Sessao.modo == 1;
     // No tema claro, surface-3 some no fundo: usa um tom mais escuro.
     private property <color> controle: Theme.dark ? Theme.surface-3 : Theme.bg.darker(0.07);
     private property <length> seat-w: max(60px, (rol.width - corredor - 4 * vao - 2 * borda) / 6);
-    private property <length> seat-h: mini
-        ? (seat-w - 12px) * 0.6 + 44px
-        : clamp((rol.height - mesa-h - 6 * vao - 2 * borda) / 7, 82px, 112px);
+    private property <length> seat-h: clamp((rol.height - mesa-h - 6 * vao - 2 * borda) / 7, 86px, 112px);
     private property <length> lado-w: 3 * seat-w + 2 * vao;
-    // Cabeçalho responsivo: na janela mínima a busca encolhe e o modo vira só ícones.
+    // Cabeçalho responsivo: na janela mínima a busca encolhe.
     private property <bool> estreito: cab.width < 720px;
     private property <length> busca-w: estreito ? 150px : 210px;
-    private property <length> modo-w: estreito ? 76px : 216px;
-    private property <length> titulo-max: cab.width - 2 * borda - busca-w - modo-w - 30px - (Sessao.selecionados > 0 ? 150px : 0px);
+    private property <length> titulo-max: cab.width - 2 * borda - busca-w - 20px - (Sessao.selecionados > 0 ? 150px : 0px);
     private property <length> sobra: titulo-max - min(titulo.preferred-width, max(80px, titulo-max));
     private property <string> contagem: Sessao.ocupados == 1 ? "1 aluno" : Sessao.ocupados + " alunos";
 
@@ -247,10 +222,12 @@ export component Grade inherits Rectangle {
                     width: parent.width;
                     height: parent.height;
                     vertical-alignment: center;
-                    text: Sessao.fase == 0 ? (root.sobra >= 290px ? "Os alunos aparecem aqui ao confirmar a matrícula" : "")
+                    text: Sessao.encontrados == 0 ? "Nenhum aluno encontrado · Esc limpa a busca"
+                        : Sessao.encontrados > 0 ? (Sessao.encontrados == 1 ? "1 encontrado" : Sessao.encontrados + " encontrados") + " · Esc limpa a busca"
+                        : Sessao.fase == 0 ? (root.sobra >= 290px ? "Os alunos aparecem aqui ao confirmar a matrícula" : "")
                         : Sessao.fase == 3 || root.sobra < 240px ? root.contagem
                         : root.contagem + " · Ctrl+clique para selecionar";
-                    color: Theme.fg-3;
+                    color: Sessao.encontrados == 0 ? Theme.fg-2 : Theme.fg-3;
                     font-size: Theme.fs-small;
                     overflow: elide;
                 }
@@ -262,22 +239,22 @@ export component Grade inherits Rectangle {
                     alignment: center;
                     Rectangle {
                         height: 26px;
-                        border-radius: 13px;
-                        background: Theme.accent-soft;
+                        border-radius: Theme.r-control;
+                        background: Theme.accent;
                         HorizontalLayout {
                             padding-left: 11px;
                             padding-right: 3px;
                             spacing: 3px;
                             Text {
                                 text: Sessao.selecionados == 1 ? "1 selecionado" : Sessao.selecionados + " selecionados";
-                                color: Theme.accent;
+                                color: Theme.fg-on-accent;
                                 font-size: Theme.fs-small;
                                 font-weight: 650;
                                 vertical-alignment: center;
                             }
                             VerticalLayout {
                                 alignment: center;
-                                IconButton { icon: Icons.x; size: 20px; tint: Theme.accent; clicked => { Sessao.limpar-selecao(); } }
+                                IconButton { icon: Icons.x; size: 20px; dica: "Limpar seleção"; tint: Theme.fg-on-accent; clicked => { Sessao.limpar-selecao(); } }
                             }
                         }
                     }
@@ -286,7 +263,7 @@ export component Grade inherits Rectangle {
             }
             VerticalLayout {
                 alignment: center;
-                TextField {
+                campo-busca := TextField {
                     width: root.busca-w;
                     height: 32px;
                     placeholder: root.estreito ? "Buscar" : "Buscar aluno, PC ou matrícula";
@@ -296,16 +273,6 @@ export component Grade inherits Rectangle {
                     background: root.controle;
                     text <=> Sessao.busca;
                     edited(t) => { Sessao.busca-editada(t); }
-                }
-            }
-            VerticalLayout {
-                alignment: center;
-                Segmented {
-                    width: root.modo-w;
-                    background: root.controle;
-                    options: root.estreito ? ["", ""] : ["Compacto", "Miniaturas"];
-                    icons: [Icons.layout-grid, Icons.images];
-                    selected <=> Sessao.modo;
                 }
             }
         }
@@ -322,8 +289,13 @@ export component Grade inherits Rectangle {
                 y: root.borda;
                 width: min(280px, rol.width - 2 * root.borda);
                 height: 30px;
-                border-radius: 15px;
-                background: Theme.hover;
+                // Não é botão: sem preenchimento, só o rótulo sobre a borda da mesa.
+                Rectangle {
+                    y: parent.height - self.height;
+                    height: 3px;
+                    border-radius: 1.5px;
+                    background: Theme.divisor;
+                }
                 HorizontalLayout {
                     alignment: center;
                     spacing: 7px;
@@ -349,7 +321,6 @@ export component Grade inherits Rectangle {
                     width: root.seat-w;
                     height: root.seat-h;
                     d: Sessao.assentos[f * 6 + c];
-                    miniaturas: root.mini;
                     clicked(m) => { Sessao.assento-clicado(f * 6 + c, m); }
                 }
                 Text {
@@ -368,7 +339,6 @@ export component Grade inherits Rectangle {
                     width: root.seat-w;
                     height: root.seat-h;
                     d: Sessao.assentos[f * 6 + 3 + c];
-                    miniaturas: root.mini;
                     clicked(m) => { Sessao.assento-clicado(f * 6 + 3 + c, m); }
                 }
             }

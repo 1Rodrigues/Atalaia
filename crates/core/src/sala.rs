@@ -68,6 +68,8 @@ pub struct Sala {
     fila_entrada: Vec<(u64, usize)>,
     /// Máquinas que voltam sozinhas depois de N passos (agente/rede).
     retornos: Vec<(u64, usize, TipoEvento)>,
+    /// Trocas rápidas de janela que ainda vão voltar: (tique, assento, tela anterior).
+    voltas: Vec<(u64, usize, Tela)>,
     /// Passos de simulação desde o início (conta também durante a pausa).
     tique: u64,
 }
@@ -146,6 +148,7 @@ impl Sala {
             rng,
             fila_entrada: Vec::new(),
             retornos: Vec::new(),
+            voltas: Vec::new(),
             tique: 0,
         }
     }
@@ -394,6 +397,7 @@ impl Sala {
             self.tique += 1;
             self.processar_entradas();
             self.processar_retornos();
+            self.processar_voltas();
             self.ocorrencia_espontanea();
         }
         (antes..self.proximo_id).collect()
@@ -444,6 +448,7 @@ impl Sala {
             Sorteio::TrocaJanela => {
                 let seg = self.rng.gen_range(2..9);
                 let destino = *["Explorador de Arquivos", "Terminal", "Configurações", "Calculadora"].choose(&mut self.rng).unwrap();
+                self.janela_temporaria(a, destino, seg);
                 self.registrar(Some(a), TipoEvento::TrocaJanela, Severidade::Info, &format!("{nome} alternou de janela"), &format!("{destino} · {seg} s fora da IDE"));
             }
             Sorteio::Colagem => {
@@ -452,7 +457,7 @@ impl Sala {
             }
             Sorteio::SitePermitido => {
                 let Some(dominio) = self.sites_permitidos.choose(&mut self.rng).cloned() else { return };
-                // Só troca a miniatura se a máquina não está mostrando uma tentativa bloqueada.
+                // Não cobre uma tentativa bloqueada que ainda está na tela.
                 if matches!(self.maquinas[a].tela, Tela::Ide { .. } | Tela::Terminal) {
                     self.maquinas[a].tela = Tela::Navegador { dominio: dominio.clone(), bloqueado: false };
                 }
@@ -506,6 +511,25 @@ impl Sala {
         }
     }
 
+    fn processar_voltas(&mut self) {
+        let agora = self.tique;
+        let prontas: Vec<(usize, Tela)> = self.voltas.iter().filter(|(t, _, _)| *t <= agora).map(|(_, a, t)| (*a, t.clone())).collect();
+        self.voltas.retain(|(t, _, _)| *t > agora);
+        for (a, tela) in prontas {
+            // Só volta se ninguém trocou a janela de novo nesse meio-tempo.
+            if matches!(self.maquinas[a].tela, Tela::Outra { .. }) {
+                self.maquinas[a].tela = tela;
+            }
+        }
+    }
+
+    /// Põe um programa em primeiro plano por alguns segundos e depois volta à janela anterior.
+    fn janela_temporaria(&mut self, a: usize, titulo: &str, segundos: u64) {
+        let antes = std::mem::replace(&mut self.maquinas[a].tela, Tela::Outra { titulo: titulo.into() });
+        let antes = if let Tela::Outra { .. } = antes { Tela::Ide { arquivo: String::new() } } else { antes };
+        self.voltas.push((self.tique + segundos, a, antes));
+    }
+
     fn aluno_aleatorio(&mut self) -> Option<usize> {
         let ocupados: Vec<usize> = (0..self.maquinas.len())
             .filter(|&i| self.maquinas[i].aluno.is_some() && self.maquinas[i].online)
@@ -539,6 +563,7 @@ impl Sala {
                     .unwrap();
                 if !bloqueio {
                     self.maquinas[a].processos.push(processo(pid, exe, prog, 180, true));
+                    self.janela_temporaria(a, prog, 20);
                 }
                 self.registrar(Some(a), TipoEvento::ProgramaBloqueado(prog.into()), Severidade::Alerta, &format!("{nome} abriu {prog}"), &format!("{exe} está na lista de bloqueio · {acao}"))
             }
@@ -557,6 +582,7 @@ impl Sala {
             Demo::Usb => self.registrar(Some(a), TipoEvento::Usb, Severidade::Alerta, &format!("{nome} conectou um pendrive"), "Dispositivo USB de armazenamento · SanDisk 32 GB"),
             Demo::MaquinaVirtual => {
                 self.maquinas[a].processos.push(processo(pid, "VirtualBoxVM.exe", "VirtualBox", 2048, true));
+                self.janela_temporaria(a, "Windows 10 [Em execução] — Oracle VirtualBox", 30);
                 self.registrar(Some(a), TipoEvento::MaquinaVirtual, Severidade::Critico, &format!("{nome} iniciou uma máquina virtual"), "VirtualBox detectado")
             }
         }

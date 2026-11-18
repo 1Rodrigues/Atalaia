@@ -1,12 +1,12 @@
 // Peças genéricas do painel do professor (o que não existe em ui/components.slint).
 
-import { Theme, Icons, Icon } from "components.slint";
+import { Theme, Icons, Icon, Foco } from "components.slint";
 
-/// Título de seção: capitalização normal, 14px, peso médio.
+/// Título de seção no estilo dos manuais do IFRN: verde, Open Sans Bold.
 export component Rotulo inherits Text {
-    color: Theme.fg-2;
-    font-size: 14px;
-    font-weight: 600;
+    color: Theme.accent-text;
+    font-size: 13px;
+    font-weight: 700;
     overflow: elide;
 }
 
@@ -15,7 +15,8 @@ export component Secao inherits Rectangle {
     in property <string> titulo;
     in property <string> detalhe;
     background: Theme.hover;
-    border-radius: Theme.r-card;
+    // Concêntrico à ilha, a 14 px da borda.
+    border-radius: Theme.concentrico(14px, Theme.r-panel);
     VerticalLayout {
         padding: 14px;
         padding-top: 12px;
@@ -94,7 +95,7 @@ export component Pilula inherits Rectangle {
     in property <bool> enabled: true;
     callback clicked;
     height: 30px;
-    border-radius: 15px;
+    border-radius: Theme.r-control;
     background: !enabled ? Theme.hover : ta.pressed ? Theme.pressed.mix(Theme.surface-3, 0.5) : ta.has-hover ? Theme.surface-3.mix(Theme.fg, 0.93) : Theme.surface-3;
     opacity: enabled ? 1 : 0.55;
     transform-scale: ta.pressed && enabled ? 0.97 : 1;
@@ -114,14 +115,16 @@ export component Pilula inherits Rectangle {
         mouse-cursor: root.enabled ? pointer : default;
         clicked => { if root.enabled { root.clicked(); } }
     }
+    Foco { enabled: root.enabled; raio: root.border-radius; ativar => { root.clicked(); } }
 }
 
 // ---------------------------------------------------------------- Tela simulada
 
 struct LinhaCodigo { recuo: float, largura: float, cor: color }
 
-/// Miniatura da tela do aluno desenhada em Slint (nenhuma captura real).
-/// kind: 0 IDE, 1 terminal, 2 navegador, 3 navegador bloqueado, 4 bloqueada, 5 transmissão, 6 desligada.
+/// Tela simulada de uma máquina, mostrada na captura sob demanda.
+/// kind: 0 IDE, 1 terminal, 2 navegador, 3 navegador bloqueado, 4 bloqueada, 5 transmissão,
+/// 6 desligada, 7 outra janela.
 export component TelaSimulada inherits Rectangle {
     in property <int> kind;
     in property <string> label;
@@ -147,7 +150,7 @@ export component TelaSimulada inherits Rectangle {
     ];
     border-radius: 6px;
     clip: true;
-    background: kind == 0 ? #1e2028 : kind == 1 ? #0d0e11 : kind == 2 ? #ffffff : kind == 3 ? #fdeeee : kind == 4 ? #101116 : kind == 5 ? #10281a : #070708;
+    background: kind == 0 ? #1e2028 : kind == 1 ? #0d0e11 : kind == 2 ? #ffffff : kind == 3 ? #ffffff : kind == 4 ? #101116 : kind == 5 ? #10281a : kind == 7 ? #2b2d33 : #070708;
     animate background { duration: Theme.t-base; easing: ease-out; }
 
     if root.kind == 0: Rectangle {
@@ -273,8 +276,8 @@ export component TelaSimulada inherits Rectangle {
                 width: 15 * root.u;
                 height: 15 * root.u;
                 border-radius: 7.5 * root.u;
-                background: #d33a3a22;
-                Icon { source: Icons.ban; tint: #d33a3a; width: 8.5 * root.u; height: 8.5 * root.u; }
+                background: #d33a3a;
+                Icon { source: Icons.ban; tint: #ffffff; width: 8.5 * root.u; height: 8.5 * root.u; }
             }
             Text {
                 y: 24.5 * root.u;
@@ -291,7 +294,7 @@ export component TelaSimulada inherits Rectangle {
                 width: 44 * root.u;
                 height: 2.2 * root.u;
                 border-radius: 1.1 * root.u;
-                background: #d33a3a30;
+                background: #e3e5ea;
             }
         }
     }
@@ -337,5 +340,32 @@ export component TelaSimulada inherits Rectangle {
 
     if root.kind == 6: Rectangle {
         Icon { source: Icons.power; tint: #ffffff38; width: 12 * root.u; height: 12 * root.u; }
+    }
+
+    // Outro programa em primeiro plano: uma janela genérica com o título.
+    if root.kind == 7: Rectangle {
+        Rectangle {
+            x: 10 * root.u;
+            y: 10 * root.u;
+            width: 80 * root.u;
+            height: 40 * root.u;
+            border-radius: 1.5 * root.u;
+            background: #f3f4f6;
+            Rectangle {
+                y: 0;
+                height: 6 * root.u;
+                border-radius: 1.5 * root.u;
+                background: #d9dce1;
+                Text {
+                    x: 2.5 * root.u;
+                    width: parent.width - 5 * root.u;
+                    text: root.label;
+                    color: #3c4048;
+                    font-size: max(7px, 3.2 * root.u);
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
     }
 }

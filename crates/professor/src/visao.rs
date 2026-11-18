@@ -1,6 +1,6 @@
 //! Converte o estado da `Sala` (núcleo) nos modelos que a interface Slint consome.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
 use atalaia_core::relatorio::{self, Agrupamento};
@@ -72,6 +72,8 @@ pub struct Visao {
     pub detalhe: Option<usize>,
     /// Mensagem aberta a partir dos detalhes: vai só para este assento.
     pub msg_unico: Option<usize>,
+    /// Última captura pedida pelo professor, por assento: (tipo, texto, hora).
+    pub capturas: HashMap<usize, (i32, String, String)>,
     status_ant: Vec<i32>,
     pulsos: Vec<i32>,
     sites_ant: Option<Vec<String>>,
@@ -84,6 +86,7 @@ impl Visao {
             busca: String::new(),
             detalhe: None,
             msg_unico: None,
+            capturas: HashMap::new(),
             status_ant: Vec::new(),
             pulsos: Vec::new(),
             sites_ant: None,
@@ -170,12 +173,10 @@ pub fn turma_ui(t: &Turma) -> TurmaData {
     }
 }
 
-fn assento_ui(sala: &Sala, i: usize, v: &Visao, busca: &str) -> SeatData {
-    let a = &sala.assentos[i];
+/// O que está na tela da máquina agora: (tipo da `TelaSimulada`, texto). Só para capturas.
+pub fn tela_atual(sala: &Sala, i: usize) -> (i32, String) {
     let m = &sala.maquinas[i];
-    let aluno = sala.aluno_do_assento(i);
-    let status = sala.status(i);
-    let (tela, tela_texto) = if !m.online {
+    if !m.online {
         (6, String::new())
     } else if m.bloqueada {
         (4, String::new())
@@ -186,11 +187,29 @@ fn assento_ui(sala: &Sala, i: usize, v: &Visao, busca: &str) -> SeatData {
             Tela::Ide { arquivo } => (0, arquivo.clone()),
             Tela::Terminal => (1, String::new()),
             Tela::Navegador { dominio, bloqueado } => (if *bloqueado { 3 } else { 2 }, dominio.clone()),
+            Tela::Outra { titulo } => (7, titulo.clone()),
             Tela::Bloqueada => (4, String::new()),
             Tela::Transmissao => (5, String::new()),
             Tela::Desligada => (6, String::new()),
         }
+    }
+}
+
+fn assento_ui(sala: &Sala, i: usize, v: &Visao, busca: &str) -> SeatData {
+    let a = &sala.assentos[i];
+    let m = &sala.maquinas[i];
+    let aluno = sala.aluno_do_assento(i);
+    let status = sala.status(i);
+    let janela_titulo = if !m.online || aluno.is_none() {
+        String::new()
+    } else if m.bloqueada {
+        Tela::Bloqueada.titulo_janela()
+    } else if m.recebendo_transmissao {
+        Tela::Transmissao.titulo_janela()
+    } else {
+        m.tela.titulo_janela()
     };
+    let janela_alerta = matches!(m.tela, Tela::Navegador { bloqueado: true, .. }) && !m.bloqueada && !m.recebendo_transmissao;
     let apagado = !busca.is_empty() && {
         let mut alvo = normalizar(&a.pc);
         if let Some(al) = aluno {
@@ -217,8 +236,8 @@ fn assento_ui(sala: &Sala, i: usize, v: &Visao, busca: &str) -> SeatData {
         selecionado: v.selecao.contains(&i),
         apagado,
         atrasado: m.atrasado,
-        tela,
-        tela_texto: tela_texto.into(),
+        janela: janela_titulo.into(),
+        janela_alerta,
         pulso: v.pulsos.get(i).copied().unwrap_or(0),
         ocorrencias: m.ocorrencias as i32,
     }
@@ -347,7 +366,10 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
     }
     v.selecao.retain(|i| sala.maquinas[*i].aluno.is_some());
     let busca = normalizar(v.busca.trim());
-    sincronizar(&m.assentos, (0..n).map(|i| assento_ui(sala, i, v, &busca)).collect());
+    let assentos: Vec<SeatData> = (0..n).map(|i| assento_ui(sala, i, v, &busca)).collect();
+    let encontrados = assentos.iter().filter(|a| a.ocupado && !a.apagado).count();
+    sincronizar(&m.assentos, assentos);
+    s.set_encontrados(if busca.is_empty() { -1 } else { encontrados as i32 });
     s.set_selecionados(v.selecao.len() as i32);
     s.set_ocupados(presentes as i32);
 
@@ -369,6 +391,16 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
         let maq = &sala.maquinas[a];
         let assento = &sala.assentos[a];
         s.set_detalhe(assento_ui(sala, a, v, ""));
+        match v.capturas.get(&a) {
+            Some((tipo, texto, hora)) => {
+                s.set_detalhe_captura(true);
+                s.set_detalhe_captura_tela(*tipo);
+                s.set_detalhe_captura_texto(texto.as_str().into());
+                s.set_detalhe_captura_hora(hora.as_str().into());
+            }
+            None => s.set_detalhe_captura(false),
+        }
+        s.set_captura_permitida(matches!(sala.fase, FaseSessao::EmAndamento | FaseSessao::Pausada));
         let entrada = match maq.entrou_em {
             Some(h) if maq.atrasado => format!("{} · atrasado", h.format("%H:%M:%S")),
             Some(h) => h.format("%H:%M:%S").to_string(),

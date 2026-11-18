@@ -1,6 +1,6 @@
 // Feed ao vivo de ocorrências.
 
-import { Theme, Severity, Icons, Icon, Segmented, Panel, Badge } from "components.slint";
+import { Theme, Severity, Icons, Icon, IconButton, Segmented, Panel, Badge, Foco } from "components.slint";
 import { Sessao, EventoData } from "estado.slint";
 import { Rolagem, IconeCaixa } from "pecas.slint";
 
@@ -20,8 +20,8 @@ export component LinhaEvento inherits Rectangle {
             alignment: center;
             IconeCaixa {
                 icon: Icons.by-name(root.d.icone);
-                tint: Severity.color(root.d.severidade);
-                fill: Severity.soft(root.d.severidade);
+                tint: Severity.on(root.d.severidade);
+                fill: Severity.fill(root.d.severidade);
             }
         }
         VerticalLayout {
@@ -47,6 +47,7 @@ export component LinhaEvento inherits Rectangle {
         mouse-cursor: root.clicavel ? pointer : default;
         clicked => { root.clicked(); }
     }
+    Foco { enabled: root.clicavel; raio: root.border-radius; ativar => { root.clicked(); } }
 }
 
 export component ListaEventos inherits Rolagem {
@@ -76,7 +77,8 @@ export component ListaEventos inherits Rolagem {
     }
 }
 
-export component Feed inherits Panel {
+component FeedCheio inherits Rectangle {
+    callback recolher;
     VerticalLayout {
         padding: 12px;
         padding-right: 6px;
@@ -100,6 +102,7 @@ export component Feed inherits Panel {
                 alignment: center;
                 Badge { text: Sessao.total-eventos; }
             }
+            VerticalLayout { alignment: center; IconButton { icon: Icons.chevron-right; size: 26px; dica: "Recolher ocorrências"; clicked => { root.recolher(); } } }
         }
         HorizontalLayout {
             padding-right: 6px;
@@ -139,5 +142,61 @@ export component Feed inherits Panel {
                 wrap: word-wrap;
             }
         }
+    }
+}
+
+component TrilhoFeed inherits Rectangle {
+    callback expandir;
+    VerticalLayout {
+        // topo: a seta fica na linha do cabeçalho da grade (36px)
+        padding: 12px;
+        padding-top: 4px;
+        spacing: 10px;
+        alignment: start;
+        HorizontalLayout { alignment: center; IconButton { icon: Icons.chevron-left; size: 32px; dica: "Expandir ocorrências"; clicked => { root.expandir(); } } }
+        // ícone do painel e total juntos, como um só rótulo
+        VerticalLayout {
+            spacing: 5px;
+            padding-bottom: 2px;
+            HorizontalLayout { alignment: center; Icon { source: Icons.activity; width: 16px; height: 16px; tint: Theme.fg-2; } }
+            if Sessao.total-eventos > 0: HorizontalLayout { alignment: center; Badge { text: Sessao.total-eventos; } }
+        }
+        for e[i] in Sessao.eventos: Rectangle {
+            visible: i < 8;
+            height: i < 8 ? 36px : 0px;
+            border-radius: Theme.r-control;
+            background: ta.has-hover && e.assento >= 0 ? Theme.hover : transparent;
+            animate background { duration: Theme.t-fast; easing: ease-out; }
+            HorizontalLayout { alignment: center; IconeCaixa { icon: Icons.by-name(e.icone); tint: Severity.on(e.severidade); fill: Severity.fill(e.severidade); } }
+            ta := TouchArea {
+                enabled: e.assento >= 0;
+                mouse-cursor: e.assento >= 0 ? pointer : default;
+                clicked => { Sessao.abrir-detalhes(e.assento); }
+            }
+        }
+    }
+}
+
+export component Feed inherits Panel {
+    in property <bool> recolhido: false;
+    callback alternar;
+    clip: true;
+    private property <float> p: recolhido ? 1 : 0;
+    animate p { duration: Theme.t-base; easing: ease-out-quart; }
+    if root.p < 0.99: FeedCheio {
+        x: root.width - 308px;
+        y: 0;
+        width: 308px;
+        height: root.height;
+        opacity: 1 - root.p;
+        recolher => { root.alternar(); }
+    }
+    if root.p > 0.01: TrilhoFeed {
+        x: 0;
+        y: 0;
+        width: 64px;
+        height: root.height;
+        opacity: root.p;
+        expandir => { root.alternar(); }
     }
 }

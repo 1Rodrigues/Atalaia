@@ -1,6 +1,6 @@
 // Barra lateral: turma, sessão (cronômetro) e taxas.
 
-import { Theme, Icons, Icon, IconButton, Button, StatusDot, Avatar, Material, Badge } from "components.slint";
+import { Theme, Icons, Icon, IconButton, Button, StatusDot, Avatar, Material, Badge, Dica, Foco } from "components.slint";
 import { Sessao, RankData, ViolacaoData } from "estado.slint";
 import { Rotulo, Secao, Rolagem, Barra } from "pecas.slint";
 
@@ -64,6 +64,7 @@ component LinhaRank inherits Rectangle {
         VerticalLayout { alignment: center; Badge { text: root.d.n; tint: Theme.fg; } }
     }
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    Foco { raio: root.border-radius; ativar => { root.clicked(); } }
 }
 
 component LinhaViolacao inherits VerticalLayout {
@@ -83,7 +84,89 @@ component Vazio inherits Text {
     wrap: word-wrap;
 }
 
-export component Sidebar inherits Material {
+component Dado inherits Rectangle {
+    in property <image> icon;
+    in property <string> valor;
+    in property <color> tint: Theme.fg-2;
+    /// O que o número significa (o trilho só mostra ícone e valor).
+    in property <string> dica;
+    height: 50px;
+    border-radius: Theme.r-control;
+    VerticalLayout {
+        alignment: center;
+        spacing: 3px;
+        HorizontalLayout { alignment: center; Icon { source: root.icon; tint: root.tint; width: 18px; height: 18px; } }
+        Text { text: root.valor; color: Theme.fg; font-size: Theme.fs-caption; font-weight: 600; horizontal-alignment: center; }
+    }
+    ta := TouchArea { }
+    Dica { text: root.dica; sobre: ta.has-hover; alvo-w: root.width; alvo-h: root.height; }
+}
+
+/// Versão recolhida: trilho estreito só com ícones e os números essenciais.
+component Trilho inherits Rectangle {
+    callback expandir;
+    private property <color> fase-cor: Sessao.fase == 1 ? Theme.accent : Sessao.fase == 2 ? Theme.warn : Theme.fg-3;
+    VerticalLayout {
+        // topo: o selo da turma fica centrado na altura da barra de ferramentas (52px)
+        padding: 12px;
+        padding-top: 6px;
+        spacing: 12px;
+        Rectangle {
+            height: 40px;
+            border-radius: Theme.r-control;
+            background: Theme.accent;
+            Text {
+                width: min(self.preferred-width, parent.width - 6px);
+                text: Sessao.turma.sigla;
+                color: Theme.fg-on-accent;
+                font-size: Sessao.turma.sigla.character-count > 3 ? 10px : 13px;
+                font-weight: 700;
+                font-family: Theme.font-display;
+                overflow: elide;
+            }
+        }
+        // sessão: ação principal com o progresso logo abaixo (a cor da barra indica a fase)
+        Rectangle {
+            vertical-stretch: 0;
+            border-radius: Theme.concentrico(12px, Theme.r-panel);
+            background: Theme.hover;
+            VerticalLayout {
+                padding-top: 4px;
+                padding-bottom: 9px;
+                spacing: 4px;
+                HorizontalLayout {
+                    alignment: center;
+                    IconButton {
+                        size: 32px;
+                        dica: Sessao.fase == 0 ? "Iniciar avaliação" : Sessao.fase == 1 ? "Pausar" : Sessao.fase == 2 ? "Retomar" : "Ver relatório";
+                        tint: Sessao.fase == 1 ? Theme.fg : Theme.accent;
+                        icon: Sessao.fase == 1 ? Icons.pause : Sessao.fase == 3 ? Icons.file-text : Icons.play;
+                        clicked => {
+                            if Sessao.fase == 0 { Sessao.iniciar(); }
+                            else if Sessao.fase == 1 { Sessao.pausar(); }
+                            else if Sessao.fase == 2 { Sessao.retomar(); }
+                            else { Sessao.abrir-modal(7); }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    padding-left: 9px;
+                    padding-right: 9px;
+                    Barra { height: 3px; valor: Sessao.progresso; tint: Sessao.tempo-esgotado ? Theme.danger : root.fase-cor; }
+                }
+            }
+        }
+        Dado { icon: Icons.users; dica: "Presença"; valor: Sessao.presentes + "/" + Sessao.total-alunos; }
+        Dado { icon: Icons.monitor; dica: "Máquinas online"; valor: Sessao.maq-online; tint: Theme.ok; }
+        Dado { icon: Icons.triangle-alert; dica: "Máquinas em alerta"; valor: Sessao.maq-alerta; tint: Sessao.maq-alerta > 0 ? Theme.warn : Theme.fg-3; }
+        Dado { icon: Icons.activity; dica: "Alertas a cada 10 min"; valor: Sessao.taxa; }
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout { alignment: center; IconButton { icon: Icons.chevron-right; size: 32px; dica: "Expandir barra lateral"; clicked => { root.expandir(); } } }
+    }
+}
+
+component Conteudo inherits Rectangle {
+    callback recolher;
     private property <bool> confirmar: false;
     private property <color> fase-cor: Sessao.fase == 1 ? Theme.accent : Sessao.fase == 2 ? Theme.warn : Theme.fg-3;
     Timer {
@@ -104,12 +187,12 @@ export component Sidebar inherits Material {
                 // A sigla dita a largura (até um teto); siglas longas encolhem a fonte e, por fim, elidem.
                 width: clamp(sigla.preferred-width + 16px, 40px, 64px);
                 height: 40px;
-                border-radius: 12px;
-                background: Theme.accent-soft;
+                border-radius: Theme.r-control;
+                background: Theme.accent;
                 sigla := Text {
                     width: min(self.preferred-width, parent.width - 10px);
                     text: Sessao.turma.sigla;
-                    color: Theme.accent;
+                    color: Theme.fg-on-accent;
                     font-size: Sessao.turma.sigla.character-count > 3 ? 11px : 14px;
                     font-weight: 700;
                     font-family: Theme.font-display;
@@ -125,14 +208,14 @@ export component Sidebar inherits Material {
             }
             VerticalLayout {
                 alignment: center;
-                IconButton { icon: Icons.chevron-left; size: 28px; clicked => { Sessao.trocar-turma(); } }
+                IconButton { icon: Icons.log-out; size: 28px; dica: "Trocar de turma"; clicked => { Sessao.trocar-turma(); } }
             }
         }
 
         // ---- sessão
         Rectangle {
             vertical-stretch: 0;
-            border-radius: Theme.r-card;
+            border-radius: Theme.concentrico(12px, Theme.r-panel);
             background: Theme.dark ? #ffffff0a : #0000000a;
             VerticalLayout {
                 padding: 14px;
@@ -302,5 +385,36 @@ export component Sidebar inherits Material {
                 }
             }
         }
+
+        // ---- rodapé
+        HorizontalLayout {
+            alignment: end;
+            padding-right: 2px;
+            IconButton { icon: Icons.chevron-left; size: 30px; dica: "Recolher barra lateral"; clicked => { root.recolher(); } }
+        }
+    }
+}
+
+export component Sidebar inherits Material {
+    in property <bool> recolhido: false;
+    callback alternar;
+    clip: true;
+    private property <float> p: recolhido ? 1 : 0;
+    animate p { duration: Theme.t-base; easing: ease-out-quart; }
+    if root.p < 0.99: Conteudo {
+        x: 0;
+        y: 0;
+        width: 272px;
+        height: root.height;
+        opacity: 1 - root.p;
+        recolher => { root.alternar(); }
+    }
+    if root.p > 0.01: Trilho {
+        x: 0;
+        y: 0;
+        width: 64px;
+        height: root.height;
+        opacity: root.p;
+        expandir => { root.alternar(); }
     }
 }

@@ -1,7 +1,7 @@
 //! Cenas para capturas de tela: `ATALAIA_CENA=<nome>` abre o app direto em um estado.
-//! Nomes: boas-vindas, vazio, painel, miniaturas, selecao, detalhes, detalhes-processos,
-//! detalhes-tela, sites, programas, transmitir, mensagem, bloquear, relatorio, demo, toasts, encerrada.
-//! Pior caso (nomes longos, 42 máquinas em alerta, 500+ eventos): estresse, estresse-miniaturas,
+//! Nomes: boas-vindas, vazio, painel, janelas, selecao, detalhes, detalhes-processos,
+//! detalhes-tela, detalhes-captura, sites, programas, transmitir, mensagem, bloquear, relatorio, demo, toasts, encerrada.
+//! Pior caso (nomes longos, 42 máquinas em alerta, 500+ eventos): estresse,
 //! estresse-detalhes, estresse-relatorio, estresse-toasts, estresse-selecao.
 
 use atalaia_core::{Demo, ModoTransmissao, Sala, Turma};
@@ -67,7 +67,6 @@ fn turma_estresse(base: &Turma) -> Turma {
 
 /// Sala lotada, todas as máquinas em alerta/crítico e mais de 500 eventos no feed.
 fn montar_estresse(ui: &App, e: &mut Estado, cena: &str) {
-    let s = ui.global::<Sessao>();
     let turma = turma_estresse(&e.turmas[0]);
     e.turmas.push(turma);
     e.abrir_turma(ui, e.turmas.len() - 1);
@@ -93,7 +92,6 @@ fn montar_estresse(ui: &App, e: &mut Estado, cena: &str) {
         sala.adicionar_tempo(600);
     }
     match cena {
-        "estresse-miniaturas" => s.set_modo(1),
         "estresse-detalhes" => e.abrir_detalhes(ui, 0, 0),
         "estresse-processos" => e.abrir_detalhes(ui, 0, 1),
         "estresse-relatorio" => e.abrir_modal(ui, 7),
@@ -152,8 +150,7 @@ pub fn montar(ui: &App, e: &mut Estado, cena: &str) {
     }
 
     match cena {
-        "miniaturas" => {
-            s.set_modo(1);
+        "janelas" => {
             if let Some(sala) = &mut e.sala {
                 let o = ocupados(sala);
                 let bloquear: Vec<usize> = o.iter().copied().skip(3).take(2).collect();
@@ -174,6 +171,14 @@ pub fn montar(ui: &App, e: &mut Estado, cena: &str) {
         "detalhes" => e.abrir_detalhes(ui, destaque, 0),
         "detalhes-processos" => e.abrir_detalhes(ui, destaque, 1),
         "detalhes-tela" => e.abrir_detalhes(ui, destaque, 2),
+        "detalhes-captura" => {
+            if let Some(sala) = &mut e.sala {
+                sala.capturar_tela(destaque);
+                let (tipo, texto) = crate::visao::tela_atual(sala, destaque);
+                e.v.capturas.insert(destaque, (tipo, texto, chrono::Local::now().format("%H:%M:%S").to_string()));
+            }
+            e.abrir_detalhes(ui, destaque, 2);
+        }
         "sites" => e.abrir_modal(ui, 2),
         "programas" => e.abrir_modal(ui, 3),
         "transmitir" => {

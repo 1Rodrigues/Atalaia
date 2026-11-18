@@ -1,7 +1,7 @@
 // Entrada do aluno: matrícula (valida enquanto digita) → confirmação → consentimento.
 // Passos deslizam no eixo X: avançar = esquerda, voltar = direita, mesmo caminho na ida e na volta.
 
-import { Theme, Icons, Icon, Avatar, Button, TextField } from "components.slint";
+import { Theme, Icons, Icon, Avatar, Button, TextField, AssinaturaSetor } from "components.slint";
 import { IconeSuave } from "comum.slint";
 
 component ItemMonitorado inherits HorizontalLayout {
@@ -62,39 +62,19 @@ export component Entrada inherits Rectangle {
             padding-bottom: 22px;
             spacing: 0;
 
-            HorizontalLayout {
-                alignment: center;
-                Rectangle {
-                    width: 56px;
-                    height: 56px;
-                    border-radius: 17px;
-                    background: Theme.accent-soft;
-                    Icon { source: Icons.shield-check; tint: Theme.accent; width: 28px; height: 28px; }
-                }
-            }
-            Rectangle { height: 16px; }
-            Text {
-                text: "Atalaia";
-                color: Theme.fg;
-                font-family: Theme.font-display;
-                font-size: Theme.fs-display;
-                font-weight: 650;
-                letter-spacing: -0.7px;
-                horizontal-alignment: center;
-            }
-            Rectangle { height: 4px; }
-            Text {
-                text: "Avaliação monitorada · " + root.laboratorio;
-                color: Theme.fg-2;
-                font-size: Theme.fs-body;
-                horizontal-alignment: center;
+            Rectangle { height: 10px; }
+            // Assinatura de setor do IFRN.
+            AssinaturaSetor {
+                vertical-stretch: 0;
+                tamanho: 30px;
+                nome: "Avaliação monitorada · " + root.laboratorio;
             }
             Rectangle { height: 28px; }
             Text { text: "Matrícula"; color: Theme.fg-2; font-size: Theme.fs-small; font-weight: 550; }
             Rectangle { height: 7px; }
             campo := TextField {
                 height: 48px;
-                border-radius: 13px;
+                border-radius: Theme.r-card;
                 font-size: 18px;
                 placeholder: "Digite sua matrícula";
                 input-type: InputType.number;
@@ -229,7 +209,7 @@ export component Entrada inherits Rectangle {
             Rectangle { vertical-stretch: 1; min-height: 14px; }
             Rectangle {
                 border-radius: Theme.r-card;
-                background: Theme.accent-soft;
+                background: Theme.surface-2;
                 height: nota.preferred-height;
                 nota := HorizontalLayout {
                     padding: 13px;

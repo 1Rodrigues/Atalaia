@@ -1,6 +1,6 @@
 // Tela de boas-vindas: saudação + turmas de hoje (SUAP simulado).
 
-import { Theme, Icons, Icon, StatusDot, Badge } from "components.slint";
+import { Theme, Icons, Icon, StatusDot, Badge, AssinaturaSetor, AssinaturaIF, LinhaSetor, FaixaInstitucional, Foco } from "components.slint";
 import { Sessao, TurmaData } from "estado.slint";
 import { Rotulo } from "pecas.slint";
 
@@ -28,7 +28,7 @@ component TurmaCard inherits Rectangle {
     min-width: 250px;
     preferred-width: 320px;
     max-width: 360px;
-    height: 264px;
+    height: 268px;
     border-radius: Theme.r-panel;
     background: ta.has-hover ? Theme.surface.mix(Theme.fg, 0.975) : Theme.surface;
     opacity: t;
@@ -41,27 +41,26 @@ component TurmaCard inherits Rectangle {
         spacing: 0;
         HorizontalLayout {
             spacing: 10px;
-            Rectangle {
-                width: sig.preferred-width + 24px;
-                height: 40px;
-                border-radius: 12px;
-                background: Theme.accent-soft;
+            // Sigla no padrão de setores do IFRN.
+            VerticalLayout {
+                spacing: 5px;
+                alignment: start;
                 sig := Text {
                     text: root.d.sigla;
-                    color: Theme.accent;
-                    font-size: 17px;
+                    color: Theme.fg;
+                    font-size: 24px;
                     font-weight: 700;
-                    letter-spacing: -0.2px;
                     font-family: Theme.font-display;
                 }
+                LinhaSetor { width: max(sig.preferred-width, 44px); espessura: 3px; }
             }
             Rectangle { horizontal-stretch: 1; }
             VerticalLayout {
-                alignment: center;
+                alignment: start;
                 Rectangle {
                     width: 32px;
                     height: 32px;
-                    border-radius: 16px;
+                    border-radius: Theme.r-control;
                     background: ta.has-hover ? Theme.accent : Theme.surface-3;
                     animate background { duration: Theme.t-fast; easing: ease-out; }
                     Icon {
@@ -77,9 +76,8 @@ component TurmaCard inherits Rectangle {
         Text {
             text: root.d.disciplina;
             color: Theme.fg;
-            font-size: 18px;
-            font-weight: 650;
-            letter-spacing: -0.3px;
+            font-size: 17px;
+            font-weight: 700;
             wrap: word-wrap;
             max-height: 48px;
             overflow: elide;
@@ -99,9 +97,34 @@ component TurmaCard inherits Rectangle {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
+    Foco { raio: root.border-radius; ativar => { root.clicked(); } }
 }
 
-export component BoasVindas inherits Rectangle {
+/// Coluna institucional verde, como a capa dos manuais do IFRN.
+component ColunaInstitucional inherits Rectangle {
+    background: Theme.faixa;
+    VerticalLayout {
+        padding: 40px;
+        padding-top: 56px;
+        spacing: 0;
+        VerticalLayout {
+            vertical-stretch: 1;
+            alignment: start;
+            spacing: 24px;
+            AssinaturaSetor { tamanho: 38px; mono: true; nome: "Monitoramento de avaliações"; }
+            Text {
+                text: "Acompanhe as avaliações práticas nos laboratórios do campus, com a turma e os horários vindos do SUAP.";
+                color: #ffffffd9;
+                font-size: Theme.fs-body;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+        AssinaturaIF { m: 10px; mono: true; }
+    }
+}
+
+component Conteudo inherits Rectangle {
     VerticalLayout {
         alignment: center;
         padding: 40px;
@@ -112,25 +135,17 @@ export component BoasVindas inherits Rectangle {
             VerticalLayout {
                 spacing: 0;
                 max-width: 1080px;
+                // Estado da conexão: texto com ponto, não um botão.
                 HorizontalLayout {
                     alignment: start;
-                    Rectangle {
-                        height: 28px;
-                        border-radius: 14px;
-                        background: Theme.accent-soft;
-                        HorizontalLayout {
-                            padding-left: 11px;
-                            padding-right: 13px;
-                            spacing: 7px;
-                            VerticalLayout { alignment: center; StatusDot { tint: Theme.accent; width: 7px; height: 7px; } }
-                            Text {
-                                text: "Conectado ao SUAP";
-                                color: Theme.accent;
-                                font-size: Theme.fs-small;
-                                font-weight: 600;
-                                vertical-alignment: center;
-                            }
-                        }
+                    spacing: 7px;
+                    VerticalLayout { alignment: center; StatusDot { tint: Theme.ok; width: 8px; height: 8px; } }
+                    Text {
+                        text: "Conectado ao SUAP";
+                        color: Theme.fg-2;
+                        font-size: Theme.fs-small;
+                        font-weight: 600;
+                        vertical-alignment: center;
                     }
                 }
                 Rectangle { height: 18px; }
@@ -138,9 +153,9 @@ export component BoasVindas inherits Rectangle {
                     text: Sessao.saudacao + ", " + Sessao.professor;
                     color: Theme.fg;
                     font-family: Theme.font-display;
-                    font-size: 40px;
+                    font-size: 36px;
                     font-weight: 700;
-                    letter-spacing: -1.2px;
+                    letter-spacing: -0.6px;
                 }
                 Rectangle { height: 8px; }
                 Text {
@@ -152,8 +167,8 @@ export component BoasVindas inherits Rectangle {
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: start;
-                    VerticalLayout { alignment: center; Icon { source: Icons.calendar-days; width: 14px; height: 14px; tint: Theme.fg-3; } }
-                    Rotulo { text: "Turmas de hoje"; vertical-alignment: center; }
+                    VerticalLayout { alignment: center; Icon { source: Icons.calendar-days; width: 16px; height: 16px; tint: Theme.accent-text; } }
+                    Text { text: "Turmas de hoje"; color: Theme.accent-text; font-size: Theme.fs-title; font-weight: 700; vertical-alignment: center; }
                 }
                 Rectangle { height: 14px; }
                 HorizontalLayout {
@@ -181,3 +196,16 @@ export component BoasVindas inherits Rectangle {
         }
     }
 }
+
+export component BoasVindas inherits Rectangle {
+    HorizontalLayout {
+        ColunaInstitucional { width: 340px; }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 0;
+            Rectangle { vertical-stretch: 1; Conteudo { } }
+            FaixaInstitucional { espessura: 5px; }
+        }
+    }
+}
+

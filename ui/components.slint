@@ -3,9 +3,11 @@
 
 import { Theme, Severity } from "theme.slint";
 import { Icons } from "icons.slint";
+import { MarcaIF } from "marca.slint";
 
 export { Theme, Status, Severity } from "theme.slint";
 export { Icons } from "icons.slint";
+export { MarcaIF, AssinaturaIF, LinhaSetor, AssinaturaSetor, AssinaturaSetorH, FaixaInstitucional } from "marca.slint";
 
 // ---------------------------------------------------------------- Ícone
 
@@ -17,9 +19,67 @@ export component Icon inherits Image {
     image-fit: contain;
 }
 
+// ---------------------------------------------------------------- Foco e dica
+
+/// Foco de teclado de um controle: Enter/Espaço chamam `ativar`; desenha o anel quando focado.
+export component Foco inherits FocusScope {
+    in property <length> raio: Theme.r-control;
+    in property <bool> ativo: true;
+    callback ativar;
+    focus-on-click: false;
+    key-pressed(e) => {
+        if root.ativo && (e.text == Key.Return || e.text == " ") {
+            root.ativar();
+            return accept;
+        }
+        return reject;
+    }
+    if root.has-focus: Rectangle {
+        x: -3px;
+        y: -3px;
+        width: root.width + 6px;
+        height: root.height + 6px;
+        border-radius: root.raio + 3px;
+        border-width: 2px;
+        border-color: Theme.accent;
+    }
+}
+
+/// Dica que aparece abaixo do controle após um instante; em PopupWindow para não ser cortada.
+export component Dica inherits Rectangle {
+    in property <string> text;
+    in property <bool> sobre: false;
+    in property <length> alvo-w;
+    in property <length> alvo-h;
+    width: 0;
+    height: 0;
+    Timer {
+        interval: 550ms;
+        running: root.sobre && root.text != "";
+        triggered => { popup.show(); self.running = false; }
+    }
+    changed sobre => { if !self.sobre { popup.close(); } }
+    popup := PopupWindow {
+        close-policy: no-auto-close;
+        x: (root.alvo-w - caixa.preferred-width) / 2;
+        y: root.alvo-h + 6px;
+        caixa := Rectangle {
+            background: Theme.dark ? #f3f4f6 : #1d1d1b;
+            border-radius: Theme.r-sm;
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                padding-top: 4px;
+                padding-bottom: 4px;
+                Text { text: root.text; color: Theme.dark ? #1d1d1b : #ffffff; font-size: Theme.fs-small; font-weight: 600; }
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------- Botão
 
-/// kind: "primary" | "secondary" | "ghost" | "danger" | "danger-soft"
+/// kind: "primary" | "secondary" | "ghost" | "danger" | "danger-soft" (neutro com texto vermelho)
 export component Button inherits Rectangle {
     in property <string> text;
     in property <image> icon;
@@ -32,7 +92,6 @@ export component Button inherits Rectangle {
 
     private property <color> base: kind == "primary" ? Theme.accent
         : kind == "danger" ? Theme.danger
-        : kind == "danger-soft" ? Theme.danger-soft
         : kind == "ghost" ? transparent
         : Theme.surface-3;
     private property <color> fg: kind == "primary" || kind == "danger" ? Theme.fg-on-accent
@@ -73,18 +132,20 @@ export component Button inherits Rectangle {
         mouse-cursor: root.enabled ? pointer : default;
         clicked => { if root.enabled { root.clicked(); } }
     }
+    Foco { ativo: root.enabled; raio: root.border-radius; ativar => { root.clicked(); } }
 }
 
-/// Botão só de ícone, quadrado, transparente.
+/// Botão só de ícone. O alvo tem no mínimo 32 px; `dica` dá o nome do botão.
 export component IconButton inherits Rectangle {
     in property <image> icon;
     in property <color> tint: Theme.fg-2;
     in property <bool> active: false;
     in property <length> size: 32px;
+    in property <string> dica;
     callback clicked;
     width: size;
     height: size;
-    border-radius: Theme.r-control;
+    border-radius: min(Theme.r-control, size / 2);
     background: ta.pressed ? Theme.pressed : (ta.has-hover || active) ? Theme.hover : transparent;
     transform-scale: ta.pressed ? 0.95 : 1;
     animate transform-scale { duration: Theme.t-press; easing: ease-out-quart; }
@@ -95,7 +156,16 @@ export component IconButton inherits Rectangle {
         width: root.size * 0.5;
         height: self.width;
     }
-    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    ta := TouchArea {
+        x: min(0, (root.width - 32px) / 2);
+        y: min(0, (root.height - 32px) / 2);
+        width: max(root.width, 32px);
+        height: max(root.height, 32px);
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    Foco { raio: root.border-radius; ativar => { root.clicked(); } }
+    Dica { text: root.dica; sobre: ta.has-hover; alvo-w: root.width; alvo-h: root.height; }
 }
 
 // ---------------------------------------------------------------- Rótulos
@@ -106,7 +176,7 @@ export component Badge inherits Rectangle {
     in property <color> tint: Theme.fg-2;
     in property <color> fill: Theme.surface-3;
     height: 20px;
-    border-radius: 10px;
+    border-radius: 5px;
     background: fill;
     animate background { duration: Theme.t-base; easing: ease-out; }
     HorizontalLayout {
@@ -129,7 +199,7 @@ export component Chip inherits Rectangle {
     in property <bool> removable: true;
     callback remove;
     height: 30px;
-    border-radius: 15px;
+    border-radius: Theme.r-control;
     background: Theme.surface-3;
     HorizontalLayout {
         padding-left: 12px;
@@ -138,7 +208,7 @@ export component Chip inherits Rectangle {
         Text { text: root.text; color: Theme.fg; font-size: Theme.fs-small; vertical-alignment: center; }
         if root.removable: VerticalLayout {
             alignment: center;
-            IconButton { icon: Icons.x; size: 22px; clicked => { root.remove(); } }
+            IconButton { icon: Icons.x; size: 22px; dica: "Remover"; clicked => { root.remove(); } }
         }
     }
 }
@@ -177,6 +247,13 @@ export component Switch inherits Rectangle {
     TouchArea {
         mouse-cursor: pointer;
         clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+    Foco {
+        raio: root.border-radius;
+        ativar => {
             root.checked = !root.checked;
             root.toggled(root.checked);
         }
@@ -233,6 +310,23 @@ export component Segmented inherits Rectangle {
             }
         }
     }
+    // Teclado: Tab foca o controle inteiro; setas trocam a opção.
+    Foco {
+        raio: root.border-radius;
+        key-pressed(e) => {
+            if e.text == Key.LeftArrow && root.selected > 0 {
+                root.selected -= 1;
+                root.changed(root.selected);
+                return accept;
+            }
+            if e.text == Key.RightArrow && root.selected < root.options.length - 1 {
+                root.selected += 1;
+                root.changed(root.selected);
+                return accept;
+            }
+            return reject;
+        }
+    }
 }
 
 /// Campo de texto sem borda, com placeholder e ícone opcional.
@@ -279,8 +373,8 @@ export component TextField inherits Rectangle {
                 font-size: root.font-size;
                 vertical-alignment: center;
                 input-type: root.input-type;
-                selection-background-color: Theme.accent-soft;
-                selection-foreground-color: Theme.fg;
+                selection-background-color: Theme.accent;
+                selection-foreground-color: Theme.fg-on-accent;
                 edited => { root.edited(self.text); }
                 accepted => { root.accepted(self.text); }
             }
@@ -299,7 +393,8 @@ export component Avatar inherits Rectangle {
     in property <length> size: 32px;
     width: size;
     height: size;
-    border-radius: size / 2;
+    // Quadrado arredondado, como os módulos do símbolo do IF.
+    border-radius: size * 0.24;
     clip: true;
     background: tint;
     Text {
@@ -393,7 +488,7 @@ export component Modal inherits Rectangle {
                 }
                 VerticalLayout {
                     alignment: start;
-                    IconButton { icon: Icons.x; clicked => { root.close(); } }
+                    IconButton { icon: Icons.x; dica: "Fechar (Esc)"; clicked => { root.close(); } }
                 }
             }
             @children
@@ -410,6 +505,8 @@ export struct ToastData {
     severity: int, // 0 info, 1 alerta, 2 crítico
     icon: string,
     leaving: bool,
+    /// Ação oferecida no toast (por exemplo "Desfazer"); vazio, sem botão.
+    action: string,
 }
 
 component Toast inherits Rectangle {
@@ -418,6 +515,7 @@ component Toast inherits Rectangle {
     in property <bool> expanded;
     in property <length> area-height;
     callback dismiss(int);
+    callback act(int);
 
     // Entrada a partir do `init`; a saída volta pelo mesmo caminho (o dono da lista marca
     // `leaving` e só remove o item depois de `Toaster.exit-duration`).
@@ -444,7 +542,7 @@ component Toast inherits Rectangle {
     transform-origin: { x: self.width / 2, y: 0 };
     // Os de trás escurecem um pouco: a pilha se lê mesmo sem bordas.
     background: Theme.elevated.mix(Theme.dark ? #000000 : #dfe2e6, 1 - depth * 0.22);
-    border-radius: 16px;
+    border-radius: Theme.r-panel;
     drop-shadow-blur: 24px;
     drop-shadow-offset-y: 8px;
     drop-shadow-color: Theme.shadow;
@@ -460,9 +558,9 @@ component Toast inherits Rectangle {
             Rectangle {
                 width: 32px;
                 height: 32px;
-                border-radius: 10px;
-                background: Severity.soft(root.data.severity);
-                Icon { source: Icons.by-name(root.data.icon); tint: Severity.color(root.data.severity); width: 16px; height: 16px; }
+                border-radius: Theme.r-sm;
+                background: Severity.fill(root.data.severity);
+                Icon { source: Icons.by-name(root.data.icon); tint: Severity.on(root.data.severity); width: 16px; height: 16px; }
             }
         }
         VerticalLayout {
@@ -472,9 +570,13 @@ component Toast inherits Rectangle {
             Text { text: root.data.title; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; overflow: elide; }
             if root.data.body != "": Text { text: root.data.body; color: Theme.fg-2; font-size: Theme.fs-small; overflow: elide; }
         }
+        if root.data.action != "": VerticalLayout {
+            alignment: center;
+            Button { text: root.data.action; kind: "ghost"; compact: true; clicked => { root.act(root.data.id); } }
+        }
         VerticalLayout {
             alignment: center;
-            IconButton { icon: Icons.x; size: 26px; clicked => { root.dismiss(root.data.id); } }
+            IconButton { icon: Icons.x; size: 26px; dica: "Dispensar"; clicked => { root.dismiss(root.data.id); } }
         }
     }
 }
@@ -487,6 +589,7 @@ export component Toaster inherits Rectangle {
     /// Tempo que um toast com `leaving: true` precisa ficar na lista antes de ser removido.
     out property <duration> exit-duration: 400ms;
     callback dismiss(int);
+    callback act(int);
     private property <int> n: toasts.length;
     width: 360px;
     height: 400px;
@@ -503,6 +606,7 @@ export component Toaster inherits Rectangle {
             expanded: root.hovering;
             area-height: area.height;
             dismiss(id) => { root.dismiss(id); }
+            act(id) => { root.act(id); }
         }
     }
 }
@@ -543,8 +647,8 @@ component WinControl inherits Rectangle {
     ta := TouchArea { clicked => { root.clicked(); } }
 }
 
-/// Barra de título própria (janela sem moldura). O Rust trata `drag`, `minimize`,
-/// `maximize` e `close` via winit.
+/// Barra de título da janela sem moldura: símbolo do IF, "ATALAIA" e o contexto (`title`).
+/// O Rust trata `drag`, `minimize`, `maximize` e `close`.
 export component TitleBar inherits Rectangle {
     in property <string> title;
     in property <bool> show-maximize: true;
@@ -562,12 +666,29 @@ export component TitleBar inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: 16px;
+        padding-left: 14px;
         spacing: 0;
         HorizontalLayout {
-            spacing: 8px;
+            spacing: 10px;
             alignment: start;
-            Text { text: root.title; color: Theme.fg-2; font-size: Theme.fs-small; font-weight: 550; vertical-alignment: center; }
+            VerticalLayout { alignment: center; MarcaIF { m: 4.4px; } }
+            VerticalLayout { alignment: center; Rectangle { width: 1px; height: 16px; background: Theme.divisor; } }
+            Text {
+                text: "ATALAIA";
+                color: Theme.fg;
+                font-family: Theme.font-display;
+                font-size: 12.5px;
+                font-weight: 700;
+                letter-spacing: 0.6px;
+                vertical-alignment: center;
+            }
+            if root.title != "": Text {
+                text: root.title;
+                color: Theme.fg-2;
+                font-size: Theme.fs-small;
+                vertical-alignment: center;
+                overflow: elide;
+            }
             @children
         }
         Rectangle { horizontal-stretch: 1; }

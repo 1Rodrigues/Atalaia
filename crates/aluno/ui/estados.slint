@@ -60,7 +60,7 @@ export component Bloqueada inherits Rectangle {
         y: root.height - self.height - 36px;
         width: linha.preferred-width;
         height: 34px;
-        border-radius: 17px;
+        border-radius: 12px;
         background: Theme.surface-2;
         opacity: root.t;
         linha := LinhaSessao {
@@ -119,8 +119,8 @@ export component Encerrada inherits Rectangle {
                 width: 56px;
                 height: 56px;
                 border-radius: 28px;
-                background: Theme.accent-soft;
-                Icon { source: Icons.check; tint: Theme.accent; width: 28px; height: 28px; }
+                background: Theme.accent;
+                Icon { source: Icons.check; tint: Theme.fg-on-accent; width: 28px; height: 28px; }
             }
         }
         Rectangle { height: 16px; }

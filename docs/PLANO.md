@@ -18,7 +18,7 @@ e mostra um toast. Dados são simulados (`atalaia_core::suap`) e eventos ao vivo
 ## Decisões
 - Tema segue o sistema (claro/escuro, escuro desenhado primeiro). Destaque verde IFRN. Barra de título própria.
 - Laboratório: 7 fileiras; cada fileira tem 3 assentos à esquerda, corredor, 3 à direita (42 PCs). Mesa do professor no topo.
-- Card do assento: foto/avatar, nome, PC, status. Alternância Compacto/Miniaturas (miniatura = tela simulada desenhada em Slint).
+- Card do assento: foto/avatar, nome, status e, no máximo, o título da janela em primeiro plano. Sem miniaturas da tela: a captura é só sob demanda, nos detalhes (edital, 3.3 b e 11).
 - Severidades: info / alerta / crítico. Status: livre, normal, alerta, crítico, desconectada, desligada.
 - Sessão: professor inicia, alunos entram depois (atrasados sinalizados). Pausar, encerrar, +10 min.
 - Eventos automáticos + painel de demonstração oculto (`Ctrl+Shift+D`).
@@ -28,7 +28,7 @@ e mostra um toast. Dados são simulados (`atalaia_core::suap`) e eventos ao vivo
 1. Boas-vindas: "Bom dia, Prof. …", turmas de hoje do SUAP (simulado) em cards → escolher abre o painel.
 2. Painel: barra lateral (turma, sessão com cronômetro, taxas: presença, máquinas, taxa de alertas com sparkline,
    alunos com mais ocorrências, violações mais comuns) · barra de ferramentas (Transmitir tela, Bloquear telas,
-   Mensagem, Sites permitidos, Programas bloqueados, Relatório, busca, Compacto/Miniaturas) · grade · feed ao vivo.
+   Mensagem, Sites permitidos, Programas bloqueados, Relatório, busca) · grade · feed ao vivo.
 3. Modais: detalhes do aluno (linha do tempo, processos + "Encerrar", captura simulada, marcar como visto),
    sites permitidos, programas bloqueados, transmitir tela (tela cheia+bloqueio ou janela; todos ou selecionados),
    mensagem, bloquear telas, relatório (prévia por aluno/máquina; "exportar" só mostra toast), demonstração.

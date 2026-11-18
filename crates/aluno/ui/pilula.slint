@@ -85,14 +85,6 @@ export component Pilula inherits Rectangle {
             opacity: 0.55;
         }
 
-        // Lavagem âmbar quando há aviso (crossfade, sem piscar).
-        Rectangle {
-            border-radius: root.raio;
-            background: Theme.warn-soft;
-            opacity: root.alerta ? 1 : 0;
-            animate opacity { duration: Theme.t-base; easing: ease-out; }
-        }
-
         TouchArea {
             changed has-hover => { root.hover(self.has-hover); }
         }
@@ -191,7 +183,7 @@ export component Pilula inherits Rectangle {
                             spacing: 11px;
                             VerticalLayout {
                                 alignment: start;
-                                IconeSuave { icone: Icons.globe; cor: Theme.warn; fundo: Theme.warn-soft; lado: 34px; }
+                                IconeSuave { icone: Icons.globe; cor: Theme.fg-on-warn; fundo: Theme.warn; lado: 34px; }
                             }
                             VerticalLayout {
                                 spacing: 2px;
@@ -228,7 +220,7 @@ export component Pilula inherits Rectangle {
                             spacing: 11px;
                             VerticalLayout {
                                 alignment: start;
-                                IconeSuave { icone: Icons.message-square; cor: Theme.info; fundo: Theme.info-soft; lado: 34px; }
+                                IconeSuave { icone: Icons.message-square; cor: Theme.fg-on-accent; fundo: Theme.info; lado: 34px; }
                             }
                             VerticalLayout {
                                 spacing: 3px;

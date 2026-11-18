@@ -33,6 +33,14 @@ struct Torrada {
     saindo_ms: Option<i32>,
 }
 
+/// O que um "Desfazer" restaura. A ação já aconteceu; desfazer só a reverte.
+enum Desfazer {
+    /// Site removido da lista de permitidos, com a posição em que estava.
+    Site { pos: usize, dominio: String },
+    /// Seleção da grade que foi limpa.
+    Selecao(std::collections::BTreeSet<usize>),
+}
+
 pub struct Estado {
     turmas: Vec<Turma>,
     sala: Option<Sala>,
@@ -40,22 +48,65 @@ pub struct Estado {
     m: Modelos,
     toasts: Vec<Torrada>, // mais recente primeiro, espelha `m.toasts`
     prox_toast: i32,
+    /// Ações que ainda podem ser desfeitas, pelo id do toast que as oferece.
+    desfazer: Vec<(i32, Desfazer)>,
 }
 
 impl Estado {
     /// Empilha um toast (0 info, 1 alerta, 2 crítico).
-    fn toast(&mut self, severidade: i32, icone: &str, titulo: &str, corpo: &str) {
+    fn toast(&mut self, severidade: i32, icone: &str, titulo: &str, corpo: &str) -> i32 {
+        self.toast_com_acao(severidade, icone, titulo, corpo, "")
+    }
+
+    /// Toast de uma ação que pode ser desfeita: oferece "Desfazer" enquanto estiver na tela.
+    fn feito(&mut self, icone: &str, titulo: &str, corpo: &str, desfazer: Desfazer) {
+        let id = self.toast_com_acao(0, icone, titulo, corpo, "Desfazer");
+        self.desfazer.push((id, desfazer));
+    }
+
+    fn toast_com_acao(&mut self, severidade: i32, icone: &str, titulo: &str, corpo: &str, acao: &str) -> i32 {
         let id = self.prox_toast;
         self.prox_toast += 1;
         let vida = if severidade >= 2 { TOAST_CRITICO_MS } else { TOAST_MS };
         self.toasts.insert(0, Torrada { id, restante_ms: vida, saindo_ms: None });
         self.m.toasts.insert(
             0,
-            ToastData { id, title: titulo.into(), body: corpo.into(), severity: severidade, icon: icone.into(), leaving: false },
+            ToastData {
+                id,
+                title: titulo.into(),
+                body: corpo.into(),
+                severity: severidade,
+                icon: icone.into(),
+                leaving: false,
+                action: acao.into(),
+            },
         );
         let ativos: Vec<i32> = self.toasts.iter().filter(|t| t.saindo_ms.is_none()).map(|t| t.id).collect();
         for id in ativos.into_iter().skip(MAX_TOASTS) {
             self.dispensar(id);
+        }
+        id
+    }
+
+    /// Reverte a ação ligada ao toast `id` (ou a mais recente, com `None`) e tira o toast.
+    fn desfazer(&mut self, id: Option<i32>) {
+        let pos = match id {
+            Some(id) => self.desfazer.iter().position(|(t, _)| *t == id),
+            None => self.desfazer.len().checked_sub(1),
+        };
+        let Some(pos) = pos else { return };
+        let (toast, acao) = self.desfazer.remove(pos);
+        self.dispensar(toast);
+        match acao {
+            Desfazer::Site { pos, dominio } => {
+                if let Some(sala) = &mut self.sala {
+                    if !sala.sites_permitidos.contains(&dominio) {
+                        let pos = pos.min(sala.sites_permitidos.len());
+                        sala.sites_permitidos.insert(pos, dominio);
+                    }
+                }
+            }
+            Desfazer::Selecao(sel) => self.v.selecao = sel,
         }
     }
 
@@ -95,8 +146,11 @@ impl Estado {
         }
         for i in (0..self.toasts.len()).rev() {
             if self.toasts[i].saindo_ms.is_some_and(|ms| ms <= 0) {
+                let id = self.toasts[i].id;
                 self.toasts.remove(i);
                 self.m.toasts.remove(i);
+                // Passou a chance de desfazer: a ação fica valendo.
+                self.desfazer.retain(|(t, _)| *t != id);
             }
         }
     }
@@ -209,6 +263,7 @@ fn main() -> Result<(), slint::PlatformError> {
         m: Modelos::novo(&ui),
         toasts: Vec::new(),
         prox_toast: 1,
+        desfazer: Vec::new(),
     }));
 
     // ---- janela sem moldura
@@ -326,7 +381,13 @@ fn main() -> Result<(), slint::PlatformError> {
             e.abrir_detalhes(&u, a, 0);
         }
     });
-    ligar!(on_limpar_selecao, |e, _u| { e.v.selecao.clear(); });
+    ligar!(on_limpar_selecao, |e, _u| {
+        if !e.v.selecao.is_empty() {
+            let antes = std::mem::take(&mut e.v.selecao);
+            let n = antes.len();
+            e.feito("x", "Seleção limpa", &plural(n, "aluno", "alunos"), Desfazer::Selecao(antes));
+        }
+    });
     ligar!(on_busca_editada, |e, _u, texto| { e.v.busca = texto.to_string(); });
 
     // ---- feed
@@ -357,7 +418,14 @@ fn main() -> Result<(), slint::PlatformError> {
     });
     ligar!(on_capturar_tela, |e, _u| {
         if let (Some(sala), Some(a)) = (&mut e.sala, e.v.detalhe) {
+            // Sob demanda e só durante a avaliação (edital, 3.3 b).
+            if !matches!(sala.fase, FaseSessao::EmAndamento | FaseSessao::Pausada) {
+                return;
+            }
             sala.capturar_tela(a);
+            let (tipo, texto) = visao::tela_atual(sala, a);
+            let hora = Local::now().format("%H:%M:%S").to_string();
+            e.v.capturas.insert(a, (tipo, texto, hora));
             let pc = sala.assentos[a].pc.clone();
             e.info("camera", "Captura salva no histórico", &pc);
         }
@@ -396,8 +464,10 @@ fn main() -> Result<(), slint::PlatformError> {
     });
     ligar!(on_remover_site, |e, _u, dominio| {
         if let Some(sala) = &mut e.sala {
-            sala.sites_permitidos.retain(|d| d.as_str() != dominio.as_str());
-            e.info("globe", "Site removido da lista", &dominio);
+            if let Some(pos) = sala.sites_permitidos.iter().position(|d| d.as_str() == dominio.as_str()) {
+                sala.sites_permitidos.remove(pos);
+                e.feito("globe", "Site removido da lista", &dominio, Desfazer::Site { pos, dominio: dominio.to_string() });
+            }
         }
     });
 
@@ -508,6 +578,8 @@ fn main() -> Result<(), slint::PlatformError> {
 
     // ---- toasts
     ligar!(on_dispensar_toast, |e, _u, id| { e.dispensar(id); });
+    ligar!(on_acao_toast, |e, _u, id| { e.desfazer(Some(id)); });
+    ligar!(on_desfazer, |e, _u| { e.desfazer(None); });
 
     // ---- cena inicial (capturas de tela) ou boas-vindas
     if let Ok(cena) = std::env::var("ATALAIA_CENA") {

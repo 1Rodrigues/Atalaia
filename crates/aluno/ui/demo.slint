@@ -119,7 +119,7 @@ export component SobreposicaoDemo inherits Rectangle {
                 }
                 VerticalLayout {
                     alignment: start;
-                    IconButton { icon: Icons.x; clicked => { root.fechar(); } }
+                    IconButton { icon: Icons.x; dica: "Fechar"; clicked => { root.fechar(); } }
                 }
             }
             ListaDemo { acionar(a) => { root.acionar(a); } }

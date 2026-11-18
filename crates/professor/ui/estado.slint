@@ -13,7 +13,6 @@ export struct TurmaData {
     duracao: string,
 }
 
-/// tela: 0 IDE, 1 terminal, 2 navegador, 3 navegador bloqueado, 4 bloqueada, 5 transmissão, 6 desligada.
 export struct SeatData {
     id: int,
     ocupado: bool,
@@ -30,8 +29,10 @@ export struct SeatData {
     selecionado: bool,
     apagado: bool,
     atrasado: bool,
-    tela: int,
-    tela-texto: string,
+    /// Título da janela em primeiro plano.
+    janela: string,
+    /// A janela é a causa do alerta (site bloqueado).
+    janela-alerta: bool,
     pulso: int,
     ocorrencias: int,
 }
@@ -144,9 +145,12 @@ export global Sessao {
     // ---- grade
     in property <[SeatData]> assentos;
     in-out property <string> busca;
-    in-out property <int> modo: 0;            // 0 compacto, 1 miniaturas
+    /// Incrementado pelo Ctrl+F: a grade leva o foco ao campo de busca.
+    in-out property <int> pedir-busca: 0;
     in property <int> selecionados: 0;
     in property <int> ocupados: 0;
+    /// Alunos que batem com a busca; -1 sem busca ativa.
+    in property <int> encontrados: -1;
     callback assento-clicado(int, bool);
     callback limpar-selecao();
     callback busca-editada(string);
@@ -160,6 +164,13 @@ export global Sessao {
 
     // ---- detalhes do aluno
     in property <SeatData> detalhe;
+    /// Captura de tela sob demanda (edital, 3.3 b).
+    in property <bool> detalhe-captura: false;
+    in property <int> detalhe-captura-tela;
+    in property <string> detalhe-captura-texto;
+    in property <string> detalhe-captura-hora;
+    /// Só durante a avaliação (em andamento ou pausada).
+    in property <bool> captura-permitida: false;
     in property <string> detalhe-entrada;
     in property <string> detalhe-lugar;
     in property <[EventoData]> detalhe-eventos;
@@ -219,4 +230,8 @@ export global Sessao {
     in property <[ToastData]> toasts;         // mais recente primeiro
     in-out property <bool> toasts-hover: false;
     callback dispensar-toast(int);
+    /// Botão de ação de um toast (o "Desfazer").
+    callback acao-toast(int);
+    /// Ctrl+Z: desfaz a última ação que ainda oferece "Desfazer".
+    callback desfazer();
 }

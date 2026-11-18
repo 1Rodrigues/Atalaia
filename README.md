@@ -10,7 +10,7 @@ Painel do professor e aplicativo do aluno para acompanhar os computadores do lab
 ### Painel do professor (`atalaia`)
 
 - **Boas-vindas** com as turmas do dia vindas do SUAP (simulado); escolher uma turma abre o painel.
-- **Grade do laboratório**: 7 fileiras × (3 assentos + corredor + 3 assentos) = 42 PCs, com a mesa do professor no topo. Cada assento mostra avatar, nome, PC e status (livre, normal, alerta, crítico, desconectada, desligada), em modo Compacto ou Miniaturas.
+- **Grade do laboratório**: 7 fileiras × (3 assentos + corredor + 3 assentos) = 42 PCs, com a mesa do professor no topo. Cada assento mostra avatar, nome, status (livre, normal, alerta, crítico, desconectada, desligada) e, no máximo, o título da janela em primeiro plano. A tela do aluno nunca aparece na grade.
 - **Barra lateral** com turma, sessão e cronômetro (iniciar, pausar, +10 min, encerrar) e as taxas: presença, máquinas, taxa de alertas, alunos com mais ocorrências e violações mais comuns.
 - **Feed ao vivo** de eventos, por severidade (info, alerta, crítico).
 - **Modais**:
@@ -45,7 +45,7 @@ Como os requisitos dos itens 3.2 e 3.3 do edital aparecem no protótipo. Tudo é
 | 3.2 g | Funcionamento em rede local | Fora do protótipo (sem rede) |
 | 3.2 h | Instalação documentada | Este README (seção "Como executar") |
 | 3.3 a | Extensões de IA em IDEs | Evento "extensão de IA na IDE"; categoria no modal de programas |
-| 3.3 b | Captura de tela sob demanda | "Capturar tela" nos detalhes do aluno; miniaturas na grade |
+| 3.3 b | Captura de tela sob demanda | "Capturar tela" nos detalhes do aluno, só durante a avaliação; nada da tela aparece antes do pedido |
 | 3.3 c | Bloqueio ativo (encerrar processo) | Opção "Bloqueio ativo" e botão "Encerrar" nos processos |
 | 3.3 d | USB, máquina virtual, troca de usuário | Eventos de USB e máquina virtual no feed |
 | 3.3 e | Windows e Linux | Slint compila para ambos |
@@ -106,6 +106,8 @@ Linhas cheias: o que existe hoje. Linhas tracejadas: o que a versão real conect
 - **Rust** (edição 2024)
 - **Slint 1.19**: interface nativa, sem webview e sem JavaScript
 - **Phosphor Icons** (peso Fill): ícones (licença MIT)
+- **Open Sans**: a família do logotipo do IFRN, embutida no app (licença SIL OFL 1.1, em `ui/fonts/`)
+- Identidade visual baseada no *Manual de Aplicação da Identidade Visual para os Setores do IFRN* (ASCE): verde `#2f9e41`, vermelho `#cd191e`, preto e a assinatura de setor (sigla, linha verde com círculo vermelho e nome)
 - **chrono**: datas e horários
 - **rand**: simulador de eventos
 

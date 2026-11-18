@@ -1,6 +1,6 @@
 // Painel principal: barra lateral + barra de ferramentas + grade + feed.
 
-import { Theme, Icons, Icon, IconButton, Material } from "components.slint";
+import { Theme, Icons, Icon, IconButton, Material, Foco, Dica } from "components.slint";
 import { Sessao } from "estado.slint";
 import { Sidebar } from "sidebar.slint";
 import { Grade } from "grade.slint";
@@ -12,6 +12,8 @@ component Ferramenta inherits Rectangle {
     in property <image> icon;
     in property <bool> apertado: false;
     in property <bool> solido: false;
+    /// Nome do botão, mostrado como dica quando só o ícone aparece.
+    in property <string> dica;
     callback clicked;
     private property <color> base: solido ? Theme.surface-3 : transparent;
     height: 34px;
@@ -39,12 +41,16 @@ component Ferramenta inherits Rectangle {
         }
     }
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    Foco { raio: root.border-radius; ativar => { root.clicked(); } }
+    Dica { text: root.text == "" ? root.dica : ""; sobre: ta.has-hover; alvo-w: root.width; alvo-h: root.height; }
 }
 
 component Ferramentas inherits Material {
     height: 52px;
     // Abaixo desta largura a barra aperta: rótulos mais curtos para tudo caber.
     private property <bool> apertado: self.width < 1110px;
+    /// Sem espaço, só os ícones aparecem e o rótulo vira dica.
+    private property <bool> icones: self.width < (Sessao.transmitindo ? 900px : 775px);
     private property <float> tx: Sessao.transmitindo ? 1 : 0;
     animate tx { duration: Theme.t-base; easing: ease-out-quart; }
 
@@ -57,48 +63,50 @@ component Ferramentas inherits Material {
         padding-left: 8px;
         padding-right: 9px;
         spacing: 2px;
-        VerticalLayout { alignment: center; Ferramenta { text: "Transmitir tela"; icon: Icons.screen-share; apertado: root.apertado; clicked => { Sessao.abrir-modal(4); } } }
-        VerticalLayout { alignment: center; Ferramenta { text: "Bloquear telas"; icon: Icons.lock; apertado: root.apertado; clicked => { Sessao.abrir-modal(6); } } }
-        VerticalLayout { alignment: center; Ferramenta { text: "Mensagem"; icon: Icons.message-square; apertado: root.apertado; clicked => { Sessao.abrir-modal(5); } } }
+        VerticalLayout { alignment: center; Ferramenta { text: root.icones ? "" : "Transmitir tela"; dica: "Transmitir tela"; icon: Icons.screen-share; apertado: root.apertado; clicked => { Sessao.abrir-modal(4); } } }
+        VerticalLayout { alignment: center; Ferramenta { text: root.icones ? "" : "Bloquear telas"; dica: "Bloquear telas"; icon: Icons.lock; apertado: root.apertado; clicked => { Sessao.abrir-modal(6); } } }
+        VerticalLayout { alignment: center; Ferramenta { text: root.icones ? "" : "Mensagem"; dica: "Mensagem"; icon: Icons.message-square; apertado: root.apertado; clicked => { Sessao.abrir-modal(5); } } }
         Rectangle { width: root.apertado ? 4px : 12px; }
-        VerticalLayout { alignment: center; Ferramenta { text: "Sites permitidos"; icon: Icons.globe; apertado: root.apertado; clicked => { Sessao.abrir-modal(2); } } }
-        VerticalLayout { alignment: center; Ferramenta { text: "Programas bloqueados"; icon: Icons.ban; apertado: root.apertado; clicked => { Sessao.abrir-modal(3); } } }
+        VerticalLayout { alignment: center; Ferramenta { text: root.icones ? "" : "Sites permitidos"; dica: "Sites permitidos"; icon: Icons.globe; apertado: root.apertado; clicked => { Sessao.abrir-modal(2); } } }
+        VerticalLayout { alignment: center; Ferramenta { text: root.icones ? "" : "Programas bloqueados"; dica: "Programas bloqueados"; icon: Icons.ban; apertado: root.apertado; clicked => { Sessao.abrir-modal(3); } } }
         Rectangle { horizontal-stretch: 1; }
         // pílula persistente enquanto a transmissão está ativa
         if root.tx > 0.01: VerticalLayout {
             alignment: center;
             Rectangle {
                 height: 32px;
-                border-radius: 16px;
-                background: Theme.accent-soft;
+                border-radius: Theme.r-control;
+                background: Theme.accent;
                 opacity: root.tx;
                 transform-scale: 0.94 + 0.06 * root.tx;
                 HorizontalLayout {
                     padding-left: 12px;
                     padding-right: 3px;
                     spacing: 7px;
-                    VerticalLayout { alignment: center; Icon { source: Icons.radio; width: 15px; height: 15px; tint: Theme.accent; } }
+                    VerticalLayout { alignment: center; Icon { source: Icons.radio; width: 15px; height: 15px; tint: Theme.fg-on-accent; } }
                     Text {
                         text: root.apertado ? "Ao vivo" : Sessao.tx-rotulo;
-                        color: Theme.accent;
+                        color: Theme.fg-on-accent;
                         font-size: Theme.fs-small;
                         font-weight: 650;
                         vertical-alignment: center;
                     }
                     VerticalLayout {
                         alignment: center;
-                        IconButton { icon: Icons.circle-stop; size: 26px; tint: Theme.accent; clicked => { Sessao.encerrar-transmissao(); } }
+                        IconButton { icon: Icons.circle-stop; size: 26px; dica: "Encerrar transmissão"; tint: Theme.fg-on-accent; clicked => { Sessao.encerrar-transmissao(); } }
                     }
                 }
             }
         }
         Rectangle { width: 6px; }
-        VerticalLayout { alignment: center; Ferramenta { text: root.apertado ? "" : "Relatório"; icon: Icons.file-text; solido: true; clicked => { Sessao.abrir-modal(7); } } }
+        VerticalLayout { alignment: center; Ferramenta { text: root.apertado ? "" : "Relatório"; dica: "Relatório"; icon: Icons.file-text; solido: true; clicked => { Sessao.abrir-modal(7); } } }
     }
 }
 
 export component Painel inherits Rectangle {
     private property <bool> shown: false;
+    private property <bool> lateral-rec: false;
+    private property <bool> feed-rec: false;
     opacity: shown ? 1 : 0;
     animate opacity { duration: Theme.t-base; easing: ease-out-quart; }
     init => { shown = true; }
@@ -107,7 +115,12 @@ export component Painel inherits Rectangle {
         padding: 12px;
         padding-top: 2px;
         spacing: 12px;
-        Sidebar { width: 272px; }
+        Sidebar {
+            width: root.lateral-rec ? 64px : 272px;
+            animate width { duration: Theme.t-base; easing: ease-out-quart; }
+            recolhido: root.lateral-rec;
+            alternar => { root.lateral-rec = !root.lateral-rec; }
+        }
         VerticalLayout {
             horizontal-stretch: 1;
             spacing: 12px;
@@ -116,7 +129,12 @@ export component Painel inherits Rectangle {
                 vertical-stretch: 1;
                 spacing: 8px;
                 Grade { horizontal-stretch: 1; }
-                Feed { width: 308px; }
+                Feed {
+                    width: root.feed-rec ? 64px : 308px;
+                    animate width { duration: Theme.t-base; easing: ease-out-quart; }
+                    recolhido: root.feed-rec;
+                    alternar => { root.feed-rec = !root.feed-rec; }
+                }
             }
         }
     }
