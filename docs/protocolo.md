@@ -28,7 +28,7 @@ está em [`arquitetura.md`](arquitetura.md).
 | Comando `processos` | Responde `{ok, processos: [{pid, nome, usuario}]}` só com os programas do usuário |
 | Comando `captura` | Responde `{ok: false, erro: "captura de tela não é feita por este agente"}` |
 | Vigia no lugar do núcleo | Se o núcleo cair durante a avaliação, o vigia conecta com o **mesmo** `maquina_id` até ele voltar. O `resumo` traz `vigia_no_lugar_do_nucleo: true` |
-| Política | O agente usa as listas enviadas pelo painel e soma complementos de fábrica (motores de plugins, extensões de navegador, proxies, DNS cifrado, VPN). O que estiver em `dominios_liberados` vence os complementos |
+| Política | O agente usa as listas enviadas pelo painel e soma complementos de fábrica (motores de plugins, extensões de navegador, proxies, DNS cifrado, VPN). O que estiver em `dominios_liberados` vence os complementos. Com `internet: "permitidos"`, `dominios_liberados` vira a lista de sites permitidos (*allowed hosts*): todo o resto é suspeito |
 
 ## Tipos de evento
 
@@ -43,6 +43,7 @@ serve para filtros e relatórios.
 | `extensao_removida` | info | Extensão de IA removida | `extensao, onde` |
 | `site_bloqueado` | alerta / aviso | Acesso a domínio bloqueado | `dominio, categoria, programa, pid, via` (`dns`, `ip` ou `ip-compartilhado`) |
 | `internet` | conforme a regra `internet` | Acesso a site fora das listas | `dominio` ou `ip, porta`; `programa, pid` |
+| `site_nao_permitido` | alerta / aviso | Modo `permitidos`: site fora da lista (aviso quando é buscador ou portal acessado pelo navegador) | `dominio, programa, pid, portal` |
 | `dns_cifrado` | aviso | Programa usando DNS cifrado | `dominio` ou `ip`; `programa` |
 | `janela_ia` | alerta | Janela com palavra da lista no título | `palavra, programa, titulo, foco` |
 | `ia_local` | alerta | Servidor de modelos respondendo numa porta local, ou modelo `.gguf` carregado | `porta, programa, servidor` ou `modelo` |
