@@ -73,8 +73,9 @@ component Menu inherits Rectangle {
                     if e.text == Key.DownArrow { caixa.marcado = Math.mod(caixa.marcado + 1, root.itens.length); return accept; }
                     if e.text == Key.UpArrow { caixa.marcado = caixa.marcado <= 0 ? root.itens.length - 1 : caixa.marcado - 1; return accept; }
                     if (e.text == Key.Return || e.text == " ") && caixa.marcado >= 0 && root.itens[caixa.marcado].ativo {
-                        lista.close();
+                        // Primeiro a ação, depois fechar: fechar destrói o conteúdo do popup.
                         root.escolher(caixa.marcado);
+                        lista.close();
                         return accept;
                     }
                     return reject;
@@ -120,8 +121,8 @@ component Menu inherits Rectangle {
                             changed has-hover => { if self.has-hover { caixa.marcado = i; } }
                             clicked => {
                                 if it.ativo {
-                                    lista.close();
                                     root.escolher(i);
+                                    lista.close();
                                 }
                             }
                         }
