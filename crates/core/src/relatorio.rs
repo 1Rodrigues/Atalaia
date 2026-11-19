@@ -1,4 +1,4 @@
-//! Prévia do relatório da avaliação (mock: nada é gravado em disco).
+//! Relatório da avaliação: o resumo por aluno ou máquina e o CSV exportado.
 
 use crate::model::Severidade;
 use crate::sala::Sala;
@@ -17,6 +17,13 @@ pub struct LinhaResumo {
 pub enum Agrupamento {
     PorAluno,
     PorMaquina,
+}
+
+/// "Pedro Rocha tentou acessar x" → "Tentou acessar x": a linha já diz quem é.
+pub fn sem_nome(titulo: &str, nome: Option<String>) -> String {
+    let resto = nome.and_then(|n| titulo.strip_prefix(&format!("{n} ")).map(str::to_string)).unwrap_or_else(|| titulo.to_string());
+    let mut c = resto.chars();
+    c.next().map(|p| p.to_uppercase().chain(c).collect()).unwrap_or_default()
 }
 
 pub fn resumo(sala: &Sala, agrupamento: Agrupamento) -> Vec<LinhaResumo> {
@@ -39,7 +46,7 @@ pub fn resumo(sala: &Sala, agrupamento: Agrupamento) -> Vec<LinhaResumo> {
                 subtitulo,
                 ocorrencias: eventos.len() as u32,
                 criticos: eventos.iter().filter(|e| e.severidade == Severidade::Critico).count() as u32,
-                ultima: eventos.first().map(|e| e.titulo.clone()).unwrap_or_else(|| "—".into()),
+                ultima: eventos.first().map(|e| sem_nome(&e.titulo, aluno.map(|a| a.nome_curto()))).unwrap_or_default(),
             })
         })
         .collect();
@@ -47,7 +54,7 @@ pub fn resumo(sala: &Sala, agrupamento: Agrupamento) -> Vec<LinhaResumo> {
     linhas
 }
 
-/// Conteúdo CSV que seria exportado (usado só para mostrar a prévia).
+/// Planilha com todos os eventos (separador ponto e vírgula, como o Excel em português espera).
 pub fn csv(sala: &Sala) -> String {
     let mut s = String::from("data;hora;maquina;matricula;aluno;severidade;tipo;descricao\n");
     for e in &sala.eventos {
@@ -60,7 +67,7 @@ pub fn csv(sala: &Sala) -> String {
                     al.map(|x| x.nome.clone()).unwrap_or_default(),
                 )
             }
-            None => ("—".into(), String::new(), String::new()),
+            None => (String::new(), String::new(), String::new()),
         };
         s.push_str(&format!(
             "{};{};{pc};{mat};{nome};{};{};{}\n",

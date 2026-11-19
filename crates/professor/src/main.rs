@@ -16,6 +16,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use atalaia_core::historico::{self, Registro};
+use atalaia_core::{exportar, relatorio};
 use atalaia_core::{Demo, FaseSessao, ModoTransmissao, Sala, Severidade, TipoEvento, Turma, suap};
 use chrono::{Datelike, Local, Timelike};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
@@ -50,7 +51,7 @@ enum Desfazer {
 }
 
 /// Segundos que a entrada simulada no SUAP leva.
-const ESPERA_SUAP: u8 = 2;
+const ESPERA_SUAP: u8 = 1;
 /// Duração da queda de conexão simulada.
 const QUEDA_SEG: u32 = 8;
 
@@ -69,6 +70,8 @@ pub struct Estado {
     config_pendente: bool,
     /// Toasts de chamado com o botão "Atender": (toast, assento).
     atender: Vec<(i32, usize)>,
+    /// Toasts com "Abrir": o arquivo exportado que o botão abre.
+    abrir: Vec<(i32, std::path::PathBuf)>,
     /// Avaliações anteriores, da mais recente à mais antiga.
     historico: Vec<Registro>,
     prox_registro: u32,
@@ -248,6 +251,19 @@ impl Estado {
         if let Some(severidade) = sala.marcar_visto(a) {
             let nome = sala.aluno_do_assento(a).map(|x| x.nome_curto()).unwrap_or_default();
             self.feito("check", "Marcado como visto", &nome, Desfazer::Visto { assento: a, severidade });
+        }
+    }
+
+    /// Avisa onde o arquivo foi gravado e oferece abrir.
+    fn exportado(&mut self, r: std::io::Result<std::path::PathBuf>) {
+        match r {
+            Ok(caminho) => {
+                let nome = caminho.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                let pasta = caminho.parent().map(|p| p.display().to_string()).unwrap_or_default();
+                let id = self.toast_com_acao(0, "file-down", &format!("{nome} salvo"), &pasta, "Abrir");
+                self.abrir.push((id, caminho));
+            }
+            Err(err) => { self.toast(2, "triangle-alert", "Não foi possível salvar", &err.to_string()); }
         }
     }
 
@@ -674,6 +690,7 @@ fn main() -> Result<(), slint::PlatformError> {
         config_itens: Rc::new(VecModel::default()),
         config_pendente: false,
         atender: Vec::new(),
+        abrir: Vec::new(),
         historico: anteriores,
         prox_registro: 1000,
         historico_pendente: false,
@@ -736,8 +753,12 @@ fn main() -> Result<(), slint::PlatformError> {
 
     // ---- entrar (SUAP simulado)
     ligar!(on_entrar, |e, u| {
-        u.global::<Sessao>().set_login_fase(1);
-        e.espera_suap = Some(ESPERA_SUAP);
+        let s = u.global::<Sessao>();
+        // Simulação: matrícula só com dígitos e senha com 4+ caracteres passam.
+        let mat = s.get_login_matricula().trim().to_string();
+        let ok = !mat.is_empty() && mat.chars().all(|c| c.is_ascii_digit()) && s.get_login_senha().chars().count() >= 4;
+        s.set_login_fase(1);
+        e.espera_suap = Some(if ok { ESPERA_SUAP } else { ESPERA_SUAP + 100 });
     });
     ligar!(on_cancelar_entrada, |e, u| {
         u.global::<Sessao>().set_login_fase(0);
@@ -818,9 +839,14 @@ fn main() -> Result<(), slint::PlatformError> {
     // ---- avaliações anteriores
     ligar!(on_historico_filtrar, |e, u, _i| { e.historico_ui(&u); });
     ligar!(on_historico_exportar, |e, _u, id| {
-        if let Some(r) = e.historico.iter().find(|r| r.id == id as u32) {
-            let corpo = format!("{} · {} · nenhum arquivo foi gravado", r.sigla, r.data.format("%d/%m/%Y"));
-            e.info("file-down", "Relatório exportado (simulação)", &corpo);
+        if let Some(r) = e.historico.iter().find(|r| r.id == id as u32).cloned() {
+            let nome = format!("{} {}", r.sigla, r.data.format("%Y-%m-%d"));
+            // A avaliação desta sessão ainda tem os eventos: sai o relatório completo.
+            let dados = match &e.sala {
+                Some(sala) if r.desta_sessao && sala.turma.sigla == r.sigla => exportar::relatorio_pdf(sala),
+                _ => exportar::registro_pdf(&r),
+            };
+            e.exportado(exportar::gravar(&nome, "pdf", &dados));
         }
     });
     ligar!(on_historico_apagar, |e, u, id| {
@@ -872,7 +898,7 @@ fn main() -> Result<(), slint::PlatformError> {
             if let Some(nome) = nome {
                 sala.encerrar_processo(a, pid as u32);
                 let pc = sala.assentos[a].pc.clone();
-                e.info("circle-x", &format!("{nome} encerrado"), &format!("{pc} · simulação"));
+                e.info("circle-x", &format!("{nome} encerrado"), &pc);
             }
         }
     });
@@ -1015,7 +1041,17 @@ fn main() -> Result<(), slint::PlatformError> {
     // ---- relatório
     ligar!(on_relatorio_agrupar, |_e, _u, _i| {});
     ligar!(on_exportar, |e, _u, formato| {
-        e.info("file-down", "Relatório exportado (simulação)", &format!("Formato {formato} · nenhum arquivo foi gravado"));
+        let Some(sala) = &e.sala else { return };
+        let nome = format!("{} {}", sala.turma.sigla, chrono::Local::now().format("%Y-%m-%d %Hh%M"));
+        let r = if formato.as_str() == "CSV" {
+            // BOM para o Excel reconhecer os acentos.
+            let mut b = "\u{feff}".as_bytes().to_vec();
+            b.extend(relatorio::csv(sala).into_bytes());
+            exportar::gravar(&nome, "csv", &b)
+        } else {
+            exportar::gravar(&nome, "pdf", &exportar::relatorio_pdf(sala))
+        };
+        e.exportado(r);
     });
 
     // ---- demonstração
@@ -1086,6 +1122,12 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     });
     ligar!(on_acao_toast, |e, u, id| {
+        if let Some(pos) = e.abrir.iter().position(|(t, _)| *t == id) {
+            let (toast, caminho) = e.abrir.remove(pos);
+            e.dispensar(toast);
+            exportar::abrir(&caminho);
+            return;
+        }
         match e.atender.iter().position(|(t, _)| *t == id) {
             Some(pos) => {
                 let (toast, a) = e.atender.remove(pos);
@@ -1115,10 +1157,17 @@ fn main() -> Result<(), slint::PlatformError> {
             let mut e = estado.borrow_mut();
             // Entrada simulada: o SUAP "responde" depois de alguns segundos.
             if let Some(n) = e.espera_suap {
-                if n <= 1 {
+                if n == 101 {
+                    // Credenciais recusadas: a senha sai, a matrícula fica.
+                    e.espera_suap = None;
+                    let s = u.global::<Sessao>();
+                    s.set_login_fase(2);
+                    s.set_login_senha("".into());
+                } else if n <= 1 {
                     e.espera_suap = None;
                     let s = u.global::<Sessao>();
                     s.set_login_fase(0);
+                    s.set_login_senha("".into());
                     s.set_tela(0);
                 } else {
                     e.espera_suap = Some(n - 1);
