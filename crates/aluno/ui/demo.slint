@@ -28,6 +28,7 @@ export component ListaDemo inherits VerticalLayout {
     spacing: 2px;
     ItemDemo { icone: Icons.globe; cor: Theme.warn; texto: "Site bloqueado"; clicado => { root.acionar("site"); } }
     ItemDemo { icone: Icons.message-square; texto: "Mensagem do professor"; clicado => { root.acionar("mensagem"); } }
+    ItemDemo { icone: Icons.hand; cor: Theme.info; texto: "Professor atende o chamado"; clicado => { root.acionar("atendido"); } }
     ItemDemo { icone: Icons.lock; texto: "Tela bloqueada"; clicado => { root.acionar("bloqueada"); } }
     ItemDemo { icone: Icons.screen-share; texto: "Transmissão — tela cheia"; clicado => { root.acionar("transmissao-cheia"); } }
     ItemDemo { icone: Icons.app-window; texto: "Transmissão — janela"; clicado => { root.acionar("transmissao-janela"); } }

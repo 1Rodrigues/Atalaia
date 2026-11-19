@@ -24,8 +24,11 @@ component Batida inherits Rectangle {
 
 export component Pilula inherits Rectangle {
     in property <bool> expandida;
-    /// Conteúdo do cartão: 0 dados da sessão, 1 site bloqueado, 2 mensagem do professor.
+    /// Conteúdo do cartão: 0 dados da sessão, 1 site bloqueado, 2 mensagem do professor,
+    /// 3 confirmar que terminou, 4 chamado atendido.
     in property <int> visao;
+    /// Chamado ao professor aberto.
+    in property <bool> chamado;
     in property <bool> alerta;
     in property <int> segundos;
     in property <string> sigla;
@@ -42,9 +45,14 @@ export component Pilula inherits Rectangle {
     in property <length> largura-cartao: 316px;
     /// Altura do cartão expandido para a visão atual (o Rust usa para dimensionar a janela).
     out property <length> altura-expandida: root.alt-cab
-        + (visao == 1 ? aviso.preferred-height : visao == 2 ? msg.preferred-height : info.preferred-height);
+        + (visao == 1 ? aviso.preferred-height : visao == 2 ? msg.preferred-height
+            : visao == 3 ? confirma.preferred-height : visao == 4 ? atendido.preferred-height : info.preferred-height);
     callback hover(bool);
     callback ok();
+    callback chamar();
+    callback terminar();
+    callback cancelar-termino();
+    callback confirmar-termino();
 
     private property <length> alt-cab: 36px;
     /// Altura máxima do texto de uma mensagem do professor (8 linhas; os 2px descontados escondem
@@ -100,10 +108,10 @@ export component Pilula inherits Rectangle {
                 height: root.alt-cab;
                 padding-left: 14px;
                 padding-right: 15px;
-                rotulo: root.alerta ? "Site bloqueado" : "Monitorado";
+                rotulo: root.alerta ? "Site bloqueado" : root.chamado ? "Professor chamado" : "Monitorado";
                 sigla: root.sigla;
                 segundos: root.segundos;
-                cor-ponto: root.alerta ? Theme.warn : Theme.ok;
+                cor-ponto: root.alerta ? Theme.warn : root.chamado ? Theme.info : Theme.ok;
                 cor-rotulo: root.alerta ? Theme.warn : Theme.fg;
             }
 
@@ -162,11 +170,96 @@ export component Pilula inherits Rectangle {
                     }
                     Batida {
                         t: root.t3;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Button {
+                                horizontal-stretch: 1;
+                                compact: true;
+                                text: root.chamado ? "Cancelar chamado" : "Chamar professor";
+                                icon: Icons.hand;
+                                has-icon: true;
+                                clicked => { root.chamar(); }
+                            }
+                            Button {
+                                horizontal-stretch: 1;
+                                compact: true;
+                                text: "Terminei";
+                                icon: Icons.circle-check;
+                                has-icon: true;
+                                clicked => { root.terminar(); }
+                            }
+                        }
+                    }
+                    Batida {
+                        t: root.t3;
                         Text {
-                            text: "Ativo só durante a avaliação. Desliga sozinho ao final.";
+                            text: root.chamado ? "O professor vê o seu chamado no painel." : "Ativo só durante a avaliação. Desliga sozinho ao final.";
                             color: Theme.fg-3;
                             font-size: Theme.fs-caption;
                             wrap: word-wrap;
+                        }
+                    }
+                }
+
+                confirma := VerticalLayout {
+                    visible: root.visao == 3;
+                    padding: 14px;
+                    padding-top: 8px;
+                    spacing: 12px;
+                    alignment: start;
+                    Batida {
+                        t: root.t1;
+                        subida: 6px;
+                        HorizontalLayout {
+                            spacing: 11px;
+                            VerticalLayout {
+                                alignment: start;
+                                IconeSuave { icone: Icons.circle-check; cor: Theme.fg-on-accent; fundo: Theme.accent; lado: 34px; }
+                            }
+                            VerticalLayout {
+                                spacing: 3px;
+                                Text { text: "Avisar que terminou?"; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; }
+                                Text {
+                                    text: "O professor vê que você terminou e o monitoramento desta máquina é desligado. Salve o trabalho antes.";
+                                    color: Theme.fg-2;
+                                    font-size: Theme.fs-small;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+                    }
+                    Batida {
+                        t: root.t2;
+                        subida: 4px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: end;
+                            Button { text: "Voltar"; kind: "ghost"; compact: true; clicked => { root.cancelar-termino(); } }
+                            Button { text: "Terminei"; kind: "primary"; compact: true; clicked => { root.confirmar-termino(); } }
+                        }
+                    }
+                }
+
+                atendido := VerticalLayout {
+                    visible: root.visao == 4;
+                    padding: 14px;
+                    padding-top: 8px;
+                    alignment: start;
+                    Batida {
+                        t: root.t1;
+                        subida: 6px;
+                        HorizontalLayout {
+                            spacing: 11px;
+                            VerticalLayout {
+                                alignment: start;
+                                IconeSuave { icone: Icons.hand; cor: Theme.fg-on-accent; fundo: Theme.info; lado: 34px; }
+                            }
+                            VerticalLayout {
+                                spacing: 2px;
+                                alignment: center;
+                                Text { text: root.professor + " está a caminho"; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; overflow: elide; }
+                                Text { text: "O seu chamado foi visto."; color: Theme.fg-2; font-size: Theme.fs-small; }
+                            }
                         }
                     }
                 }

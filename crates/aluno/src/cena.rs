@@ -49,6 +49,13 @@ pub fn aplicar(ctx: &Rc<Ctx>, nome: &str) {
     match nome {
         "pilula" => {}
         "pilula-expandida" => ctx.expandir(true),
+        "chamado" => {
+            ctx.alternar_chamado();
+            ctx.expandir(true);
+        }
+        "terminar" => ctx.pedir_termino(),
+        "atendido" => ctx.executar("atendido"),
+        "terminou" => ctx.terminar(),
         "site-bloqueado" => ctx.executar("site"),
         "mensagem" => ctx.executar("mensagem"),
         "bloqueada" | "transmissao-cheia" | "transmissao-janela" | "encerrada" => ctx.executar(nome),

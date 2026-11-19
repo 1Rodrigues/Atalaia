@@ -52,6 +52,9 @@ export component App inherits Window {
     in property <bool> pilula-alerta <=> pilula.alerta;
     in property <string> mensagem;
     in property <string> site;
+    in property <bool> chamado;
+    /// A avaliação acabou porque o aluno avisou que terminou (não pelo professor).
+    in property <bool> terminou;
     in property <length> pilula-margem: 14px;
     out property <length> pilula-altura <=> pilula.altura-expandida;
     out property <length> demo-altura <=> pop.altura;
@@ -63,6 +66,10 @@ export component App inherits Window {
     callback ciente();
     callback pilula-hover(bool);
     callback mensagem-ok();
+    callback chamar();
+    callback terminar();
+    callback cancelar-termino();
+    callback confirmar-termino();
     callback alternar-demo();
     callback demo(string);
     callback arrastar();
@@ -139,6 +146,7 @@ export component App inherits Window {
                     close => { root.fechar(); }
                 }
                 Encerrada {
+                    terminou: root.terminou;
                     nome: root.nome;
                     disciplina: root.disciplina;
                     inicio: root.inicio;
@@ -211,8 +219,13 @@ export component App inherits Window {
             professor: root.professor;
             mensagem: root.mensagem;
             site: root.site;
+            chamado: root.chamado;
             hover(h) => { root.pilula-hover(h); }
             ok => { root.mensagem-ok(); }
+            chamar => { root.chamar(); }
+            terminar => { root.terminar(); }
+            cancelar-termino => { root.cancelar-termino(); }
+            confirmar-termino => { root.confirmar-termino(); }
         }
         pop := PopoverDemo {
             aberto: root.demo-aberto && root.tela == "pilula";

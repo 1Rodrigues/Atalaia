@@ -86,6 +86,8 @@ pub struct Ctx {
     fixada: Cell<bool>,
     demo: Cell<bool>,
     maximizada: Cell<bool>,
+    /// Chamado ao professor aberto.
+    chamado: Cell<bool>,
     t_relogio: Timer,
     t_expandir: Timer,
     t_recolher: Timer,
@@ -292,6 +294,51 @@ impl Ctx {
         self.expandir(true);
     }
 
+    // ------------------------------------------------------------ Chamado e término
+
+    /// Chamar o professor (ou desistir do chamado). O cartão continua aberto para mostrar o estado.
+    fn alternar_chamado(&self) {
+        let chamado = !self.chamado.get();
+        self.chamado.set(chamado);
+        self.app().set_chamado(chamado);
+    }
+
+    /// O professor atendeu: um aviso curto e o chamado fecha.
+    fn chamado_atendido(self: &Rc<Self>) {
+        self.chamado.set(false);
+        let app = self.app();
+        app.set_chamado(false);
+        app.set_pilula_alerta(false);
+        app.set_pilula_visao(4);
+        self.expandir(true);
+        geometria::aplicar(self, false);
+        let ctx = self.clone();
+        self.t_aviso.start(TimerMode::SingleShot, Duration::from_secs(5), move || ctx.recolher());
+    }
+
+    /// "Terminei": confirma dentro do próprio cartão antes de desligar o monitoramento.
+    fn pedir_termino(self: &Rc<Self>) {
+        self.app().set_pilula_visao(3);
+        self.expandir(true);
+        geometria::aplicar(self, false);
+    }
+
+    fn cancelar_termino(self: &Rc<Self>) {
+        self.fixada.set(false);
+        self.app().set_pilula_visao(0);
+        geometria::aplicar(self, false);
+    }
+
+    fn terminar(self: &Rc<Self>) {
+        let app = self.app();
+        self.chamado.set(false);
+        app.set_chamado(false);
+        app.set_segundos(self.segundos() as i32);
+        app.set_fim(Local::now().format("%H:%M").to_string().into());
+        app.set_terminou(true);
+        self.mudar_modo(Modo::Encerrada);
+    }
+
     // ------------------------------------------------------------ Demonstração
 
     fn alternar_demo(self: &Rc<Self>) {
@@ -345,8 +392,17 @@ impl Ctx {
             "bloqueada" => self.mudar_modo(Modo::Bloqueada),
             "transmissao-cheia" => self.mudar_modo(Modo::TransmissaoCheia),
             "transmissao-janela" => self.mudar_modo(Modo::TransmissaoJanela),
+            "atendido" => {
+                if self.modo.get() != Modo::Pilula {
+                    self.mudar_modo(Modo::Pilula);
+                }
+                self.chamado_atendido();
+            }
             "encerrada" => {
                 let app = self.app();
+                app.set_terminou(false);
+                self.chamado.set(false);
+                app.set_chamado(false);
                 app.set_segundos(self.segundos() as i32);
                 app.set_fim(Local::now().format("%H:%M").to_string().into());
                 self.mudar_modo(Modo::Encerrada);
@@ -355,6 +411,7 @@ impl Ctx {
                 if self.modo.get() == Modo::Encerrada {
                     // "Voltar ao normal" depois de encerrar recomeça a avaliação simulada.
                     self.iniciar_sessao(0);
+                    self.app().set_terminou(false);
                 }
                 self.mudar_modo(Modo::Pilula);
             }
@@ -395,6 +452,7 @@ fn main() -> Result<(), slint::PlatformError> {
         fixada: Cell::new(false),
         demo: Cell::new(false),
         maximizada: Cell::new(false),
+        chamado: Cell::new(false),
         t_relogio: Timer::default(),
         t_expandir: Timer::default(),
         t_recolher: Timer::default(),
@@ -449,6 +507,26 @@ fn main() -> Result<(), slint::PlatformError> {
     app.on_mensagem_ok({
         let ctx = ctx.clone();
         move || ctx.recolher()
+    });
+    app.on_chamar({
+        let ctx = ctx.clone();
+        move || ctx.alternar_chamado()
+    });
+    app.on_terminar({
+        let ctx = ctx.clone();
+        move || ctx.pedir_termino()
+    });
+    app.on_cancelar_termino({
+        let ctx = ctx.clone();
+        move || ctx.cancelar_termino()
+    });
+    app.on_confirmar_termino({
+        // Fora da pilha do clique: a tela que disparou o callback deixa de existir.
+        let ctx = ctx.clone();
+        move || {
+            let c = ctx.clone();
+            ctx.t_acao.start(TimerMode::SingleShot, Duration::ZERO, move || c.terminar());
+        }
     });
     app.on_alternar_demo({
         let ctx = ctx.clone();

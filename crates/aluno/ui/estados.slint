@@ -94,6 +94,7 @@ component Fato inherits HorizontalLayout {
 }
 
 export component Encerrada inherits Rectangle {
+    in property <bool> terminou;
     in property <string> nome;
     in property <string> disciplina;
     in property <string> inicio;
@@ -125,7 +126,7 @@ export component Encerrada inherits Rectangle {
         }
         Rectangle { height: 16px; }
         Text {
-            text: "Avaliação encerrada";
+            text: root.terminou ? "Você terminou" : "Avaliação encerrada";
             color: Theme.fg;
             font-family: Theme.font-display;
             font-size: 26px;
@@ -134,7 +135,12 @@ export component Encerrada inherits Rectangle {
             horizontal-alignment: center;
         }
         Rectangle { height: 5px; }
-        Text { text: "Monitoramento desligado"; color: Theme.fg-2; font-size: Theme.fs-body; horizontal-alignment: center; }
+        Text {
+            text: root.terminou ? "O professor foi avisado. Monitoramento desligado." : "Monitoramento desligado";
+            color: Theme.fg-2;
+            font-size: Theme.fs-body;
+            horizontal-alignment: center;
+        }
         Rectangle { height: 26px; }
 
         Rectangle {
