@@ -167,7 +167,8 @@ POLITICA_PADRAO: dict = {
     "dominios": DOMINIOS_PADRAO,
     "dominios_liberados": ["ifrn.edu.br"],
     # o que fazer com acesso à internet fora das listas acima:
-    # "alertar" (prova sem internet), "avisar" (registra) ou "ignorar".
+    # "alertar" (prova sem internet), "permitidos" (só os sites de
+    # dominios_liberados; qualquer outro é suspeito), "avisar" (registra) ou "ignorar".
     "internet": "avisar",
     "extensoes": EXTENSOES_PADRAO,
     "palavras_janela": PALAVRAS_JANELA_PADRAO,
@@ -204,7 +205,7 @@ def normalizar_politica(dados: dict | None) -> dict:
             politica[chave] = {str(k).strip().lower(): str(v).strip()
                                for k, v in (valor or {}).items() if str(k).strip()}
         elif chave == "internet":
-            politica[chave] = valor if valor in ("alertar", "avisar", "ignorar") else "avisar"
+            politica[chave] = valor if valor in ("alertar", "permitidos", "avisar", "ignorar") else "avisar"
         else:
             politica[chave] = bool(valor)
     return politica

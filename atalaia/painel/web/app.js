@@ -349,9 +349,12 @@ function janelaNovaSessao() {
   const duracaoMin = h("input", { type: "number", value: 120, min: 5, max: 690 });
   const internet = h("select", {},
     h("option", { value: "alertar" }, "Proibida — qualquer acesso é alerta"),
+    h("option", { value: "permitidos" }, "Somente sites permitidos — qualquer site fora da lista é suspeito"),
     h("option", { value: "avisar" }, "Registrar — acesso comum vira aviso, IA vira alerta"),
     h("option", { value: "ignorar" }, "Liberada — só as listas de bloqueio geram alerta"));
   internet.value = p.internet;
+  const permitidos = h("textarea", { rows: 3, spellcheck: "false", placeholder: "ifrn.edu.br\ndocs.python.org",
+    value: p.dominios_liberados.join("\n") });
   const lista = h("textarea", { placeholder: "20231094040001;Maria da Silva\n20231094040002;João Souza", rows: 4 });
   const arquivo = h("input", { type: "file", accept: ".csv,.txt", onchange: async () => {
     if (arquivo.files[0]) lista.value = await arquivo.files[0].text(); } });
@@ -363,6 +366,8 @@ function janelaNovaSessao() {
         h("div", { class: "tripla" }, campo("Turma:", turma), campo("Professor(a):", professor), campo("Duração prevista (min):", duracaoMin)),
         h("small", {}, "Os agentes param sozinhos 30 minutos depois da duração prevista, mesmo sem o painel.")),
       grupo("Regras desta avaliação", campo("Internet durante a prova:", internet),
+        campo("Sites permitidos (um domínio por linha):", permitidos,
+          "Cada domínio cobre os subdomínios. No modo \"Somente sites permitidos\", qualquer outro site gera ocorrência — inclusive buscadores como Google e Bing."),
         marcar("ch-encerrar", p.encerrar_processos, "Bloqueio ativo", "Encerra automaticamente os programas da lista de bloqueio, além de registrar."),
         marcar("ch-captura", p.permitir_captura, "Permitir captura de tela", "Somente quando você pedir, uma máquina por vez, e fica registrada."),
         marcar("ch-matricula", p.pedir_matricula, "Pedir matrícula ao estudante", "Uma janela na máquina do estudante avisa do monitoramento e pede a identificação.")),
@@ -376,7 +381,9 @@ function janelaNovaSessao() {
           gravarPreferencia("professor", professor.value);
           await api("POST", "/api/sessao/iniciar", { nome: nome.value, turma: turma.value, professor: professor.value,
             duracao_min: Number(duracaoMin.value) || 120, lista: lista.value,
-            politica: { ...p, internet: internet.value, encerrar_processos: $("ch-encerrar").checked,
+            politica: { ...p, internet: internet.value,
+              dominios_liberados: permitidos.value.split("\n").map((l) => l.trim()).filter(Boolean),
+              encerrar_processos: $("ch-encerrar").checked,
               permitir_captura: $("ch-captura").checked, pedir_matricula: $("ch-matricula").checked } });
           tela.processos = {};
           fechar();
@@ -415,7 +422,7 @@ function janelaRegras() {
       grupo("Sites", h("div", { class: "tripla" },
         ...Object.entries(CATEGORIAS_DOMINIO).map(([c, rotulo]) => campo(rotulo + " (bloqueados):", area("dom-" + c, (p.dominios[c] || []).join("\n")))))),
       grupo("Outras regras", h("div", { class: "tripla" },
-        campo("Sites liberados:", area("liberados", p.dominios_liberados.join("\n")), "Nunca geram ocorrência."),
+        campo("Sites permitidos:", area("liberados", p.dominios_liberados.join("\n")), "Nunca geram ocorrência. No modo \"Somente sites permitidos\", são os únicos aceitos."),
         campo("Extensões de IA em editores:", area("extensoes", Object.entries(p.extensoes).map(([k, v]) => `${k} = ${v}`).join("\n")), "prefixo do identificador = nome"),
         campo("Palavras no título da janela:", area("palavras", p.palavras_janela.join("\n")), "Conferidas na própria máquina; só o título que bater é enviado."))),
     ],
