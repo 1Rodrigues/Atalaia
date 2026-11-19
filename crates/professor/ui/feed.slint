@@ -1,84 +1,11 @@
-// Linhas de ocorrências: o registro "Atividade" da barra lateral e a linha do tempo
-// dos detalhes do aluno.
+// Linhas do registro "Atividade" da barra lateral.
 
-import { Theme, Severity, Icons, Icon, Foco } from "components.slint";
+import { Theme, Severity, Icons, Icon, StatusDot, Foco } from "components.slint";
 import { EventoData } from "estado.slint";
 import { Rolagem, IconeCaixa } from "pecas.slint";
 
-export component LinhaEvento inherits Rectangle {
-    in property <EventoData> d;
-    in property <bool> clicavel: d.assento >= 0;
-    callback clicked;
-    height: 52px;
-    border-radius: Theme.r-control;
-    background: !clicavel ? transparent : ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
-    animate background { duration: Theme.t-fast; easing: ease-out; }
-    HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 10px;
-        spacing: 10px;
-        VerticalLayout {
-            alignment: center;
-            IconeCaixa {
-                icon: Icons.by-name(root.d.icone);
-                tint: Severity.on(root.d.severidade);
-                fill: Severity.fill(root.d.severidade);
-            }
-        }
-        VerticalLayout {
-            alignment: center;
-            spacing: 2px;
-            horizontal-stretch: 1;
-            Text {
-                text: root.d.titulo;
-                color: Theme.fg;
-                font-size: Theme.fs-small;
-                font-weight: root.d.severidade > 0 ? 600 : 500;
-                overflow: elide;
-            }
-            Text {
-                text: root.d.hora;
-                color: Theme.fg-3;
-                font-size: Theme.fs-caption;
-            }
-        }
-    }
-    ta := TouchArea {
-        enabled: root.clicavel;
-        mouse-cursor: root.clicavel ? pointer : default;
-        clicked => { root.clicked(); }
-    }
-    Foco { enabled: root.clicavel; raio: root.border-radius; ativar => { root.clicked(); } }
-}
-
-export component ListaEventos inherits Rolagem {
-    in property <[EventoData]> itens;
-    /// Total de eventos existentes; se for maior que `itens.length`, um rodapé avisa do corte.
-    in property <int> total: 0;
-    callback escolhido(int);
-    private property <bool> cortado: total > itens.length;
-    content-height: itens.length * 54px + (cortado ? 44px : 8px);
-    for e[i] in root.itens: LinhaEvento {
-        x: 0;
-        y: i * 54px;
-        width: root.width - 8px;
-        d: e;
-        clicked => { root.escolhido(e.assento); }
-    }
-    if root.cortado: Text {
-        x: 0;
-        y: root.itens.length * 54px;
-        width: root.width - 8px;
-        height: 36px;
-        text: "Mostrando as " + root.itens.length + " mais recentes de " + root.total;
-        color: Theme.fg-3;
-        font-size: Theme.fs-caption;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-}
-
-/// Uma linha do registro: hora, ícone na cor da severidade e o que aconteceu.
+/// Uma linha do registro: ícone neutro, quem e a hora, e o que aconteceu. A severidade
+/// aparece num ponto ao lado da hora; o texto não muda de cor.
 export component LinhaAtividade inherits Rectangle {
     in property <EventoData> d;
     private property <bool> clicavel: d.assento >= 0;
@@ -86,23 +13,21 @@ export component LinhaAtividade inherits Rectangle {
     // Primeira linha: quem (ou o que) e a hora; segunda: o que aconteceu.
     private property <string> linha1: com-aluno ? d.nome : d.titulo;
     private property <string> linha2: com-aluno ? d.acao : d.detalhe;
-    private property <color> cor: d.severidade == 0 ? Theme.fg-2 : Severity.color(d.severidade);
     callback clicked;
-    height: linha2 != "" ? 46px : 34px;
-    border-radius: Theme.r-sm;
+    height: linha2 != "" ? 50px : 38px;
+    border-radius: Theme.r-control;
     background: !clicavel ? transparent : ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
     animate background { duration: Theme.t-fast; easing: ease-out; }
     HorizontalLayout {
-        padding-left: 6px;
-        padding-right: 8px;
-        spacing: 10px;
+        padding-left: 8px;
+        padding-right: 10px;
+        spacing: 11px;
         VerticalLayout {
             alignment: center;
             IconeCaixa {
                 icon: Icons.by-name(root.d.icone);
-                size: 28px;
-                tint: root.d.severidade == 0 ? Theme.fg-2 : Severity.on(root.d.severidade);
-                fill: Severity.fill(root.d.severidade);
+                size: 30px;
+                fill: Theme.dark ? #2a2b30 : #eceef1;
             }
         }
         VerticalLayout {
@@ -119,6 +44,11 @@ export component LinhaAtividade inherits Rectangle {
                     overflow: elide;
                     horizontal-stretch: 1;
                 }
+                if root.d.severidade > 0: VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 0;
+                    StatusDot { width: 6px; height: 6px; tint: Severity.color(root.d.severidade); }
+                }
                 Text {
                     text: root.d.hora-curta;
                     color: Theme.fg-3;
@@ -129,9 +59,8 @@ export component LinhaAtividade inherits Rectangle {
             }
             if root.linha2 != "": Text {
                 text: root.linha2;
-                color: root.d.severidade > 0 ? root.cor : Theme.fg-2;
+                color: Theme.fg-2;
                 font-size: Theme.fs-caption;
-                font-weight: root.d.severidade > 0 ? 600 : 400;
                 overflow: elide;
             }
         }

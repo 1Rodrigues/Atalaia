@@ -29,10 +29,10 @@ export struct SeatData {
     selecionado: bool,
     apagado: bool,
     atrasado: bool,
-    /// Título da janela em primeiro plano.
+    /// Rótulo curto da janela em primeiro plano (arquivo, domínio ou nome).
     janela: string,
-    /// A janela é a causa do alerta (site bloqueado).
-    janela-alerta: bool,
+    /// Programa em primeiro plano (ver `Tela::programa`), para o ícone do cartão.
+    app: int,
     pulso: int,
     ocorrencias: int,
     /// Chamou o professor e ainda não foi atendido.
@@ -161,7 +161,9 @@ export global Sessao {
     in property <bool> via-teclado: false;
 
     // ---- entrar (SUAP)
-    in property <int> login-fase: 0;          // 0 parado, 1 aguardando o SUAP, 2 erro
+    in property <int> login-fase: 0;          // 0 parado, 1 entrando, 2 matrícula ou senha errada, 3 sem conexão
+    in-out property <string> login-matricula;
+    in-out property <string> login-senha;
     callback entrar();
     callback cancelar-entrada();
     callback sair();
@@ -255,11 +257,17 @@ export global Sessao {
     // ---- alvos (transmitir, mensagem, bloquear)
     in-out property <int> alvo: 0;            // 0 todos, 1 selecionados
     in property <string> alvo-unico;          // nome do aluno quando a mensagem vem dos detalhes
+    // Quantos recebem a ação (quem já terminou fica de fora) e quantos desses estão com a tela bloqueada.
+    in property <int> alvos-todos;
+    in property <int> alvos-sel;
+    in property <int> bloq-todos;
+    in property <int> bloq-sel;
 
     // ---- sites permitidos
-    in property <[[string]]> sites;           // já quebrado em linhas pelo Rust
+    in property <[string]> sites;
     in property <int> total-sites;
-    in property <[[PresetData]]> presets;
+    in property <[PresetData]> presets;
+    in property <int> programas-ativos;
     callback adicionar-site(string);
     callback remover-site(string);
 

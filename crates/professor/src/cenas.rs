@@ -54,7 +54,7 @@ fn turma_estresse(base: &Turma) -> Turma {
     t.disciplina = "Laboratório de Programação Orientada a Objetos e Padrões de Projeto Avançados".into();
     t.sigla = "LPOOPPA".into();
     t.curso = "Tecnologia em Análise e Desenvolvimento de Sistemas para Internet das Coisas".into();
-    t.laboratorio = "Laboratório de Informática 03 — Bloco Anexo".into();
+    t.laboratorio = "Laboratório de Informática 03 · Bloco Anexo".into();
     // 46 matriculados: mesmo com as faltas simuladas, as 42 máquinas ficam ocupadas.
     let modelo = t.alunos.clone();
     t.alunos = (0..46)
@@ -124,7 +124,10 @@ pub fn montar(ui: &App, e: &mut Estado, cena: &str) {
     match cena {
         "entrar" => return,
         "entrar-aguardando" => return s.set_login_fase(1),
-        "entrar-erro" => return s.set_login_fase(2),
+        "entrar-erro" => {
+            s.set_login_matricula("20231094010".into());
+            return s.set_login_fase(2);
+        }
         "boas-vindas" => return s.set_tela(0),
         "sem-turmas" => {
             e.turmas.clear();
@@ -159,8 +162,9 @@ pub fn montar(ui: &App, e: &mut Estado, cena: &str) {
     let mut destaque = 0;
     if let Some(sala) = &mut e.sala {
         sala.iniciar();
-        // Cinco minutos de sessão: algumas ocorrências espontâneas na atividade.
-        avancar(sala, 300);
+        // Cinco minutos de sessão (ou `ATALAIA_MINUTOS`): ocorrências espontâneas na atividade.
+        let minutos = std::env::var("ATALAIA_MINUTOS").ok().and_then(|m| m.parse::<u32>().ok()).unwrap_or(5);
+        avancar(sala, minutos * 60);
         let livres = ocupados(sala);
         if let Some(&a) = livres.get(7) {
             destaque = a;
@@ -281,6 +285,13 @@ pub fn montar(ui: &App, e: &mut Estado, cena: &str) {
             if let Some(sala) = &mut e.sala {
                 sala.encerrar();
             }
+        }
+        // Encerrada e com um modal do menu "Avaliação" aberto por cima.
+        "encerrada-sites" | "encerrada-programas" => {
+            if let Some(sala) = &mut e.sala {
+                sala.encerrar();
+            }
+            e.abrir_modal(ui, if cena == "encerrada-sites" { 2 } else { 3 });
         }
         _ => {}
     }

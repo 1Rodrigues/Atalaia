@@ -2,7 +2,7 @@
 
 import { Theme, Status, Icons, Icon, IconButton, StatusDot, Avatar, TextField, Foco } from "components.slint";
 import { Sessao, SeatData } from "estado.slint";
-import { Rolagem } from "pecas.slint";
+import { Rolagem, IconeApp } from "pecas.slint";
 
 /// Um único anel que expande e some a cada mudança de `gatilho` (nunca em loop).
 component AnelPulso inherits Rectangle {
@@ -34,11 +34,13 @@ component Marcas inherits HorizontalLayout {
     in property <bool> sobre-cor: false;
     spacing: 5px;
     alignment: end;
-    if root.d.bloqueada: VerticalLayout {
+    // Bloqueio e transmissão já aparecem na linha do programa; a marca fica para quando
+    // o título da janela está desligado nas configurações.
+    if root.d.bloqueada && root.d.janela == "": VerticalLayout {
         alignment: center;
         Icon { source: Icons.lock; width: 13px; height: 13px; tint: root.sobre-cor ? Theme.fg-on-accent : Theme.fg-2; }
     }
-    if root.d.transmissao: VerticalLayout {
+    if root.d.transmissao && root.d.janela == "": VerticalLayout {
         alignment: center;
         Icon { source: Icons.screen-share; width: 13px; height: 13px; tint: root.sobre-cor ? Theme.fg-on-accent : Theme.accent; }
     }
@@ -50,7 +52,8 @@ component Marcas inherits HorizontalLayout {
         alignment: center;
         Icon { source: Icons.hand; width: 13px; height: 13px; tint: root.sobre-cor ? Theme.fg-on-accent : Theme.info; }
     }
-    if root.d.status != 4: VerticalLayout {
+    // "Normal" é o silêncio: o ponto só aparece junto da palavra de um estado.
+    if root.d.status != 4 && root.d.status != 1: VerticalLayout {
         alignment: center;
         StatusDot { tint: root.sobre-cor ? Theme.fg-on-accent : Status.color(root.d.status); }
     }
@@ -79,7 +82,7 @@ component Assento inherits Rectangle {
 
     border-radius: Theme.r-card;
     opacity: d.apagado ? 0.22 : 1;
-    background: ta.has-hover && !vazio ? base.mix(Theme.fg, 0.95) : base;
+    background: ta.has-hover && !vazio ? base.mix(Theme.fg, 0.93) : base;
     transform-scale: ta.pressed && !vazio ? 0.97 : 1;
     animate transform-scale { duration: Theme.t-press; easing: ease-out-quart; }
     animate background { duration: Theme.t-base; easing: ease-out; }
@@ -110,20 +113,21 @@ component Assento inherits Rectangle {
 
     // ---- máquina com aluno
     if !root.vazio: VerticalLayout {
-        padding: 10px;
-        padding-bottom: 9px;
-        spacing: 1px;
+        padding: 12px;
+        padding-bottom: 11px;
+        spacing: 2px;
         opacity: root.d.status == 4 ? 0.6 : 1;
         animate opacity { duration: Theme.t-base; easing: ease-out; }
         HorizontalLayout {
             spacing: 6px;
-            Rectangle {
-                // Sobre o verde da seleção, um aro branco separa o avatar do fundo.
-                width: 28px;
-                height: 28px;
-                border-radius: 7px;
-                background: root.sel ? Theme.fg-on-accent : transparent;
-                Avatar { initials: root.d.iniciais; tint: root.d.tint; size: root.sel ? 24px : 28px; }
+            // O ponto fica centrado na altura do avatar (14px abaixo do topo do conteúdo):
+            // recuar o mesmo tanto da direita deixa o canto simétrico.
+            padding-right: 10px;
+            Avatar {
+                initials: root.d.iniciais;
+                size: 28px;
+                tint: root.sel ? Theme.fg-on-accent.with-alpha(0.22) : Theme.dark ? #2e3036 : #eceef1;
+                texto: root.sel ? Theme.fg-on-accent : Theme.fg-2;
             }
             Rectangle { horizontal-stretch: 1; }
             // Status em palavra ao lado do ponto (a cor nunca fala sozinha).
@@ -147,16 +151,23 @@ component Assento inherits Rectangle {
             font-weight: 700;
             overflow: elide;
         }
-        if root.d.janela != "" && !(root.estreito && root.mostra-status): Text {
-            text: root.d.janela;
-            color: root.sel ? Theme.fg-on-accent.with-alpha(0.85) : root.d.janela-alerta ? Status.color(root.d.status) : Theme.fg-3;
-            font-size: Theme.fs-caption;
-            overflow: elide;
+        if root.d.janela != "" && !(root.estreito && root.mostra-status): HorizontalLayout {
+            spacing: 6px;
+            padding-bottom: 2px;
+            VerticalLayout { alignment: center; IconeApp { app: root.d.app; sobre-cor: root.sel; } }
+            Text {
+                text: root.d.janela;
+                color: root.sel ? Theme.fg-on-accent.with-alpha(0.85) : Theme.fg-2;
+                font-size: Theme.fs-caption;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
         }
         Text {
             text: root.d.nome;
             color: root.d.status == 6 && !root.sel ? Theme.fg-2 : root.texto;
-            font-size: Theme.fs-small;
+            font-size: Theme.fs-body;
             font-weight: 600;
             overflow: elide;
         }
@@ -189,7 +200,7 @@ export component Grade inherits Rectangle {
     // Ctrl+F (no App) pede o foco da busca.
     private property <int> pedido-busca: Sessao.pedir-busca;
     changed pedido-busca => { campo-busca.focus(); }
-    private property <length> vao: 8px;
+    private property <length> vao: 10px;
     private property <length> corredor: 40px;
     private property <length> borda: 8px;
     private property <length> mesa-h: 46px;

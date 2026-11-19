@@ -26,13 +26,10 @@ component Digitos inherits HorizontalLayout {
 component Contagem inherits VerticalLayout {
     in property <int> valor;
     in property <string> rotulo;
-    in property <color> tint;
     spacing: 2px;
     horizontal-stretch: 1;
     HorizontalLayout {
-        spacing: 6px;
         alignment: start;
-        VerticalLayout { alignment: center; StatusDot { tint: root.tint; } }
         Text {
             text: root.valor;
             color: Theme.fg;
@@ -64,20 +61,21 @@ component Conteudo inherits Rectangle {
     }
 
     VerticalLayout {
-        padding: 14px;
-        spacing: 14px;
+        padding: 12px;
+        spacing: 12px;
 
         // Só a atividade cresce: os blocos de cima ficam na altura natural.
         // ---- turma
         HorizontalLayout {
             vertical-stretch: 0;
             spacing: 10px;
-            padding-left: 4px;
+            padding: 4px;
+            padding-bottom: 2px;
             Rectangle {
                 // A sigla dita a largura (até um teto); siglas longas encolhem a fonte e, por fim, elidem.
                 width: clamp(sigla.preferred-width + 16px, 40px, 64px);
                 height: 40px;
-                border-radius: Theme.r-control;
+                border-radius: Theme.concentrico(16px, Theme.r-panel);
                 background: Theme.accent;
                 sigla := Text {
                     width: min(self.preferred-width, parent.width - 10px);
@@ -108,7 +106,7 @@ component Conteudo inherits Rectangle {
             border-radius: Theme.concentrico(12px, Theme.r-panel);
             background: Theme.dark ? #ffffff0a : #0000000a;
             VerticalLayout {
-                padding: 14px;
+                padding: 16px;
                 spacing: 0;
                 HorizontalLayout {
                     spacing: 7px;
@@ -223,9 +221,9 @@ component Conteudo inherits Rectangle {
             titulo: "Máquinas";
             HorizontalLayout {
                 spacing: 8px;
-                Contagem { valor: Sessao.maq-online; rotulo: "Online"; tint: Theme.ok; }
-                Contagem { valor: Sessao.maq-alerta; rotulo: "Em alerta"; tint: Sessao.maq-alerta > 0 ? Theme.warn : Theme.fg-3; }
-                Contagem { valor: Sessao.maq-desconectadas; rotulo: "Sem conexão"; tint: Sessao.maq-desconectadas > 0 ? Theme.danger : Theme.fg-3; }
+                Contagem { valor: Sessao.maq-online; rotulo: "Online"; }
+                Contagem { valor: Sessao.maq-alerta; rotulo: "Em alerta"; }
+                Contagem { valor: Sessao.maq-desconectadas; rotulo: "Sem conexão"; }
             }
         }
 
@@ -235,9 +233,16 @@ component Conteudo inherits Rectangle {
             spacing: 4px;
             HorizontalLayout {
                 height: 28px;
-                padding-left: 4px;
+                padding-left: 6px;
                 spacing: 8px;
-                Rotulo { text: "Atividade"; vertical-alignment: center; horizontal-stretch: 1; }
+                Text {
+                    text: "Atividade";
+                    color: Theme.fg-2;
+                    font-size: Theme.fs-small;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
                 VerticalLayout {
                     alignment: center;
                     Segmented {

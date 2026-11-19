@@ -203,16 +203,15 @@ fn assento_ui(sala: &Sala, i: usize, v: &Visao, busca: &str) -> SeatData {
     let aluno = sala.aluno_do_assento(i);
     let status = sala.status(i);
     // Quem terminou não é mais monitorado: nem o título da janela aparece.
-    let janela_titulo = if !v.mostrar_janela || !m.online || aluno.is_none() || m.entregou_em.is_some() {
-        String::new()
+    let (app, janela_titulo) = if !v.mostrar_janela || !m.online || aluno.is_none() || m.entregou_em.is_some() {
+        (0, String::new())
     } else if m.bloqueada {
-        Tela::Bloqueada.titulo_janela()
+        Tela::Bloqueada.programa()
     } else if m.recebendo_transmissao {
-        Tela::Transmissao.titulo_janela()
+        Tela::Transmissao.programa()
     } else {
-        m.tela.titulo_janela()
+        m.tela.programa()
     };
-    let janela_alerta = matches!(m.tela, Tela::Navegador { bloqueado: true, .. }) && !m.bloqueada && !m.recebendo_transmissao;
     let apagado = !busca.is_empty() && {
         let mut alvo = normalizar(&a.pc);
         if let Some(al) = aluno {
@@ -240,7 +239,7 @@ fn assento_ui(sala: &Sala, i: usize, v: &Visao, busca: &str) -> SeatData {
         apagado,
         atrasado: m.atrasado,
         janela: janela_titulo.into(),
-        janela_alerta,
+        app,
         pulso: v.pulsos.get(i).copied().unwrap_or(0),
         ocorrencias: m.ocorrencias as i32,
         chamando: m.chamou_em.is_some(),
@@ -283,26 +282,6 @@ pub fn evento_ui(sala: &Sala, e: &Evento) -> EventoData {
 fn relogio(seg: i64) -> String {
     let s = seg.max(0);
     if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s % 3600 / 60, s % 60) } else { format!("{:02}:{:02}", s / 60, s % 60) }
-}
-
-/// Quebra itens em linhas pela largura estimada (o Slint não tem layout com quebra).
-fn quebrar<T>(itens: Vec<T>, largura_max: f32, largura: impl Fn(&T) -> f32) -> Vec<Vec<T>> {
-    let mut linhas: Vec<Vec<T>> = Vec::new();
-    let mut usado = 0.0;
-    for item in itens {
-        let w = largura(&item) + 8.0;
-        if linhas.is_empty() || usado + w > largura_max {
-            linhas.push(Vec::new());
-            usado = 0.0;
-        }
-        usado += w;
-        linhas.last_mut().unwrap().push(item);
-    }
-    linhas
-}
-
-fn modelo_aninhado<T: Clone + 'static>(linhas: Vec<Vec<T>>) -> ModelRc<ModelRc<T>> {
-    ModelRc::new(VecModel::from(linhas.into_iter().map(|l| ModelRc::new(VecModel::from(l))).collect::<Vec<_>>()))
 }
 
 /// Assentos que recebem uma ação em massa: todos os alunos ou só os selecionados.
@@ -373,6 +352,15 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
     sincronizar(&m.assentos, assentos);
     s.set_encontrados(if busca.is_empty() { -1 } else { encontrados as i32 });
     s.set_selecionados(v.selecao.len() as i32);
+    let contar = |so_sel: bool| {
+        let lista = alvos(sala, v, so_sel);
+        (lista.len() as i32, lista.iter().filter(|&&a| sala.maquinas[a].bloqueada).count() as i32)
+    };
+    let ((n_todos, b_todos), (n_sel, b_sel)) = (contar(false), contar(true));
+    s.set_alvos_todos(n_todos);
+    s.set_bloq_todos(b_todos);
+    s.set_alvos_sel(n_sel);
+    s.set_bloq_sel(b_sel);
     s.set_ocupados(presentes as i32);
 
     // ---- feed
@@ -404,17 +392,17 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
         }
         s.set_captura_permitida(v.captura_ligada && matches!(sala.fase, FaseSessao::EmAndamento | FaseSessao::Pausada));
         let entrada = match maq.entrou_em {
-            Some(h) if maq.atrasado => format!("{} · atrasado", h.format("%H:%M:%S")),
+            // O atraso já aparece no estado, ao lado do ponto.
             Some(h) => h.format("%H:%M:%S").to_string(),
-            None => "—".into(),
+            None => "Ainda não entrou".into(),
         };
         s.set_detalhe_entrada(entrada.into());
         s.set_detalhe_chamado(
             maq.chamou_em.map(|h| format!("Às {} · {}", h.format("%H:%M"), ha_quanto(h))).unwrap_or_default().into(),
         );
         s.set_detalhe_entrega(maq.entregou_em.map(|h| h.format("%H:%M:%S").to_string()).unwrap_or_default().into());
-        let lado = if assento.lado == Lado::Esquerdo { "lado esquerdo" } else { "lado direito" };
-        s.set_detalhe_lugar(format!("{} · fileira {} · {}", assento.pc, assento.fileira, lado).into());
+        let lado = if assento.lado == Lado::Esquerdo { "esquerda" } else { "direita" };
+        s.set_detalhe_lugar(format!("{} · Fileira {}, à {}", assento.pc, assento.fileira, lado).into());
         sincronizar(&m.det_eventos, sala.eventos_do_assento(a).take(MAX_FEED).map(|e| evento_ui(sala, e)).collect());
         sincronizar(
             &m.det_processos,
@@ -439,7 +427,7 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
     if v.sites_ant.as_ref() != Some(&sala.sites_permitidos) {
         v.sites_ant = Some(sala.sites_permitidos.clone());
         let chips: Vec<SharedString> = sala.sites_permitidos.iter().map(|x| x.as_str().into()).collect();
-        s.set_sites(modelo_aninhado(quebrar(chips, 536.0, |t| 44.0 + t.chars().count() as f32 * 7.0)));
+        s.set_sites(ModelRc::new(VecModel::from(chips)));
         s.set_total_sites(sala.sites_permitidos.len() as i32);
         let presets: Vec<PresetData> = suap::presets_de_sites()
             .into_iter()
@@ -449,7 +437,7 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
                 dominio: dominio.into(),
             })
             .collect();
-        s.set_presets(modelo_aninhado(quebrar(presets, 536.0, |p| 44.0 + p.rotulo.chars().count() as f32 * 7.4)));
+        s.set_presets(ModelRc::new(VecModel::from(presets)));
     }
 
     // ---- programas
@@ -460,7 +448,7 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
             .iter()
             .enumerate()
             .map(|(i, p)| {
-                let cabecalho = if p.categoria != anterior { p.categoria.to_uppercase() } else { String::new() };
+                let cabecalho = if p.categoria != anterior { p.categoria.clone() } else { String::new() };
                 anterior = &p.categoria;
                 ProgramaData {
                     indice: i as i32,
@@ -473,6 +461,7 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
             .collect(),
     );
     s.set_bloqueio_ativo(sala.bloqueio_ativo);
+    s.set_programas_ativos(sala.programas.iter().filter(|p| p.ativo).count() as i32);
 
     // ---- transmissão
     s.set_transmitindo(sala.transmissao.is_some());
@@ -550,8 +539,8 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
     let alvo_demo = v.selecao.iter().next().and_then(|a| sala.aluno_do_assento(*a).map(|al| (al.nome_curto(), &sala.assentos[*a].pc)));
     s.set_demo_alvo(
         match alvo_demo {
-            Some((nome, pc)) => format!("Alvo: {nome} ({pc}), o primeiro selecionado"),
-            None => "Alvo: um aluno ao acaso (selecione um na grade para escolher)".to_string(),
+            Some((nome, pc)) => format!("{nome} · {pc}"),
+            None => "Um aluno ao acaso".to_string(),
         }
         .into(),
     );
