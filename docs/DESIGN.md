@@ -31,6 +31,20 @@ dos Institutos Federais.
 - **Status:** verde (normal), âmbar (alerta), vermelho (crítico), cinza (livre, desconectada,
   desligada, terminou). Azul só para o chamado do aluno ("Chamando"). Severidade "info" é
   neutra, para os alertas saltarem.
+- **Normal é o silêncio:** o cartão de quem está bem não tem ponto nem palavra; só os estados
+  que pedem atenção aparecem.
+- **A cor fica no ponto, não no texto:** listas (atividade, linha do tempo, processos) usam
+  ícone neutro e texto neutro, com um ponto pequeno da severidade ao lado da hora ou da
+  palavra. Nada de linhas inteiras em vermelho ou âmbar.
+- **Avatar neutro:** iniciais em cinza sobre um tom da superfície. Cor por aluno não
+  significa nada, então não existe.
+- **Ícone do programa:** o cartão da grade mostra o programa em primeiro plano como um ícone
+  de app em miniatura (glifo branco sobre cor chapada) e, ao lado, só o arquivo, o domínio ou
+  o nome da janela. A cor identifica o programa; o vermelho só no site bloqueado. O
+  navegador, o caso mais comum, fica em cinza claro com glifo cinza. Os detalhes do aluno
+  mostram o mesmo ícone em "Em primeiro plano".
+- **Canto do cartão:** o ponto de status fica centrado na altura do avatar e recua da direita
+  o mesmo tanto que fica do topo, para o canto parecer simétrico.
 - **Seleção:** cartão verde sólido com conteúdo branco. Sem contorno e sem fundo claro esverdeado.
 - **Dois temas, claro e escuro:** toda tela é conferida nos dois. O claro é o padrão; o
   professor pode trocar para escuro ou seguir o sistema nas configurações.
@@ -41,8 +55,8 @@ dos Institutos Federais.
   sobre o fundo (`bg` → `surface` → `surface-2` → `surface-3`), sem bordas sólidas.
 - **O que não é botão não parece botão:** a mesa do professor, por exemplo, é só rótulo e
   traço, sem preenchimento.
-- **Raios contidos**, como os módulos do símbolo do IF: `r-sm` 6, `r-control` 7, `r-card` 9,
-  `r-panel` 12, `r-modal` 14.
+- **Cantos macios, mas firmes:** `r-sm` 8, `r-control` 10, `r-card` 14, `r-panel` 22,
+  `r-modal` 22. Nada vira pílula sem ser pílula.
 - **Cantos concêntricos:** uma forma a `d` px da borda de um canto de raio `R` usa `R − d`,
   nunca abaixo de `r-sm` (`Theme.concentrico`).
 - **Materiais quase opacos**, sem blur, por desempenho nas máquinas do laboratório.
@@ -81,9 +95,12 @@ dos Institutos Federais.
   a avaliação.
 - **Uma informação, um lugar:** quem está em alerta aparece no próprio cartão da grade (status em
   palavra e cor) e é revisado nos detalhes do aluno; a "Atividade" da barra lateral é o registro
-  de tudo: quem (ou o quê) e a hora na primeira linha, o que aconteceu na segunda, na cor da
-  severidade, com o ícone num quadrado tonal da mesma cor. Nenhum painel repete
-  o que outro já mostra.
+  de tudo: quem (ou o quê), o ponto da severidade e a hora na primeira linha, o que aconteceu
+  na segunda. Nenhum painel repete o que outro já mostra (no cartão, bloqueio e transmissão
+  aparecem na linha do programa, não também como marca).
+- **Detalhes do aluno:** coluna lateral tonal com quem é, onde está, os dados e as ações;
+  à direita, linha do tempo, processos e tela. O nome não se repete nas linhas da linha do
+  tempo, e "Marcar como visto" só aparece quando há o que revisar.
 - **A avaliação tem começo, meio e fim:** iniciar passa por uma checagem do que vai valer
   (desligável nas configurações), com atalhos para corrigir na hora; encerrar abre o resumo com o
   que ainda pede revisão. Um modal aberto a partir deles volta para eles ao fechar.
@@ -108,6 +125,46 @@ dos Institutos Federais.
 - **Responsivo sem cortar:** na janela mínima (1200 × 760), rótulos encurtam e depois viram só
   ícones com dica, e as barras laterais recolhem para um trilho. Nada se sobrepõe nem some.
 
+## Modais: trilho e conteúdo
+
+Todos os modais seguem o mesmo desenho dos detalhes do aluno:
+
+- **Trilho** à esquerda (`Trilho`, tom neutro, cantos concêntricos): título e uma linha de apoio
+  (`TituloTrilho`), os números que importam (`Campo`, grande quando é o dado principal), filtros
+  e escolhas (`ItemTrilho`, a escolhida em cinza, nunca em verde) e, embaixo, **uma** ação
+  principal verde seguida das secundárias como `ItemTrilho`.
+- **Conteúdo** à direita: `CabecalhoConteudo` (título, apoio e o X), depois a lista. Linhas sem
+  fundo, só o hover; cabeçalhos de coluna em caixa normal (`Coluna`); números em texto neutro,
+  com o ponto vermelho ao lado quando há críticas. Lista vazia usa `Vazio` (ícone, frase, dica).
+- Destinatários (transmitir, mensagem, bloquear) ficam no trilho como "Para quem".
+- Botão verde que ainda não pode agir não aparece (ex.: "Enviar" só com texto escrito).
+- Configurações usa o mesmo trilho, com a busca no topo.
+
+## Hover
+
+`Theme.hover` é 7% de preto no claro e 8% de branco no escuro: abaixo disso some no branco.
+Botões de apagar ou tirar usam `IconButton { perigo: true }`: no hover, fundo e ícone vermelhos.
+
+## Barra de título
+
+Nas telas com a coluna verde (boas-vindas e entrar), a barra fica **por cima** do conteúdo: o
+verde sobe até o topo e a marca, o "ATALAIA" e o título ficam brancos sobre ele
+(`TitleBar.sobre-faixa`). No painel, a barra fica acima do conteúdo, como antes.
+
+## Entrar
+
+A matrícula e a senha do SUAP são digitadas no próprio Atalaia; nada abre no navegador. Erro de
+credencial apaga só a senha e mostra um ponto vermelho com a frase, sem caixa colorida.
+
+## Exportar
+
+PDF e CSV são gravados de verdade em `Documentos/Atalaia` (nunca sobrescrevem: "nome (2).pdf").
+O PDF segue o padrão da tela de turmas e do IFRN: assinatura institucional no topo, a sigla
+grande com a linha de setor (verde · ponto vermelho · verde), números em caixas cinza de cantos
+redondos, severidade só no ponto e a faixa vermelho/verde/preto no pé de cada página.
+O toast diz onde ficou e oferece **Abrir**. O PDF é escrito à mão em `core::exportar` (A4,
+Helvetica, sem dependências); o CSV usa ponto e vírgula e BOM para o Excel.
+
 ## Privacidade (edital)
 
 - **A grade nunca mostra a tela do aluno:** no máximo o título da janela em primeiro plano,
@@ -126,6 +183,8 @@ dos Institutos Federais.
 ## Texto
 
 - Toda a interface em português do Brasil, com maiúscula só no início da frase.
+- **Sem travessões nem hífens como separador:** "·" entre itens ("Main.java · Visual Studio
+  Code"), "às" em intervalos de hora ("07:00 às 08:30").
 - Frases curtas e diretas, sem jargão técnico para o professor ou o aluno.
 - Toast: título com o que aconteceu e, abaixo, o alvo ("Captura salva no histórico" ·
   "LAB03-PC08").
@@ -133,6 +192,8 @@ dos Institutos Federais.
 ## Como conferir
 
 - Abrir o app em debug (`cargo run -p atalaia`), nos dois temas (`ATALAIA_TEMA=claro|escuro`).
+- `ATALAIA_MINUTOS=<n>` avança a sessão das cenas em `n` minutos (padrão 5), para encher a
+  atividade.
 - `ATALAIA_CENA=<nome>` abre direto em um estado (lista em `crates/professor/src/cenas.rs` e
   `crates/aluno/src/cena.rs`).
 - Pior caso: `ATALAIA_CENA=estresse` (nomes longos, 42 máquinas em alerta, mais de 500 eventos),
