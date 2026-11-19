@@ -19,7 +19,7 @@ export component App inherits Window {
     callback janela-maximizar();
     callback janela-fechar();
 
-    title: "Atalaia — Painel do professor";
+    title: "Atalaia · Painel do professor";
     no-frame: true;
     preferred-width: 1440px;
     preferred-height: 900px;
@@ -82,24 +82,31 @@ export component App inherits Window {
             return reject;
         }
 
-        VerticalLayout {
-            TitleBar {
-                title: Sessao.tela == 1 ? Sessao.turma.sigla + " · " + Sessao.turma.laboratorio : Sessao.tela == 2 ? "Entrar" : "Painel do professor";
-                show-config: Sessao.tela != 2;
-                config => { Sessao.abrir-modal(9); }
-                drag => { root.janela-arrastar(); }
-                minimize => { root.janela-minimizar(); }
-                maximize => { root.janela-maximizar(); }
-                close => { root.janela-fechar(); }
-                if Sessao.transmitindo: PilulaTransmissao { }
-                BarraMenus { }
-            }
-            Rectangle {
-                vertical-stretch: 1;
-                if Sessao.tela == 0: BoasVindas { }
-                if Sessao.tela == 1: Painel { }
-                if Sessao.tela == 2: Entrar { }
-            }
+        // A barra de título fica por cima do conteúdo. Nas telas com a coluna verde
+        // (boas-vindas e entrar), o verde sobe até o topo e a marca fica branca sobre ele.
+        Rectangle {
+            x: 0;
+            y: Sessao.tela == 1 ? 40px : 0;
+            width: parent.width;
+            height: parent.height - self.y;
+            if Sessao.tela == 0: BoasVindas { }
+            if Sessao.tela == 1: Painel { }
+            if Sessao.tela == 2: Entrar { }
+        }
+        TitleBar {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            sobre-faixa: Sessao.tela != 1 ? 340px : 0;
+            title: Sessao.tela == 1 ? Sessao.turma.sigla + " · " + Sessao.turma.laboratorio : Sessao.tela == 2 ? "" : "Painel do professor";
+            show-config: Sessao.tela != 2;
+            config => { Sessao.abrir-modal(9); }
+            drag => { root.janela-arrastar(); }
+            minimize => { root.janela-minimizar(); }
+            maximize => { root.janela-maximizar(); }
+            close => { root.janela-fechar(); }
+            if Sessao.transmitindo: PilulaTransmissao { }
+            BarraMenus { }
         }
 
         Modais { }

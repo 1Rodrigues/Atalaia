@@ -30,7 +30,7 @@ component TurmaCard inherits Rectangle {
     max-width: 360px;
     height: 268px;
     border-radius: Theme.r-panel;
-    background: ta.has-hover ? Theme.surface.mix(Theme.fg, 0.975) : Theme.surface;
+    background: ta.has-hover ? Theme.surface.mix(Theme.fg, 0.955) : Theme.surface;
     opacity: t;
     transform-scale: (ta.pressed ? 0.97 : 1) * (0.97 + 0.03 * t);
     animate transform-scale { duration: Theme.t-press; easing: ease-out-quart; }
@@ -105,7 +105,7 @@ export component ColunaInstitucional inherits Rectangle {
     background: Theme.faixa;
     VerticalLayout {
         padding: 40px;
-        padding-top: 56px;
+        padding-top: 96px;
         spacing: 0;
         VerticalLayout {
             vertical-stretch: 1;
