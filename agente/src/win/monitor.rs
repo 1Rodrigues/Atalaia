@@ -233,17 +233,32 @@ impl Monitor {
         }
         match politica.classificar_dominio(&nome) {
             Veredito::Bloqueado(categoria) => self.site_bloqueado(&politica, pid, &programa, &nome, &categoria, "dns"),
-            Veredito::Internet if quem.as_ref().map_or(true, |c| !c.de_sistema) => {
-                let (gravidade, verbo) = match politica.internet {
-                    Internet::Alertar => (ALERTA, "Acessou a internet"),
-                    Internet::Avisar => (AVISO, "Acessou a internet"),
-                    Internet::Ignorar => return,
-                };
-                let raiz = raiz_do_dominio(&nome);
-                e.emitir_espacado(&format!("internet|{programa}|{raiz}"), Duration::from_secs(600), "internet", gravidade,
-                    &format!("{verbo}: {nome} (pelo {programa})"), json!({"dominio": nome, "programa": programa, "pid": pid}));
+            veredito => {
+                let (de_sistema, navegador) = quem.as_ref().map_or((false, false), |c| (c.de_sistema, politica::eh_navegador(&c.nome)));
+                self.fora_das_listas(&politica, &veredito, de_sistema, navegador, pid, &programa, &nome);
             }
-            _ => {}
+        }
+    }
+
+    /// Site que não está em lista de bloqueio: segue a regra `internet` da avaliação. No modo
+    /// "somente sites permitidos", tudo o que o professor não liberou é suspeito.
+    fn fora_das_listas(&mut self, politica: &Politica, veredito: &Veredito, de_sistema: bool, navegador: bool,
+                       pid: u32, programa: &str, nome: &str) {
+        let Some(alerta) = politica.suspeita_de_acesso(veredito, de_sistema, navegador) else { return };
+        let gravidade = if alerta { ALERTA } else { AVISO };
+        let raiz = raiz_do_dominio(nome);
+        let e = self.contexto.emissor.clone();
+        if politica.somente_permitidos() {
+            let texto = if *veredito == Veredito::Portal {
+                format!("Site fora da lista de permitidos: {nome} (buscador ou portal, pelo {programa})")
+            } else {
+                format!("Site fora da lista de permitidos: {nome} (pelo {programa})")
+            };
+            e.emitir_espacado(&format!("permitidos|{programa}|{raiz}"), Duration::from_secs(600), "site_nao_permitido",
+                gravidade, &texto, json!({"dominio": nome, "programa": programa, "pid": pid, "portal": *veredito == Veredito::Portal}));
+        } else {
+            e.emitir_espacado(&format!("internet|{programa}|{raiz}"), Duration::from_secs(600), "internet", gravidade,
+                &format!("Acessou a internet: {nome} (pelo {programa})"), json!({"dominio": nome, "programa": programa, "pid": pid}));
         }
     }
 
@@ -288,8 +303,15 @@ impl Monitor {
         if let Some(nome) = self.nome_do_ip.get(&ip).cloned() {
             // O nome é conhecido (alguém perguntou ao DNS do Windows). Se a consulta foi de outro
             // processo, ainda vale conferir a quem pertence esta conexão.
-            if let Veredito::Bloqueado(categoria) = politica.classificar_dominio(&nome) {
-                self.site_bloqueado(&politica, pid, &quem.nome, &nome, &categoria, "dns");
+            match politica.classificar_dominio(&nome) {
+                Veredito::Bloqueado(categoria) => self.site_bloqueado(&politica, pid, &quem.nome, &nome, &categoria, "dns"),
+                // Com lista de permitidos, a conexão também é conferida: a consulta de nome pode ter
+                // sido feita por outro processo (ou ter ficado no cache) e não chegou a este.
+                veredito if politica.somente_permitidos() => {
+                    let navegador = politica::eh_navegador(&quem.nome);
+                    self.fora_das_listas(&politica, &veredito, quem.de_sistema, navegador, pid, &quem.nome, &nome);
+                }
+                _ => {}
             }
             return;
         }
@@ -305,6 +327,7 @@ impl Monitor {
         }
         let (gravidade, verbo) = match politica.internet {
             Internet::Alertar => (ALERTA, "Acessou a internet"),
+            Internet::Permitidos => (ALERTA, "Acessou endereço fora da lista de permitidos"),
             Internet::Avisar => (AVISO, "Acessou a internet"),
             Internet::Ignorar => return,
         };
