@@ -120,8 +120,9 @@ export component Encerrada inherits Rectangle {
                 width: 56px;
                 height: 56px;
                 border-radius: 28px;
-                background: Theme.accent;
-                Icon { source: Icons.check; tint: Theme.fg-on-accent; width: 28px; height: 28px; }
+                // Neutro como o cadeado da tela bloqueada: o verde fica só no "Fechar".
+                background: Theme.surface-3;
+                Icon { source: Icons.check; tint: Theme.fg; width: 28px; height: 28px; }
             }
         }
         Rectangle { height: 16px; }

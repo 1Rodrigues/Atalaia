@@ -140,6 +140,13 @@ Todos os modais seguem o mesmo desenho dos detalhes do aluno:
 - Botão verde que ainda não pode agir não aparece (ex.: "Enviar" só com texto escrito).
 - Configurações usa o mesmo trilho, com a busca no topo.
 
+## App do aluno
+
+Segue as mesmas regras do painel: avatar neutro, ícones de estado em caixa neutra (a cor vai só
+no ponto da linha da sessão, com o rótulo sempre neutro) e verde só na ação principal. A
+prévia de "Bloquear telas" no painel é uma miniatura fiel da tela `Bloqueada` do aluno: se uma
+mudar, a outra muda junto.
+
 ## Hover
 
 `Theme.hover` é 7% de preto no claro e 8% de branco no escuro: abaixo disso some no branco.

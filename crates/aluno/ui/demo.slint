@@ -26,15 +26,15 @@ component ItemDemo inherits Rectangle {
 export component ListaDemo inherits VerticalLayout {
     callback acionar(string);
     spacing: 2px;
-    ItemDemo { icone: Icons.globe; cor: Theme.warn; texto: "Site bloqueado"; clicado => { root.acionar("site"); } }
+    ItemDemo { icone: Icons.globe; texto: "Site bloqueado"; clicado => { root.acionar("site"); } }
     ItemDemo { icone: Icons.message-square; texto: "Mensagem do professor"; clicado => { root.acionar("mensagem"); } }
-    ItemDemo { icone: Icons.hand; cor: Theme.info; texto: "Professor atende o chamado"; clicado => { root.acionar("atendido"); } }
+    ItemDemo { icone: Icons.hand; texto: "Professor atende o chamado"; clicado => { root.acionar("atendido"); } }
     ItemDemo { icone: Icons.lock; texto: "Tela bloqueada"; clicado => { root.acionar("bloqueada"); } }
     ItemDemo { icone: Icons.screen-share; texto: "Transmissão em tela cheia"; clicado => { root.acionar("transmissao-cheia"); } }
     ItemDemo { icone: Icons.app-window; texto: "Transmissão em janela"; clicado => { root.acionar("transmissao-janela"); } }
-    ItemDemo { icone: Icons.circle-stop; cor: Theme.danger; texto: "Encerrar avaliação"; clicado => { root.acionar("encerrada"); } }
+    ItemDemo { icone: Icons.circle-stop; texto: "Encerrar avaliação"; clicado => { root.acionar("encerrada"); } }
     Rectangle { height: 6px; }
-    ItemDemo { icone: Icons.rotate-ccw; cor: Theme.accent; texto: "Voltar ao normal"; clicado => { root.acionar("normal"); } }
+    ItemDemo { icone: Icons.rotate-ccw; texto: "Voltar ao normal"; clicado => { root.acionar("normal"); } }
 }
 
 /// Versão popover, usada abaixo da pílula.

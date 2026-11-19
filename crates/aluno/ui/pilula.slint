@@ -112,7 +112,8 @@ export component Pilula inherits Rectangle {
                 sigla: root.sigla;
                 segundos: root.segundos;
                 cor-ponto: root.alerta ? Theme.warn : root.chamado ? Theme.info : Theme.ok;
-                cor-rotulo: root.alerta ? Theme.warn : Theme.fg;
+                // A cor fica só no ponto; o rótulo é sempre neutro, como no painel do professor.
+                cor-rotulo: Theme.fg;
             }
 
             // Conteúdo sempre na largura final: só a "janela" de recorte anima.
@@ -133,7 +134,7 @@ export component Pilula inherits Rectangle {
                         subida: 6px;
                         HorizontalLayout {
                             spacing: 11px;
-                            Avatar { initials: root.iniciais; tint: root.cor-avatar; texto: #ffffffee; size: 38px; }
+                            Avatar { initials: root.iniciais; size: 38px; }
                             VerticalLayout {
                                 alignment: center;
                                 spacing: 1px;
@@ -214,7 +215,7 @@ export component Pilula inherits Rectangle {
                             spacing: 11px;
                             VerticalLayout {
                                 alignment: start;
-                                IconeSuave { icone: Icons.circle-check; cor: Theme.fg-on-accent; fundo: Theme.accent; lado: 34px; }
+                                IconeSuave { icone: Icons.circle-check; lado: 34px; }
                             }
                             VerticalLayout {
                                 spacing: 3px;
@@ -252,7 +253,7 @@ export component Pilula inherits Rectangle {
                             spacing: 11px;
                             VerticalLayout {
                                 alignment: start;
-                                IconeSuave { icone: Icons.hand; cor: Theme.fg-on-accent; fundo: Theme.info; lado: 34px; }
+                                IconeSuave { icone: Icons.hand; lado: 34px; }
                             }
                             VerticalLayout {
                                 spacing: 2px;
@@ -276,7 +277,7 @@ export component Pilula inherits Rectangle {
                             spacing: 11px;
                             VerticalLayout {
                                 alignment: start;
-                                IconeSuave { icone: Icons.globe; cor: Theme.fg-on-warn; fundo: Theme.warn; lado: 34px; }
+                                IconeSuave { icone: Icons.globe; lado: 34px; }
                             }
                             VerticalLayout {
                                 spacing: 2px;
@@ -313,7 +314,7 @@ export component Pilula inherits Rectangle {
                             spacing: 11px;
                             VerticalLayout {
                                 alignment: start;
-                                IconeSuave { icone: Icons.message-square; cor: Theme.fg-on-accent; fundo: Theme.info; lado: 34px; }
+                                IconeSuave { icone: Icons.message-square; lado: 34px; }
                             }
                             VerticalLayout {
                                 spacing: 3px;
