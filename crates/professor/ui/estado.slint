@@ -35,6 +35,8 @@ export struct SeatData {
     janela-alerta: bool,
     pulso: int,
     ocorrencias: int,
+    /// Chamou o professor e ainda não foi atendido.
+    chamando: bool,
 }
 
 export struct EventoData {
@@ -46,6 +48,9 @@ export struct EventoData {
     detalhe: string,
     hora: string,
     hora-curta: string,
+    /// Aluno do evento ("" quando não há) e o que ele fez, sem o nome na frente.
+    nome: string,
+    acao: string,
 }
 
 /// Uma linha das configurações. `tipo`: 0 interruptor, 1 opções, 2 passo, 3 info, 4 ação, 5 atalho.
@@ -103,6 +108,42 @@ export struct ResumoData {
     ultima: string,
 }
 
+/// Um item da checagem antes de iniciar. `estado`: 0 pronto, 1 atenção, 2 informativo.
+export struct ChecagemData {
+    id: string,
+    icone: string,
+    titulo: string,
+    detalhe: string,
+    estado: int,
+    /// Rótulo do botão ("" sem botão).
+    acao: string,
+}
+
+/// Aluno que ainda tem ocorrência sem revisão no fim da avaliação.
+export struct PendenciaData {
+    assento: int,
+    nome: string,
+    iniciais: string,
+    tint: color,
+    severidade: int,
+    resumo: string,
+}
+
+/// Uma avaliação anterior.
+export struct RegistroData {
+    id: int,
+    data: string,
+    sigla: string,
+    disciplina: string,
+    detalhe: string,
+    duracao: string,
+    presenca: string,
+    entregas: int,
+    ocorrencias: int,
+    criticas: int,
+    desta-sessao: bool,
+}
+
 export struct DemoData {
     rotulo: string,
     icone: string,
@@ -110,13 +151,20 @@ export struct DemoData {
 
 export global Sessao {
     // ---- navegação
-    in-out property <int> tela: 0;            // 0 boas-vindas, 1 painel
+    in-out property <int> tela: 2;            // 0 boas-vindas, 1 painel, 2 entrar
     in-out property <int> modal: 0;           // 0 nenhum, 1 detalhes, 2 sites, 3 programas, 4 transmitir,
-                                              // 5 mensagem, 6 bloquear, 7 relatório, 8 demonstração, 9 configurações
+                                              // 5 mensagem, 6 bloquear, 7 relatório, 8 demonstração, 9 configurações,
+                                              // 10 iniciar (checagem), 11 resumo, 12 avaliações anteriores
     callback abrir-modal(int);
     callback fechar-modal();
     /// A última entrada veio do teclado: modais abrem e fecham sem animação.
     in property <bool> via-teclado: false;
+
+    // ---- entrar (SUAP)
+    in property <int> login-fase: 0;          // 0 parado, 1 aguardando o SUAP, 2 erro
+    callback entrar();
+    callback cancelar-entrada();
+    callback sair();
 
     // ---- boas-vindas
     in property <string> saudacao: "Bom dia";
@@ -134,6 +182,8 @@ export global Sessao {
     in property <string> cronometro-legenda: "restantes";
     in property <bool> tempo-esgotado: false;
     in property <float> progresso: 0;
+    /// Iniciar passa pela checagem quando a configuração pede.
+    in property <bool> iniciar-com-checagem: true;
     callback iniciar();
     callback pausar();
     callback retomar();
@@ -151,6 +201,13 @@ export global Sessao {
     in property <int> maq-online;
     in property <int> maq-alerta;
     in property <int> maq-desconectadas;
+    in property <int> entregas;
+    in property <int> chamados;
+    /// Abre os detalhes do chamado mais antigo.
+    callback proximo-chamado();
+    /// Queda simulada da conexão com o laboratório.
+    in property <bool> sem-conexao: false;
+    in property <string> sem-conexao-texto;
 
     // ---- grade
     in property <[SeatData]> assentos;
@@ -186,7 +243,10 @@ export global Sessao {
     in property <[EventoData]> detalhe-eventos;
     in property <[ProcessoData]> detalhe-processos;
     in-out property <int> detalhe-aba: 0;
+    in property <string> detalhe-chamado;     // "" sem chamado aberto
+    in property <string> detalhe-entrega;     // "" se ainda não terminou
     callback marcar-visto();
+    callback atender-chamado();
     callback encerrar-processo(int);
     callback capturar-tela();
     callback mensagem-para-detalhe();
@@ -230,11 +290,36 @@ export global Sessao {
     callback relatorio-agrupar(int);
     callback exportar(string);
 
+    // ---- iniciar (checagem)
+    in property <[ChecagemData]> checagens;
+    in property <int> checagens-atencao;
+    callback checagem-acao(string);
+    callback confirmar-inicio();
+
+    // ---- resumo ao encerrar
+    in property <string> resumo-duracao;
+    in property <string> resumo-horario;
+    in property <int> resumo-ocorrencias;
+    in property <int> resumo-criticas;
+    in property <[PendenciaData]> resumo-pendencias;
+    in property <string> resumo-ausentes;
+    in property <int> resumo-ausentes-n;
+
+    // ---- avaliações anteriores
+    in property <[RegistroData]> historico;
+    in property <[string]> historico-filtros;
+    in-out property <int> historico-filtro: 0;
+    in property <string> historico-retencao;
+    callback historico-filtrar(int);
+    callback historico-exportar(int);
+    callback historico-apagar(int);
+
     // ---- demonstração
     in property <[DemoData]> demos;
     in property <string> demo-alvo;
     callback demo(int);
     callback avancar-60();
+    callback simular-queda();
 
     // ---- configurações (modal 9)
     in property <[ConfigItem]> config-itens;

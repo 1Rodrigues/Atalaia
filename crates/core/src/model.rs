@@ -92,6 +92,8 @@ pub enum Status {
     Desconectada,
     /// Desligada e sem aluno.
     Desligada,
+    /// O aluno avisou que terminou: o monitoramento da máquina foi desligado.
+    Entregue,
 }
 
 impl Status {
@@ -103,6 +105,7 @@ impl Status {
             Status::Critico => "Crítico",
             Status::Desconectada => "Desconectada",
             Status::Desligada => "Desligada",
+            Status::Entregue => "Entregue",
         }
     }
 }
@@ -139,6 +142,11 @@ pub enum TipoEvento {
     TransmissaoIniciada,
     TransmissaoEncerrada,
     AlertaVisto,
+    /// O aluno pediu a presença do professor.
+    Chamado,
+    ChamadoAtendido,
+    /// O aluno avisou que terminou a avaliação.
+    Entrega,
 }
 
 impl TipoEvento {
@@ -163,6 +171,8 @@ impl TipoEvento {
             TelaBloqueada | TelaDesbloqueada => "Bloqueio de tela",
             TransmissaoIniciada | TransmissaoEncerrada => "Transmissão",
             AlertaVisto => "Revisão",
+            Chamado | ChamadoAtendido => "Chamado",
+            Entrega => "Entrega",
         }
     }
 
@@ -194,6 +204,9 @@ impl TipoEvento {
             TelaDesbloqueada => "lock-open",
             TransmissaoIniciada | TransmissaoEncerrada => "screen-share",
             AlertaVisto => "check",
+            Chamado => "hand",
+            ChamadoAtendido => "check",
+            Entrega => "circle-check",
         }
     }
 
@@ -276,6 +289,10 @@ pub struct Maquina {
     pub ocorrencias: u32,
     pub bloqueada: bool,
     pub recebendo_transmissao: bool,
+    /// Chamado ao professor ainda não atendido.
+    pub chamou_em: Option<DateTime<Local>>,
+    /// Hora em que o aluno avisou que terminou.
+    pub entregou_em: Option<DateTime<Local>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

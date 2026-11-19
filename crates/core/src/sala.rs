@@ -27,7 +27,7 @@ impl Default for Detectar {
     }
 }
 
-/// Tipos de burla que o painel de demonstração pode disparar.
+/// O que o painel de demonstração pode disparar: tentativas de burla e ações do aluno.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Demo {
     SiteIa,
@@ -37,10 +37,12 @@ pub enum Demo {
     Desconectar,
     Usb,
     MaquinaVirtual,
+    Chamar,
+    Entregar,
 }
 
 impl Demo {
-    pub const TODOS: [Demo; 7] = [
+    pub const TODOS: [Demo; 9] = [
         Demo::SiteIa,
         Demo::ExtensaoIde,
         Demo::ProgramaMensagem,
@@ -48,6 +50,8 @@ impl Demo {
         Demo::Desconectar,
         Demo::Usb,
         Demo::MaquinaVirtual,
+        Demo::Chamar,
+        Demo::Entregar,
     ];
 
     pub fn rotulo(self) -> &'static str {
@@ -59,6 +63,8 @@ impl Demo {
             Demo::Desconectar => "Desconectar da rede",
             Demo::Usb => "Conectar pendrive",
             Demo::MaquinaVirtual => "Iniciar máquina virtual",
+            Demo::Chamar => "Chamar o professor",
+            Demo::Entregar => "Avisar que terminou",
         }
     }
 }
@@ -104,6 +110,12 @@ enum Sorteio {
 const CHANCE_POR_SEGUNDO: f64 = 1.0 / 30.0;
 /// Segundos de avaliação antes da primeira ocorrência (a turma ainda está entrando).
 const CARENCIA_SEG: u64 = 25;
+/// Em média, um aluno chama o professor a cada 4 minutos.
+const CHANCE_CHAMADO: f64 = 1.0 / 240.0;
+/// Fração da duração a partir da qual os alunos começam a terminar.
+const INICIO_ENTREGAS: f32 = 0.55;
+/// Depois disso, em média, uma entrega a cada 40 s.
+const CHANCE_ENTREGA: f64 = 1.0 / 40.0;
 /// Pesos (somam 100): 70 % ruído informativo, 20 % alerta, 10 % crítico.
 const PESOS: [(Sorteio, u32); 9] = [
     (Sorteio::TrocaJanela, 34),
@@ -144,6 +156,8 @@ impl Sala {
                     ocorrencias: 0,
                     bloqueada: false,
                     recebendo_transmissao: false,
+                    chamou_em: None,
+                    entregou_em: None,
                 }
             })
             .collect();
@@ -179,9 +193,11 @@ impl Sala {
             (false, Some(_)) => Status::Desconectada,
             (false, None) => Status::Desligada,
             (true, None) => Status::Livre,
+            // Um alerta sem revisão continua à vista mesmo depois da entrega.
             (true, Some(_)) => match m.pendente {
                 Some(Severidade::Critico) => Status::Critico,
                 Some(Severidade::Alerta) => Status::Alerta,
+                _ if m.entregou_em.is_some() => Status::Entregue,
                 _ => Status::Normal,
             },
         }
@@ -209,7 +225,7 @@ impl Sala {
         let mut r = (0, 0, 0);
         for i in 0..self.maquinas.len() {
             match self.status(i) {
-                Status::Normal => r.0 += 1,
+                Status::Normal | Status::Entregue => r.0 += 1,
                 Status::Alerta | Status::Critico => {
                     r.0 += 1;
                     r.1 += 1
@@ -219,6 +235,26 @@ impl Sala {
             }
         }
         r
+    }
+
+    /// Alunos que já avisaram que terminaram.
+    pub fn entregas(&self) -> usize {
+        self.maquinas.iter().filter(|m| m.aluno.is_some() && m.entregou_em.is_some()).count()
+    }
+
+    /// Assentos com chamado aberto, do mais antigo ao mais recente.
+    pub fn chamados(&self) -> Vec<usize> {
+        let mut v: Vec<usize> = (0..self.maquinas.len()).filter(|&i| self.maquinas[i].chamou_em.is_some()).collect();
+        v.sort_by_key(|&i| self.maquinas[i].chamou_em);
+        v
+    }
+
+    /// Alunos da turma que não entraram em nenhuma máquina.
+    pub fn ausentes(&self) -> Vec<&Aluno> {
+        (0..self.turma.alunos.len())
+            .filter(|i| !self.maquinas.iter().any(|m| m.aluno == Some(*i)))
+            .map(|i| &self.turma.alunos[i])
+            .collect()
     }
 
     /// Ocorrências suspeitas por 10 minutos de avaliação.
@@ -273,6 +309,7 @@ impl Sala {
             for m in &mut self.maquinas {
                 m.bloqueada = false;
                 m.recebendo_transmissao = false;
+                m.chamou_em = None;
             }
             self.registrar(None, TipoEvento::SessaoEncerrada, Severidade::Info, "Avaliação encerrada", "Monitoramento desligado nas máquinas dos alunos");
         }
@@ -298,6 +335,41 @@ impl Sala {
         if m.pendente.map_or(true, |p| severidade > p) {
             m.pendente = Some(severidade);
         }
+    }
+
+    /// O aluno chama o professor (vem do app do aluno).
+    pub fn chamar(&mut self, assento: usize) -> Option<u64> {
+        let m = &self.maquinas[assento];
+        if m.aluno.is_none() || m.chamou_em.is_some() || m.entregou_em.is_some() {
+            return None;
+        }
+        self.maquinas[assento].chamou_em = Some(Local::now());
+        let nome = self.aluno_do_assento(assento).map(|a| a.nome_curto()).unwrap_or_default();
+        Some(self.registrar(Some(assento), TipoEvento::Chamado, Severidade::Info, &format!("{nome} chamou o professor"), "Pela pílula do Atalaia"))
+    }
+
+    /// O professor atende o chamado: o aluno vê "a caminho".
+    pub fn atender(&mut self, assento: usize) -> bool {
+        if self.maquinas[assento].chamou_em.take().is_none() {
+            return false;
+        }
+        let nome = self.aluno_do_assento(assento).map(|a| a.nome_curto()).unwrap_or_default();
+        self.registrar(Some(assento), TipoEvento::ChamadoAtendido, Severidade::Info, &format!("Chamado de {nome} atendido"), "O aluno vê que você está a caminho");
+        true
+    }
+
+    /// O aluno avisa que terminou: o monitoramento da máquina é desligado.
+    pub fn entregar(&mut self, assento: usize) -> Option<u64> {
+        let m = &mut self.maquinas[assento];
+        if m.aluno.is_none() || m.entregou_em.is_some() {
+            return None;
+        }
+        m.entregou_em = Some(Local::now());
+        m.chamou_em = None;
+        m.bloqueada = false;
+        m.recebendo_transmissao = false;
+        let nome = self.aluno_do_assento(assento).map(|a| a.nome_curto()).unwrap_or_default();
+        Some(self.registrar(Some(assento), TipoEvento::Entrega, Severidade::Info, &format!("{nome} terminou a avaliação"), "Monitoramento desta máquina desligado"))
     }
 
     pub fn capturar_tela(&mut self, assento: usize) {
@@ -365,7 +437,11 @@ impl Sala {
     /// Dispara uma burla do painel de demonstração. Sem `assento`, escolhe um aluno ao acaso.
     pub fn demo(&mut self, tipo: Demo, assento: Option<usize>) -> Option<u64> {
         let alvo = assento.or_else(|| self.aluno_aleatorio())?;
-        Some(self.aplicar_burla(tipo, alvo))
+        match tipo {
+            Demo::Chamar => self.chamar(alvo),
+            Demo::Entregar => self.entregar(alvo),
+            _ => Some(self.aplicar_burla(tipo, alvo)),
+        }
     }
 
     // ---------- simulação ----------
@@ -382,6 +458,7 @@ impl Sala {
             self.processar_retornos();
             self.processar_voltas();
             self.ocorrencia_espontanea();
+            self.acoes_dos_alunos();
         }
         (antes..self.proximo_id).collect()
     }
@@ -406,7 +483,10 @@ impl Sala {
             Sorteio::Burla(tipo) => {
                 // Poucos alunos concentram as ocorrências: metade das vezes é um reincidente.
                 let reincidentes: Vec<usize> = (0..self.maquinas.len())
-                    .filter(|&i| self.maquinas[i].aluno.is_some() && self.maquinas[i].online && self.maquinas[i].ocorrencias > 0)
+                    .filter(|&i| {
+                        let m = &self.maquinas[i];
+                        m.aluno.is_some() && m.online && m.ocorrencias > 0 && m.entregou_em.is_none()
+                    })
                     .collect();
                 let alvo = if !reincidentes.is_empty() && self.rng.gen_bool(0.5) {
                     reincidentes.choose(&mut self.rng).copied()
@@ -421,6 +501,24 @@ impl Sala {
                 if let Some(a) = self.aluno_aleatorio() {
                     self.aplicar_ruido(ruido, a);
                 }
+            }
+        }
+    }
+
+    /// Chamados ao professor de vez em quando e, perto do fim, as entregas.
+    fn acoes_dos_alunos(&mut self) {
+        if self.fase != FaseSessao::EmAndamento || self.decorrido_seg <= CARENCIA_SEG {
+            return;
+        }
+        if self.chamados().len() < 2 && self.rng.gen_bool(CHANCE_CHAMADO) {
+            if let Some(a) = self.aluno_aleatorio() {
+                self.chamar(a);
+            }
+        }
+        let progresso = self.decorrido_seg as f32 / (self.duracao_min as f32 * 60.0).max(1.0);
+        if progresso >= INICIO_ENTREGAS && self.rng.gen_bool(CHANCE_ENTREGA) {
+            if let Some(a) = self.aluno_aleatorio() {
+                self.entregar(a);
             }
         }
     }
@@ -515,7 +613,7 @@ impl Sala {
 
     fn aluno_aleatorio(&mut self) -> Option<usize> {
         let ocupados: Vec<usize> = (0..self.maquinas.len())
-            .filter(|&i| self.maquinas[i].aluno.is_some() && self.maquinas[i].online)
+            .filter(|&i| self.maquinas[i].aluno.is_some() && self.maquinas[i].online && self.maquinas[i].entregou_em.is_none())
             .collect();
         ocupados.choose(&mut self.rng).copied()
     }
@@ -568,6 +666,8 @@ impl Sala {
                 self.janela_temporaria(a, "Windows 10 [Em execução] — Oracle VirtualBox", 30);
                 self.registrar(Some(a), TipoEvento::MaquinaVirtual, Severidade::Critico, &format!("{nome} iniciou uma máquina virtual"), "VirtualBox detectado")
             }
+            // Ações do aluno, não burlas: tratadas em `demo`.
+            Demo::Chamar | Demo::Entregar => 0,
         }
     }
 
@@ -642,6 +742,28 @@ mod testes {
         let espontaneos = sala.eventos.iter().filter(|e| e.tipo.suspeito() || matches!(e.tipo, TipoEvento::TrocaJanela | TipoEvento::Colagem | TipoEvento::SitePermitido(_))).count();
         assert!((12..=30).contains(&espontaneos), "~1 ocorrência a cada 25–40 s: {espontaneos}");
         eprintln!("10 min: {espontaneos} ocorrências, taxa {taxa:.1}, {} máquinas em alerta", sala.resumo_maquinas().1);
+    }
+
+    #[test]
+    fn chamado_e_entrega() {
+        let mut sala = sala_rodando(30);
+        let a = (0..sala.maquinas.len()).find(|&i| sala.maquinas[i].aluno.is_some()).unwrap();
+        assert!(sala.chamar(a).is_some());
+        assert!(sala.chamar(a).is_none(), "um chamado aberto por vez");
+        assert_eq!(sala.chamados(), vec![a]);
+        assert!(sala.atender(a));
+        assert!(sala.chamados().is_empty());
+        sala.entregar(a);
+        assert_eq!(sala.status(a), Status::Entregue);
+        assert_eq!(sala.entregas(), 1);
+        assert!(sala.chamar(a).is_none(), "quem terminou não chama");
+    }
+
+    #[test]
+    fn todos_terminam_perto_do_fim() {
+        let sala = sala_rodando(90 * 60);
+        let presentes = sala.presenca().0;
+        assert!(sala.entregas() * 10 >= presentes * 8, "{} de {presentes} terminaram", sala.entregas());
     }
 
     #[test]

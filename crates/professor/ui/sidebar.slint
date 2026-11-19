@@ -67,8 +67,10 @@ component Conteudo inherits Rectangle {
         padding: 14px;
         spacing: 14px;
 
+        // Só a atividade cresce: os blocos de cima ficam na altura natural.
         // ---- turma
         HorizontalLayout {
+            vertical-stretch: 0;
             spacing: 10px;
             padding-left: 4px;
             Rectangle {
@@ -184,21 +186,40 @@ component Conteudo inherits Rectangle {
                     }
                 }
                 if Sessao.fase == 3: Button {
-                    text: "Ver relatório";
+                    text: "Ver resumo";
                     icon: Icons.file-text;
                     has-icon: true;
-                    clicked => { Sessao.abrir-modal(7); }
+                    clicked => { Sessao.abrir-modal(11); }
                 }
             }
         }
 
         // ---- turma agora
         Secao {
+            vertical-stretch: 0;
             titulo: "Presença";
             detalhe: Sessao.presentes + "/" + Sessao.total-alunos;
             Barra { valor: Sessao.total-alunos > 0 ? Sessao.presentes / Sessao.total-alunos : 0; }
+            if Sessao.entregas > 0 || Sessao.chamados > 0: HorizontalLayout {
+                spacing: 12px;
+                if Sessao.entregas > 0: HorizontalLayout {
+                    spacing: 5px;
+                    VerticalLayout { alignment: center; Icon { source: Icons.circle-check; width: 13px; height: 13px; tint: Theme.fg-3; } }
+                    Text { text: Sessao.entregas == 1 ? "1 terminou" : Sessao.entregas + " terminaram"; color: Theme.fg-2; font-size: Theme.fs-small; vertical-alignment: center; }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                if Sessao.chamados > 0: Button {
+                    text: Sessao.chamados == 1 ? "1 chamando" : Sessao.chamados + " chamando";
+                    icon: Icons.hand;
+                    has-icon: true;
+                    compact: true;
+                    kind: "ghost";
+                    clicked => { Sessao.proximo-chamado(); }
+                }
+            }
         }
         Secao {
+            vertical-stretch: 0;
             titulo: "Máquinas";
             HorizontalLayout {
                 spacing: 8px;
@@ -234,7 +255,7 @@ component Conteudo inherits Rectangle {
                 lista := VerticalLayout {
                     width: rol.width - 6px;
                     alignment: start;
-                    spacing: 0;
+                    spacing: 2px;
                     for e in Sessao.eventos: LinhaAtividade {
                         d: e;
                         clicked => { Sessao.abrir-detalhes(e.assento); }

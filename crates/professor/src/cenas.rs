@@ -1,8 +1,10 @@
 //! Cenas para capturas de tela: `ATALAIA_CENA=<nome>` abre o app direto em um estado.
-//! Nomes: boas-vindas, vazio, painel, janelas, selecao, detalhes, detalhes-processos,
+//! Nomes: entrar, entrar-aguardando, entrar-erro, boas-vindas, sem-turmas, historico, vazio, iniciar,
+//! painel, chamado, entregas, resumo, sem-conexao, janelas, selecao, detalhes, detalhes-processos,
 //! detalhes-tela, detalhes-captura, sites, programas, transmitir, mensagem, bloquear, relatorio, demo, toasts,
 //! encerrada, configuracoes, configuracoes-avaliacao, configuracoes-monitoramento, configuracoes-busca,
-//! configuracoes-vazia, menu-avaliacao, menu-alunos, menu-ajuda.
+//! configuracoes-vazia, menu-avaliacao, menu-alunos, menu-ajuda,
+//! atividade-alertas.
 //! Pior caso (nomes longos, 42 máquinas em alerta, 500+ eventos): estresse,
 //! estresse-detalhes, estresse-relatorio, estresse-toasts, estresse-selecao.
 
@@ -119,8 +121,21 @@ fn montar_estresse(ui: &App, e: &mut Estado, cena: &str) {
 
 pub fn montar(ui: &App, e: &mut Estado, cena: &str) {
     let s = ui.global::<Sessao>();
-    if cena == "boas-vindas" {
-        return;
+    match cena {
+        "entrar" => return,
+        "entrar-aguardando" => return s.set_login_fase(1),
+        "entrar-erro" => return s.set_login_fase(2),
+        "boas-vindas" => return s.set_tela(0),
+        "sem-turmas" => {
+            e.turmas.clear();
+            s.set_turmas(slint::ModelRc::default());
+            return s.set_tela(0);
+        }
+        "historico" => {
+            s.set_tela(0);
+            return e.abrir_modal(ui, 12);
+        }
+        _ => {}
     }
     if cena.starts_with("estresse") {
         montar_estresse(ui, e, cena);
@@ -129,6 +144,15 @@ pub fn montar(ui: &App, e: &mut Estado, cena: &str) {
     e.abrir_turma(ui, 0);
     if cena == "vazio" {
         return;
+    }
+    if cena == "iniciar" {
+        // Duas máquinas desligadas, para a checagem ter o que apontar.
+        if let Some(sala) = &mut e.sala {
+            for a in [6, 20] {
+                sala.maquinas[a].online = false;
+            }
+        }
+        return e.pedir_inicio(ui);
     }
 
     let mut novos = Vec::new();
@@ -170,10 +194,40 @@ pub fn montar(ui: &App, e: &mut Estado, cena: &str) {
             e.v.busca = "ma".into();
             s.set_busca("ma".into());
         }
+        "chamado" => {
+            if let Some(sala) = &mut e.sala {
+                let o = ocupados(sala);
+                novos.extend(sala.chamar(o[3]));
+                novos.extend(sala.chamar(destaque));
+            }
+            e.avisar_eventos(&novos);
+            e.abrir_detalhes(ui, destaque, 0);
+        }
+        "entregas" | "resumo" => {
+            if let Some(sala) = &mut e.sala {
+                // Perto do fim: a maioria já avisou que terminou.
+                avancar(sala, 70 * 60);
+                if cena == "entregas" {
+                    let o = ocupados(sala);
+                    if let Some(a) = o.iter().copied().find(|&a| sala.maquinas[a].entregou_em.is_none()) {
+                        sala.chamar(a);
+                    }
+                }
+            }
+            if cena == "resumo" {
+                e.encerrar_avaliacao(ui, false);
+            }
+        }
+        "sem-conexao" => {
+            // Primeiro o painel recebe o estado; depois a conexão cai.
+            e.redesenhar(ui);
+            e.queda = Some((6, 999, Vec::new()));
+        }
         "detalhes" => e.abrir_detalhes(ui, destaque, 0),
         "detalhes-processos" => e.abrir_detalhes(ui, destaque, 1),
         "detalhes-tela" => e.abrir_detalhes(ui, destaque, 2),
         "configuracoes" => e.abrir_modal(ui, 9),
+        "atividade-alertas" => ui.global::<Sessao>().set_filtro_feed(1),
         "menu-avaliacao" | "menu-alunos" | "menu-ajuda" => {
             // Abre depois do primeiro quadro, quando a barra de título já existe.
             let fraco = ui.as_weak();

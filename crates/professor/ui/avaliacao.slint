@@ -1,0 +1,336 @@
+// O ciclo da avaliação fora do monitoramento: checagem antes de iniciar, resumo ao encerrar
+// e as avaliações anteriores.
+
+import { Theme, Severity, Icons, Icon, IconButton, Button, Badge, Avatar, Segmented, Modal, Foco } from "components.slint";
+import { Sessao, ChecagemData, PendenciaData, RegistroData } from "estado.slint";
+import { Rotulo, Rolagem, IconeCaixa } from "pecas.slint";
+import { Nota, Numero } from "modais.slint";
+
+// ---------------------------------------------------------------- iniciar (checagem)
+
+component LinhaChecagem inherits Rectangle {
+    in property <ChecagemData> d;
+    in property <bool> ultima;
+    min-height: lay.preferred-height;
+    lay := HorizontalLayout {
+        padding: 12px;
+        padding-left: 14px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            IconeCaixa {
+                icon: Icons.by-name(root.d.icone);
+                size: 30px;
+                tint: root.d.estado == 0 ? Theme.fg-on-accent : root.d.estado == 1 ? Theme.fg-on-warn : Theme.fg-2;
+                fill: root.d.estado == 0 ? Theme.ok : root.d.estado == 1 ? Theme.warn : Theme.surface-3;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text { text: root.d.titulo; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; overflow: elide; }
+            Text { text: root.d.detalhe; color: Theme.fg-2; font-size: Theme.fs-small; wrap: word-wrap; }
+        }
+        if root.d.acao != "": VerticalLayout {
+            alignment: center;
+            Button { text: root.d.acao; compact: true; clicked => { Sessao.checagem-acao(root.d.id); } }
+        }
+    }
+    if !root.ultima: Rectangle {
+        x: 56px;
+        y: parent.height - 1px;
+        width: parent.width - 56px;
+        height: 1px;
+        background: Theme.divisor;
+    }
+}
+
+export component ModalIniciar inherits Modal {
+    open: Sessao.modal == 10;
+    instant: Sessao.via-teclado;
+    card-width: 600px;
+    title: "Iniciar avaliação";
+    subtitle: Sessao.turma.disciplina + " · " + Sessao.turma.laboratorio;
+    close => { Sessao.fechar-modal(); }
+
+    Rectangle {
+        border-radius: Theme.r-card;
+        background: Theme.surface-2;
+        VerticalLayout {
+            for c[i] in Sessao.checagens: LinhaChecagem { d: c; ultima: i == Sessao.checagens.length - 1; }
+        }
+    }
+    Nota {
+        icon: Sessao.checagens-atencao > 0 ? Icons.triangle-alert : Icons.shield-check;
+        text: Sessao.checagens-atencao > 0
+            ? (Sessao.checagens-atencao == 1 ? "1 item pede atenção." : Sessao.checagens-atencao + " itens pedem atenção.") + " Dá para iniciar mesmo assim."
+            : "Tudo pronto. Os alunos veem o aviso de monitoramento ao entrar com a matrícula.";
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: end;
+        Button { text: "Cancelar"; kind: "ghost"; clicked => { Sessao.fechar-modal(); } }
+        Button {
+            text: "Iniciar avaliação";
+            kind: "primary";
+            icon: Icons.play;
+            has-icon: true;
+            clicked => { Sessao.confirmar-inicio(); }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- resumo ao encerrar
+
+component LinhaPendencia inherits Rectangle {
+    in property <PendenciaData> d;
+    height: 52px;
+    border-radius: Theme.r-control;
+    background: ta.has-hover ? Theme.hover : transparent;
+    animate background { duration: Theme.t-fast; easing: ease-out; }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 12px;
+        VerticalLayout { alignment: center; Avatar { initials: root.d.iniciais; tint: root.d.tint; size: 32px; } }
+        VerticalLayout {
+            alignment: center;
+            spacing: 1px;
+            horizontal-stretch: 1;
+            HorizontalLayout {
+                spacing: 8px;
+                Text { text: root.d.nome; color: Theme.fg; font-size: Theme.fs-small; font-weight: 600; overflow: elide; horizontal-stretch: 0; }
+                Text {
+                    text: root.d.severidade == 2 ? "Crítico" : "Alerta";
+                    color: Severity.color(root.d.severidade);
+                    font-size: Theme.fs-caption;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            Text { text: root.d.resumo; color: Theme.fg-2; font-size: Theme.fs-caption; overflow: elide; }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button { text: "Revisar"; compact: true; clicked => { Sessao.abrir-detalhes(root.d.assento); } }
+        }
+    }
+    ta := TouchArea { clicked => { Sessao.abrir-detalhes(root.d.assento); } }
+}
+
+export component ModalResumo inherits Modal {
+    open: Sessao.modal == 11;
+    instant: Sessao.via-teclado;
+    card-width: 720px;
+    title: "Avaliação encerrada";
+    subtitle: Sessao.resumo-horario;
+    close => { Sessao.fechar-modal(); }
+
+    HorizontalLayout {
+        spacing: 10px;
+        Numero { valor: Sessao.resumo-duracao; rotulo: "Duração"; }
+        Numero { valor: Sessao.presentes + "/" + Sessao.total-alunos; rotulo: "Presença"; }
+        Numero { valor: Sessao.entregas + "/" + Sessao.presentes; rotulo: "Avisaram que terminaram"; }
+        Numero {
+            valor: Sessao.resumo-ocorrencias;
+            rotulo: Sessao.resumo-criticas == 1 ? "Ocorrências · 1 crítica" : "Ocorrências · " + Sessao.resumo-criticas + " críticas";
+            tint: Sessao.resumo-criticas > 0 ? Theme.danger : Theme.fg;
+        }
+    }
+
+    VerticalLayout {
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 8px;
+            Rotulo { text: "Ainda sem revisão"; vertical-alignment: center; }
+            if Sessao.resumo-pendencias.length > 0: VerticalLayout { alignment: center; Badge { text: Sessao.resumo-pendencias.length; } }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        if Sessao.resumo-pendencias.length == 0: HorizontalLayout {
+            spacing: 8px;
+            height: 40px;
+            VerticalLayout { alignment: center; Icon { source: Icons.circle-check; width: 16px; height: 16px; tint: Theme.ok; } }
+            Text { text: "Todas as ocorrências foram revisadas."; color: Theme.fg-2; font-size: Theme.fs-small; vertical-alignment: center; }
+        }
+        if Sessao.resumo-pendencias.length > 0: rol := Rolagem {
+            height: min(Sessao.resumo-pendencias.length * 54px, 216px);
+            content-height: lista.preferred-height;
+            lista := VerticalLayout {
+                width: rol.width - 8px;
+                alignment: start;
+                spacing: 2px;
+                for p in Sessao.resumo-pendencias: LinhaPendencia { d: p; }
+            }
+        }
+    }
+
+    VerticalLayout {
+        spacing: 6px;
+        Rotulo { text: Sessao.resumo-ausentes-n > 0 ? "Não compareceram (" + Sessao.resumo-ausentes-n + ")" : "Presença"; }
+        Text {
+            text: Sessao.resumo-ausentes-n > 0 ? Sessao.resumo-ausentes : "Todos os matriculados compareceram.";
+            color: Theme.fg-2;
+            font-size: Theme.fs-small;
+            wrap: word-wrap;
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Nota { text: "O relatório fica nas avaliações anteriores, neste computador."; icon: Icons.shield-check; }
+        }
+        Button {
+            text: "Relatório completo";
+            icon: Icons.file-text;
+            has-icon: true;
+            clicked => { Sessao.abrir-modal(7); }
+        }
+        Button {
+            text: "Voltar às turmas";
+            kind: "primary";
+            clicked => { Sessao.trocar-turma(); }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- avaliações anteriores
+
+component Celula inherits Text {
+    in property <bool> cabecalho;
+    color: cabecalho ? Theme.fg-3 : Theme.fg-2;
+    font-size: cabecalho ? Theme.fs-caption : Theme.fs-small;
+    font-weight: cabecalho ? 600 : 400;
+    vertical-alignment: center;
+    horizontal-alignment: right;
+    overflow: elide;
+}
+
+component LinhaRegistro inherits Rectangle {
+    in property <RegistroData> d;
+    in property <bool> cabecalho: false;
+    height: cabecalho ? 26px : 54px;
+    border-radius: Theme.r-control;
+    background: cabecalho ? transparent : ta.has-hover ? Theme.hover : transparent;
+    animate background { duration: Theme.t-fast; easing: ease-out; }
+    ta := TouchArea { enabled: !root.cabecalho; }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 6px;
+        spacing: 12px;
+        VerticalLayout {
+            width: 92px;
+            alignment: center;
+            spacing: 1px;
+            Text {
+                text: root.cabecalho ? "DATA" : root.d.data;
+                color: root.cabecalho ? Theme.fg-3 : Theme.fg;
+                font-size: root.cabecalho ? Theme.fs-caption : Theme.fs-small;
+                font-weight: 600;
+            }
+            if root.d.desta-sessao && !root.cabecalho: Text { text: "Nesta sessão"; color: Theme.accent-text; font-size: Theme.fs-caption; font-weight: 600; }
+        }
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            spacing: 10px;
+            if !root.cabecalho: VerticalLayout {
+                alignment: center;
+                width: 52px;
+                Rectangle {
+                    height: 22px;
+                    border-radius: 6px;
+                    background: Theme.accent;
+                    Text { text: root.d.sigla; color: Theme.fg-on-accent; font-size: Theme.fs-caption; font-weight: 700; }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 1px;
+                horizontal-stretch: 1;
+                Text {
+                    text: root.cabecalho ? "TURMA" : root.d.disciplina;
+                    color: root.cabecalho ? Theme.fg-3 : Theme.fg;
+                    font-size: root.cabecalho ? Theme.fs-caption : Theme.fs-small;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                if !root.cabecalho: Text { text: root.d.detalhe; color: Theme.fg-3; font-size: Theme.fs-caption; overflow: elide; }
+            }
+        }
+        Celula { width: 64px; cabecalho: root.cabecalho; text: root.cabecalho ? "DURAÇÃO" : root.d.duracao; }
+        Celula { width: 70px; cabecalho: root.cabecalho; text: root.cabecalho ? "PRESENÇA" : root.d.presenca; }
+        Celula { width: 84px; cabecalho: root.cabecalho; text: root.cabecalho ? "TERMINARAM" : root.d.entregas; }
+        Celula {
+            width: 96px;
+            cabecalho: root.cabecalho;
+            text: root.cabecalho ? "OCORRÊNCIAS" : root.d.criticas > 0 ? root.d.ocorrencias + " · " + root.d.criticas + " crít." : root.d.ocorrencias;
+            color: !root.cabecalho && root.d.criticas > 0 ? Theme.danger : self.cabecalho ? Theme.fg-3 : Theme.fg-2;
+            font-weight: !root.cabecalho && root.d.criticas > 0 ? 600 : self.cabecalho ? 600 : 400;
+        }
+        HorizontalLayout {
+            width: 68px;
+            spacing: 2px;
+            alignment: end;
+            if !root.cabecalho: VerticalLayout {
+                alignment: center;
+                IconButton { icon: Icons.file-down; size: 30px; dica: "Exportar PDF"; clicked => { Sessao.historico-exportar(root.d.id); } }
+            }
+            if !root.cabecalho: VerticalLayout {
+                alignment: center;
+                IconButton { icon: Icons.trash2; size: 30px; dica: "Apagar"; clicked => { Sessao.historico-apagar(root.d.id); } }
+            }
+        }
+    }
+}
+
+export component ModalHistorico inherits Modal {
+    open: Sessao.modal == 12;
+    instant: Sessao.via-teclado;
+    card-width: 860px;
+    card-height: 640px;
+    title: "Avaliações anteriores";
+    subtitle: "Guardadas só neste computador. " + Sessao.historico-retencao;
+    close => { Sessao.fechar-modal(); }
+
+    HorizontalLayout {
+        alignment: start;
+        Segmented {
+            width: min(Sessao.historico-filtros.length * 80px, 400px);
+            options: Sessao.historico-filtros;
+            selected <=> Sessao.historico-filtro;
+            changed(i) => { Sessao.historico-filtrar(i); }
+        }
+    }
+    VerticalLayout {
+        vertical-stretch: 1;
+        spacing: 2px;
+        LinhaRegistro { cabecalho: true; width: parent.width - 10px; }
+        if Sessao.historico.length == 0: VerticalLayout {
+            vertical-stretch: 1;
+            alignment: center;
+            spacing: 6px;
+            Text { text: "Nenhuma avaliação guardada"; color: Theme.fg-2; font-size: Theme.fs-body; font-weight: 600; horizontal-alignment: center; }
+            Text {
+                text: "As avaliações aparecem aqui quando você as encerra.";
+                color: Theme.fg-3;
+                font-size: Theme.fs-small;
+                horizontal-alignment: center;
+            }
+        }
+        if Sessao.historico.length > 0: rol := Rolagem {
+            vertical-stretch: 1;
+            content-height: lista.preferred-height;
+            lista := VerticalLayout {
+                width: rol.width - 10px;
+                alignment: start;
+                spacing: 0;
+                for r in Sessao.historico: LinhaRegistro { d: r; }
+            }
+        }
+    }
+    Nota { text: "Apagar tira a avaliação e o relatório deste computador. Dá para desfazer logo em seguida."; }
+}

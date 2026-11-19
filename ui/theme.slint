@@ -103,6 +103,7 @@ export global Status {
         if s == 2 { return Theme.warn; }
         if s == 3 { return Theme.danger; }
         if s == 4 { return Theme.offline; }
+        if s == 6 { return Theme.fg-2; }
         return Theme.fg-3;
     }
     /// Cor do conteúdo (texto/ícone) sobre um fundo sólido `color(s)`.
@@ -116,6 +117,7 @@ export global Status {
         if s == 2 { return "Alerta"; }
         if s == 3 { return "Crítico"; }
         if s == 4 { return "Desconectada"; }
+        if s == 6 { return "Terminou"; }
         return "Desligada";
     }
 }

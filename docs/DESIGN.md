@@ -13,6 +13,8 @@ dos Institutos Federais.
   preto. Use sempre os valores oficiais, sem variações.
 - **Fonte:** Open Sans, embutida no app (`ui/fonts/`), para que nenhuma máquina do laboratório
   dependa de fonte instalada. Siglas e títulos ficam em Bold; o nome do setor, em Regular.
+- **Ícones:** Solar, estilo Bold (`ui/icons/`), preenchidos e de um único conjunto. Ícone novo
+  vem do mesmo pacote e do mesmo estilo, para que todos tenham o mesmo volume na interface.
 - **Assinatura de setor:** sigla, linha verde com o círculo vermelho no centro e nome
   (`AssinaturaSetor`). É a "logo" do Atalaia na tela de boas-vindas e na entrada do aluno.
 - **Símbolo do IF:** desenhado em formas (`MarcaIF`), sem imagem. Em cores na barra de título e
@@ -27,7 +29,8 @@ dos Institutos Federais.
 - **A cor nunca fala sozinha:** todo status tem palavra ou ícone junto ("Alerta", "Crítico",
   "Offline"), ao lado do ponto colorido.
 - **Status:** verde (normal), âmbar (alerta), vermelho (crítico), cinza (livre, desconectada,
-  desligada). Severidade "info" é neutra, para os alertas saltarem.
+  desligada, terminou). Azul só para o chamado do aluno ("Chamando"). Severidade "info" é
+  neutra, para os alertas saltarem.
 - **Seleção:** cartão verde sólido com conteúdo branco. Sem contorno e sem fundo claro esverdeado.
 - **Dois temas, claro e escuro:** toda tela é conferida nos dois. O claro é o padrão; o
   professor pode trocar para escuro ou seguir o sistema nas configurações.
@@ -59,7 +62,8 @@ dos Institutos Federais.
 - **Springs sem bounce por padrão.** Um leve bounce só onde ajuda a ler a mudança (a pílula do
   aluno ao expandir).
 - **A saída faz o mesmo caminho da entrada, mais rápida.**
-- **Nada de animação em loop.** O anel de alerta pulsa uma vez a cada piora de status.
+- **Nada de animação em loop.** O anel de alerta pulsa uma vez a cada piora de status. A única
+  exceção é o indicador de espera enquanto o SUAP responde, e ele para com "Reduzir animações".
 - **Ação de teclado não anima:** modais abertos ou fechados por atalho, Esc ou Enter aparecem e
   somem na hora.
 
@@ -77,8 +81,17 @@ dos Institutos Federais.
   a avaliação.
 - **Uma informação, um lugar:** quem está em alerta aparece no próprio cartão da grade (status em
   palavra e cor) e é revisado nos detalhes do aluno; a "Atividade" da barra lateral é o registro
-  compacto de tudo (hora, ícone na cor da severidade e uma linha de texto). Nenhum painel repete
+  de tudo: quem (ou o quê) e a hora na primeira linha, o que aconteceu na segunda, na cor da
+  severidade, com o ícone num quadrado tonal da mesma cor. Nenhum painel repete
   o que outro já mostra.
+- **A avaliação tem começo, meio e fim:** iniciar passa por uma checagem do que vai valer
+  (desligável nas configurações), com atalhos para corrigir na hora; encerrar abre o resumo com o
+  que ainda pede revisão. Um modal aberto a partir deles volta para eles ao fechar.
+- **O aluno também fala:** "Chamar professor" e "Terminei" ficam na pílula. Terminar confirma no
+  próprio cartão, porque desliga o monitoramento. O chamado tem um botão "Atender" no aviso e
+  nos detalhes; o aluno vê que o professor está a caminho.
+- **Falha à vista, sem drama:** sem conexão com o laboratório, uma faixa âmbar diz o que está
+  acontecendo e que nada se perde; quando a conexão volta, um aviso diz quanto foi sincronizado.
 - **Comandos nos menus da barra de título** (Avaliação, Alunos, Ajuda), como num app de desktop:
   cada item diz o que faz, mostra o atalho quando há um, e itens indisponíveis aparecem apagados
   em vez de sumir. Itens que abrem uma janela terminam em "…". F10 abre os menus pelo teclado.
@@ -103,6 +116,10 @@ dos Institutos Federais.
   do aluno, é registrada no histórico e mostra o horário em que foi feita.
 - **O monitoramento começa quando o professor inicia a avaliação e termina ao encerrá-la**, e o
   aluno vê isso o tempo todo pela pílula.
+- **Quem terminou deixa de ser monitorado:** o cartão perde até o título da janela e a máquina
+  sai das ações em massa (mensagem, bloqueio, transmissão).
+- **Avaliações anteriores têm prazo:** somem depois do prazo de guarda das configurações e
+  podem ser apagadas uma a uma.
 - **Coletar só o necessário** (critério e, item 11): cada dado na tela precisa justificar por que
   o professor precisa dele.
 

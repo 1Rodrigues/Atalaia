@@ -46,6 +46,10 @@ component Marcas inherits HorizontalLayout {
         alignment: center;
         Icon { source: Icons.wifi-off; width: 13px; height: 13px; tint: root.sobre-cor ? Theme.fg-on-accent : Theme.danger; }
     }
+    if root.d.chamando: VerticalLayout {
+        alignment: center;
+        Icon { source: Icons.hand; width: 13px; height: 13px; tint: root.sobre-cor ? Theme.fg-on-accent : Theme.info; }
+    }
     if root.d.status != 4: VerticalLayout {
         alignment: center;
         StatusDot { tint: root.sobre-cor ? Theme.fg-on-accent : Status.color(root.d.status); }
@@ -60,7 +64,11 @@ component Assento inherits Rectangle {
     private property <bool> vazio: !d.ocupado;
     /// Cartão estreito (janela mínima): o status em palavra desce para a linha da janela.
     private property <bool> estreito: self.width < 140px;
-    private property <string> status-texto: d.status == 4 ? "Offline" : Status.label(d.status);
+    // Chamado aberto fala mais alto que "normal" ou "terminou", nunca mais que um alerta.
+    private property <bool> chamado-a-vista: d.chamando && (d.status == 1 || d.status == 6);
+    private property <string> status-texto: chamado-a-vista ? "Chamando" : d.status == 4 ? "Offline" : Status.label(d.status);
+    private property <color> status-cor: chamado-a-vista ? Theme.info : Status.color(d.status);
+    private property <bool> mostra-status: d.status != 1 || chamado-a-vista;
     private property <bool> multi: false;
     // Selecionado: verde sólido com conteúdo branco (esmaecido pela busca, volta ao neutro).
     private property <bool> sel: d.selecionado && !vazio && !d.apagado;
@@ -119,10 +127,10 @@ component Assento inherits Rectangle {
             }
             Rectangle { horizontal-stretch: 1; }
             // Status em palavra ao lado do ponto (a cor nunca fala sozinha).
-            if root.d.status != 1 && !root.estreito: Text {
+            if root.mostra-status && !root.estreito: Text {
                 text: root.status-texto;
                 horizontal-stretch: 0;
-                color: root.sel ? Theme.fg-on-accent : Status.color(root.d.status);
+                color: root.sel ? Theme.fg-on-accent : root.status-cor;
                 font-size: Theme.fs-caption;
                 font-weight: 700;
                 vertical-alignment: center;
@@ -132,14 +140,14 @@ component Assento inherits Rectangle {
         }
         Rectangle { vertical-stretch: 1; min-height: 4px; }
         // Título da janela em primeiro plano (no cartão estreito, o status ocupa esta linha).
-        if root.estreito && root.d.status != 1: Text {
+        if root.estreito && root.mostra-status: Text {
             text: root.status-texto;
-            color: root.sel ? Theme.fg-on-accent : Status.color(root.d.status);
+            color: root.sel ? Theme.fg-on-accent : root.status-cor;
             font-size: Theme.fs-caption;
             font-weight: 700;
             overflow: elide;
         }
-        if root.d.janela != "" && !(root.estreito && root.d.status != 1): Text {
+        if root.d.janela != "" && !(root.estreito && root.mostra-status): Text {
             text: root.d.janela;
             color: root.sel ? Theme.fg-on-accent.with-alpha(0.85) : root.d.janela-alerta ? Status.color(root.d.status) : Theme.fg-3;
             font-size: Theme.fs-caption;
@@ -147,7 +155,7 @@ component Assento inherits Rectangle {
         }
         Text {
             text: root.d.nome;
-            color: root.texto;
+            color: root.d.status == 6 && !root.sel ? Theme.fg-2 : root.texto;
             font-size: Theme.fs-small;
             font-weight: 600;
             overflow: elide;

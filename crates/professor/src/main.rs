@@ -15,7 +15,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use atalaia_core::{Demo, FaseSessao, ModoTransmissao, Sala, Severidade, Turma, suap};
+use atalaia_core::historico::{self, Registro};
+use atalaia_core::{Demo, FaseSessao, ModoTransmissao, Sala, Severidade, TipoEvento, Turma, suap};
 use chrono::{Datelike, Local, Timelike};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
@@ -44,7 +45,14 @@ enum Desfazer {
     Visto { assento: usize, severidade: Severidade },
     /// Configurações antes de "Restaurar padrões".
     Config(config::Prefs),
+    /// Avaliação anterior apagada, com a posição em que estava.
+    Registro { pos: usize, registro: Registro },
 }
+
+/// Segundos que a entrada simulada no SUAP leva.
+const ESPERA_SUAP: u8 = 2;
+/// Duração da queda de conexão simulada.
+const QUEDA_SEG: u32 = 8;
 
 pub struct Estado {
     turmas: Vec<Turma>,
@@ -59,6 +67,19 @@ pub struct Estado {
     config_itens: Rc<VecModel<ConfigItem>>,
     /// As configurações mudaram fora de um callback com acesso à janela (desfazer).
     config_pendente: bool,
+    /// Toasts de chamado com o botão "Atender": (toast, assento).
+    atender: Vec<(i32, usize)>,
+    /// Avaliações anteriores, da mais recente à mais antiga.
+    historico: Vec<Registro>,
+    prox_registro: u32,
+    /// O histórico mudou fora de um callback com acesso à janela (desfazer).
+    historico_pendente: bool,
+    /// Modal que volta a abrir quando o atual fecha (ex.: sites abertos pela checagem).
+    retorno: Option<i32>,
+    /// Segundos até o SUAP "responder" na entrada simulada.
+    espera_suap: Option<u8>,
+    /// Queda de conexão simulada: (segundos sem conexão, segundos até voltar, eventos guardados).
+    queda: Option<(u32, u32, Vec<u64>)>,
 }
 
 impl Estado {
@@ -129,6 +150,11 @@ impl Estado {
             Desfazer::Config(antes) => {
                 self.prefs.substituir(&antes);
                 self.config_pendente = true;
+            }
+            Desfazer::Registro { pos, registro } => {
+                let pos = pos.min(self.historico.len());
+                self.historico.insert(pos, registro);
+                self.historico_pendente = true;
             }
         }
     }
@@ -284,9 +310,24 @@ impl Estado {
             .filter(|e| e.severidade >= minimo)
             .map(|e| (cod_severidade(e.severidade), e.tipo.icone().to_string(), e.titulo.clone(), e.detalhe.clone()))
             .collect();
+        // Chamados: um aviso com "Atender" (o "Nenhum" das configurações também cala estes).
+        let chamados: Vec<(usize, String, String)> = ids
+            .iter()
+            .filter_map(|id| sala.evento(*id))
+            .filter(|e| e.tipo == TipoEvento::Chamado)
+            .filter_map(|e| {
+                let a = e.assento?;
+                let nome = sala.aluno_do_assento(a).map(|x| x.nome_curto()).unwrap_or_default();
+                Some((a, nome, format!("Chamou o professor · {}", sala.assentos[a].pc)))
+            })
+            .collect();
         let pular = novos.len().saturating_sub(3);
         for (sev, icone, titulo, detalhe) in novos.into_iter().skip(pular) {
             self.toast(sev, &icone, &titulo, &detalhe);
+        }
+        for (a, titulo, pc) in chamados {
+            let id = self.toast_com_acao(0, "hand", &titulo, &pc, "Atender");
+            self.atender.push((id, a));
         }
     }
 
@@ -295,9 +336,225 @@ impl Estado {
             self.aplicar_prefs(ui);
             self.config_ui(ui, true);
         }
-        if let Some(sala) = &self.sala {
-            atualizar(ui, sala, &mut self.v, &self.m);
+        if std::mem::take(&mut self.historico_pendente) {
+            self.historico_ui(ui);
         }
+        let s = ui.global::<Sessao>();
+        s.set_iniciar_com_checagem(self.prefs.liga("revisar_inicio"));
+        match &self.queda {
+            // Sem conexão, o painel fica parado no último estado recebido.
+            Some((seg, _, _)) => {
+                s.set_sem_conexao(true);
+                s.set_sem_conexao_texto(
+                    format!("Tentando reconectar há {seg} s. Os eventos ficam guardados nas máquinas e chegam quando ela voltar.").into(),
+                );
+            }
+            None => {
+                s.set_sem_conexao(false);
+                if let Some(sala) = &self.sala {
+                    atualizar(ui, sala, &mut self.v, &self.m);
+                }
+            }
+        }
+        if s.get_modal() == 10 {
+            self.checagens(ui);
+        }
+    }
+
+    /// Avaliações anteriores dentro do prazo de guarda, com o filtro de turma.
+    fn historico_ui(&mut self, ui: &App) {
+        let s = ui.global::<Sessao>();
+        let dias = [30, 90, 365][self.prefs.get("retencao").clamp(0, 2) as usize];
+        let hoje = Local::now().date_naive();
+        let siglas: Vec<String> = self.turmas.iter().map(|t| t.sigla.clone()).collect();
+        let filtro = s.get_historico_filtro().clamp(0, siglas.len() as i32) as usize;
+        let mut filtros = vec![SharedString::from("Todas")];
+        filtros.extend(siglas.iter().map(|x| SharedString::from(x.as_str())));
+        s.set_historico_filtros(ModelRc::new(VecModel::from(filtros)));
+        let dia_semana = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
+        let meses = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+        let linhas: Vec<RegistroData> = self
+            .historico
+            .iter()
+            .filter(|r| (hoje - r.data).num_days() <= dias)
+            .filter(|r| filtro == 0 || r.sigla == siglas[filtro - 1])
+            .map(|r| RegistroData {
+                id: r.id as i32,
+                data: if r.data == hoje {
+                    "Hoje".into()
+                } else {
+                    format!("{}, {} {}", dia_semana[r.data.weekday().num_days_from_monday() as usize], r.data.day(), meses[r.data.month0() as usize]).into()
+                },
+                sigla: r.sigla.as_str().into(),
+                disciplina: r.disciplina.as_str().into(),
+                detalhe: format!("{} · {}", r.laboratorio, r.horario).into(),
+                duracao: format!("{} min", r.duracao_seg / 60).into(),
+                presenca: format!("{}/{}", r.presentes, r.matriculados).into(),
+                entregas: r.entregas as i32,
+                ocorrencias: r.ocorrencias as i32,
+                criticas: r.criticas as i32,
+                desta_sessao: r.desta_sessao,
+            })
+            .collect();
+        s.set_historico(ModelRc::new(VecModel::from(linhas)));
+        s.set_historico_retencao(format!("Apagadas depois de {}.", ["30 dias", "90 dias", "1 ano"][self.prefs.get("retencao").clamp(0, 2) as usize]).into());
+    }
+
+    /// O que conferir antes de iniciar: máquinas, listas, detecções e captura.
+    fn checagens(&self, ui: &App) {
+        let Some(sala) = &self.sala else { return };
+        let p = &self.prefs;
+        let total = sala.maquinas.len();
+        let desligadas: Vec<&str> = (0..total)
+            .filter(|&i| !sala.maquinas[i].online)
+            .map(|i| sala.assentos[i].pc.rsplit('-').next().unwrap_or(&sala.assentos[i].pc))
+            .collect();
+        let matriculados = sala.turma.alunos.len();
+        let ligadas = total - desligadas.len();
+        let ativos = sala.programas.iter().filter(|x| x.ativo).count();
+        let deteccoes: Vec<&str> = [("usb", "pendrives"), ("vm", "máquinas virtuais"), ("ide", "extensões de IA"), ("colagem", "texto colado")]
+            .into_iter()
+            .filter(|(id, _)| p.liga(id))
+            .map(|(_, nome)| nome)
+            .collect();
+        let item = |id: &str, icone: &str, titulo: String, detalhe: String, estado: i32, acao: &str| ChecagemData {
+            id: id.into(),
+            icone: icone.into(),
+            titulo: titulo.into(),
+            detalhe: detalhe.into(),
+            estado,
+            acao: acao.into(),
+        };
+        let mut v = vec![
+            if desligadas.is_empty() {
+                item("maquinas", "monitor", format!("{total} máquinas prontas"), "Todas ligadas, com o agente respondendo.".into(), 0, "")
+            } else {
+                item(
+                    "maquinas",
+                    "monitor",
+                    format!("{ligadas} de {total} máquinas prontas"),
+                    format!("Desligadas: {}.{}", desligadas.join(", "), if ligadas < matriculados { " Faltam máquinas para todos os matriculados." } else { "" }),
+                    1,
+                    "",
+                )
+            },
+            item(
+                "sites",
+                "globe",
+                format!("{} sites permitidos", sala.sites_permitidos.len()),
+                sala.sites_permitidos.iter().take(3).cloned().collect::<Vec<_>>().join(", ") + if sala.sites_permitidos.len() > 3 { "…" } else { "" },
+                if sala.sites_permitidos.is_empty() { 1 } else { 0 },
+                "Editar",
+            ),
+            item(
+                "programas",
+                "ban",
+                format!("{ativos} programas bloqueados"),
+                if sala.bloqueio_ativo { "Fechados assim que abrem.".into() } else { "Bloqueio desligado: as tentativas só ficam registradas.".to_string() },
+                if sala.bloqueio_ativo { 0 } else { 1 },
+                "Editar",
+            ),
+        ];
+        v.push(if deteccoes.is_empty() {
+            item("deteccoes", "scan-eye", "Nenhuma detecção extra".into(), "Só sites, programas e conexão serão observados.".into(), 1, "Configurar")
+        } else {
+            let mut t = deteccoes.join(", ");
+            if let Some(c) = t.get(0..1) {
+                t = c.to_uppercase() + &t[1..];
+            }
+            item("deteccoes", "scan-eye", "Detecções ligadas".into(), format!("{t}."), 0, "Configurar")
+        });
+        v.push(item(
+            "captura",
+            "camera",
+            if p.liga("captura") { "Captura de tela sob demanda".into() } else { "Captura de tela desligada".into() },
+            if p.liga("captura") { "Só quando você pedir, nos detalhes do aluno.".into() } else { "O painel mostra no máximo o título da janela.".into() },
+            2,
+            "",
+        ));
+        v.push(item(
+            "tempo",
+            "timer",
+            format!("{} minutos", sala.duracao_min),
+            if p.get("ao_acabar") == 1 { "A avaliação encerra sozinha quando o tempo acabar.".into() } else { "Quando o tempo acabar, o painel avisa e você encerra.".into() },
+            2,
+            "",
+        ));
+        let atencao = v.iter().filter(|c| c.estado == 1).count();
+        let s = ui.global::<Sessao>();
+        s.set_checagens(ModelRc::new(VecModel::from(v)));
+        s.set_checagens_atencao(atencao as i32);
+    }
+
+    /// "Iniciar": abre a checagem ou, se ela estiver desligada, inicia direto.
+    fn pedir_inicio(&mut self, ui: &App) {
+        if self.sala.as_ref().is_none_or(|s| s.fase != FaseSessao::Preparando) {
+            return;
+        }
+        if self.prefs.liga("revisar_inicio") {
+            self.abrir_modal(ui, 10);
+        } else {
+            self.iniciar_avaliacao(ui);
+        }
+    }
+
+    fn iniciar_avaliacao(&mut self, ui: &App) {
+        if let Some(sala) = &mut self.sala {
+            sala.iniciar();
+            ui.global::<Sessao>().set_modal(0);
+            self.retorno = None;
+            self.info("play", "Avaliação iniciada", "Monitoramento ativo em todas as máquinas");
+        }
+    }
+
+    /// Encerra, guarda nas avaliações anteriores e mostra o resumo.
+    fn encerrar_avaliacao(&mut self, ui: &App, automatico: bool) {
+        let Some(sala) = &mut self.sala else { return };
+        if !matches!(sala.fase, FaseSessao::EmAndamento | FaseSessao::Pausada) {
+            return;
+        }
+        sala.encerrar();
+        self.prox_registro += 1;
+        let registro = historico::de_sala(sala, self.prox_registro, Local::now());
+        self.historico.insert(0, registro);
+        self.historico_ui(ui);
+        self.retorno = None;
+        self.v.detalhe = None;
+        ui.global::<Sessao>().set_modal(11);
+        if automatico {
+            self.info("circle-stop", "Tempo esgotado", "Avaliação encerrada automaticamente");
+        }
+    }
+
+    /// Abre os detalhes do chamado mais antigo.
+    fn proximo_chamado(&mut self, ui: &App) {
+        let primeiro = self.sala.as_ref().and_then(|s| s.chamados().first().copied());
+        if let Some(a) = primeiro {
+            self.abrir_detalhes(ui, a, 0);
+        }
+    }
+
+    /// Volta para a tela de entrada. Não sai com uma avaliação em andamento.
+    fn sair(&mut self, ui: &App) {
+        if self.sala.as_ref().is_some_and(|s| matches!(s.fase, FaseSessao::EmAndamento | FaseSessao::Pausada)) {
+            self.info("info", "Avaliação em andamento", "Encerre a avaliação antes de sair");
+            return;
+        }
+        self.sala = None;
+        self.retorno = None;
+        let s = ui.global::<Sessao>();
+        s.set_modal(0);
+        s.set_login_fase(0);
+        s.set_tela(2);
+    }
+
+    fn atender(&mut self, a: usize) {
+        let Some(sala) = &mut self.sala else { return };
+        if sala.atender(a) {
+            let nome = sala.aluno_do_assento(a).map(|x| x.nome_curto()).unwrap_or_default();
+            self.info("hand", "Chamado atendido", &format!("{nome} vê que você está a caminho"));
+        }
+        self.atender.retain(|(_, x)| *x != a);
     }
 
     pub fn abrir_turma(&mut self, ui: &App, indice: usize) {
@@ -320,13 +577,28 @@ impl Estado {
         if ocupado {
             self.v.detalhe = Some(assento);
             let s = ui.global::<Sessao>();
+            self.lembrar_retorno(s.get_modal(), 1);
             s.set_detalhe_aba(aba);
             s.set_modal(1);
         }
     }
 
+    /// Checagem, resumo e avaliações anteriores voltam a abrir depois do modal aberto a partir deles.
+    fn lembrar_retorno(&mut self, atual: i32, novo: i32) {
+        if matches!(atual, 10..=12) && atual != novo {
+            self.retorno = Some(atual);
+        }
+    }
+
     pub fn abrir_modal(&mut self, ui: &App, modal: i32) {
         let s = ui.global::<Sessao>();
+        self.lembrar_retorno(s.get_modal(), modal);
+        if modal == 12 {
+            self.historico_ui(ui);
+        }
+        if modal == 10 {
+            self.checagens(ui);
+        }
         if modal == 9 {
             s.set_config_busca("".into());
             self.config_ui(ui, true);
@@ -382,6 +654,7 @@ fn main() -> Result<(), slint::PlatformError> {
     }
 
     let turmas = suap::turmas_de_hoje();
+    let anteriores = historico::anteriores(&turmas, Local::now().date_naive(), 16);
     let primeiro_nome = suap::PROFESSOR.split_whitespace().next().unwrap_or(suap::PROFESSOR);
     s.set_saudacao(saudacao().into());
     s.set_professor(format!("Prof. {primeiro_nome}").into());
@@ -400,6 +673,13 @@ fn main() -> Result<(), slint::PlatformError> {
         prefs: config::Prefs::carregar(std::env::var_os("ATALAIA_CENA").is_none()),
         config_itens: Rc::new(VecModel::default()),
         config_pendente: false,
+        atender: Vec::new(),
+        historico: anteriores,
+        prox_registro: 1000,
+        historico_pendente: false,
+        retorno: None,
+        espera_suap: None,
+        queda: None,
     }));
     {
         let mut e = estado.borrow_mut();
@@ -454,6 +734,17 @@ fn main() -> Result<(), slint::PlatformError> {
         }};
     }
 
+    // ---- entrar (SUAP simulado)
+    ligar!(on_entrar, |e, u| {
+        u.global::<Sessao>().set_login_fase(1);
+        e.espera_suap = Some(ESPERA_SUAP);
+    });
+    ligar!(on_cancelar_entrada, |e, u| {
+        u.global::<Sessao>().set_login_fase(0);
+        e.espera_suap = None;
+    });
+    ligar!(on_sair, |e, u| { e.sair(&u); });
+
     // ---- navegação
     ligar!(on_escolher_turma, |e, u, i| { e.abrir_turma(&u, i as usize); });
     ligar!(on_trocar_turma, |e, u| {
@@ -462,6 +753,7 @@ fn main() -> Result<(), slint::PlatformError> {
             e.info("info", "Avaliação em andamento", "Encerre a avaliação antes de trocar de turma");
         } else {
             e.sala = None;
+            e.retorno = None;
             let s = u.global::<Sessao>();
             s.set_modal(0);
             s.set_tela(0);
@@ -473,16 +765,25 @@ fn main() -> Result<(), slint::PlatformError> {
         // Mensagem aberta a partir dos detalhes volta para os detalhes.
         if s.get_modal() == 5 && e.v.msg_unico.take().is_some() {
             s.set_modal(1);
+        } else if let Some(r) = e.retorno.take().filter(|r| *r != s.get_modal()) {
+            s.set_modal(r);
         } else {
             s.set_modal(0);
         }
     });
 
     // ---- sessão
-    ligar!(on_iniciar, |e, _u| {
-        if let Some(sala) = &mut e.sala {
-            sala.iniciar();
-            e.info("play", "Avaliação iniciada", "Monitoramento ativo em todas as máquinas");
+    ligar!(on_iniciar, |e, u| { e.pedir_inicio(&u); });
+    ligar!(on_confirmar_inicio, |e, u| { e.iniciar_avaliacao(&u); });
+    ligar!(on_checagem_acao, |e, u, id| {
+        match id.as_str() {
+            "sites" => e.abrir_modal(&u, 2),
+            "programas" => e.abrir_modal(&u, 3),
+            "deteccoes" => {
+                u.global::<Sessao>().set_config_secao(3);
+                e.abrir_modal(&u, 9);
+            }
+            _ => {}
         }
     });
     ligar!(on_pausar, |e, _u| {
@@ -497,17 +798,37 @@ fn main() -> Result<(), slint::PlatformError> {
             e.info("play", "Avaliação retomada", "");
         }
     });
-    ligar!(on_encerrar, |e, _u| {
-        if let Some(sala) = &mut e.sala {
-            sala.encerrar();
-            e.info("circle-stop", "Avaliação encerrada", "Monitoramento desligado nas máquinas dos alunos");
-        }
-    });
+    ligar!(on_encerrar, |e, u| { e.encerrar_avaliacao(&u, false); });
     ligar!(on_mais_tempo, |e, _u| {
         if let Some(sala) = &mut e.sala {
             let min = e.prefs.get("tempo_extra");
             sala.adicionar_tempo(min as u32);
             e.info("clock-plus", &format!("+{min} minutos"), "Tempo de avaliação estendido");
+        }
+    });
+
+    // ---- chamados
+    ligar!(on_proximo_chamado, |e, u| { e.proximo_chamado(&u); });
+    ligar!(on_atender_chamado, |e, _u| {
+        if let Some(a) = e.v.detalhe {
+            e.atender(a);
+        }
+    });
+
+    // ---- avaliações anteriores
+    ligar!(on_historico_filtrar, |e, u, _i| { e.historico_ui(&u); });
+    ligar!(on_historico_exportar, |e, _u, id| {
+        if let Some(r) = e.historico.iter().find(|r| r.id == id as u32) {
+            let corpo = format!("{} · {} · nenhum arquivo foi gravado", r.sigla, r.data.format("%d/%m/%Y"));
+            e.info("file-down", "Relatório exportado (simulação)", &corpo);
+        }
+    });
+    ligar!(on_historico_apagar, |e, u, id| {
+        if let Some(pos) = e.historico.iter().position(|r| r.id == id as u32) {
+            let registro = e.historico.remove(pos);
+            let corpo = format!("{} · {}", registro.sigla, registro.data.format("%d/%m/%Y"));
+            e.historico_ui(&u);
+            e.feito("trash2", "Avaliação apagada", &corpo, Desfazer::Registro { pos, registro });
         }
     });
 
@@ -707,6 +1028,12 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         }
     });
+    ligar!(on_simular_queda, |e, u| {
+        if e.sala.is_some() && e.queda.is_none() {
+            e.queda = Some((0, QUEDA_SEG, Vec::new()));
+            u.global::<Sessao>().set_modal(0);
+        }
+    });
     ligar!(on_avancar_60, |e, _u| {
         if let Some(sala) = &mut e.sala {
             let ids: Vec<u64> = (0..60).flat_map(|_| sala.passo()).collect();
@@ -740,7 +1067,14 @@ fn main() -> Result<(), slint::PlatformError> {
                 let n = e.turmas.len();
                 e.info("rotate-ccw", "Turmas sincronizadas", &format!("{n} turmas hoje no SUAP"));
             }
-            "apagar" => e.info("trash2", "Dados apagados", "Relatórios e capturas removidos deste computador"),
+            "apagar" => {
+                e.historico.retain(|r| r.desta_sessao);
+                e.historico_ui(&u);
+                e.info("trash2", "Dados apagados", "Relatórios e capturas removidos deste computador");
+            }
+            "sair" => {
+                e.sair(&u);
+            }
             "restaurar" => {
                 let antes = e.prefs.clone();
                 e.prefs.restaurar();
@@ -751,7 +1085,17 @@ fn main() -> Result<(), slint::PlatformError> {
             _ => {}
         }
     });
-    ligar!(on_acao_toast, |e, _u, id| { e.desfazer(Some(id)); });
+    ligar!(on_acao_toast, |e, u, id| {
+        match e.atender.iter().position(|(t, _)| *t == id) {
+            Some(pos) => {
+                let (toast, a) = e.atender.remove(pos);
+                e.dispensar(toast);
+                e.atender(a);
+                e.abrir_detalhes(&u, a, 0);
+            }
+            None => e.desfazer(Some(id)),
+        }
+    });
     ligar!(on_desfazer, |e, _u| { e.desfazer(None); });
 
     // ---- cena inicial (capturas de tela) ou boas-vindas
@@ -769,16 +1113,38 @@ fn main() -> Result<(), slint::PlatformError> {
         simulador.start(TimerMode::Repeated, Duration::from_secs(1), move || {
             let Some(u) = fraco.upgrade() else { return };
             let mut e = estado.borrow_mut();
+            // Entrada simulada: o SUAP "responde" depois de alguns segundos.
+            if let Some(n) = e.espera_suap {
+                if n <= 1 {
+                    e.espera_suap = None;
+                    let s = u.global::<Sessao>();
+                    s.set_login_fase(0);
+                    s.set_tela(0);
+                } else {
+                    e.espera_suap = Some(n - 1);
+                }
+            }
             let Some(sala) = &mut e.sala else { return };
             let ids = sala.passo();
             let esgotou = sala.fase == FaseSessao::EmAndamento && sala.restante_seg() <= 0;
-            if esgotou && e.prefs.get("ao_acabar") == 1 {
-                if let Some(sala) = &mut e.sala {
-                    sala.encerrar();
+            // Sem conexão: a sala segue, o painel só guarda os eventos até ela voltar.
+            if let Some((seg, resta, guardados)) = &mut e.queda {
+                *seg += 1;
+                guardados.extend(ids);
+                if *resta > 1 {
+                    *resta -= 1;
+                    e.redesenhar(&u);
+                    return;
                 }
-                e.info("circle-stop", "Tempo esgotado", "Avaliação encerrada automaticamente");
+                let guardados = e.queda.take().map(|q| q.2).unwrap_or_default();
+                e.info("wifi", "Conexão restabelecida", &format!("{} sincronizados", plural(guardados.len(), "evento", "eventos")));
+                e.avisar_eventos(&guardados);
+            } else {
+                e.avisar_eventos(&ids);
             }
-            e.avisar_eventos(&ids);
+            if esgotou && e.prefs.get("ao_acabar") == 1 {
+                e.encerrar_avaliacao(&u, true);
+            }
             e.redesenhar(&u);
         });
     }

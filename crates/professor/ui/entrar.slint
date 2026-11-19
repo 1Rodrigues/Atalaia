@@ -1,0 +1,146 @@
+// Entrar com a conta do SUAP (simulado): parado → aguardando o navegador → pronto ou erro.
+
+import { Theme, Icons, Icon, Button, FaixaInstitucional } from "components.slint";
+import { Sessao } from "estado.slint";
+import { ColunaInstitucional } from "boas-vindas.slint";
+
+/// Indicador de espera: o único movimento contínuo do painel, e só enquanto espera.
+component Girando inherits Rectangle {
+    width: 18px;
+    height: 18px;
+    Icon {
+        source: Icons.rotate-ccw;
+        width: 18px;
+        height: 18px;
+        tint: Theme.accent;
+        transform-rotation: Theme.reduzir-movimento ? 0deg : 360deg * mod(animation-tick() / 1ms, 1100) / 1100;
+    }
+}
+
+component Quadro inherits Rectangle {
+    border-radius: Theme.r-card;
+    background: Theme.surface-2;
+    min-height: lay.preferred-height;
+    lay := HorizontalLayout {
+        padding: 16px;
+        spacing: 14px;
+        @children
+    }
+}
+
+export component Entrar inherits Rectangle {
+    HorizontalLayout {
+        ColunaInstitucional { width: 340px; }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 0;
+            Rectangle {
+                vertical-stretch: 1;
+                HorizontalLayout {
+                    alignment: center;
+                    VerticalLayout {
+                        preferred-width: 440px;
+                        max-width: 440px;
+                        alignment: center;
+                        padding-bottom: 60px;
+                        spacing: 0;
+                        Text {
+                            text: "Entrar no Atalaia";
+                            color: Theme.fg;
+                            font-family: Theme.font-display;
+                            font-size: 34px;
+                            font-weight: 700;
+                            letter-spacing: -0.6px;
+                        }
+                        Rectangle { height: 10px; }
+                        Text {
+                            text: "Use a sua conta do SUAP. O Atalaia recebe só o seu nome e as turmas de hoje.";
+                            color: Theme.fg-2;
+                            font-size: Theme.fs-title;
+                            wrap: word-wrap;
+                        }
+                        Rectangle { height: 30px; }
+
+                        if Sessao.login-fase == 0: VerticalLayout {
+                            spacing: 12px;
+                            Button {
+                                height: 44px;
+                                text: "Entrar com o SUAP";
+                                kind: "primary";
+                                icon: Icons.external-link;
+                                has-icon: true;
+                                clicked => { Sessao.entrar(); }
+                            }
+                            Text {
+                                text: "O SUAP abre no navegador para você confirmar o acesso.";
+                                color: Theme.fg-3;
+                                font-size: Theme.fs-small;
+                                horizontal-alignment: center;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        if Sessao.login-fase == 1: Quadro {
+                            VerticalLayout { alignment: center; Girando { } }
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 2px;
+                                horizontal-stretch: 1;
+                                Text { text: "Aguardando o SUAP…"; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; }
+                                Text { text: "Confirme o acesso na janela do navegador."; color: Theme.fg-2; font-size: Theme.fs-small; wrap: word-wrap; }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                Button { text: "Cancelar"; kind: "ghost"; compact: true; clicked => { Sessao.cancelar-entrada(); } }
+                            }
+                        }
+
+                        if Sessao.login-fase == 2: VerticalLayout {
+                            spacing: 12px;
+                            Quadro {
+                                VerticalLayout {
+                                    alignment: start;
+                                    padding-top: 1px;
+                                    Icon { source: Icons.triangle-alert; width: 18px; height: 18px; tint: Theme.danger; }
+                                }
+                                VerticalLayout {
+                                    spacing: 2px;
+                                    horizontal-stretch: 1;
+                                    Text { text: "Não foi possível falar com o SUAP"; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; wrap: word-wrap; }
+                                    Text {
+                                        text: "Confira a internet do laboratório e tente de novo. Se o SUAP estiver fora do ar, aguarde alguns minutos.";
+                                        color: Theme.fg-2;
+                                        font-size: Theme.fs-small;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                            }
+                            Button {
+                                height: 44px;
+                                text: "Tentar de novo";
+                                kind: "primary";
+                                icon: Icons.rotate-ccw;
+                                has-icon: true;
+                                clicked => { Sessao.entrar(); }
+                            }
+                        }
+
+                        Rectangle { height: 40px; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: center;
+                            VerticalLayout { alignment: center; Icon { source: Icons.shield-check; width: 14px; height: 14px; tint: Theme.fg-3; } }
+                            Text {
+                                text: "Só professores do IFRN · Campus Pau dos Ferros";
+                                color: Theme.fg-3;
+                                font-size: Theme.fs-small;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+            FaixaInstitucional { espessura: 5px; }
+        }
+    }
+}

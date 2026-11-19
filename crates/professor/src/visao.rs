@@ -9,8 +9,8 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::janela;
 use crate::{
-    App, DemoData, EventoData, PresetData, ProcessoData, ProgramaData, ResumoData, SeatData, Sessao,
-    ToastData, TurmaData,
+    App, DemoData, EventoData, PendenciaData, PresetData, ProcessoData, ProgramaData, ResumoData, SeatData,
+    Sessao, ToastData, TurmaData,
 };
 
 pub const MAX_FEED: usize = 80;
@@ -24,6 +24,7 @@ pub struct Modelos {
     pub det_processos: Rc<VecModel<ProcessoData>>,
     pub programas: Rc<VecModel<ProgramaData>>,
     pub relatorio: Rc<VecModel<ResumoData>>,
+    pub pendencias: Rc<VecModel<PendenciaData>>,
     pub cronometro: Rc<VecModel<SharedString>>,
     pub toasts: Rc<VecModel<ToastData>>,
 }
@@ -37,6 +38,7 @@ impl Modelos {
             det_processos: Rc::default(),
             programas: Rc::default(),
             relatorio: Rc::default(),
+            pendencias: Rc::default(),
             cronometro: Rc::default(),
             toasts: Rc::default(),
         };
@@ -47,6 +49,7 @@ impl Modelos {
         s.set_detalhe_processos(m.det_processos.clone().into());
         s.set_programas(m.programas.clone().into());
         s.set_relatorio(m.relatorio.clone().into());
+        s.set_resumo_pendencias(m.pendencias.clone().into());
         s.set_cronometro(m.cronometro.clone().into());
         s.set_toasts(m.toasts.clone().into());
         s.set_demos(ModelRc::new(VecModel::from(
@@ -99,6 +102,8 @@ fn icone_demo(d: Demo) -> &'static str {
         Demo::Desconectar => "wifi-off",
         Demo::Usb => "usb",
         Demo::MaquinaVirtual => "cpu",
+        Demo::Chamar => "hand",
+        Demo::Entregar => "circle-check",
     }
 }
 
@@ -110,6 +115,7 @@ pub fn cod_status(s: Status) -> i32 {
         Status::Critico => 3,
         Status::Desconectada => 4,
         Status::Desligada => 5,
+        Status::Entregue => 6,
     }
 }
 
@@ -196,7 +202,8 @@ fn assento_ui(sala: &Sala, i: usize, v: &Visao, busca: &str) -> SeatData {
     let m = &sala.maquinas[i];
     let aluno = sala.aluno_do_assento(i);
     let status = sala.status(i);
-    let janela_titulo = if !v.mostrar_janela || !m.online || aluno.is_none() {
+    // Quem terminou não é mais monitorado: nem o título da janela aparece.
+    let janela_titulo = if !v.mostrar_janela || !m.online || aluno.is_none() || m.entregou_em.is_some() {
         String::new()
     } else if m.bloqueada {
         Tela::Bloqueada.titulo_janela()
@@ -236,11 +243,32 @@ fn assento_ui(sala: &Sala, i: usize, v: &Visao, busca: &str) -> SeatData {
         janela_alerta,
         pulso: v.pulsos.get(i).copied().unwrap_or(0),
         ocorrencias: m.ocorrencias as i32,
+        chamando: m.chamou_em.is_some(),
     }
 }
 
-pub fn evento_ui(e: &Evento) -> EventoData {
+/// "agora", "há 3 min", "há 1 h"
+pub fn ha_quanto(desde: chrono::DateTime<chrono::Local>) -> String {
+    let seg = (chrono::Local::now() - desde).num_seconds().max(0);
+    match seg {
+        0..=59 => "agora".into(),
+        60..=3599 => format!("há {} min", seg / 60),
+        _ => format!("há {} h", seg / 3600),
+    }
+}
+
+pub fn evento_ui(sala: &Sala, e: &Evento) -> EventoData {
+    let nome = e.assento.and_then(|a| sala.aluno_do_assento(a)).map(|al| al.nome_curto()).unwrap_or_default();
+    let acao = if nome.is_empty() {
+        String::new()
+    } else {
+        let resto = e.titulo.strip_prefix(&format!("{nome} ")).unwrap_or(&e.titulo);
+        let mut c = resto.chars();
+        c.next().map(|p| p.to_uppercase().chain(c).collect()).unwrap_or_default()
+    };
     EventoData {
+        nome: nome.into(),
+        acao: acao.into(),
         id: e.id as i32,
         assento: e.assento.map(|a| a as i32).unwrap_or(-1),
         severidade: cod_severidade(e.severidade),
@@ -278,9 +306,13 @@ fn modelo_aninhado<T: Clone + 'static>(linhas: Vec<Vec<T>>) -> ModelRc<ModelRc<T
 }
 
 /// Assentos que recebem uma ação em massa: todos os alunos ou só os selecionados.
+/// Quem já terminou fica de fora: o monitoramento daquela máquina foi desligado.
 pub fn alvos(sala: &Sala, v: &Visao, so_selecionados: bool) -> Vec<usize> {
     (0..sala.maquinas.len())
-        .filter(|i| sala.maquinas[*i].aluno.is_some() && (!so_selecionados || v.selecao.contains(i)))
+        .filter(|i| {
+            let m = &sala.maquinas[*i];
+            m.aluno.is_some() && m.entregou_em.is_none() && (!so_selecionados || v.selecao.contains(i))
+        })
         .collect()
 }
 
@@ -319,6 +351,8 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
     s.set_maq_online(online as i32);
     s.set_maq_alerta(alerta as i32);
     s.set_maq_desconectadas(desconectadas as i32);
+    s.set_entregas(sala.entregas() as i32);
+    s.set_chamados(sala.chamados().len() as i32);
 
     // ---- grade (um pulso a cada vez que o status piora para alerta/crítico)
     let n = sala.maquinas.len();
@@ -351,7 +385,7 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
     s.set_total_eventos(filtrados as i32);
     sincronizar(
         &m.eventos,
-        sala.eventos.iter().rev().filter(|e| e.severidade >= minimo).take(MAX_FEED).map(evento_ui).collect(),
+        sala.eventos.iter().rev().filter(|e| e.severidade >= minimo).take(MAX_FEED).map(|e| evento_ui(sala, e)).collect(),
     );
 
     // ---- detalhes
@@ -375,9 +409,13 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
             None => "—".into(),
         };
         s.set_detalhe_entrada(entrada.into());
+        s.set_detalhe_chamado(
+            maq.chamou_em.map(|h| format!("Às {} · {}", h.format("%H:%M"), ha_quanto(h))).unwrap_or_default().into(),
+        );
+        s.set_detalhe_entrega(maq.entregou_em.map(|h| h.format("%H:%M:%S").to_string()).unwrap_or_default().into());
         let lado = if assento.lado == Lado::Esquerdo { "lado esquerdo" } else { "lado direito" };
         s.set_detalhe_lugar(format!("{} · fileira {} · {}", assento.pc, assento.fileira, lado).into());
-        sincronizar(&m.det_eventos, sala.eventos_do_assento(a).take(MAX_FEED).map(evento_ui).collect());
+        sincronizar(&m.det_eventos, sala.eventos_do_assento(a).take(MAX_FEED).map(|e| evento_ui(sala, e)).collect());
         sincronizar(
             &m.det_processos,
             maq.processos
@@ -468,6 +506,45 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
             })
             .collect(),
     );
+
+    // ---- resumo ao encerrar
+    if sala.fase == FaseSessao::Encerrada {
+        let suspeitas: Vec<&Evento> = sala.eventos.iter().filter(|e| e.tipo.suspeito()).collect();
+        s.set_resumo_ocorrencias(suspeitas.len() as i32);
+        s.set_resumo_criticas(suspeitas.iter().filter(|e| e.severidade == Severidade::Critico).count() as i32);
+        s.set_resumo_duracao(relogio(sala.decorrido_seg as i64).into());
+        let fim = sala.eventos.iter().rev().find(|e| matches!(e.tipo, atalaia_core::TipoEvento::SessaoEncerrada)).map(|e| e.hora);
+        let horario = match (sala.inicio, fim) {
+            (Some(i), Some(f)) => format!("{} · das {} às {}", sala.turma.sigla, i.format("%H:%M"), f.format("%H:%M")),
+            _ => sala.turma.sigla.clone(),
+        };
+        s.set_resumo_horario(horario.into());
+        let mut pend: Vec<usize> = (0..sala.maquinas.len()).filter(|&i| sala.maquinas[i].pendente.is_some()).collect();
+        pend.sort_by_key(|&i| std::cmp::Reverse(sala.maquinas[i].pendente));
+        sincronizar(
+            &m.pendencias,
+            pend.into_iter()
+                .filter_map(|i| {
+                    let al = sala.aluno_do_assento(i)?;
+                    let ultima = sala.eventos_do_assento(i).find(|e| e.severidade > Severidade::Info).map(|e| evento_ui(sala, e));
+                    Some(PendenciaData {
+                        assento: i as i32,
+                        nome: al.nome_curto().into(),
+                        iniciais: al.iniciais().into(),
+                        tint: janela::cor_avatar(al.matiz),
+                        severidade: cod_severidade(sala.maquinas[i].pendente.unwrap_or(Severidade::Alerta)),
+                        resumo: ultima
+                            .map(|e| format!("{} · {}", e.hora_curta, if e.acao.is_empty() { e.titulo } else { e.acao }))
+                            .unwrap_or_default()
+                            .into(),
+                    })
+                })
+                .collect(),
+        );
+        let ausentes = sala.ausentes();
+        s.set_resumo_ausentes_n(ausentes.len() as i32);
+        s.set_resumo_ausentes(ausentes.iter().map(|a| a.nome.as_str()).collect::<Vec<_>>().join(", ").into());
+    }
 
     // ---- demonstração
     let alvo_demo = v.selecao.iter().next().and_then(|a| sala.aluno_do_assento(*a).map(|al| (al.nome_curto(), &sala.assentos[*a].pc)));

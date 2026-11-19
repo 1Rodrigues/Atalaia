@@ -82,39 +82,58 @@ export component ListaEventos inherits Rolagem {
 export component LinhaAtividade inherits Rectangle {
     in property <EventoData> d;
     private property <bool> clicavel: d.assento >= 0;
+    private property <bool> com-aluno: d.nome != "";
+    // Primeira linha: quem (ou o que) e a hora; segunda: o que aconteceu.
+    private property <string> linha1: com-aluno ? d.nome : d.titulo;
+    private property <string> linha2: com-aluno ? d.acao : d.detalhe;
+    private property <color> cor: d.severidade == 0 ? Theme.fg-2 : Severity.color(d.severidade);
     callback clicked;
-    height: 30px;
+    height: linha2 != "" ? 46px : 34px;
     border-radius: Theme.r-sm;
     background: !clicavel ? transparent : ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
     animate background { duration: Theme.t-fast; easing: ease-out; }
     HorizontalLayout {
         padding-left: 6px;
         padding-right: 8px;
-        spacing: 8px;
-        Text {
-            width: 32px;
-            text: root.d.hora-curta;
-            color: Theme.fg-3;
-            font-size: Theme.fs-caption;
-            vertical-alignment: center;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            IconeCaixa {
+                icon: Icons.by-name(root.d.icone);
+                size: 28px;
+                tint: root.d.severidade == 0 ? Theme.fg-2 : Severity.on(root.d.severidade);
+                fill: Severity.fill(root.d.severidade);
+            }
         }
         VerticalLayout {
             alignment: center;
-            Icon {
-                source: Icons.by-name(root.d.icone);
-                width: 14px;
-                height: 14px;
-                tint: root.d.severidade == 0 ? Theme.fg-3 : Severity.color(root.d.severidade);
-            }
-        }
-        Text {
-            text: root.d.titulo;
-            color: root.d.severidade > 0 ? Theme.fg : Theme.fg-2;
-            font-size: Theme.fs-small;
-            font-weight: root.d.severidade > 0 ? 600 : 400;
-            vertical-alignment: center;
-            overflow: elide;
+            spacing: 1px;
             horizontal-stretch: 1;
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: root.linha1;
+                    color: Theme.fg;
+                    font-size: Theme.fs-small;
+                    font-weight: root.com-aluno || root.d.severidade > 0 ? 600 : 500;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+                Text {
+                    text: root.d.hora-curta;
+                    color: Theme.fg-3;
+                    font-size: Theme.fs-caption;
+                    vertical-alignment: center;
+                    horizontal-stretch: 0;
+                }
+            }
+            if root.linha2 != "": Text {
+                text: root.linha2;
+                color: root.d.severidade > 0 ? root.cor : Theme.fg-2;
+                font-size: Theme.fs-caption;
+                font-weight: root.d.severidade > 0 ? 600 : 400;
+                overflow: elide;
+            }
         }
     }
     ta := TouchArea {

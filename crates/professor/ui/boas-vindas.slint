@@ -1,6 +1,6 @@
 // Tela de boas-vindas: saudação + turmas de hoje (SUAP simulado).
 
-import { Theme, Icons, Icon, StatusDot, Badge, AssinaturaSetor, AssinaturaIF, LinhaSetor, FaixaInstitucional, Foco } from "components.slint";
+import { Theme, Icons, Icon, StatusDot, Badge, Button, AssinaturaSetor, AssinaturaIF, LinhaSetor, FaixaInstitucional, Foco } from "components.slint";
 import { Sessao, TurmaData } from "estado.slint";
 import { Rotulo } from "pecas.slint";
 
@@ -101,7 +101,7 @@ component TurmaCard inherits Rectangle {
 }
 
 /// Coluna institucional verde, como a capa dos manuais do IFRN.
-component ColunaInstitucional inherits Rectangle {
+export component ColunaInstitucional inherits Rectangle {
     background: Theme.faixa;
     VerticalLayout {
         padding: 40px;
@@ -147,6 +147,8 @@ component Conteudo inherits Rectangle {
                         font-weight: 600;
                         vertical-alignment: center;
                     }
+                    Text { text: "·"; color: Theme.fg-3; font-size: Theme.fs-small; vertical-alignment: center; }
+                    Button { text: "Sair"; kind: "ghost"; compact: true; clicked => { Sessao.sair(); } }
                 }
                 Rectangle { height: 18px; }
                 Text {
@@ -166,18 +168,65 @@ component Conteudo inherits Rectangle {
                 Rectangle { height: 36px; }
                 HorizontalLayout {
                     spacing: 8px;
-                    alignment: start;
                     VerticalLayout { alignment: center; Icon { source: Icons.calendar-days; width: 16px; height: 16px; tint: Theme.accent-text; } }
                     Text { text: "Turmas de hoje"; color: Theme.accent-text; font-size: Theme.fs-title; font-weight: 700; vertical-alignment: center; }
+                    Rectangle { horizontal-stretch: 1; }
+                    Button {
+                        text: "Avaliações anteriores";
+                        kind: "ghost";
+                        compact: true;
+                        icon: Icons.clock;
+                        has-icon: true;
+                        clicked => { Sessao.abrir-modal(12); }
+                    }
                 }
                 Rectangle { height: 14px; }
-                HorizontalLayout {
+                if Sessao.turmas.length > 0: HorizontalLayout {
                     spacing: 16px;
                     alignment: start;
                     for t[i] in Sessao.turmas: TurmaCard {
                         d: t;
                         ordem: i;
                         clicked => { Sessao.escolher-turma(i); }
+                    }
+                }
+                // Dia sem turma no laboratório: diz de onde as turmas vêm e o que fazer.
+                if Sessao.turmas.length == 0: Rectangle {
+                    min-width: 640px;
+                    height: 268px;
+                    border-radius: Theme.r-panel;
+                    background: Theme.surface;
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 8px;
+                        HorizontalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 48px;
+                                height: 48px;
+                                border-radius: 14px;
+                                background: Theme.surface-3;
+                                Icon { source: Icons.calendar-days; width: 22px; height: 22px; tint: Theme.fg-2; }
+                            }
+                        }
+                        Rectangle { height: 4px; }
+                        Text { text: "Nenhuma turma no laboratório hoje"; color: Theme.fg; font-size: Theme.fs-title; font-weight: 650; horizontal-alignment: center; }
+                        Text {
+                            text: "As turmas vêm do SUAP. Se alguma deveria estar aqui, sincronize de novo.";
+                            color: Theme.fg-2;
+                            font-size: Theme.fs-body;
+                            horizontal-alignment: center;
+                        }
+                        Rectangle { height: 6px; }
+                        HorizontalLayout {
+                            alignment: center;
+                            Button {
+                                text: "Sincronizar com o SUAP";
+                                icon: Icons.rotate-ccw;
+                                has-icon: true;
+                                clicked => { Sessao.config-acao("sincronizar"); }
+                            }
+                        }
                     }
                 }
                 Rectangle { height: 22px; }

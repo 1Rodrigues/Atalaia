@@ -137,6 +137,15 @@ export component BarraMenus inherits HorizontalLayout {
     private property <bool> em-curso: Sessao.fase == 1 || Sessao.fase == 2;
     spacing: 2px;
 
+    if Sessao.tela == 0: VerticalLayout {
+        alignment: center;
+        Menu {
+            titulo: "Avaliações";
+            indice: 0;
+            itens: [{ texto: "Avaliações anteriores…", ativo: true }];
+            escolher(i) => { Sessao.abrir-modal(12); }
+        }
+    }
     if root.no-painel: VerticalLayout {
         alignment: center;
         Menu {
@@ -144,28 +153,32 @@ export component BarraMenus inherits HorizontalLayout {
             indice: 0;
             itens: [
                 {
-                    texto: Sessao.fase == 0 ? "Iniciar avaliação" : Sessao.fase == 1 ? "Pausar avaliação" : Sessao.fase == 2 ? "Retomar avaliação" : "Avaliação encerrada",
-                    ativo: Sessao.fase != 3,
+                    texto: Sessao.fase == 0 ? (Sessao.iniciar-com-checagem ? "Iniciar avaliação…" : "Iniciar avaliação")
+                        : Sessao.fase == 1 ? "Pausar avaliação" : Sessao.fase == 2 ? "Retomar avaliação" : "Resumo da avaliação…",
+                    ativo: true,
                 },
                 { texto: "Adicionar " + Sessao.tempo-extra + " minutos", ativo: root.em-curso },
                 { texto: "Encerrar avaliação…", ativo: root.em-curso, perigo: true },
                 { texto: "Sites permitidos…", ativo: true, separador: true },
                 { texto: "Programas bloqueados…", ativo: true },
                 { texto: "Relatório…", ativo: true, separador: true },
-                { texto: "Trocar de turma", ativo: !root.em-curso },
+                { texto: "Avaliações anteriores…", ativo: true },
+                { texto: "Trocar de turma", ativo: !root.em-curso, separador: true },
             ];
             escolher(i) => {
                 if i == 0 {
                     if Sessao.fase == 0 { Sessao.iniciar(); }
                     else if Sessao.fase == 1 { Sessao.pausar(); }
                     else if Sessao.fase == 2 { Sessao.retomar(); }
+                    else { Sessao.abrir-modal(11); }
                 }
                 else if i == 1 { Sessao.mais-tempo(); }
                 else if i == 2 { Sessao.pedir-encerrar += 1; }
                 else if i == 3 { Sessao.abrir-modal(2); }
                 else if i == 4 { Sessao.abrir-modal(3); }
                 else if i == 5 { Sessao.abrir-modal(7); }
-                else if i == 6 { Sessao.trocar-turma(); }
+                else if i == 6 { Sessao.abrir-modal(12); }
+                else if i == 7 { Sessao.trocar-turma(); }
             }
         }
     }
@@ -178,6 +191,11 @@ export component BarraMenus inherits HorizontalLayout {
                 { texto: Sessao.transmitindo ? "Encerrar transmissão" : "Transmitir tela…", ativo: true },
                 { texto: "Bloquear telas…", ativo: true },
                 { texto: "Mensagem…", ativo: true },
+                {
+                    texto: Sessao.chamados == 0 ? "Nenhum chamado aberto" : "Atender o próximo chamado (" + Sessao.chamados + ")",
+                    ativo: Sessao.chamados > 0,
+                    separador: true,
+                },
                 { texto: "Buscar aluno", atalho: "Ctrl+F", ativo: Sessao.modal == 0, separador: true },
                 { texto: "Limpar seleção", ativo: Sessao.selecionados > 0 },
             ];
@@ -187,8 +205,9 @@ export component BarraMenus inherits HorizontalLayout {
                 }
                 else if i == 1 { Sessao.abrir-modal(6); }
                 else if i == 2 { Sessao.abrir-modal(5); }
-                else if i == 3 { Sessao.pedir-busca += 1; }
-                else if i == 4 { Sessao.limpar-selecao(); }
+                else if i == 3 { Sessao.proximo-chamado(); }
+                else if i == 4 { Sessao.pedir-busca += 1; }
+                else if i == 5 { Sessao.limpar-selecao(); }
             }
         }
     }

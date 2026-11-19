@@ -9,8 +9,13 @@ Painel do professor e aplicativo do aluno para acompanhar os computadores do lab
 
 ### Painel do professor (`atalaia`)
 
-- **Boas-vindas** com as turmas do dia vindas do SUAP (simulado); escolher uma turma abre o painel.
-- **Grade do laboratório**: 7 fileiras × (3 assentos + corredor + 3 assentos) = 42 PCs, com a mesa do professor no topo. Cada assento mostra avatar, nome, status (livre, normal, alerta, crítico, desconectada, desligada) e, no máximo, o título da janela em primeiro plano. A tela do aluno nunca aparece na grade.
+- **Entrar com o SUAP** (simulado): o professor confirma no navegador; há os estados de espera e de erro.
+- **Boas-vindas** com as turmas do dia vindas do SUAP (simulado); escolher uma turma abre o painel. Sem turmas no dia, a tela explica e oferece sincronizar de novo.
+- **Grade do laboratório**: 7 fileiras × (3 assentos + corredor + 3 assentos) = 42 PCs, com a mesa do professor no topo. Cada assento mostra avatar, nome, status (livre, normal, alerta, crítico, desconectada, desligada, terminou) e, no máximo, o título da janela em primeiro plano. A tela do aluno nunca aparece na grade.
+- **Chamados e entregas**: o aluno chama o professor ou avisa que terminou pela pílula. O chamado aparece no cartão ("Chamando"), na atividade e num aviso com "Atender"; quem terminou sai do monitoramento.
+- **Ciclo da avaliação**: antes de iniciar, uma checagem (máquinas, listas, detecções, captura e tempo); ao encerrar, um resumo com presença, entregas, ocorrências, quem ainda está sem revisão e quem faltou.
+- **Avaliações anteriores**: as avaliações guardadas neste computador, com filtro por turma, exportação e "Apagar" com desfazer; somem depois do prazo de guarda escolhido nas configurações.
+- **Queda de conexão** com o laboratório (no painel de demonstração): o painel avisa, guarda os eventos e sincroniza quando a conexão volta.
 - **Menus na barra de título** (Avaliação, Alunos, Ajuda): transmitir tela, bloquear telas, mensagem, sites permitidos, programas bloqueados, relatório e demais ações.
 - **Barra lateral** com turma, sessão e cronômetro (iniciar, pausar, mais tempo, encerrar), presença, máquinas e a **atividade** ao vivo: o registro de tudo o que acontece.
 - **Configurações** (`Ctrl+,` ou a engrenagem na barra de título): seções na lateral, busca, tema claro, escuro ou igual ao sistema (o padrão é o claro), avisos, detecções, privacidade e atalhos. Tudo vale na hora.
@@ -29,7 +34,8 @@ Painel do professor e aplicativo do aluno para acompanhar os computadores do lab
 - **Matrícula** com validação durante a digitação e confirmação de identidade.
 - **Consentimento**: o que é monitorado, e somente durante a avaliação.
 - **Pílula sempre no topo** da tela, com disciplina e tempo; expande ao passar o mouse e não pode ser fechada.
-- **Estados acionados pelo professor**, disponíveis no painel de demonstração (`Ctrl+Shift+D`): site bloqueado, mensagem do professor, tela bloqueada, transmissão (tela cheia ou janela) e avaliação encerrada.
+- **Chamar o professor** e **Terminei** na pílula. Terminar pede confirmação no próprio cartão e desliga o monitoramento daquela máquina.
+- **Estados acionados pelo professor**, disponíveis no painel de demonstração (`Ctrl+Shift+D`): site bloqueado, mensagem do professor, chamado atendido, tela bloqueada, transmissão (tela cheia ou janela) e avaliação encerrada.
 
 ## Requisitos do edital na interface
 
@@ -51,7 +57,7 @@ Como os requisitos dos itens 3.2 e 3.3 do edital aparecem no protótipo. Tudo é
 | 3.3 d | USB, máquina virtual, troca de usuário | Eventos de USB e máquina virtual no feed |
 | 3.3 e | Windows e Linux | Slint compila para ambos |
 | 3.3 f | Associação máquina ↔ matrícula | Tela de matrícula do app do aluno |
-| 3.3 g | Modo de sessão de avaliação | Iniciar, pausar, +10 min e encerrar na barra lateral; consentimento do aluno |
+| 3.3 g | Modo de sessão de avaliação | Checagem antes de iniciar; pausar, +10 min e encerrar na barra lateral; resumo ao encerrar; consentimento do aluno |
 
 Além do edital: transmissão da tela do professor, mensagens e bloqueio de telas (inspirados no Veyon).
 
@@ -108,7 +114,7 @@ Linhas cheias: o que existe hoje. Linhas tracejadas: o que a versão real conect
 
 - **Rust** (edição 2024)
 - **Slint 1.19**: interface nativa, sem webview e sem JavaScript
-- **Phosphor Icons** (peso Fill): ícones (licença MIT)
+- **Solar** (estilo Bold, de 480 Design): ícones (licença CC BY 4.0)
 - **Open Sans**: a família do logotipo do IFRN, embutida no app (licença SIL OFL 1.1, em `ui/fonts/`)
 - Identidade visual baseada no *Manual de Aplicação da Identidade Visual para os Setores do IFRN* (ASCE): verde `#2f9e41`, vermelho `#cd191e`, preto e a assinatura de setor (sigla, linha verde com círculo vermelho e nome)
 - **chrono**: datas e horários
@@ -141,7 +147,7 @@ Os executáveis ficam em `target/release/`: `atalaia.exe` e `atalaia-aluno.exe` 
 
 | Variável | Efeito |
 | --- | --- |
-| `ATALAIA_CENA` | Abre o app direto em uma tela específica. Veja a lista de cenas em `crates/*/src/main.rs`. |
+| `ATALAIA_CENA` | Abre o app direto em uma tela específica. As cenas estão listadas em `crates/professor/src/cenas.rs` e `crates/aluno/src/cena.rs`. |
 | `ATALAIA_TEMA` | Força o tema: `claro` ou `escuro`. Sem ela, segue o sistema. |
 
 ```sh
@@ -162,4 +168,4 @@ No PowerShell: `$env:ATALAIA_TEMA="claro"; cargo run -p atalaia`.
 ## Créditos e licenças
 
 - Construído com [Slint](https://slint.dev).
-- Ícones [Phosphor Icons](https://phosphoricons.com) (peso Fill), licença MIT.
+- Ícones [Solar](https://icon-sets.iconify.design/solar/) (estilo Bold), de [480 Design](https://www.figma.com/community/file/1166831539721848736), licença [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Convertidos em arquivos SVG separados (`ui/icons/`).

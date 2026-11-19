@@ -95,6 +95,7 @@ pub const ITENS: &[Item] = &[
     liga("reduzir_movimento", 0, "Geral", "Reduzir animações", "Troca as transições por mudanças imediatas.", false, "movimento animacao acessibilidade"),
     liga("pulso", 0, "Grade", "Destacar quando um status piora", "O cartão do aluno pulsa uma vez ao entrar em alerta ou crítico.", true, "pulso anel animacao cartao"),
     // ---- avaliação
+    liga("revisar_inicio", 1, "Início", "Conferir antes de iniciar", "Mostra máquinas, listas e detecções antes de o monitoramento começar.", true, "checagem checklist conferir iniciar comecar"),
     Item {
         id: "tempo_extra",
         secao: 1,
@@ -131,6 +132,7 @@ pub const ITENS: &[Item] = &[
     // ---- conta e SUAP
     info("professor", 5, "Conta", "Professor", ""),
     info("campus", 5, "Conta", "Campus", "Pau dos Ferros"),
+    acao("sair", 5, "Conta", "Sair da conta", "Volta para a tela de entrada. Com uma avaliação em andamento, encerre antes.", "Sair", false, "logout desconectar trocar conta"),
     info("suap", 5, "SUAP", "Conexão", "Conectado"),
     acao("sincronizar", 5, "SUAP", "Turmas de hoje", "Busca de novo as turmas e os alunos no SUAP.", "Sincronizar", false, "atualizar turmas suap"),
     // ---- atalhos
@@ -147,7 +149,7 @@ pub const ITENS: &[Item] = &[
     info("versao", 7, "Atalaia", "Versão", "0.1.0 · protótipo"),
     info("edital", 7, "Atalaia", "Desafio", "I Desafio NADIC · IFRN"),
     info("fonte", 7, "Créditos", "Fonte", "Open Sans (OFL 1.1)"),
-    info("icones", 7, "Créditos", "Ícones", "Phosphor (MIT)"),
+    info("icones", 7, "Créditos", "Ícones", "Solar, de 480 Design (CC BY 4.0)"),
     acao("restaurar", 7, "Configurações", "Restaurar padrões", "Volta todas as opções ao padrão. Dá para desfazer.", "Restaurar", false, "resetar padrao redefinir"),
 ];
 
