@@ -22,8 +22,9 @@ export global Theme {
     /// Materiais quase opacos (sem blur, por desempenho).
     out property <color> material: dark ? #16171af2 : #fffffff2;
     out property <color> material-thin: dark ? #1d1e22e6 : #ffffffe6;
-    out property <color> hover: dark ? #ffffff0d : #0000000a;
-    out property <color> pressed: dark ? #ffffff14 : #00000012;
+    // Hover visível de verdade: 7% no claro, 8% no escuro (antes 4–5% sumia no branco).
+    out property <color> hover: dark ? #ffffff14 : #00000012;
+    out property <color> pressed: dark ? #ffffff21 : #0000001f;
     out property <color> hairline: dark ? #ffffff0f : #0000000d;
     /// Divisor entre áreas encaixadas (barra lateral, ferramentas, feed).
     out property <color> divisor: dark ? #ffffff14 : #00000017;
@@ -50,19 +51,21 @@ export global Theme {
 
     // Status
     out property <color> ok: accent;
-    out property <color> warn: dark ? #f5a524 : #b86f00;
+    out property <color> warn: dark ? #f2b84b : #d08c00;
     /// Conteúdo sobre fundo âmbar sólido: no escuro o âmbar é claro demais para branco.
     out property <color> fg-on-warn: dark ? #1c1404 : #ffffff;
     out property <color> danger: dark ? #e5383d : #cd191e;
+    /// Fundo do hover em ações de apagar ou tirar.
+    out property <color> danger-hover: dark ? #e5383d33 : #cd191e1f;
     out property <color> offline: dark ? #6b6e76 : #9a9da4;
     out property <color> info: dark ? #4f8ff0 : #2f6fde;
 
-    // Raios (contidos, como os módulos do símbolo do IF)
-    out property <length> r-sm: 6px;
-    out property <length> r-control: 7px;
-    out property <length> r-card: 9px;
-    out property <length> r-panel: 12px;
-    out property <length> r-modal: 14px;
+    // Raios: cantos macios, mas firmes (nada de pílula onde não é pílula).
+    out property <length> r-sm: 8px;
+    out property <length> r-control: 10px;
+    out property <length> r-card: 14px;
+    out property <length> r-panel: 22px;
+    out property <length> r-modal: 22px;
 
     /// Cantos concêntricos: uma forma a `d` de um canto de raio `R` usa `R − d`,
     /// nunca abaixo de `r-sm`.

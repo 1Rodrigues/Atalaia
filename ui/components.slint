@@ -142,17 +142,21 @@ export component IconButton inherits Rectangle {
     in property <bool> active: false;
     in property <length> size: 32px;
     in property <string> dica;
+    /// Ação de apagar ou tirar: no hover, o fundo e o ícone ficam vermelhos.
+    in property <bool> perigo: false;
     callback clicked;
     width: size;
     height: size;
     border-radius: min(Theme.r-control, size / 2);
-    background: ta.pressed ? Theme.pressed : (ta.has-hover || active) ? Theme.hover : transparent;
+    background: root.perigo && ta.has-hover ? Theme.danger-hover
+        : ta.pressed ? Theme.pressed : (ta.has-hover || active) ? Theme.hover : transparent;
     transform-scale: ta.pressed ? 0.95 : 1;
     animate transform-scale { duration: Theme.t-press; easing: ease-out-quart; }
     animate background { duration: Theme.t-fast; easing: ease-out; }
     Icon {
         source: root.icon;
-        tint: root.active ? Theme.fg : root.tint;
+        tint: root.perigo && ta.has-hover ? Theme.danger : root.active ? Theme.fg : root.tint;
+        animate tint { duration: Theme.t-fast; easing: ease-out; }
         width: root.size * 0.5;
         height: self.width;
     }
@@ -208,7 +212,7 @@ export component Chip inherits Rectangle {
         Text { text: root.text; color: Theme.fg; font-size: Theme.fs-small; vertical-alignment: center; }
         if root.removable: VerticalLayout {
             alignment: center;
-            IconButton { icon: Icons.x; size: 22px; dica: "Remover"; clicked => { root.remove(); } }
+            IconButton { icon: Icons.x; size: 22px; dica: "Remover"; perigo: true; clicked => { root.remove(); } }
         }
     }
 }
@@ -384,22 +388,25 @@ export component TextField inherits Rectangle {
 
 // ---------------------------------------------------------------- Avatar
 
-/// Avatar gerado (no lugar da foto do SUAP). `tint` vem do Rust a partir da matiz do aluno.
+/// Avatar gerado (no lugar da foto do SUAP): iniciais sobre um tom neutro. A cor não
+/// carrega significado, então não varia por aluno. `tint` fica para quem quiser um fundo
+/// de propósito (o app do aluno, sobre o verde institucional).
 export component Avatar inherits Rectangle {
     in property <string> initials;
-    in property <color> tint: Theme.accent;
+    in property <color> tint: Theme.dark ? #2e3036 : #e3e5e9;
+    in property <color> texto: Theme.fg-2;
     in property <image> photo;
     in property <bool> has-photo: false;
     in property <length> size: 32px;
     width: size;
     height: size;
     // Quadrado arredondado, como os módulos do símbolo do IF.
-    border-radius: size * 0.24;
+    border-radius: size * 0.3;
     clip: true;
     background: tint;
     Text {
         text: root.initials;
-        color: #ffffffee;
+        color: root.texto;
         font-size: root.size * 0.38;
         font-weight: 650;
         horizontal-alignment: center;
@@ -438,6 +445,9 @@ export component Modal inherits Rectangle {
     in property <string> subtitle;
     /// Sem animação: para ações vindas do teclado.
     in property <bool> instant: false;
+    /// Desligado, o modal não desenha título nem margem: o conteúdo monta o próprio
+    /// cabeçalho (e o botão de fechar).
+    in property <bool> cabecalho: true;
     callback close;
 
     private property <float> t: open ? 1 : 0;
@@ -476,9 +486,9 @@ export component Modal inherits Rectangle {
         TouchArea { } // impede que cliques no cartão fechem o modal
 
         lay := VerticalLayout {
-            padding: 22px;
+            padding: root.cabecalho ? 22px : 0px;
             spacing: 16px;
-            HorizontalLayout {
+            if root.cabecalho: HorizontalLayout {
                 spacing: 12px;
                 VerticalLayout {
                     spacing: 3px;
@@ -654,6 +664,8 @@ export component TitleBar inherits Rectangle {
     in property <bool> show-maximize: true;
     /// Mostra o botão de configurações antes dos controles da janela.
     in property <bool> show-config: false;
+    /// Largura da coluna verde por baixo da barra (0 = sem coluna): a marca fica branca sobre ela.
+    in property <length> sobre-faixa: 0;
     callback config();
     callback drag();
     callback minimize();
@@ -674,11 +686,11 @@ export component TitleBar inherits Rectangle {
         HorizontalLayout {
             spacing: 10px;
             alignment: start;
-            VerticalLayout { alignment: center; MarcaIF { m: 4.4px; } }
-            VerticalLayout { alignment: center; Rectangle { width: 1px; height: 16px; background: Theme.divisor; } }
+            VerticalLayout { alignment: center; MarcaIF { m: 4.4px; mono: root.sobre-faixa > 0; } }
+            VerticalLayout { alignment: center; Rectangle { width: 1px; height: 16px; background: root.sobre-faixa > 0 ? #ffffff40 : Theme.divisor; } }
             Text {
                 text: "ATALAIA";
-                color: Theme.fg;
+                color: root.sobre-faixa > 0 ? #ffffff : Theme.fg;
                 font-family: Theme.font-display;
                 font-size: 12.5px;
                 font-weight: 700;
@@ -687,7 +699,7 @@ export component TitleBar inherits Rectangle {
             }
             if root.title != "": Text {
                 text: root.title;
-                color: Theme.fg-2;
+                color: root.sobre-faixa > 0 ? #ffffffbf : Theme.fg-2;
                 font-size: Theme.fs-small;
                 vertical-alignment: center;
                 overflow: elide;

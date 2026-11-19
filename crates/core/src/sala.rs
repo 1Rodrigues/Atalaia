@@ -663,7 +663,7 @@ impl Sala {
             Demo::Usb => self.registrar(Some(a), TipoEvento::Usb, Severidade::Alerta, &format!("{nome} conectou um pendrive"), "Dispositivo USB de armazenamento · SanDisk 32 GB"),
             Demo::MaquinaVirtual => {
                 self.maquinas[a].processos.push(processo(pid, "VirtualBoxVM.exe", "VirtualBox", 2048, true));
-                self.janela_temporaria(a, "Windows 10 [Em execução] — Oracle VirtualBox", 30);
+                self.janela_temporaria(a, "Windows 10 · Oracle VirtualBox", 30);
                 self.registrar(Some(a), TipoEvento::MaquinaVirtual, Severidade::Critico, &format!("{nome} iniciou uma máquina virtual"), "VirtualBox detectado")
             }
             // Ações do aluno, não burlas: tratadas em `demo`.

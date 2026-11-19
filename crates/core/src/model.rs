@@ -260,18 +260,33 @@ pub enum Tela {
 }
 
 impl Tela {
-    /// Título da janela em primeiro plano, como o agente o leria do sistema.
-    pub fn titulo_janela(&self) -> String {
+    /// Programa em primeiro plano e o rótulo curto do cartão da grade: o ícone já diz o
+    /// programa, então o texto fica só com o arquivo, o domínio ou o nome da janela.
+    /// Programa: 0 nenhum, 1 IDE, 2 terminal, 3 navegador, 4 site bloqueado, 5 outra janela,
+    /// 6 tela bloqueada, 7 transmissão, 8 mensagens, 9 máquina virtual.
+    pub fn programa(&self) -> (i32, String) {
         match self {
-            Tela::Ide { arquivo } if arquivo.is_empty() => "Visual Studio Code".into(),
-            Tela::Ide { arquivo } => format!("{arquivo} — Visual Studio Code"),
-            Tela::Terminal => "Prompt de Comando".into(),
-            Tela::Navegador { dominio, bloqueado: false } => format!("{dominio} — Google Chrome"),
-            Tela::Navegador { dominio, bloqueado: true } => format!("{dominio} — bloqueado"),
-            Tela::Outra { titulo } => titulo.clone(),
-            Tela::Bloqueada => "Tela bloqueada pelo professor".into(),
-            Tela::Transmissao => "Transmissão do professor".into(),
-            Tela::Desligada => String::new(),
+            Tela::Ide { arquivo } if arquivo.is_empty() => (1, "Visual Studio Code".into()),
+            Tela::Ide { arquivo } => (1, arquivo.clone()),
+            Tela::Terminal => (2, "Prompt de Comando".into()),
+            Tela::Navegador { dominio, bloqueado: false } => (3, dominio.clone()),
+            Tela::Navegador { dominio, bloqueado: true } => (4, dominio.clone()),
+            Tela::Outra { titulo } => {
+                let t = titulo.to_lowercase();
+                let app = if t == "terminal" {
+                    2
+                } else if ["whatsapp", "discord", "telegram"].iter().any(|m| t.contains(m)) {
+                    8
+                } else if t.contains("virtualbox") || t.contains("vmware") {
+                    9
+                } else {
+                    5
+                };
+                (app, titulo.clone())
+            }
+            Tela::Bloqueada => (6, "Tela bloqueada".into()),
+            Tela::Transmissao => (7, "Transmissão do professor".into()),
+            Tela::Desligada => (0, String::new()),
         }
     }
 }
