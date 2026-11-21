@@ -1,7 +1,7 @@
 // Configurações: barra lateral com busca e seções, conteúdo em grupos de linhas.
 // O Rust monta as linhas (seção atual ou resultados da busca) e aplica cada mudança na hora.
 
-import { Theme, Icons, Icon, IconButton, Button, Segmented, TextField, Foco } from "components.slint";
+import { Theme, Icons, Icon, IconButton, Button, Segmented, CampoBusca, Tecla, DicaAtalho, Foco } from "components.slint";
 import { Sessao, ConfigItem } from "estado.slint";
 import { Rolagem, Rotulo, Pilula, IconeCaixa, Trilho } from "pecas.slint";
 
@@ -43,7 +43,7 @@ component Interruptor inherits Rectangle {
 }
 
 /// Número com − e + (setas do teclado também mudam o valor).
-component Passo inherits HorizontalLayout {
+export component Passo inherits HorizontalLayout {
     in property <int> valor;
     in property <int> minimo;
     in property <int> maximo;
@@ -85,29 +85,6 @@ component Passo inherits HorizontalLayout {
         dica: "Aumentar";
         opacity: root.valor < root.maximo ? 1 : 0.35;
         clicked => { if root.valor < root.maximo { root.mudar(root.valor + root.passo); } }
-    }
-}
-
-component Tecla inherits Rectangle {
-    in property <string> text;
-    height: 24px;
-    min-width: 26px;
-    border-radius: Theme.r-sm;
-    background: Theme.dark ? Theme.surface-3 : Theme.surface;
-    drop-shadow-blur: 0px;
-    drop-shadow-offset-y: 1px;
-    drop-shadow-color: Theme.dark ? #00000080 : #00000026;
-    HorizontalLayout {
-        padding-left: 7px;
-        padding-right: 7px;
-        Text {
-            text: root.text;
-            color: Theme.fg-2;
-            font-size: Theme.fs-small;
-            font-weight: 600;
-            vertical-alignment: center;
-            horizontal-alignment: center;
-        }
     }
 }
 
@@ -314,13 +291,11 @@ export component Configuracoes inherits Rectangle {
                             font-weight: 700;
                         }
                     }
-                    busca := TextField {
-                        height: 34px;
+                    busca := CampoBusca {
                         placeholder: "Buscar configuração";
-                        icon: Icons.search;
-                        has-icon: true;
-                        font-size: Theme.fs-small;
-                        background: Theme.dark ? #36373e : Theme.surface;
+                        atalho: ["Ctrl", "F"];
+                        property <int> pedido: Sessao.pedir-busca;
+                        changed pedido => { if Sessao.modal == 9 { self.focus(); } }
                         text <=> Sessao.config-busca;
                         edited(t) => { Sessao.config-buscar(t); }
                     }
@@ -364,14 +339,21 @@ export component Configuracoes inherits Rectangle {
                             font-size: Theme.fs-title;
                             font-weight: 650;
                         }
-                        Text {
-                            text: !root.buscando ? root.secoes[Sessao.config-secao].descricao
-                                : Sessao.config-itens.length == 0 ? "Nada encontrado para \"" + Sessao.config-busca + "\"."
-                                : Sessao.config-itens.length == 1 ? "1 configuração para \"" + Sessao.config-busca + "\" · Esc limpa a busca"
-                                : Sessao.config-itens.length + " configurações para \"" + Sessao.config-busca + "\" · Esc limpa a busca";
-                            color: Theme.fg-3;
-                            font-size: Theme.fs-small;
-                            overflow: elide;
+                        HorizontalLayout {
+                            spacing: 7px;
+                            alignment: start;
+                            Text {
+                                text: !root.buscando ? root.secoes[Sessao.config-secao].descricao
+                                    : Sessao.config-itens.length == 0 ? "Nada encontrado para \"" + Sessao.config-busca + "\"."
+                                    : Sessao.config-itens.length == 1 ? "1 configuração para \"" + Sessao.config-busca + "\""
+                                    : Sessao.config-itens.length + " configurações para \"" + Sessao.config-busca + "\"";
+                                color: Theme.fg-3;
+                                font-size: Theme.fs-small;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            if root.buscando && Sessao.config-itens.length > 0: Text { text: "·"; color: Theme.fg-3; font-size: Theme.fs-small; vertical-alignment: center; }
+                            if root.buscando && Sessao.config-itens.length > 0: DicaAtalho { teclas: ["Esc"]; text: "para limpar a busca"; }
                         }
                     }
                     VerticalLayout {
@@ -405,11 +387,11 @@ export component Configuracoes inherits Rectangle {
                         font-weight: 600;
                         horizontal-alignment: center;
                     }
-                    Text {
-                        text: "Tente uma destas palavras ou aperte Esc para limpar a busca.";
-                        color: Theme.fg-3;
-                        font-size: Theme.fs-small;
-                        horizontal-alignment: center;
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 5px;
+                        Text { text: "Tente uma destas palavras ou use"; color: Theme.fg-3; font-size: Theme.fs-small; vertical-alignment: center; }
+                        DicaAtalho { teclas: ["Esc"]; text: "para limpar a busca."; }
                     }
                     HorizontalLayout {
                         alignment: center;

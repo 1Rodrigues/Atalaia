@@ -79,6 +79,40 @@ export component Dica inherits Rectangle {
 
 // ---------------------------------------------------------------- Botão
 
+/// Tecla do teclado, desenhada como uma tecla de verdade: a face clara sobre uma aresta
+/// mais escura embaixo (como o <kbd> do GitHub e os atalhos do macOS).
+export component Tecla inherits Rectangle {
+    in property <string> text;
+    /// Para ir no meio de uma linha de texto pequeno.
+    in property <bool> pequena: false;
+    height: pequena ? 19px : 24px;
+    min-width: self.height;
+    border-radius: pequena ? 5px : 6px;
+    // A aresta: aparece 2px embaixo e 1px nos lados.
+    background: Theme.dark ? #08090b : #c3c7ce;
+    Rectangle {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: parent.height - (root.pequena ? 3px : 3.5px);
+        border-radius: parent.border-radius - 1px;
+        background: Theme.dark ? #2e2f35 : #fcfcfd;
+    }
+    HorizontalLayout {
+        padding-left: root.pequena ? 5px : 7px;
+        padding-right: root.pequena ? 5px : 7px;
+        padding-bottom: root.pequena ? 1.5px : 2px;
+        Text {
+            text: root.text;
+            color: Theme.fg-2;
+            font-size: root.pequena ? 10.5px : Theme.fs-small;
+            font-weight: 600;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
 /// kind: "primary" | "secondary" | "ghost" | "danger" | "danger-soft" (neutro com texto vermelho)
 export component Button inherits Rectangle {
     in property <string> text;
@@ -382,6 +416,86 @@ export component TextField inherits Rectangle {
                 edited => { root.edited(self.text); }
                 accepted => { root.accepted(self.text); }
             }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Teclas e busca
+
+/// Dica de atalho em uma linha: as teclas e o que elas fazem ("[Esc] para limpar a busca").
+export component DicaAtalho inherits HorizontalLayout {
+    in property <[string]> teclas;
+    in property <string> text;
+    in property <color> cor: Theme.fg-3;
+    spacing: 5px;
+    alignment: start;
+    for t in root.teclas: VerticalLayout { alignment: center; Tecla { text: t; pequena: true; } }
+    Text { text: root.text; color: root.cor; font-size: Theme.fs-small; vertical-alignment: center; overflow: elide; }
+}
+
+/// Campo de busca: mesma altura e fonte dos outros campos, lupa à esquerda e, à direita,
+/// o atalho (vazio e sem foco) ou o botão de limpar (com texto).
+export component CampoBusca inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder;
+    in property <[string]> atalho;
+    out property <bool> has-focus: input.has-focus;
+    callback edited(string);
+    callback accepted(string);
+    forward-focus: input;
+    height: 36px;
+    border-radius: Theme.r-control;
+    background: input.has-focus ? Theme.surface : Theme.dark ? Theme.surface-3 : Theme.surface;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.accent : ta.has-hover ? Theme.fg-3.with-alpha(0.45) : Theme.divisor;
+    animate border-color, background { duration: Theme.t-fast; easing: ease-out; }
+    ta := TouchArea { mouse-cursor: MouseCursor.text; clicked => { input.focus(); } }
+    HorizontalLayout {
+        padding-left: 11px;
+        padding-right: 6px;
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            Icon { source: Icons.search; width: 16px; height: 16px; tint: input.has-focus ? Theme.fg-2 : Theme.fg-3; }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            Text {
+                x: 0;
+                width: parent.width;
+                height: parent.height;
+                text: root.placeholder;
+                visible: input.text == "";
+                color: Theme.fg-3;
+                font-size: Theme.fs-body;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            input := TextInput {
+                height: parent.height;
+                color: Theme.fg;
+                font-size: Theme.fs-body;
+                vertical-alignment: center;
+                single-line: true;
+                selection-background-color: Theme.accent;
+                selection-foreground-color: Theme.fg-on-accent;
+                edited => { root.edited(self.text); }
+                accepted => { root.accepted(self.text); }
+            }
+        }
+        if input.text != "": VerticalLayout {
+            alignment: center;
+            IconButton {
+                icon: Icons.x;
+                size: 24px;
+                dica: "Limpar busca";
+                clicked => { input.text = ""; root.edited(""); input.focus(); }
+            }
+        }
+        if input.text == "" && !input.has-focus && root.atalho.length > 0: HorizontalLayout {
+            spacing: 3px;
+            padding-right: 2px;
+            for t in root.atalho: VerticalLayout { alignment: center; Tecla { text: t; pequena: true; } }
         }
     }
 }

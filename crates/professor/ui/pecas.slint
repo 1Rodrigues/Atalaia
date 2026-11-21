@@ -1,6 +1,6 @@
 // Peças genéricas do painel do professor (o que não existe em ui/components.slint).
 
-import { Theme, Icons, Icon, Foco } from "components.slint";
+import { Theme, Icons, Icon, Foco, Tecla } from "components.slint";
 
 /// Ícone do programa em primeiro plano: glifo branco num quadrado de cor chapada, como um
 /// ícone de app em miniatura. A cor identifica o programa, não um estado (o estado fica na
@@ -103,6 +103,8 @@ export component ItemTrilho inherits Rectangle {
     in property <image> icon;
     in property <bool> has-icon: true;
     in property <string> contagem;
+    /// Teclas do atalho, à direita (no lugar da contagem).
+    in property <[string]> atalho;
     in property <bool> ativo: false;
     in property <bool> enabled: true;
     callback clicked;
@@ -120,6 +122,10 @@ export component ItemTrilho inherits Rectangle {
         if root.has-icon: VerticalLayout { alignment: center; Icon { source: root.icon; width: 16px; height: 16px; tint: root.ativo ? Theme.fg : Theme.fg-2; } }
         Text { text: root.text; color: Theme.fg; font-size: Theme.fs-body; font-weight: root.ativo ? 650 : 500; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
         if root.contagem != "": Text { text: root.contagem; color: Theme.fg-3; font-size: Theme.fs-small; vertical-alignment: center; }
+        if root.atalho.length > 0: HorizontalLayout {
+            spacing: 3px;
+            for t in root.atalho: VerticalLayout { alignment: center; Tecla { text: t; pequena: true; } }
+        }
     }
     ta := TouchArea { enabled: root.enabled; mouse-cursor: root.enabled ? pointer : default; clicked => { root.clicked(); } }
     Foco { enabled: root.enabled; raio: root.border-radius; ativar => { root.clicked(); } }
