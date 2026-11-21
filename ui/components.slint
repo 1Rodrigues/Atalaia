@@ -51,6 +51,8 @@ export component Dica inherits Rectangle {
     in property <bool> sobre: false;
     in property <length> alvo-w;
     in property <length> alvo-h;
+    /// Maior que zero: o texto quebra em linhas até essa largura (explicações mais longas).
+    in property <length> largura-max: 0;
     width: 0;
     height: 0;
     Timer {
@@ -66,12 +68,19 @@ export component Dica inherits Rectangle {
         caixa := Rectangle {
             background: Theme.dark ? #f3f4f6 : #1d1d1b;
             border-radius: Theme.r-sm;
+            width: root.largura-max > 0 ? min(linha.preferred-width + 16px, root.largura-max) : self.preferred-width;
             HorizontalLayout {
                 padding-left: 8px;
                 padding-right: 8px;
                 padding-top: 4px;
                 padding-bottom: 4px;
-                Text { text: root.text; color: Theme.dark ? #1d1d1b : #ffffff; font-size: Theme.fs-small; font-weight: 600; }
+                linha := Text {
+                    text: root.text;
+                    color: Theme.dark ? #1d1d1b : #ffffff;
+                    font-size: Theme.fs-small;
+                    font-weight: 600;
+                    wrap: root.largura-max > 0 ? word-wrap : no-wrap;
+                }
             }
         }
     }

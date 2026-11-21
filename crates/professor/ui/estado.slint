@@ -57,7 +57,10 @@ export struct EventoData {
 export struct ConfigItem {
     id: string,
     titulo: string,
+    /// Aviso que fica à vista (consequência ou garantia de privacidade).
     descricao: string,
+    /// Explicação que aparece só na dica, ao passar o ponteiro no ícone de informação.
+    dica: string,
     tipo: int,
     /// Opções do seletor, ou as teclas do atalho.
     opcoes: [string],
@@ -154,7 +157,7 @@ export global Sessao {
     in-out property <int> tela: 2;            // 0 boas-vindas, 1 painel, 2 entrar
     in-out property <int> modal: 0;           // 0 nenhum, 1 detalhes, 2 sites, 3 programas, 4 transmitir,
                                               // 5 mensagem, 6 bloquear, 7 relatório, 8 demonstração, 9 configurações,
-                                              // 10 iniciar (checagem), 11 resumo, 12 avaliações anteriores
+                                              // 10 iniciar (checagem), 11 resumo, 12 avaliações anteriores, 13 sobre
     callback abrir-modal(int);
     callback fechar-modal();
     /// A última entrada veio do teclado: modais abrem e fecham sem animação.
@@ -164,7 +167,14 @@ export global Sessao {
     in property <int> login-fase: 0;          // 0 parado, 1 entrando, 2 matrícula ou senha errada, 3 sem conexão
     in-out property <string> login-matricula;
     in-out property <string> login-senha;
+    /// 0 com o SUAP, 1 sem o SUAP (só o nome).
+    in-out property <int> login-modo: 0;
+    in-out property <string> login-nome;
+    /// Entrou sem o SUAP: nenhuma turma vem pronta e a sincronização não existe.
+    in property <bool> sem-suap: false;
     callback entrar();
+    callback entrar-sem-suap();
+    callback abrir-sem-turma();
     callback cancelar-entrada();
     callback sair();
 

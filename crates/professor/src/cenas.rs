@@ -4,7 +4,8 @@
 //! detalhes-tela, detalhes-captura, sites, programas, transmitir, mensagem, bloquear, relatorio, demo, toasts,
 //! encerrada, configuracoes, configuracoes-avaliacao, configuracoes-monitoramento, configuracoes-busca,
 //! configuracoes-vazia, menu-avaliacao, menu-alunos, menu-ajuda,
-//! atividade-alertas.
+//! atividade-alertas, entrar-sem-suap, sem-suap, sem-suap-painel, sobre, sobre-entrar,
+//! configuracoes-sobre, configuracoes-sem-suap.
 //! Pior caso (nomes longos, 42 máquinas em alerta, 500+ eventos): estresse,
 //! estresse-detalhes, estresse-relatorio, estresse-toasts, estresse-selecao.
 
@@ -129,6 +130,28 @@ pub fn montar(ui: &App, e: &mut Estado, cena: &str) {
             return s.set_login_fase(2);
         }
         "boas-vindas" => return s.set_tela(0),
+        "entrar-sem-suap" => return s.set_login_modo(1),
+        "sobre-entrar" => return s.set_modal(13),
+        "sem-suap" | "sem-suap-painel" | "configuracoes-sem-suap" => {
+            e.definir_conta(ui, "Maria Clara Fernandes", true);
+            s.set_tela(0);
+            if cena == "sem-suap-painel" {
+                e.abrir_sem_turma(ui);
+            } else if cena == "configuracoes-sem-suap" {
+                s.set_config_secao(5);
+                e.abrir_modal(ui, 9);
+            }
+            return;
+        }
+        "sobre" => {
+            s.set_tela(0);
+            return e.abrir_modal(ui, 13);
+        }
+        "configuracoes-sobre" => {
+            s.set_tela(0);
+            s.set_config_secao(7);
+            return e.abrir_modal(ui, 9);
+        }
         "sem-turmas" => {
             e.turmas.clear();
             s.set_turmas(slint::ModelRc::default());

@@ -1,14 +1,13 @@
 // Configurações: barra lateral com busca e seções, conteúdo em grupos de linhas.
 // O Rust monta as linhas (seção atual ou resultados da busca) e aplica cada mudança na hora.
 
-import { Theme, Icons, Icon, IconButton, Button, Segmented, TextField, Foco } from "components.slint";
+import { Theme, Icons, Icon, IconButton, Button, Segmented, TextField, Foco, Dica } from "components.slint";
 import { Sessao, ConfigItem } from "estado.slint";
 import { Rolagem, Rotulo, Pilula, IconeCaixa, Trilho } from "pecas.slint";
 
 struct SecaoConfig {
     titulo: string,
     icone: image,
-    descricao: string,
 }
 
 /// Interruptor sem estado próprio: mostra `ligado` e pede a troca ao dono.
@@ -151,12 +150,29 @@ component LinhaConfig inherits VerticalLayout {
                 alignment: center;
                 spacing: 2px;
                 horizontal-stretch: 1;
-                Text {
-                    text: root.d.titulo;
-                    color: Theme.fg;
-                    font-size: Theme.fs-body;
-                    font-weight: 600;
-                    wrap: word-wrap;
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: root.d.titulo;
+                        color: Theme.fg;
+                        font-size: Theme.fs-body;
+                        font-weight: 600;
+                        wrap: word-wrap;
+                        accessible-description: root.d.dica;
+                    }
+                    // A explicação fica na dica: a linha mostra só o título e, quando há,
+                    // o aviso de consequência.
+                    if root.d.dica != "": VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 18px;
+                            height: 18px;
+                            Icon { source: Icons.info; width: 14px; height: 14px; tint: info-ta.has-hover ? Theme.fg-2 : Theme.fg-3; }
+                            info-ta := TouchArea { }
+                            Dica { text: root.d.dica; sobre: info-ta.has-hover; alvo-w: parent.width; alvo-h: parent.height; largura-max: 300px; }
+                        }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
                 }
                 if root.d.descricao != "": Text {
                     text: root.d.descricao;
@@ -258,14 +274,14 @@ export component Configuracoes inherits Rectangle {
     in property <bool> open: Sessao.modal == 9;
     private property <bool> buscando: Sessao.config-busca != "";
     private property <[SecaoConfig]> secoes: [
-        { titulo: "Aparência", icone: Icons.monitor, descricao: "Tema e comportamento visual do painel." },
-        { titulo: "Avaliação", icone: Icons.timer, descricao: "Padrões usados ao abrir uma turma." },
-        { titulo: "Alertas", icone: Icons.triangle-alert, descricao: "Como o painel avisa sobre as ocorrências." },
-        { titulo: "Monitoramento", icone: Icons.scan-eye, descricao: "O que o agente observa nas máquinas. Colete só o necessário." },
-        { titulo: "Privacidade e dados", icone: Icons.shield-check, descricao: "Onde os dados ficam e por quanto tempo." },
-        { titulo: "Conta e SUAP", icone: Icons.user, descricao: "Sua conta e a conexão com o SUAP." },
-        { titulo: "Atalhos de teclado", icone: Icons.keyboard, descricao: "Tudo no painel funciona pelo teclado." },
-        { titulo: "Sobre", icone: Icons.info, descricao: "Versão e créditos do Atalaia." },
+        { titulo: "Aparência", icone: Icons.monitor },
+        { titulo: "Avaliação", icone: Icons.timer },
+        { titulo: "Alertas", icone: Icons.triangle-alert },
+        { titulo: "Monitoramento", icone: Icons.scan-eye },
+        { titulo: "Privacidade e dados", icone: Icons.shield-check },
+        { titulo: "Conta e SUAP", icone: Icons.user },
+        { titulo: "Atalhos de teclado", icone: Icons.keyboard },
+        { titulo: "Sobre", icone: Icons.info },
     ];
 
     private property <float> t: open ? 1 : 0;
@@ -364,9 +380,8 @@ export component Configuracoes inherits Rectangle {
                             font-size: Theme.fs-title;
                             font-weight: 650;
                         }
-                        Text {
-                            text: !root.buscando ? root.secoes[Sessao.config-secao].descricao
-                                : Sessao.config-itens.length == 0 ? "Nada encontrado para \"" + Sessao.config-busca + "\"."
+                        if root.buscando: Text {
+                            text: Sessao.config-itens.length == 0 ? "Nada encontrado para \"" + Sessao.config-busca + "\"."
                                 : Sessao.config-itens.length == 1 ? "1 configuração para \"" + Sessao.config-busca + "\" · Esc limpa a busca"
                                 : Sessao.config-itens.length + " configurações para \"" + Sessao.config-busca + "\" · Esc limpa a busca";
                             color: Theme.fg-3;

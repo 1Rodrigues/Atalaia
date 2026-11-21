@@ -81,6 +81,10 @@ pub struct Estado {
     retorno: Option<i32>,
     /// Segundos até o SUAP "responder" na entrada simulada.
     espera_suap: Option<u8>,
+    /// Entrou sem o SUAP: só o nome digitado, nenhuma turma pronta.
+    sem_suap: bool,
+    /// Nome completo de quem entrou (do SUAP ou digitado).
+    professor_nome: String,
     /// Queda de conexão simulada: (segundos sem conexão, segundos até voltar, eventos guardados).
     queda: Option<(u32, u32, Vec<u64>)>,
 }
@@ -189,6 +193,23 @@ impl Estado {
     /// Monta as linhas das configurações: a seção atual ou os resultados da busca.
     /// `recriar` troca o modelo inteiro (outra seção, busca, restaurar); sem ele, as linhas
     /// são atualizadas no lugar e o foco do teclado fica onde estava.
+    /// Valor mostrado à direita da linha (info) ou no botão (ação), conforme a conta.
+    fn texto_config(&self, it: &config::Item) -> String {
+        match it.id {
+            "professor" => self.professor_nome.clone(),
+            "suap" if self.sem_suap => "Sem SUAP".into(),
+            "sincronizar" if self.sem_suap => "Entrar com o SUAP".into(),
+            _ => config::texto_info(it),
+        }
+    }
+
+    fn dica_config(&self, it: &config::Item) -> String {
+        match it.id {
+            "sincronizar" if self.sem_suap => "Sem o SUAP, as turmas não vêm sozinhas.".into(),
+            _ => it.dica.into(),
+        }
+    }
+
     pub fn config_ui(&mut self, ui: &App, recriar: bool) {
         use config::{SECOES, Tipo};
         let s = ui.global::<Sessao>();
@@ -214,7 +235,8 @@ impl Estado {
                 ConfigItem {
                     id: it.id.into(),
                     titulo: it.titulo.into(),
-                    descricao: if precisa_turma && !com_turma { "Abra uma turma para editar a lista.".into() } else { it.descricao.into() },
+                    descricao: if precisa_turma && !com_turma { "Abra uma turma para editar a lista.".into() } else { it.aviso.into() },
+                    dica: self.dica_config(it).into(),
                     tipo: it.tipo as i32,
                     opcoes: ModelRc::new(VecModel::from(it.opcoes.iter().map(|o| SharedString::from(*o)).collect::<Vec<_>>())),
                     valor: if matches!(it.tipo, Tipo::Interruptor | Tipo::Opcoes | Tipo::Passo) { self.prefs.get(it.id) } else { 0 },
@@ -222,7 +244,7 @@ impl Estado {
                     maximo: max,
                     passo,
                     unidade: unidade.into(),
-                    texto: config::texto_info(it).into(),
+                    texto: self.texto_config(it).into(),
                     perigo: it.perigo,
                     habilitado: !precisa_turma || com_turma,
                     grupo: if primeiro { g.into() } else { SharedString::new() },
@@ -574,8 +596,42 @@ impl Estado {
     }
 
     pub fn abrir_turma(&mut self, ui: &App, indice: usize) {
-        let Some(turma) = self.turmas.get(indice) else { return };
-        self.sala = Some(Sala::nova(turma.clone()));
+        let Some(turma) = self.turmas.get(indice).cloned() else { return };
+        self.abrir_sala(ui, turma);
+    }
+
+    /// Sem o SUAP: abre o laboratório sem turma. Na versão real a lista se forma com quem
+    /// entra pela matrícula; no protótipo os alunos simulados vêm da primeira turma fictícia.
+    pub fn abrir_sem_turma(&mut self, ui: &App) {
+        let alunos = suap::turmas_de_hoje().into_iter().next().map(|t| t.alunos).unwrap_or_default();
+        let turma = Turma {
+            codigo: String::new(),
+            disciplina: "Avaliação sem turma".into(),
+            sigla: "LAB".into(),
+            curso: "Os alunos entram pela matrícula".into(),
+            professor: self.professor_nome.clone(),
+            horario: Local::now().format("%H:%M").to_string(),
+            laboratorio: suap::LABORATORIO.into(),
+            duracao_min: 90,
+            alunos,
+        };
+        self.abrir_sala(ui, turma);
+    }
+
+    /// Troca a conta: com o SUAP vêm o nome e as turmas de hoje; sem ele, só o nome digitado.
+    fn definir_conta(&mut self, ui: &App, nome: &str, sem_suap: bool) {
+        let s = ui.global::<Sessao>();
+        self.sem_suap = sem_suap;
+        self.professor_nome = nome.to_string();
+        self.turmas = if sem_suap { Vec::new() } else { suap::turmas_de_hoje() };
+        let primeiro = nome.split_whitespace().next().unwrap_or(nome);
+        s.set_professor(format!("Prof. {primeiro}").into());
+        s.set_sem_suap(sem_suap);
+        s.set_turmas(ModelRc::new(VecModel::from(self.turmas.iter().map(turma_ui).collect::<Vec<_>>())));
+    }
+
+    fn abrir_sala(&mut self, ui: &App, turma: Turma) {
+        self.sala = Some(Sala::nova(turma));
         self.v = Visao::nova();
         if let Some(sala) = &mut self.sala {
             sala.bloqueio_ativo = self.prefs.liga("bloqueio");
@@ -696,6 +752,8 @@ fn main() -> Result<(), slint::PlatformError> {
         historico_pendente: false,
         retorno: None,
         espera_suap: None,
+        sem_suap: false,
+        professor_nome: suap::PROFESSOR.to_string(),
         queda: None,
     }));
     {
@@ -760,6 +818,19 @@ fn main() -> Result<(), slint::PlatformError> {
         s.set_login_fase(1);
         e.espera_suap = Some(if ok { ESPERA_SUAP } else { ESPERA_SUAP + 100 });
     });
+    ligar!(on_entrar_sem_suap, |e, u| {
+        let s = u.global::<Sessao>();
+        let nome = s.get_login_nome().split_whitespace().collect::<Vec<_>>().join(" ");
+        if nome.is_empty() {
+            return;
+        }
+        e.espera_suap = None;
+        e.definir_conta(&u, &nome, true);
+        s.set_login_fase(0);
+        s.set_login_senha("".into());
+        s.set_tela(0);
+    });
+    ligar!(on_abrir_sem_turma, |e, u| { e.abrir_sem_turma(&u); });
     ligar!(on_cancelar_entrada, |e, u| {
         u.global::<Sessao>().set_login_fase(0);
         e.espera_suap = None;
@@ -1099,6 +1170,13 @@ fn main() -> Result<(), slint::PlatformError> {
             "sites" | "programas" if e.sala.is_some() => {
                 e.abrir_modal(&u, if id == "sites" { 2 } else { 3 });
             }
+            "sincronizar" if e.sem_suap => {
+                e.sair(&u);
+                u.global::<Sessao>().set_login_modo(0);
+            }
+            "sobre" => {
+                e.abrir_modal(&u, 13);
+            }
             "sincronizar" => {
                 let n = e.turmas.len();
                 e.info("rotate-ccw", "Turmas sincronizadas", &format!("{n} turmas hoje no SUAP"));
@@ -1165,6 +1243,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     s.set_login_senha("".into());
                 } else if n <= 1 {
                     e.espera_suap = None;
+                    e.definir_conta(&u, suap::PROFESSOR, false);
                     let s = u.global::<Sessao>();
                     s.set_login_fase(0);
                     s.set_login_senha("".into());

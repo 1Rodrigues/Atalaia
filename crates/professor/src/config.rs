@@ -11,18 +11,17 @@ use atalaia_core::suap;
 
 pub struct Secao {
     pub titulo: &'static str,
-    pub descricao: &'static str,
 }
 
 pub const SECOES: [Secao; 8] = [
-    Secao { titulo: "Aparência", descricao: "Tema e comportamento visual do painel." },
-    Secao { titulo: "Avaliação", descricao: "Padrões usados ao abrir uma turma." },
-    Secao { titulo: "Alertas", descricao: "Como o painel avisa sobre as ocorrências." },
-    Secao { titulo: "Monitoramento", descricao: "O que o agente observa nas máquinas. Colete só o necessário." },
-    Secao { titulo: "Privacidade e dados", descricao: "Onde os dados ficam e por quanto tempo." },
-    Secao { titulo: "Conta e SUAP", descricao: "Sua conta e a conexão com o SUAP." },
-    Secao { titulo: "Atalhos de teclado", descricao: "Tudo no painel funciona pelo teclado." },
-    Secao { titulo: "Sobre", descricao: "Versão e créditos do Atalaia." },
+    Secao { titulo: "Aparência" },
+    Secao { titulo: "Avaliação" },
+    Secao { titulo: "Alertas" },
+    Secao { titulo: "Monitoramento" },
+    Secao { titulo: "Privacidade e dados" },
+    Secao { titulo: "Conta e SUAP" },
+    Secao { titulo: "Atalhos de teclado" },
+    Secao { titulo: "Sobre" },
 ];
 
 #[derive(Clone, Copy, PartialEq)]
@@ -40,7 +39,11 @@ pub struct Item {
     pub secao: usize,
     pub grupo: &'static str,
     pub titulo: &'static str,
-    pub descricao: &'static str,
+    /// Fica à vista, abaixo do título. Só para consequências ("Não dá para desfazer") e
+    /// garantias de privacidade; o resto vai para a `dica`.
+    pub aviso: &'static str,
+    /// Explicação que aparece ao passar o ponteiro no ícone de informação.
+    pub dica: &'static str,
     pub tipo: Tipo,
     /// Opções do seletor, ou as teclas do atalho.
     pub opcoes: &'static [&'static str],
@@ -59,7 +62,8 @@ const BASE: Item = Item {
     secao: 0,
     grupo: "",
     titulo: "",
-    descricao: "",
+    aviso: "",
+    dica: "",
     tipo: Tipo::Info,
     opcoes: &[],
     padrao: 0,
@@ -69,20 +73,27 @@ const BASE: Item = Item {
     palavras: "",
 };
 
-const fn liga(id: &'static str, secao: usize, grupo: &'static str, titulo: &'static str, descricao: &'static str, padrao: bool, palavras: &'static str) -> Item {
-    Item { id, secao, grupo, titulo, descricao, tipo: Tipo::Interruptor, padrao: padrao as i32, palavras, ..BASE }
+impl Item {
+    /// Põe um aviso à vista, abaixo do título.
+    const fn aviso(self, aviso: &'static str) -> Item {
+        Item { aviso, ..self }
+    }
 }
 
-const fn opcoes(id: &'static str, secao: usize, grupo: &'static str, titulo: &'static str, descricao: &'static str, opcoes: &'static [&'static str], padrao: i32, palavras: &'static str) -> Item {
-    Item { id, secao, grupo, titulo, descricao, tipo: Tipo::Opcoes, opcoes, padrao, palavras, ..BASE }
+const fn liga(id: &'static str, secao: usize, grupo: &'static str, titulo: &'static str, dica: &'static str, padrao: bool, palavras: &'static str) -> Item {
+    Item { id, secao, grupo, titulo, dica, tipo: Tipo::Interruptor, padrao: padrao as i32, palavras, ..BASE }
+}
+
+const fn opcoes(id: &'static str, secao: usize, grupo: &'static str, titulo: &'static str, dica: &'static str, opcoes: &'static [&'static str], padrao: i32, palavras: &'static str) -> Item {
+    Item { id, secao, grupo, titulo, dica, tipo: Tipo::Opcoes, opcoes, padrao, palavras, ..BASE }
 }
 
 const fn info(id: &'static str, secao: usize, grupo: &'static str, titulo: &'static str, texto: &'static str) -> Item {
     Item { id, secao, grupo, titulo, texto, ..BASE }
 }
 
-const fn acao(id: &'static str, secao: usize, grupo: &'static str, titulo: &'static str, descricao: &'static str, texto: &'static str, perigo: bool, palavras: &'static str) -> Item {
-    Item { id, secao, grupo, titulo, descricao, tipo: Tipo::Acao, texto, perigo, palavras, ..BASE }
+const fn acao(id: &'static str, secao: usize, grupo: &'static str, titulo: &'static str, dica: &'static str, texto: &'static str, perigo: bool, palavras: &'static str) -> Item {
+    Item { id, secao, grupo, titulo, dica, tipo: Tipo::Acao, texto, perigo, palavras, ..BASE }
 }
 
 const fn atalho(id: &'static str, grupo: &'static str, titulo: &'static str, teclas: &'static [&'static str]) -> Item {
@@ -91,48 +102,52 @@ const fn atalho(id: &'static str, grupo: &'static str, titulo: &'static str, tec
 
 pub const ITENS: &[Item] = &[
     // ---- aparência
-    opcoes("tema", 0, "Geral", "Tema", "O claro é o padrão, pensado para laboratórios bem iluminados.", &["Claro", "Escuro", "Sistema"], 0, "cor modo escuro claro noturno dark light"),
-    liga("reduzir_movimento", 0, "Geral", "Reduzir animações", "Troca as transições por mudanças imediatas.", false, "movimento animacao acessibilidade"),
-    liga("pulso", 0, "Grade", "Destacar quando um status piora", "O cartão do aluno pulsa uma vez ao entrar em alerta ou crítico.", true, "pulso anel animacao cartao"),
+    opcoes("tema", 0, "Geral", "Tema", "\"Sistema\" acompanha o tema do Windows.", &["Claro", "Escuro", "Sistema"], 0, "cor modo escuro claro noturno dark light"),
+    liga("reduzir_movimento", 0, "Geral", "Reduzir animações", "Para quem sente desconforto com movimento na tela.", false, "movimento animacao acessibilidade"),
+    liga("pulso", 0, "Grade", "Destacar quando um status piora", "O cartão pulsa uma vez quando o aluno entra em alerta.", true, "pulso anel animacao cartao"),
     // ---- avaliação
-    liga("revisar_inicio", 1, "Início", "Conferir antes de iniciar", "Mostra máquinas, listas e detecções antes de o monitoramento começar.", true, "checagem checklist conferir iniciar comecar"),
+    liga("revisar_inicio", 1, "Início", "Conferir antes de iniciar", "Mostra máquinas, listas e detecções antes de começar.", true, "checagem checklist conferir iniciar comecar"),
     Item {
         id: "tempo_extra",
         secao: 1,
         grupo: "Tempo",
         titulo: "Tempo extra por clique",
-        descricao: "Quanto o botão de mais tempo acrescenta à avaliação.",
         tipo: Tipo::Passo,
         padrao: 10,
         faixa: (5, 30, 5, "min"),
-        palavras: "minutos acrescentar estender prorrogar",
+        palavras: "minutos acrescentar estender prorrogar mais tempo",
         ..BASE
     },
-    opcoes("ao_acabar", 1, "Tempo", "Quando o tempo acabar", "Avisar mantém a avaliação aberta até você encerrar.", &["Avisar", "Encerrar"], 0, "fim termino encerrar automatico"),
-    liga("bloqueio", 1, "Bloqueio", "Bloquear o que estiver fora das listas", "Desligado, as tentativas só ficam registradas. Vale a partir da próxima turma aberta.", true, "bloquear site programa"),
-    acao("sites", 1, "Listas", "Sites permitidos", "Domínios que os alunos podem acessar durante a avaliação.", "Editar", false, "dominio url navegador lista"),
-    acao("programas", 1, "Listas", "Programas bloqueados", "Programas fechados assim que abrem.", "Editar", false, "aplicativo processo lista"),
+    opcoes("ao_acabar", 1, "Tempo", "Quando o tempo acabar", "\"Avisar\" deixa a avaliação aberta até você encerrar.", &["Avisar", "Encerrar"], 0, "fim termino encerrar automatico"),
+    liga("bloqueio", 1, "Bloqueio", "Bloquear o que estiver fora das listas", "Desligado, as tentativas só ficam registradas.", true, "bloquear site programa")
+        .aviso("Vale a partir da próxima turma aberta."),
+    acao("sites", 1, "Listas", "Sites permitidos", "", "Editar", false, "dominio url navegador lista"),
+    acao("programas", 1, "Listas", "Programas bloqueados", "São fechados assim que abrem.", "Editar", false, "aplicativo processo lista"),
     // ---- alertas
-    opcoes("avisos", 2, "Avisos", "Mostrar avisos na tela para", "\"Alertas\" inclui as ocorrências críticas.", &["Alertas", "Só críticas", "Nenhum"], 0, "toast notificacao aviso popup"),
-    opcoes("duracao_avisos", 2, "Avisos", "Tempo dos avisos na tela", "Os avisos param de contar enquanto o cursor está sobre eles.", &["Curto", "Normal", "Longo"], 1, "toast duracao notificacao"),
-    opcoes("filtro", 2, "Ocorrências", "Filtro inicial da atividade", "Como a lista de atividade abre em cada turma.", &["Tudo", "Alertas"], 0, "feed atividade lista filtro"),
+    opcoes("avisos", 2, "Avisos", "Mostrar avisos na tela para", "\"Alertas\" também inclui as críticas.", &["Alertas", "Só críticas", "Nenhum"], 0, "toast notificacao aviso popup"),
+    opcoes("duracao_avisos", 2, "Avisos", "Tempo dos avisos na tela", "O aviso não some enquanto o ponteiro está sobre ele.", &["Curto", "Normal", "Longo"], 1, "toast duracao notificacao"),
+    opcoes("filtro", 2, "Ocorrências", "Filtro inicial da atividade", "", &["Tudo", "Alertas"], 0, "feed atividade lista filtro"),
     // ---- monitoramento
-    liga("janela", 3, "Na grade", "Título da janela em primeiro plano", "Aparece acima do nome do aluno. É o máximo que o painel mostra da máquina sem uma captura.", true, "janela programa titulo grade privacidade"),
-    liga("captura", 3, "Tela do aluno", "Captura de tela sob demanda", "Só quando você pede, nos detalhes do aluno, e só durante a avaliação.", true, "screenshot captura tela imagem privacidade"),
-    liga("usb", 3, "Detecções", "Pendrives e dispositivos USB", "Registra quando um dispositivo de armazenamento é conectado.", true, "pendrive usb dispositivo"),
+    liga("janela", 3, "Na grade", "Título da janela em primeiro plano", "Aparece acima do nome do aluno, sem mostrar a tela.", true, "janela programa titulo grade privacidade"),
+    liga("captura", 3, "Tela do aluno", "Captura de tela sob demanda", "", true, "screenshot captura tela imagem privacidade")
+        .aviso("Só quando você pede e só durante a avaliação."),
+    liga("usb", 3, "Detecções", "Pendrives e dispositivos USB", "Avisa quando um pendrive ou disco externo é conectado.", true, "pendrive usb dispositivo"),
     liga("vm", 3, "Detecções", "Máquinas virtuais", "VirtualBox, VMware e semelhantes.", true, "virtualbox vmware maquina virtual"),
     liga("ide", 3, "Detecções", "Extensões de IA na IDE", "Copilot, Codeium, Tabnine e semelhantes.", true, "copilot extensao inteligencia artificial vscode"),
-    liga("colagem", 3, "Detecções", "Texto colado no editor", "Registra só a quantidade de linhas, nunca o conteúdo.", true, "colar area de transferencia clipboard"),
+    liga("colagem", 3, "Detecções", "Texto colado no editor", "", true, "colar area de transferencia clipboard")
+        .aviso("Só a quantidade de linhas, nunca o conteúdo."),
     // ---- privacidade e dados
-    opcoes("retencao", 4, "Relatórios", "Guardar relatórios por", "Depois disso, eles são apagados deste computador.", &["30 dias", "90 dias", "1 ano"], 1, "lgpd retencao prazo apagar"),
+    opcoes("retencao", 4, "Relatórios", "Guardar relatórios por", "", &["30 dias", "90 dias", "1 ano"], 1, "lgpd retencao prazo apagar")
+        .aviso("Depois disso, são apagados deste computador."),
     liga("rel_capturas", 4, "Relatórios", "Incluir capturas de tela no relatório", "Desligado, o relatório cita a captura sem a imagem.", false, "relatorio captura imagem"),
     liga("rel_matricula", 4, "Relatórios", "Identificar alunos só pela matrícula", "Para compartilhar o relatório sem expor nomes.", false, "anonimo nome lgpd relatorio"),
     info("local", 4, "Dados", "Onde ficam os dados", "Só neste computador"),
-    acao("apagar", 4, "Dados", "Apagar dados deste computador", "Remove relatórios e capturas guardados. Não dá para desfazer.", "Apagar", true, "excluir limpar lgpd"),
+    acao("apagar", 4, "Dados", "Apagar dados deste computador", "Remove relatórios e capturas guardados.", "Apagar", true, "excluir limpar lgpd")
+        .aviso("Não dá para desfazer."),
     // ---- conta e SUAP
     info("professor", 5, "Conta", "Professor", ""),
     info("campus", 5, "Conta", "Campus", "Pau dos Ferros"),
-    acao("sair", 5, "Conta", "Sair da conta", "Volta para a tela de entrada. Com uma avaliação em andamento, encerre antes.", "Sair", false, "logout desconectar trocar conta"),
+    acao("sair", 5, "Conta", "Sair da conta", "Com uma avaliação em andamento, encerre antes.", "Sair", false, "logout desconectar trocar conta"),
     info("suap", 5, "SUAP", "Conexão", "Conectado"),
     acao("sincronizar", 5, "SUAP", "Turmas de hoje", "Busca de novo as turmas e os alunos no SUAP.", "Sincronizar", false, "atualizar turmas suap"),
     // ---- atalhos
@@ -145,12 +160,10 @@ pub const ITENS: &[Item] = &[
     atalho("at_detalhes", "Grade", "Abrir os detalhes do aluno", &["Enter"]),
     atalho("at_selecao", "Grade", "Selecionar vários alunos", &["Ctrl", "Clique"]),
     atalho("at_navegar", "Grade", "Ir para o próximo controle", &["Tab"]),
-    // ---- sobre
+    // ---- sobre (desafio, equipe e créditos ficam no modal "Sobre o Atalaia")
     info("versao", 7, "Atalaia", "Versão", "0.1.0 · protótipo"),
-    info("edital", 7, "Atalaia", "Desafio", "I Desafio NADIC · IFRN"),
-    info("fonte", 7, "Créditos", "Fonte", "Open Sans (OFL 1.1)"),
-    info("icones", 7, "Créditos", "Ícones", "Solar, de 480 Design (CC BY 4.0)"),
-    acao("restaurar", 7, "Configurações", "Restaurar padrões", "Volta todas as opções ao padrão. Dá para desfazer.", "Restaurar", false, "resetar padrao redefinir"),
+    acao("sobre", 7, "Atalaia", "Desafio, equipe e créditos", "", "Ver", false, "creditos equipe desafio nadic licenca fonte icones"),
+    acao("restaurar", 7, "Configurações", "Restaurar padrões", "", "Restaurar", false, "resetar padrao redefinir"),
 ];
 
 pub fn item(id: &str) -> Option<&'static Item> {
@@ -177,9 +190,9 @@ pub fn buscar(consulta: &str, normalizar: impl Fn(&str) -> String) -> Vec<&'stat
             let alvo = normalizar(&format!(
                 "{} {} {} {} {} {} {}",
                 it.titulo,
-                it.descricao,
+                it.aviso,
+                it.dica,
                 SECOES[it.secao].titulo,
-                SECOES[it.secao].descricao,
                 it.grupo,
                 it.palavras,
                 it.opcoes.join(" ")

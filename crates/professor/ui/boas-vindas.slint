@@ -139,9 +139,9 @@ component Conteudo inherits Rectangle {
                 HorizontalLayout {
                     alignment: start;
                     spacing: 7px;
-                    VerticalLayout { alignment: center; StatusDot { tint: Theme.ok; width: 8px; height: 8px; } }
+                    VerticalLayout { alignment: center; StatusDot { tint: Sessao.sem-suap ? Theme.fg-3 : Theme.ok; width: 8px; height: 8px; } }
                     Text {
-                        text: "Conectado ao SUAP";
+                        text: Sessao.sem-suap ? "Sem SUAP" : "Conectado ao SUAP";
                         color: Theme.fg-2;
                         font-size: Theme.fs-small;
                         font-weight: 600;
@@ -161,7 +161,7 @@ component Conteudo inherits Rectangle {
                 }
                 Rectangle { height: 8px; }
                 Text {
-                    text: Sessao.data-hoje + " · Escolha a turma para abrir o painel do laboratório.";
+                    text: Sessao.sem-suap ? Sessao.data-hoje : Sessao.data-hoje + " · Escolha a turma para abrir o painel do laboratório.";
                     color: Theme.fg-2;
                     font-size: Theme.fs-title;
                 }
@@ -169,7 +169,7 @@ component Conteudo inherits Rectangle {
                 HorizontalLayout {
                     spacing: 8px;
                     VerticalLayout { alignment: center; Icon { source: Icons.calendar-days; width: 16px; height: 16px; tint: Theme.accent-text; } }
-                    Text { text: "Turmas de hoje"; color: Theme.accent-text; font-size: Theme.fs-title; font-weight: 700; vertical-alignment: center; }
+                    Text { text: Sessao.sem-suap ? "Laboratório" : "Turmas de hoje"; color: Theme.accent-text; font-size: Theme.fs-title; font-weight: 700; vertical-alignment: center; }
                     Rectangle { horizontal-stretch: 1; }
                     Button {
                         text: "Avaliações anteriores";
@@ -190,8 +190,49 @@ component Conteudo inherits Rectangle {
                         clicked => { Sessao.escolher-turma(i); }
                     }
                 }
+                // Sem SUAP: nenhuma turma vem pronta; o laboratório abre sem turma e os alunos
+                // aparecem conforme entram pela matrícula.
+                if Sessao.sem-suap: Rectangle {
+                    min-width: 640px;
+                    height: 268px;
+                    border-radius: Theme.r-panel;
+                    background: Theme.surface;
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 8px;
+                        HorizontalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 48px;
+                                height: 48px;
+                                border-radius: 14px;
+                                background: Theme.surface-3;
+                                Icon { source: Icons.layout-grid; width: 22px; height: 22px; tint: Theme.fg-2; }
+                            }
+                        }
+                        Rectangle { height: 4px; }
+                        Text { text: "Avaliação sem turma"; color: Theme.fg; font-size: Theme.fs-title; font-weight: 650; horizontal-alignment: center; }
+                        Text {
+                            text: "Os alunos entram pela matrícula no próprio computador.";
+                            color: Theme.fg-2;
+                            font-size: Theme.fs-body;
+                            horizontal-alignment: center;
+                        }
+                        Rectangle { height: 6px; }
+                        HorizontalLayout {
+                            alignment: center;
+                            Button {
+                                text: "Abrir o laboratório";
+                                kind: "primary";
+                                icon: Icons.arrow-right;
+                                has-icon: true;
+                                clicked => { Sessao.abrir-sem-turma(); }
+                            }
+                        }
+                    }
+                }
                 // Dia sem turma no laboratório: diz de onde as turmas vêm e o que fazer.
-                if Sessao.turmas.length == 0: Rectangle {
+                if !Sessao.sem-suap && Sessao.turmas.length == 0: Rectangle {
                     min-width: 640px;
                     height: 268px;
                     border-radius: Theme.r-panel;

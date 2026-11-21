@@ -10,6 +10,7 @@ import { BarraMenus } from "menus.slint";
 import { PilulaTransmissao } from "painel.slint";
 import { Entrar } from "entrar.slint";
 import { ModalIniciar, ModalResumo, ModalHistorico } from "avaliacao.slint";
+import { ModalSobre } from "sobre.slint";
 
 export { Theme, Sessao }
 
@@ -114,6 +115,8 @@ export component App inherits Window {
         ModalResumo { }
         ModalHistorico { }
         Configuracoes { }
+        // Depois das configurações: abre por cima delas pela seção "Sobre".
+        ModalSobre { }
 
         Toaster {
             x: parent.width - self.width - 20px;
