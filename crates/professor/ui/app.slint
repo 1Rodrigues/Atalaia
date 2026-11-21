@@ -9,7 +9,8 @@ import { Configuracoes } from "config.slint";
 import { BarraMenus } from "menus.slint";
 import { PilulaTransmissao } from "painel.slint";
 import { Entrar } from "entrar.slint";
-import { ModalIniciar, ModalResumo, ModalHistorico } from "avaliacao.slint";
+import { ModalResumo, ModalHistorico } from "avaliacao.slint";
+import { Preparar, ModalLab, ModalOutraTurma } from "preparar.slint";
 
 export { Theme, Sessao }
 
@@ -48,6 +49,17 @@ export component App inherits Window {
                 if Sessao.modal == 9 { Sessao.fechar-modal(); } else { Sessao.abrir-modal(9); }
                 return accept;
             }
+            // Esc limpa a busca da janela antes de fechá-la.
+            if e.text == Key.Escape && Sessao.modal == 3 && Sessao.programas-busca != "" {
+                Sessao.programas-busca = "";
+                Sessao.programas-buscar("");
+                return accept;
+            }
+            if e.text == Key.Escape && Sessao.modal == 13 && Sessao.outra-aba == 0 && Sessao.outra-busca != "" {
+                Sessao.outra-busca = "";
+                Sessao.outra-buscar("");
+                return accept;
+            }
             if e.text == Key.Escape && Sessao.modal != 0 {
                 Sessao.fechar-modal();
                 return accept;
@@ -64,10 +76,64 @@ export component App inherits Window {
                 Sessao.desfazer();
                 return accept;
             }
-            // Ctrl+F: buscar aluno, PC ou matrícula.
-            if e.modifiers.control && !e.modifiers.shift && (e.text == "f" || e.text == "F" || e.text == "\u{6}") && Sessao.tela == 1 && Sessao.modal == 0 {
+            // Ctrl+F: a busca do que estiver na frente (grade, configurações, programas, diários).
+            if e.modifiers.control && !e.modifiers.shift && (e.text == "f" || e.text == "F" || e.text == "\u{6}")
+                && ((Sessao.tela == 1 && Sessao.modal == 0) || Sessao.modal == 3 || Sessao.modal == 9 || (Sessao.modal == 13 && !Sessao.modo-manual)) {
+                if Sessao.modal == 13 { Sessao.outra-aba = 0; }
                 Sessao.pedir-busca += 1;
                 return accept;
+            }
+            // Ctrl+N: criar ou adicionar (outra turma, laboratório, site, programa).
+            if e.modifiers.control && !e.modifiers.shift && (e.text == "n" || e.text == "N" || e.text == "\u{e}") {
+                if Sessao.modal == 0 && Sessao.tela == 0 {
+                    Sessao.abrir-modal(13);
+                } else if Sessao.modal == 0 && Sessao.tela == 3 {
+                    Sessao.prep-secao = 1;
+                    Sessao.editar-lab(-1);
+                } else if Sessao.modal == 13 {
+                    Sessao.outra-aba = 1;
+                    Sessao.pedir-novo += 1;
+                } else if Sessao.modal == 2 || Sessao.modal == 3 {
+                    Sessao.pedir-novo += 1;
+                } else {
+                    return reject;
+                }
+                return accept;
+            }
+            // Ctrl+I: importar uma lista de arquivo.
+            if e.modifiers.control && !e.modifiers.shift && (e.text == "i" || e.text == "I" || e.text == "\u{9}") {
+                if Sessao.modal == 2 { Sessao.importar("sites"); return accept; }
+                if Sessao.modal == 3 { Sessao.importar("programas"); return accept; }
+                if Sessao.modal == 13 { Sessao.outra-aba = 1; Sessao.importar("alunos"); return accept; }
+                return reject;
+            }
+            // Ctrl+S: salvar o laboratório no editor.
+            if e.modifiers.control && !e.modifiers.shift && (e.text == "s" || e.text == "S" || e.text == "\u{13}") && Sessao.modal == 14 {
+                Sessao.ed-salvar();
+                return accept;
+            }
+            // Ctrl+Enter: a ação principal do formulário (fora da grade, onde seleciona o aluno).
+            if e.modifiers.control && e.text == Key.Return {
+                if Sessao.modal == 14 { Sessao.ed-salvar(); return accept; }
+                if Sessao.modal == 13 && Sessao.outra-aba == 1 && Sessao.manual-sigla != "" { Sessao.criar-turma-manual(); return accept; }
+                if Sessao.modal == 0 && Sessao.tela == 3 { Sessao.abrir-painel(); return accept; }
+                return reject;
+            }
+            // Ctrl+1…4: seções da preparação, abas dos detalhes e da janela "Outra turma".
+            if e.modifiers.control && !e.modifiers.shift && (e.text == "1" || e.text == "2" || e.text == "3" || e.text == "4") {
+                if Sessao.modal == 0 && Sessao.tela == 3 {
+                    Sessao.prep-secao = e.text.to-float() - 1;
+                    return accept;
+                }
+                if Sessao.modal == 1 && e.text != "4" {
+                    Sessao.detalhe-aba = e.text.to-float() - 1;
+                    return accept;
+                }
+                if Sessao.modal == 13 && (e.text == "1" || e.text == "2") {
+                    if e.text == "2" || !Sessao.modo-manual { Sessao.outra-aba = e.text.to-float() - 1; }
+                    return accept;
+                }
+                return reject;
             }
             if e.modifiers.control && e.modifiers.shift && (e.text == "D" || e.text == "d" || e.text == "\u{4}") {
                 if Sessao.tela == 1 {
@@ -86,19 +152,22 @@ export component App inherits Window {
         // (boas-vindas e entrar), o verde sobe até o topo e a marca fica branca sobre ele.
         Rectangle {
             x: 0;
-            y: Sessao.tela == 1 ? 40px : 0;
+            y: Sessao.tela == 1 || Sessao.tela == 3 ? 40px : 0;
             width: parent.width;
             height: parent.height - self.y;
             if Sessao.tela == 0: BoasVindas { }
             if Sessao.tela == 1: Painel { }
             if Sessao.tela == 2: Entrar { }
+            if Sessao.tela == 3: Preparar { }
         }
         TitleBar {
             x: 0;
             y: 0;
             width: parent.width;
-            sobre-faixa: Sessao.tela != 1 ? 340px : 0;
-            title: Sessao.tela == 1 ? Sessao.turma.sigla + " · " + Sessao.turma.laboratorio : Sessao.tela == 2 ? "" : "Painel do professor";
+            sobre-faixa: Sessao.tela == 0 || Sessao.tela == 2 ? 340px : 0;
+            title: Sessao.tela == 1 ? Sessao.turma.sigla + " · " + (Sessao.prep-titulo == "" ? "" : Sessao.prep-titulo + " · ") + Sessao.turma.laboratorio
+                : Sessao.tela == 3 ? "Preparar avaliação · " + Sessao.turma.sigla
+                : Sessao.tela == 2 ? "" : "Painel do professor";
             show-config: Sessao.tela != 2;
             config => { Sessao.abrir-modal(9); }
             drag => { root.janela-arrastar(); }
@@ -110,9 +179,10 @@ export component App inherits Window {
         }
 
         Modais { }
-        ModalIniciar { }
         ModalResumo { }
         ModalHistorico { }
+        ModalLab { }
+        ModalOutraTurma { }
         Configuracoes { }
 
         Toaster {
