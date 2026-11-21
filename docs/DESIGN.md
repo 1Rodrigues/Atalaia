@@ -90,6 +90,12 @@ dos Institutos Federais.
 - **Atalhos:** Esc fecha o modal ou volta um passo (limpa a busca); Ctrl+F vai para a busca;
   Ctrl+, abre as configurações; F10 abre os menus;
   Ctrl+Z desfaz; Enter no assento abre os detalhes; Ctrl+Enter ou Ctrl+clique seleciona.
+  Nas janelas e na preparação, os mesmos atalhos valem onde fazem sentido: Ctrl+F busca na
+  janela aberta, Ctrl+N cria ou adiciona (outra turma, laboratório, site, programa), Ctrl+I
+  importa uma lista, Ctrl+S salva o laboratório, Ctrl+Enter faz a ação principal (abrir o
+  painel, preparar a turma criada) e Ctrl+1…4 troca de seção ou aba. Esc limpa a busca da
+  janela antes de fechá-la. As teclas aparecem nos campos de busca e nos itens de trilho;
+  botões não carregam teclas. Todos estão na lista de atalhos das configurações.
 - **Desfazer em vez de perguntar:** ações reversíveis (remover site, limpar seleção) acontecem na
   hora e oferecem "Desfazer" no toast. Confirmação só para o que não volta atrás, como encerrar
   a avaliação.
@@ -101,9 +107,14 @@ dos Institutos Federais.
 - **Detalhes do aluno:** coluna lateral tonal com quem é, onde está, os dados e as ações;
   à direita, linha do tempo, processos e tela. O nome não se repete nas linhas da linha do
   tempo, e "Marcar como visto" só aparece quando há o que revisar.
-- **A avaliação tem começo, meio e fim:** iniciar passa por uma checagem do que vai valer
-  (desligável nas configurações), com atalhos para corrigir na hora; encerrar abre o resumo com o
-  que ainda pede revisão. Um modal aberto a partir deles volta para eles ao fechar.
+- **A avaliação tem começo, meio e fim:** tudo se decide na preparação, então "Iniciar
+  avaliação" começa direto, sem outra janela; encerrar abre o resumo com o que ainda pede
+  revisão. Um modal aberto a partir dele volta para ele ao fechar.
+- **Importar em vez de digitar:** listas longas aceitam arquivo CSV, TXT ou JSON (sites,
+  programas e extensões, a lista de alunos de uma turma criada à mão). As configurações e os
+  laboratórios são exportados e importados em JSON, para levar a outro computador. Um
+  programa ou extensão também pode ser acrescentado à mão; os de fábrica só desligam, os
+  acrescentados têm o X para sair da lista.
 - **O aluno também fala:** "Chamar professor" e "Terminei" ficam na pílula. Terminar confirma no
   próprio cartão, porque desliga o monitoramento. O chamado tem um botão "Atender" no aviso e
   nos detalhes; o aluno vê que o professor está a caminho.
@@ -118,12 +129,39 @@ dos Institutos Federais.
   só o que não volta atrás (apagar dados) pede um segundo clique para confirmar.
 - **Busca em toda lista longa:** as configurações abrem com o cursor na busca, que aceita
   sinônimos ("escuro" encontra "Tema") e ignora acentos.
-- **Estados vazios ensinam:** dizem o que falta e como resolver ("Nenhum aluno encontrado ·
-  Esc limpa a busca").
+- **Estados vazios ensinam:** dizem o que falta e como resolver ("Nenhum aluno encontrado",
+  com a dica "[Esc] para limpar a busca").
+- **Teclas em dica são teclas:** fora de menus e tooltips, um atalho aparece como tecla
+  desenhada (`Tecla`, com a borda de baixo mais grossa) seguida da ação: `DicaAtalho` monta
+  "[Ctrl] + clique para selecionar". Menus mostram o atalho em texto, alinhado à direita;
+  tooltips usam "Fechar (Esc)".
+- **Busca com cara de campo:** `CampoBusca` tem 36 px, borda fina (verde no foco), lupa de
+  traço e, vazio, mostra o atalho em teclas; com texto, vira um X para limpar.
 - **Aceitar entrada bagunçada:** a matrícula pode vir com espaços, pontos ou traços; os domínios
   são normalizados; a busca ignora acentos e maiúsculas.
 - **Responsivo sem cortar:** na janela mínima (1200 × 760), rótulos encurtam e depois viram só
   ícones com dica, e as barras laterais recolhem para um trilho. Nada se sobrepõe nem some.
+
+## Preparar a avaliação
+
+Escolher a turma não abre o painel: abre a **preparação**, uma tela de trilho e conteúdo.
+
+- **Avaliação:** nome (vai para o painel e o relatório) e duração, com a hora em que terminaria.
+- **Laboratório:** a planta de cada laboratório em miniatura; marcar um troca a grade do painel.
+  "Novo laboratório" e o lápis abrem o editor: nome, prefixo das máquinas, fileiras e colunas
+  de cada lado, e um clique num lugar tira ou põe o computador. Fica salvo neste computador.
+- **Lugares:** livres (cada aluno senta onde quiser) ou marcados. Marcados distribui a turma em
+  ordem alfabética, espaçada ou aleatória, pulando máquinas desligadas; clicar num aluno e
+  depois numa máquina muda o lugar (ocupada, os dois trocam).
+- **Regras:** atalhos para sites, programas e monitoramento.
+- "Abrir o painel" é a única ação verde. Antes de iniciar, o painel tem "Voltar à preparação".
+- No painel, máquinas reservadas mostram "Aguardando" e o nome de quem senta ali; "Faltam N"
+  abre a lista de quem ainda não entrou, com o lugar de cada um.
+
+**Outra turma:** o último cartão da lista abre diários do SUAP de outros dias (reposição,
+segunda chamada) ou cria uma turma à mão: sigla e, se quiser, uma lista colada com matrícula e
+nome por linha. **Sem o SUAP:** a entrada tem "Entrar sem o SUAP" (só o nome do professor);
+não é o caminho padrão, é a saída quando o SUAP está fora do ar.
 
 ## Modais: trilho e conteúdo
 
@@ -139,6 +177,8 @@ Todos os modais seguem o mesmo desenho dos detalhes do aluno:
 - Destinatários (transmitir, mensagem, bloquear) ficam no trilho como "Para quem".
 - Botão verde que ainda não pode agir não aparece (ex.: "Enviar" só com texto escrito).
 - Configurações usa o mesmo trilho, com a busca no topo.
+- **Tela do aluno:** a captura mais recente em destaque, as anteriores numa faixa de
+  miniaturas com a hora, e "Capturar agora" no cabeçalho e no trilho.
 
 ## App do aluno
 
