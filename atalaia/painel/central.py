@@ -32,6 +32,33 @@ log = logging.getLogger("atalaia.painel")
 
 MAQUINA_PAINEL = "painel"       # "máquina" usada nos eventos do próprio painel
 
+# Limites por máquina (um agente adulterado não pode inundar o livro nem a tela).
+EVENTOS_POR_SEGUNDO, RAJADA_EVENTOS = 50.0, 500
+INTERVALO_IDENTIFICACAO = 5.0   # segundos entre duas identificações aceitas
+INTERVALO_AVISO_EXCESSO = 60.0  # no máximo um aviso de "excesso" por minuto
+
+# Conexões que ainda não provaram conhecer o token.
+PENDENTES_TOTAL, PENDENTES_POR_IP = 64, 8
+PRAZO_OLA = 5.0
+TAMANHO_MAXIMO_MENSAGEM = 4 * 1024 * 1024     # capturas são JPEG reduzido, bem abaixo disso
+
+
+class Balde:
+    """Balde de fichas: enche ``taxa`` fichas por segundo até ``capacidade``."""
+
+    def __init__(self, taxa: float, capacidade: float):
+        self.taxa, self.capacidade = taxa, capacidade
+        self.fichas, self.quando = capacidade, time.monotonic()
+
+    def tirar(self, quantidade: float = 1.0) -> bool:
+        agora = time.monotonic()
+        self.fichas = min(self.capacidade, self.fichas + (agora - self.quando) * self.taxa)
+        self.quando = agora
+        if self.fichas >= quantidade:
+            self.fichas -= quantidade
+            return True
+        return False
+
 
 class Maquina:
     """Ficha viva de um computador do laboratório."""
@@ -54,6 +81,9 @@ class Maquina:
         self.avisos = 0
         self.ultimo_evento = None
         self.ultimo_alerta = None        # o que mostrar no cartão enquanto houver alerta pendente
+        self.balde = Balde(EVENTOS_POR_SEGUNDO, RAJADA_EVENTOS)
+        self.ultima_identificacao = 0.0  # relógio monotônico
+        self.ultimo_aviso_excesso = 0.0
 
     def situacao(self) -> str:
         """Exatamente as três situações pedidas no edital."""
@@ -92,6 +122,7 @@ class Central:
         self.telas: set[web.WebSocketResponse] = set()         # abas do professor abertas
         self.pendentes: dict[str, asyncio.Future] = {}         # comandos aguardando resposta
         self._janelas_sessao: dict[str, tuple[float, float | None] | None] = {}
+        self._pendentes_ip: dict[str, int] = {}                # conexões ainda sem pareamento
         if self.sessao:
             self._recontar()
 
@@ -213,7 +244,13 @@ class Central:
         return confirmados
 
     async def _gravar_lote(self, maquina: Maquina, lote: list, confirmados: list):
+        excesso = 0
         for bruto in lote:
+            if not maquina.balde.tirar():
+                # Acima do limite: NÃO confirma. O agente honesto guarda e reenvia
+                # depois (nada se perde após uma queda de rede); o que inunda fica no teto.
+                excesso += 1
+                continue
             ident = id_do_evento(bruto)
             if ident is not None:
                 confirmados.append(ident)              # confirma mesmo se descartar: sai da fila
@@ -240,19 +277,41 @@ class Central:
             except (MensagemInvalida, KeyError, TypeError, ValueError, sqlite3.Error) as erro:
                 log.debug("evento descartado de %s: %s", maquina.id[:8], erro)
                 continue                               # ficha mal preenchida: ignora
+        if excesso and time.monotonic() - maquina.ultimo_aviso_excesso > INTERVALO_AVISO_EXCESSO:
+            maquina.ultimo_aviso_excesso = time.monotonic()
+            await self.registrar(maquina.id, "excesso_eventos", P.AVISO,
+                                 f"Excesso de eventos: a máquina mandou mais de {EVENTOS_POR_SEGUNDO:.0f} "
+                                 "por segundo; o excedente ficou para depois")
 
     # ---------------------------------------------------------------- agentes
     async def tratar_agente(self, request: web.Request):
         """Atende a linha direta de um agente, do aperto de mão ao adeus."""
-        ws = web.WebSocketResponse(max_msg_size=12 * 1024 * 1024)
-        await ws.prepare(request)
+        # Antes da prova do token, qualquer um da rede chega aqui: limita quantos
+        # podem ficar esperando (no total e por endereço) e por quanto tempo.
+        ip = request.remote or "?"
+        if (sum(self._pendentes_ip.values()) >= PENDENTES_TOTAL
+                or self._pendentes_ip.get(ip, 0) >= PENDENTES_POR_IP):
+            return web.Response(status=503, text="muitas conexões pendentes")
+        self._pendentes_ip[ip] = self._pendentes_ip.get(ip, 0) + 1
+        pendente = True
+
+        def liberar():
+            nonlocal pendente
+            if pendente:
+                pendente = False
+                self._pendentes_ip[ip] -= 1
+                if not self._pendentes_ip[ip]:
+                    del self._pendentes_ip[ip]
+
+        ws = web.WebSocketResponse(max_msg_size=TAMANHO_MAXIMO_MENSAGEM)
         maquina = None
         try:
+            await ws.prepare(request)
             # 1) Desafio: o agente prova que conhece o segredo sem revelá-lo.
             desafio = secrets.token_hex(16)
             await ws.send_json({"t": "desafio", "nonce": desafio, "v": P.VERSAO_PROTOCOLO})
             try:
-                ola = ler_json(await ws.receive_str(timeout=10))
+                ola = ler_json(await ws.receive_str(timeout=PRAZO_OLA))
                 dados_ola = validar_ola(ola)
             except (MensagemInvalida, TypeError):
                 await ws.close(code=4400, message=b"mensagem invalida")
@@ -264,6 +323,7 @@ class Central:
                     or not pareamento.conferir(self.token, f"{desafio}|{maquina_id}", assinatura)):
                 await ws.close(code=4401, message=b"pareamento invalido")
                 return ws
+            liberar()                                  # pareada: não conta mais como pendente
 
             # 2) Cadastro (ou reencontro) da máquina.
             self.banco.registrar_maquina(maquina_id, dados_ola["hostname"], dados_ola["so"],
@@ -317,6 +377,9 @@ class Central:
                     if futuro and not futuro.done():
                         futuro.set_result(dados)
                 elif tipo == "identificacao" and self.sessao:
+                    if time.monotonic() - maquina.ultima_identificacao < INTERVALO_IDENTIFICACAO:
+                        continue                       # repetição em rajada: ignora
+                    maquina.ultima_identificacao = time.monotonic()
                     matricula = texto(dados.get("matricula"), 30).strip()
                     nome = texto(dados.get("nome"), 120).strip()
                     nome = await self._conferir_matricula(maquina, matricula, nome)
@@ -332,6 +395,7 @@ class Central:
             log.exception("erro inesperado na conversa com o agente %s",
                           maquina.id[:8] if maquina else "?")
         finally:
+            liberar()
             if maquina is not None and maquina.ws is ws:
                 motivo = (f"Agente avisou antes de sair: {maquina.despedida}" if maquina.despedida
                           else "Conexão caiu de repente (agente encerrado, máquina desligada ou rede cortada)")

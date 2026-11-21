@@ -456,3 +456,65 @@ async def test_integridade_de_sessao_inexistente_e_404(painel):
     async with aiohttp.ClientSession() as http:
         async with http.get(f"http://127.0.0.1:{painel.porta_interface}/api/sessoes/{'0' * 32}/integridade") as r:
             assert r.status == 404
+
+
+# --- 17: avalanche de eventos e de identificações -----------------------------------------
+
+async def test_rajada_de_eventos_fica_no_teto_e_gera_um_aviso(painel):
+    from atalaia.painel import central as modulo
+    central = painel.central
+    sessao = await central.iniciar_sessao("Prova", "", "", 60, None)
+    agora = central.sessao["inicio"] + 1
+    confirmados = 0
+    async with agente_falso(painel) as ws:
+        assert (await ws.receive_json())["t"] == "bemvindo"
+        for _ in range(4):
+            lote = [evento_cru(sessao["id"], ts=agora, gravidade=P.INFO) for _ in range(500)]
+            await ws.send_json({"t": "eventos", "lote": lote})
+            confirmados += len((await ws.receive_json())["ids"])
+    gravados = [e for e in central.banco.eventos(sessao["id"]) if e["tipo"] == "teste"]
+    teto = modulo.RAJADA_EVENTOS + 100            # rajada + o que reabastece durante o teste
+    assert len(gravados) == confirmados <= teto   # o excedente não é confirmado (fica no agente)
+    assert sum(e["tipo"] == "excesso_eventos" for e in central.banco.eventos(sessao["id"])) == 1
+
+
+async def test_identificacao_em_rajada_vale_uma_vez(painel):
+    central = painel.central
+    sessao = await central.iniciar_sessao("Prova", "", "", 60, None)
+    async with agente_falso(painel) as ws:
+        assert (await ws.receive_json())["t"] == "bemvindo"
+        for n in range(50):
+            await ws.send_json({"t": "identificacao", "matricula": f"2023{n:06d}", "nome": "x"})
+        await ws.send_json({"t": "sinal", "resumo": {"usuario": "fim"}})
+        await aguardar(lambda: central.maquinas[ID_ATACANTE].resumo.get("usuario") == "fim")
+    assert sum(e["tipo"] == "identificacao" for e in central.banco.eventos(sessao["id"])) == 1
+
+
+# --- 19: conexões que não se identificam ---------------------------------------------------
+
+async def test_conexoes_ociosas_do_mesmo_ip_sao_limitadas(painel):
+    from atalaia.painel import central as modulo
+    impressao = aiohttp.Fingerprint(bytes.fromhex(painel.central.impressao))
+    url = f"wss://127.0.0.1:{painel.porta_agentes}/agente"
+    async with aiohttp.ClientSession() as http:
+        ociosas = [await http.ws_connect(url, ssl=impressao) for _ in range(modulo.PENDENTES_POR_IP)]
+        with pytest.raises(aiohttp.WSServerHandshakeError) as recusa:
+            await http.ws_connect(url, ssl=impressao)
+        assert recusa.value.status == 503
+        # Quem fica calado é derrubado no prazo do "ola", e a vaga volta.
+        for ws in ociosas:
+            assert (await ws.receive_json())["t"] == "desafio"
+            assert await fechou(ws)
+        await aguardar(lambda: not painel.central._pendentes_ip)
+        ws = await http.ws_connect(url, ssl=impressao)
+        await ws.close()
+
+
+async def test_mensagem_acima_do_limite_derruba_so_quem_mandou(painel):
+    """12 MB por mensagem permitiam esgotar a memória do computador do professor."""
+    central = painel.central
+    async with agente_falso(painel) as ws:
+        assert (await ws.receive_json())["t"] == "bemvindo"
+        await ws.send_str(json.dumps({"t": "sinal", "resumo": {"x": "a" * (5 * 1024 * 1024)}}))
+        assert await fechou(ws)
+    await aguardar(lambda: not central.maquinas[ID_ATACANTE].conectada)
