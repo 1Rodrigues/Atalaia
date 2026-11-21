@@ -191,19 +191,22 @@ def normalizar_politica(dados: dict | None) -> dict:
     nunca receba uma regra que não sabe ler.
     """
     politica = politica_padrao()
-    for chave, valor in (dados or {}).items():
+    if not isinstance(dados, dict):
+        return politica                               # formulário ilegível: vale o padrão
+    for chave, valor in dados.items():
         if chave not in politica:
             continue                                  # campo desconhecido: fora
         if chave in ("processos", "dominios"):
-            limpo = {}
-            for categoria, itens in (valor or {}).items():
-                limpo[str(categoria)] = _limpar_lista(itens)
-            politica[chave] = limpo
+            if not isinstance(valor, dict):
+                continue                              # formato errado: mantém o padrão
+            politica[chave] = {str(categoria): _limpar_lista(itens) for categoria, itens in valor.items()}
         elif chave in ("dominios_liberados", "palavras_janela"):
-            politica[chave] = _limpar_lista(valor)
+            if isinstance(valor, (list, tuple)):
+                politica[chave] = _limpar_lista(valor)
         elif chave == "extensoes":
-            politica[chave] = {str(k).strip().lower(): str(v).strip()
-                               for k, v in (valor or {}).items() if str(k).strip()}
+            if isinstance(valor, dict):
+                politica[chave] = {str(k).strip().lower(): str(v).strip()
+                                   for k, v in valor.items() if str(k).strip()}
         elif chave == "internet":
             politica[chave] = valor if valor in ("alertar", "permitidos", "avisar", "ignorar") else "avisar"
         else:
@@ -214,7 +217,11 @@ def normalizar_politica(dados: dict | None) -> dict:
 def _limpar_lista(itens) -> list[str]:
     """Tira espaços, linhas vazias e repetições, preservando a ordem."""
     vistos, saida = set(), []
-    for item in itens or []:
+    if not isinstance(itens, (list, tuple)):
+        return saida                                  # um texto seria lido letra por letra
+    for item in itens:
+        if not isinstance(item, (str, int, float)) or isinstance(item, bool):
+            continue
         texto = str(item).strip().lower()
         if texto and texto not in vistos:
             vistos.add(texto)

@@ -208,7 +208,12 @@ class Central:
     async def _receber_eventos(self, maquina: Maquina, lote: list) -> list[str]:
         """Confere e grava o lote vindo de um agente; devolve os ids a confirmar."""
         confirmados = []
-        for bruto in lote[:500]:
+        with self.banco.lote():                        # um commit por lote, não um por evento
+            await self._gravar_lote(maquina, lote[:500], confirmados)
+        return confirmados
+
+    async def _gravar_lote(self, maquina: Maquina, lote: list, confirmados: list):
+        for bruto in lote:
             ident = id_do_evento(bruto)
             if ident is not None:
                 confirmados.append(ident)              # confirma mesmo se descartar: sai da fila
@@ -235,7 +240,6 @@ class Central:
             except (MensagemInvalida, KeyError, TypeError, ValueError, sqlite3.Error) as erro:
                 log.debug("evento descartado de %s: %s", maquina.id[:8], erro)
                 continue                               # ficha mal preenchida: ignora
-        return confirmados
 
     # ---------------------------------------------------------------- agentes
     async def tratar_agente(self, request: web.Request):
@@ -364,21 +368,32 @@ class Central:
         await self.difundir_maquina(maquina)
 
     async def vigiar_sinais(self):
-        """Ronda: quem ficou calado por mais de LIMITE_SEM_SINAL é dado como fora."""
+        """Ronda: quem ficou calado por mais de LIMITE_SEM_SINAL é dado como fora.
+
+        Uma falha numa volta não pode matar a ronda: sem ela, nenhuma queda
+        seria mais detectada e a sessão esquecida não se encerraria.
+        """
         while True:
             await asyncio.sleep(1)
-            agora = time.monotonic()
-            for maquina in list(self.maquinas.values()):
-                if maquina.conectada and agora - maquina.ultimo_sinal > P.LIMITE_SEM_SINAL:
-                    ws = maquina.ws
-                    await self._marcar_desconectada(
-                        maquina, f"Sem sinal há {P.LIMITE_SEM_SINAL:.0f} s "
-                                 "(rede desconectada, máquina travada ou desligada)")
-                    if ws is not None:
-                        asyncio.ensure_future(ws.close())
-            # Sessão esquecida aberta: encerra sozinha no prazo máximo.
-            if self.sessao and time.time() > self.sessao["limite"]:
-                await self.encerrar_sessao(automatico=True)
+            try:
+                await self._ronda()
+            except Exception:
+                log.exception("falha na ronda dos sinais (segue na próxima volta)")
+
+    async def _ronda(self):
+        """Uma volta da ronda: sinais atrasados e prazo máximo da sessão."""
+        agora = time.monotonic()
+        for maquina in list(self.maquinas.values()):
+            if maquina.conectada and agora - maquina.ultimo_sinal > P.LIMITE_SEM_SINAL:
+                ws = maquina.ws
+                await self._marcar_desconectada(
+                    maquina, f"Sem sinal há {P.LIMITE_SEM_SINAL:.0f} s "
+                             "(rede desconectada, máquina travada ou desligada)")
+                if ws is not None:
+                    asyncio.ensure_future(ws.close())
+        # Sessão esquecida aberta: encerra sozinha no prazo máximo.
+        if self.sessao and time.time() > self.sessao["limite"]:
+            await self.encerrar_sessao(automatico=True)
 
     async def _enviar(self, maquina: Maquina, mensagem: dict) -> bool:
         if maquina.ws is None or maquina.ws.closed:
@@ -478,10 +493,15 @@ class Central:
             await self.registrar(maquina_id, "captura_tela", P.INFO,
                                  f"Captura de tela pedida pelo professor falhou: {resposta.get('erro', '?')}")
             return resposta
+        imagem = _imagem_jpeg(resposta.get("imagem"))
+        if imagem is None:
+            await self.registrar(maquina_id, "captura_tela", P.INFO,
+                                 "Captura de tela pedida pelo professor falhou: imagem inválida")
+            return {"ok": False, "erro": "o agente mandou uma imagem inválida"}
         pasta = self.pasta / "capturas" / self.sessao["id"]
         pasta.mkdir(parents=True, exist_ok=True)
         arquivo = pasta / f"{uuid.uuid4().hex}.jpg"       # nunca o id vindo do agente
-        arquivo.write_bytes(base64.b64decode(resposta["imagem"]))
+        arquivo.write_bytes(imagem)
         captura_id = self.banco.gravar_captura(self.sessao["id"], maquina_id, str(arquivo))
         await self.registrar(maquina_id, "captura_tela", P.INFO,
                              "Captura de tela feita a pedido do professor", {"captura": captura_id})
@@ -516,11 +536,36 @@ class Central:
         await self.difundir({"t": "vistos", "maquina": self.maquina_publica(maquina)})
 
     async def esquecer(self, maquina_id: str):
+        """Tira a máquina da sala.
+
+        A linha é desligada ANTES de fechar, para o encerramento da conversa
+        não gravar um alerta "desconectada" nem devolver a máquina à tela.
+        Se o agente continuar rodando, ele reconecta e aparece como máquina
+        nova (a interface avisa isso ao professor).
+        """
         maquina = self.maquinas.pop(maquina_id, None)
-        if maquina and maquina.ws is not None:
-            await maquina.ws.close()
+        if maquina is not None:
+            ws, maquina.ws, maquina.conectada = maquina.ws, None, False
+            if ws is not None and not ws.closed:
+                await ws.close(code=4410, message=b"removida")
         self.banco.esquecer_maquina(maquina_id)
         await self.difundir({"t": "estado", "estado": self.estado()})
+
+
+LIMITE_CAPTURA = 8 * 1024 * 1024
+
+
+def _imagem_jpeg(texto) -> bytes | None:
+    """Bytes da captura, se forem mesmo um JPEG de tamanho razoável."""
+    if not isinstance(texto, str) or len(texto) > LIMITE_CAPTURA * 4 // 3 + 4:
+        return None
+    try:
+        imagem = base64.b64decode(texto, validate=True)
+    except ValueError:                                 # binascii.Error
+        return None
+    if not imagem.startswith(b"\xff\xd8\xff") or len(imagem) > LIMITE_CAPTURA:
+        return None
+    return imagem
 
 
 def enderecos_locais() -> list[str]:

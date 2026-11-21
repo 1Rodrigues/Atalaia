@@ -40,6 +40,20 @@ def _dados(banco: Banco, sessao_id: str, maquina_id: str | None):
     return sessao, participantes, nomes, eventos
 
 
+INICIO_DE_FORMULA = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _celula(valor) -> str:
+    """Texto seguro para planilha.
+
+    Descrição, nome, hostname e usuário vêm da máquina do estudante: um
+    título de janela "=HYPERLINK(...)" viraria fórmula no Excel. O apóstrofo
+    na frente faz a planilha mostrar o texto como texto.
+    """
+    texto = "" if valor is None else str(valor)
+    return "'" + texto if texto.startswith(INICIO_DE_FORMULA) else texto
+
+
 def _descricao(evento: dict) -> str:
     """Descrição do evento, com a marca de entrega atrasada quando houver."""
     detalhes = evento.get("detalhes") if isinstance(evento.get("detalhes"), dict) else {}
@@ -59,10 +73,11 @@ def gerar_csv(banco: Banco, sessao_id: str, maquina_id: str | None = None) -> by
         momento = time.localtime(evento["ts"])
         escritor.writerow([
             evento["seq"], time.strftime("%d/%m/%Y", momento), time.strftime("%H:%M:%S", momento),
-            nomes.get(evento["maquina_id"], evento["maquina_id"][:8]),
-            participante.get("matricula") or "", participante.get("nome") or "",
-            participante.get("usuario_so") or "", evento["gravidade"], evento["tipo"],
-            _descricao(evento), evento["hash"]])
+            *map(_celula, (nomes.get(evento["maquina_id"], evento["maquina_id"][:8]),
+                           participante.get("matricula"), participante.get("nome"),
+                           participante.get("usuario_so"), evento["gravidade"], evento["tipo"],
+                           _descricao(evento))),
+            evento["hash"]])
     return ("﻿" + saida.getvalue()).encode("utf-8")     # BOM: acentos certos no Excel
 
 

@@ -270,3 +270,189 @@ async def test_estado_e_recontagem_com_mais_de_5000_eventos(painel):
     assert maquina.alertas == 511 and maquina.alertas_pendentes == 511    # 510 + a queda do agente
     assert maquina.ultimo_evento["descricao"] == "ev5099"
     assert maquina.ultimo_alerta["descricao"] == "ev5090"
+
+
+# --- 16: relatório grande não pode parar a escuta dos agentes ----------------------------
+
+async def test_relatorio_lento_nao_gera_falsa_queda(painel, agente, monkeypatch):
+    import time as relogio
+    from atalaia.painel import relatorio
+    monkeypatch.setattr(P, "LIMITE_SEM_SINAL", 3.0)          # o agente sinaliza a cada 2 s
+    central = painel.central
+    await aguardar(lambda: any(m.conectada for m in central.maquinas.values()))
+    sessao = await central.iniciar_sessao("Prova", "", "", 60, None)
+    original = relatorio.gerar_csv
+
+    def lento(*args, **kwargs):
+        relogio.sleep(5)                         # bem mais que o limite sem sinal
+        return original(*args, **kwargs)
+    monkeypatch.setattr(relatorio, "gerar_csv", lento)
+    async with aiohttp.ClientSession() as http:
+        async with http.get(f"http://127.0.0.1:{painel.porta_interface}"
+                            f"/api/sessoes/{sessao['id']}/relatorio.csv") as r:
+            assert r.status == 200
+    assert not any(e["tipo"] == "desconectada" for e in central.banco.eventos(sessao["id"]))
+
+
+# --- 6: planilha e nome de arquivo --------------------------------------------------------
+
+async def test_csv_neutraliza_formulas_vindas_do_estudante(painel):
+    from atalaia.painel import relatorio
+    central = painel.central
+    sessao = await central.iniciar_sessao("Prova", "", "", 60, None)
+    central.banco.identificar(sessao["id"], ID_ATACANTE, matricula="+5511", nome="@SOMA(A1)",
+                              usuario_so="-aluno")
+    for descricao in ('=HYPERLINK("http://mal.example","ver")', "\t=1+1", "título comum"):
+        central.banco.gravar_evento(P.novo_evento("janela", P.ALERTA, descricao, sessao_id=sessao["id"]),
+                                    ID_ATACANTE)
+    texto = relatorio.gerar_csv(central.banco, sessao["id"]).decode("utf-8-sig")
+    for celula in (c for linha in texto.splitlines()[1:] for c in linha.split(";")):
+        assert not celula.strip('"').startswith(("=", "+", "-", "@", "\t")), celula
+    assert "'=HYPERLINK" in texto and "título comum" in texto
+
+
+async def test_nome_do_arquivo_baixado_nao_carrega_lixo(painel):
+    sessao = await painel.central.iniciar_sessao("Prova", "", "", 60, None)
+    base = f"http://127.0.0.1:{painel.porta_interface}"
+    async with aiohttp.ClientSession() as http:
+        async with http.get(f"{base}/api/sessoes/{sessao['id']}/relatorio.csv",
+                            params={"maquina": 'a"; x=1\\..'}) as r:
+            assert r.status == 200
+            assert r.headers["Content-Disposition"] == f'attachment; filename="atalaia-{sessao["id"][:8]}-ax1.csv"'
+
+
+# --- 4: corpo inválido na API é 400, não 500 ----------------------------------------------
+
+@pytest.mark.parametrize("metodo,caminho", [
+    ("POST", "/api/sessao/iniciar"), ("PUT", "/api/politica"),
+    ("POST", "/api/maquinas/{m}/identificar"), ("POST", "/api/maquinas/{m}/apelido")])
+@pytest.mark.parametrize("corpo", ["{quebrado", "[1, 2]", '"texto"', "null"])
+async def test_api_com_corpo_invalido_responde_400(painel, metodo, caminho, corpo):
+    central = painel.central
+    async with agente_falso(painel) as ws:
+        assert (await ws.receive_json())["t"] == "bemvindo"
+        await central.iniciar_sessao("Prova", "", "", 60, None) if "maquinas" in caminho else None
+        url = f"http://127.0.0.1:{painel.porta_interface}{caminho.format(m=ID_ATACANTE)}"
+        async with aiohttp.ClientSession() as http:
+            async with http.request(metodo, url, data=corpo, headers={"X-Atalaia": "1",
+                                                                     "Content-Type": "application/json"}) as r:
+                assert r.status == 400
+                assert "erro" in await r.json()
+
+
+async def test_duracao_invalida_tem_mensagem_propria(painel):
+    async with aiohttp.ClientSession() as http:
+        async with http.post(f"http://127.0.0.1:{painel.porta_interface}/api/sessao/iniciar",
+                             json={"nome": "Prova", "duracao_min": "duas horas"},
+                             headers={"X-Atalaia": "1"}) as r:
+            assert r.status == 400 and "duração inválida" in (await r.json())["erro"]
+    assert painel.central.sessao is None
+
+
+@pytest.mark.parametrize("politica", [
+    {"processos": "chatgpt"}, {"dominios": ["a.com"]}, {"extensoes": "x"},
+    {"dominios_liberados": "docs.python.org"}, {"palavras_janela": {"a": 1}}, ["lixo"], "lixo"])
+def test_politica_lixo_cai_no_padrao(politica):
+    from atalaia.comum.listas import normalizar_politica, politica_padrao
+    normalizada = normalizar_politica(politica)
+    padrao = politica_padrao()
+    for chave in ("processos", "dominios", "extensoes", "dominios_liberados", "palavras_janela"):
+        assert normalizada[chave] == padrao[chave]
+
+
+# --- 5: captura com imagem que não é JPEG -------------------------------------------------
+
+@pytest.mark.parametrize("resposta", [{"ok": True}, {"ok": True, "imagem": "%%%não é base64%%%"},
+                                      {"ok": True, "imagem": "PGh0bWw+"}, {"ok": True, "imagem": ["x"]}])
+async def test_captura_invalida_responde_ok_falso(painel, resposta):
+    central = painel.central
+    sessao = await central.iniciar_sessao("Prova", "", "", 60, None)
+    async with agente_falso(painel) as ws:
+        assert (await ws.receive_json())["t"] == "bemvindo"
+
+        async def responder():
+            while True:
+                pedido = await ws.receive_json()
+                if pedido.get("t") == "comando":
+                    await ws.send_json({"t": "resposta", "id": pedido["id"], **resposta})
+        tarefa = asyncio.ensure_future(responder())
+        resultado = await central.capturar_tela(ID_ATACANTE)
+        tarefa.cancel()
+    assert resultado["ok"] is False
+    assert any("falhou" in e["descricao"] for e in central.banco.eventos(sessao["id"]))
+
+
+# --- 8: remover máquina conectada ---------------------------------------------------------
+
+async def test_remover_maquina_conectada_nao_gera_alerta_nem_fantasma(painel):
+    central = painel.central
+    sessao = await central.iniciar_sessao("Prova", "", "", 60, None)
+    difundidas = []
+    original = central.difundir
+
+    async def espiar(mensagem):
+        difundidas.append(mensagem)
+        await original(mensagem)
+    central.difundir = espiar
+    async with agente_falso(painel) as ws:
+        assert (await ws.receive_json())["t"] == "bemvindo"
+        difundidas.clear()                       # só interessa o que vem depois da remoção
+        await central.esquecer(ID_ATACANTE)
+        mensagem = await ws.receive(timeout=5)
+        assert mensagem.type == aiohttp.WSMsgType.CLOSE and mensagem.data == 4410
+    await asyncio.sleep(0.2)
+    assert ID_ATACANTE not in central.maquinas
+    assert not any(e["tipo"] == "desconectada" for e in central.banco.eventos(sessao["id"]))
+    assert not any(m.get("t") == "maquina" and m["maquina"]["id"] == ID_ATACANTE for m in difundidas)
+
+
+# --- 9: a ronda não morre -----------------------------------------------------------------
+
+async def test_ronda_sobrevive_a_uma_falha(painel, monkeypatch):
+    monkeypatch.setattr(P, "LIMITE_SEM_SINAL", 1.0)
+    central = painel.central
+    original, falhas = central._marcar_desconectada, []
+
+    async def falha_uma_vez(maquina, descricao):
+        if not falhas:
+            falhas.append(1)
+            raise RuntimeError("falha simulada")
+        await original(maquina, descricao)
+    monkeypatch.setattr(central, "_marcar_desconectada", falha_uma_vez)
+    sessao = await central.iniciar_sessao("Prova", "", "", 60, None)
+    async with agente_falso(painel) as ws:
+        assert (await ws.receive_json())["t"] == "bemvindo"
+        await aguardar(lambda: any(e["tipo"] == "desconectada" for e in central.banco.eventos(sessao["id"])))
+    assert falhas and not painel._ronda.done()
+
+
+async def test_ronda_e_religada_se_a_tarefa_morrer(painel):
+    primeira = painel._ronda
+    painel.central.vigiar_sinais = _ronda_que_morre(painel.central.vigiar_sinais)
+    primeira.cancel()
+    await asyncio.sleep(0)
+    # cancelamento manual não religa (é assim que o painel desliga) ...
+    assert painel._ronda is primeira
+    # ... mas uma morte por erro religa.
+    painel._ligar_ronda()
+    morta = painel._ronda
+    await aguardar(lambda: painel._ronda is not morta and not painel._ronda.done())
+
+
+def _ronda_que_morre(original):
+    chamadas = []
+
+    async def ronda():
+        if not chamadas:
+            chamadas.append(1)
+            raise RuntimeError("ronda caiu")
+        await original()
+    return ronda
+
+
+# --- 11: integridade de sessão que não existe ---------------------------------------------
+
+async def test_integridade_de_sessao_inexistente_e_404(painel):
+    async with aiohttp.ClientSession() as http:
+        async with http.get(f"http://127.0.0.1:{painel.porta_interface}/api/sessoes/{'0' * 32}/integridade") as r:
+            assert r.status == 404

@@ -9,6 +9,7 @@ professor — o estudante nunca tem acesso a ele.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 import sqlite3
@@ -84,15 +85,32 @@ BEGIN SELECT RAISE(ABORT, 'o registro de eventos nao pode ser apagado'); END;
 
 
 class Banco:
-    def __init__(self, arquivo: Path | str):
+    def __init__(self, arquivo: Path | str, somente_leitura: bool = False):
         self.arquivo = str(arquivo)
+        self._ultimo_hash: dict[str, str] = {}       # último carimbo por sessão (memória)
+        self._em_lote = False
+        if somente_leitura:
+            # Cópia de leitura usada fora do laço principal (relatórios em outra thread).
+            self.db = sqlite3.connect(Path(self.arquivo).resolve().as_uri() + "?mode=ro",
+                                      uri=True, check_same_thread=False)
+            self.db.row_factory = sqlite3.Row
+            return
         self.db = sqlite3.connect(self.arquivo)
         self.db.row_factory = sqlite3.Row            # linhas viram "dicionários"
         self.db.execute("PRAGMA journal_mode=WAL")   # resiste melhor a queda de energia
         self.db.execute("PRAGMA synchronous=NORMAL")
         self.db.executescript(ESQUEMA)
         self.db.commit()
-        self._ultimo_hash: dict[str, str] = {}       # último carimbo por sessão (memória)
+
+    @contextlib.contextmanager
+    def lote(self):
+        """Agrupa várias gravações de eventos numa transação só (um commit por lote)."""
+        self._em_lote = True
+        try:
+            yield
+        finally:
+            self._em_lote = False
+            self.db.commit()
 
     def fechar(self):
         self.db.close()
@@ -252,7 +270,8 @@ class Banco:
             "descricao, detalhes, hash_anterior, hash) VALUES "
             "(:id, :sessao_id, :maquina_id, :ts, :ts_recebido, :tipo, :gravidade, "
             ":descricao, :detalhes, :hash_anterior, :hash)", registro)
-        self.db.commit()
+        if not self._em_lote:
+            self.db.commit()
         self._ultimo_hash[registro["sessao_id"]] = registro["hash"]
         registro["seq"] = cursor.lastrowid
         return self._para_fora(registro)
