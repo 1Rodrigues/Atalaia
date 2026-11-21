@@ -163,6 +163,13 @@ verde sobe até o topo e a marca, o "ATALAIA" e o título ficam brancos sobre el
 A matrícula e a senha do SUAP são digitadas no próprio Atalaia; nada abre no navegador. Erro de
 credencial apaga só a senha e mostra um ponto vermelho com a frase, sem caixa colorida.
 
+O SUAP é opcional: o Atalaia precisa funcionar só com a rede do laboratório. "Entrar sem SUAP"
+pede só o nome; a tela inicial mostra "Sem SUAP" e, no lugar das turmas, "Abrir o laboratório"
+(avaliação sem turma, com os alunos entrando pela matrícula). Nas configurações, a conexão diz
+"Sem SUAP" e a sincronização vira "Entrar com o SUAP".
+
+Antes de entrar não há configurações: o botão some e o menu Ajuda leva só ao "Sobre".
+
 ## Exportar
 
 PDF e CSV são gravados de verdade em `Documentos/Atalaia` (nunca sobrescrevem: "nome (2).pdf").
@@ -193,6 +200,11 @@ Helvetica, sem dependências); o CSV usa ponto e vírgula e BOM para o Excel.
 - **Sem travessões nem hífens como separador:** "·" entre itens ("Main.java · Visual Studio
   Code"), "às" em intervalos de hora ("07:00 às 08:30").
 - Frases curtas e diretas, sem jargão técnico para o professor ou o aluno.
+- **Sem subtítulo que repete o título.** Nas configurações, a linha mostra só o título; a
+  explicação vai para a dica do ícone de informação (e para o leitor de tela). À vista fica só
+  o que o professor precisa saber antes de mexer: consequência ("Não dá para desfazer") ou
+  garantia de privacidade ("Só a quantidade de linhas, nunca o conteúdo"). Seção não tem
+  subtítulo.
 - Toast: título com o que aconteceu e, abaixo, o alvo ("Captura salva no histórico" ·
   "LAB03-PC08").
 
