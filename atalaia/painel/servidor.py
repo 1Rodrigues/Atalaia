@@ -24,7 +24,7 @@ log = logging.getLogger("atalaia.painel")
 
 
 def _json(dados, status=200):
-    return web.json_response(dados, status=status, dumps=lambda d: json.dumps(d, ensure_ascii=False))
+    return web.json_response(dados, status=status, dumps=lambda d: json.dumps(d, ensure_ascii=False, allow_nan=False))
 
 
 def ler_lista_turma(texto) -> dict[str, str]:
@@ -88,7 +88,8 @@ def app_interface(central: Central) -> web.Application:
         await ws.prepare(request)
         central.telas.add(ws)
         try:
-            await ws.send_str(json.dumps({"t": "estado", "estado": central.estado()}, ensure_ascii=False))
+            await ws.send_str(json.dumps({"t": "estado", "estado": central.estado()}, ensure_ascii=False,
+                                          allow_nan=False))
             async for mensagem in ws:
                 if mensagem.type == WSMsgType.ERROR:
                     break

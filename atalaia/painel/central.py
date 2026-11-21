@@ -13,7 +13,9 @@ import base64
 import json
 import logging
 import secrets
+import sqlite3
 import time
+import uuid
 from pathlib import Path
 
 from aiohttp import WSMsgType, web
@@ -23,6 +25,8 @@ from ..comum import pareamento, protocolo as P
 from ..comum.listas import normalizar_politica
 from . import certificado
 from .banco import Banco
+from .validacao import (MensagemInvalida, id_do_evento, ler_json, texto, validar_evento, validar_ola,
+                        validar_resumo)
 
 log = logging.getLogger("atalaia.painel")
 
@@ -140,7 +144,11 @@ class Central:
 
     async def difundir(self, mensagem: dict):
         """Manda a novidade para todas as abas do painel abertas."""
-        texto = json.dumps(mensagem, ensure_ascii=False)
+        try:
+            texto = json.dumps(mensagem, ensure_ascii=False, allow_nan=False)
+        except ValueError:                      # segunda barreira: NaN quebraria o JSON.parse
+            log.error("mensagem com valor não finito não foi difundida: %s", mensagem.get("t"))
+            return
         for tela in list(self.telas):
             try:
                 await tela.send_str(texto)
@@ -182,20 +190,24 @@ class Central:
     async def _receber_eventos(self, maquina: Maquina, lote: list) -> list[str]:
         """Confere e grava o lote vindo de um agente; devolve os ids a confirmar."""
         confirmados = []
-        for evento in lote[:500]:
+        for bruto in lote[:500]:
+            ident = id_do_evento(bruto)
+            if ident is not None:
+                confirmados.append(ident)              # confirma mesmo se descartar: sai da fila
             try:
-                confirmados.append(str(evento["id"]))
-                janela = self._janela(str(evento.get("sessao_id")))
-                if janela is None or evento.get("gravidade") not in P.GRAVIDADES:
+                evento = validar_evento(bruto)
+                janela = self._janela(evento["sessao_id"])
+                if janela is None:
                     continue                           # sessão desconhecida: descarta
                 inicio, fim = janela
-                ts = float(evento["ts"])
+                ts = evento["ts"]
                 # Só vale o que aconteceu DENTRO da avaliação (privacidade):
                 if ts < inicio - 5 or (fim is not None and ts > fim + 5):
                     continue
                 evento["ts"] = min(ts, time.time() + 5)   # relógio adiantado não "viaja" ao futuro
                 await self._gravar(evento, maquina.id)
-            except (KeyError, TypeError, ValueError):
+            except (MensagemInvalida, KeyError, TypeError, ValueError, sqlite3.Error) as erro:
+                log.debug("evento descartado de %s: %s", maquina.id[:8], erro)
                 continue                               # ficha mal preenchida: ignora
         return confirmados
 
@@ -209,37 +221,42 @@ class Central:
             # 1) Desafio: o agente prova que conhece o segredo sem revelá-lo.
             desafio = secrets.token_hex(16)
             await ws.send_json({"t": "desafio", "nonce": desafio, "v": P.VERSAO_PROTOCOLO})
-            ola = await ws.receive_json(timeout=10)
-            maquina_id = str(ola.get("maquina_id", ""))[:64]
-            if (ola.get("t") != "ola" or ola.get("v") != P.VERSAO_PROTOCOLO or not maquina_id
-                    or maquina_id == MAQUINA_PAINEL
-                    or not pareamento.conferir(self.token, f"{desafio}|{maquina_id}",
-                                               ola.get("assinatura", ""))):
+            try:
+                ola = ler_json(await ws.receive_str(timeout=10))
+                dados_ola = validar_ola(ola)
+            except (MensagemInvalida, TypeError):
+                await ws.close(code=4400, message=b"mensagem invalida")
+                return ws
+            maquina_id = dados_ola["maquina_id"]
+            assinatura = ola.get("assinatura")
+            if (ola.get("t") != "ola" or ola.get("v") != P.VERSAO_PROTOCOLO
+                    or maquina_id == MAQUINA_PAINEL or not isinstance(assinatura, str)
+                    or not pareamento.conferir(self.token, f"{desafio}|{maquina_id}", assinatura)):
                 await ws.close(code=4401, message=b"pareamento invalido")
                 return ws
 
             # 2) Cadastro (ou reencontro) da máquina.
-            self.banco.registrar_maquina(maquina_id, str(ola.get("hostname", "?"))[:80],
-                                         str(ola.get("so", ""))[:80], str(ola.get("versao", ""))[:20])
+            self.banco.registrar_maquina(maquina_id, dados_ola["hostname"], dados_ola["so"],
+                                         dados_ola["versao"])
             maquina = self.maquinas.get(maquina_id)
             if maquina is None:
                 maquina = self.maquinas[maquina_id] = Maquina({"id": maquina_id})
             if maquina.ws is not None and not maquina.ws.closed:
                 await maquina.ws.close(code=4409, message=b"substituida")   # linha antiga cai
-            maquina.hostname, maquina.so = str(ola.get("hostname", "?"))[:80], str(ola.get("so", ""))[:80]
-            maquina.versao = str(ola.get("versao", ""))[:20]
+            maquina.hostname, maquina.so = dados_ola["hostname"], dados_ola["so"]
+            maquina.versao = dados_ola["versao"]
             maquina.ip = request.remote
             maquina.ws, maquina.conectada = ws, True
             maquina.ultimo_sinal = time.monotonic()
-            maquina.resumo = {"usuario": ola.get("usuario")}
+            maquina.resumo = {"usuario": dados_ola["usuario"]}
             fora = (time.time() - maquina.caiu_em) if maquina.caiu_em else None
             maquina.caiu_em = maquina.despedida = None
 
             await ws.send_json({"t": "bemvindo", "hora": time.time(),
                                 "sessao": self._sessao_para_agente()})
             if self.sessao:
-                if ola.get("usuario"):
-                    self.banco.identificar(self.sessao["id"], maquina.id, usuario_so=ola["usuario"])
+                if dados_ola["usuario"]:
+                    self.banco.identificar(self.sessao["id"], maquina.id, usuario_so=dados_ola["usuario"])
                 if fora is not None:
                     await self.registrar(maquina.id, "reconectou", P.INFO,
                                          f"Voltou a responder após {fora:.0f} s fora do ar")
@@ -249,33 +266,41 @@ class Central:
             async for mensagem in ws:
                 if mensagem.type != WSMsgType.TEXT:
                     continue
-                dados = json.loads(mensagem.data)
+                try:
+                    dados = ler_json(mensagem.data)
+                except MensagemInvalida:
+                    continue                           # mensagem fora do protocolo: ignora
                 tipo = dados.get("t")
                 maquina.ultimo_sinal = time.monotonic()
                 if tipo == "sinal":
-                    mudou = dados.get("resumo") != maquina.resumo
-                    maquina.resumo = dados.get("resumo") or {}
+                    resumo = validar_resumo(dados.get("resumo"))
+                    mudou = resumo != maquina.resumo
+                    maquina.resumo = resumo
                     if mudou:
                         await self.difundir_maquina(maquina)
                 elif tipo == "eventos":
-                    ids = await self._receber_eventos(maquina, dados.get("lote") or [])
+                    lote = dados.get("lote")
+                    ids = await self._receber_eventos(maquina, lote if isinstance(lote, list) else [])
                     await ws.send_json({"t": "recebido", "ids": ids})
                 elif tipo == "resposta":
                     futuro = self.pendentes.pop(str(dados.get("id")), None)
                     if futuro and not futuro.done():
                         futuro.set_result(dados)
                 elif tipo == "identificacao" and self.sessao:
-                    matricula = str(dados.get("matricula", "")).strip()[:30]
-                    nome = str(dados.get("nome", "")).strip()[:120]
+                    matricula = texto(dados.get("matricula"), 30).strip()
+                    nome = texto(dados.get("nome"), 120).strip()
                     nome = await self._conferir_matricula(maquina, matricula, nome)
                     self.banco.identificar(self.sessao["id"], maquina.id, matricula, nome)
                     await self.registrar(maquina.id, "identificacao", P.INFO,
                                          f"Estudante identificou-se: {nome or '—'} (matrícula {matricula or '—'})")
                     await self.difundir_maquina(maquina)
                 elif tipo == "despedida":
-                    maquina.despedida = str(dados.get("motivo", ""))[:200]
-        except (asyncio.TimeoutError, json.JSONDecodeError, TypeError, ConnectionError):
+                    maquina.despedida = texto(dados.get("motivo"), 200)
+        except (asyncio.TimeoutError, TypeError, ConnectionError):
             pass
+        except Exception:                              # nunca deixar uma ficha derrubar a mesa
+            log.exception("erro inesperado na conversa com o agente %s",
+                          maquina.id[:8] if maquina else "?")
         finally:
             if maquina is not None and maquina.ws is ws:
                 motivo = (f"Agente avisou antes de sair: {maquina.despedida}" if maquina.despedida
@@ -369,9 +394,12 @@ class Central:
         self.sessao = self.banco.criar_sessao(nome, turma, professor, duracao_min, politica, lista)
         for maquina in self.maquinas.values():
             maquina.zerar_contagem()
-            if maquina.conectada and maquina.resumo.get("usuario"):
-                self.banco.identificar(self.sessao["id"], maquina.id,
-                                       usuario_so=maquina.resumo["usuario"])
+            usuario = maquina.resumo.get("usuario") if isinstance(maquina.resumo, dict) else None
+            if maquina.conectada and isinstance(usuario, str) and usuario:
+                try:                                   # a falha de uma máquina não trava a prova
+                    self.banco.identificar(self.sessao["id"], maquina.id, usuario_so=usuario[:60])
+                except sqlite3.Error:
+                    log.exception("não consegui anotar o usuário de %s", maquina.id[:8])
         conectadas = sum(m.conectada for m in self.maquinas.values())
         await self.registrar(MAQUINA_PAINEL, "sessao_iniciada", P.INFO,
                              f"Sessão iniciada: {nome} ({conectadas} máquina(s) conectada(s))")
@@ -426,7 +454,7 @@ class Central:
             return resposta
         pasta = self.pasta / "capturas" / self.sessao["id"]
         pasta.mkdir(parents=True, exist_ok=True)
-        arquivo = pasta / f"{maquina_id}-{int(time.time() * 1000)}.jpg"
+        arquivo = pasta / f"{uuid.uuid4().hex}.jpg"       # nunca o id vindo do agente
         arquivo.write_bytes(base64.b64decode(resposta["imagem"]))
         captura_id = self.banco.gravar_captura(self.sessao["id"], maquina_id, str(arquivo))
         await self.registrar(maquina_id, "captura_tela", P.INFO,

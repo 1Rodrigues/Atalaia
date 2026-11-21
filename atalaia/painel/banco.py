@@ -10,6 +10,7 @@ professor — o estudante nunca tem acesso a ele.
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 import time
 import uuid
@@ -217,13 +218,16 @@ class Banco:
         """Acrescenta um evento à cadeia da sessão. Devolve None se já existia."""
         if self.db.execute("SELECT 1 FROM eventos WHERE id=?", (evento["id"],)).fetchone():
             return None                                   # ficha repetida: ignora
+        ts = float(evento["ts"])
+        if not math.isfinite(ts):                     # SQLite guardaria NaN como NULL e o hash não bateria
+            raise ValueError("hora do evento não é um número finito")
         registro = {
-            "id": evento["id"], "sessao_id": evento["sessao_id"], "maquina_id": maquina_id,
-            "ts": float(evento["ts"]), "ts_recebido": time.time(),
+            "id": str(evento["id"]), "sessao_id": str(evento["sessao_id"]), "maquina_id": maquina_id,
+            "ts": ts, "ts_recebido": time.time(),
             "tipo": str(evento["tipo"])[:60], "gravidade": evento["gravidade"],
             "descricao": str(evento["descricao"])[:500],
             "detalhes": json.dumps(evento.get("detalhes") or {}, ensure_ascii=False,
-                                   sort_keys=True)[:4000],
+                                   sort_keys=True, allow_nan=False)[:4000],
         }
         anterior = self._hash_da_sessao(registro["sessao_id"])
         registro["hash_anterior"] = anterior
