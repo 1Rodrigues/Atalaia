@@ -1,7 +1,7 @@
-// Grade do laboratório: mesa do professor + 7 fileiras (3 + corredor + 3).
+// Grade do laboratório: mesa do professor + as fileiras da planta (lado esquerdo, corredor, lado direito).
 
-import { Theme, Status, Icons, Icon, IconButton, StatusDot, Avatar, TextField, Foco } from "components.slint";
-import { Sessao, SeatData } from "estado.slint";
+import { Theme, Status, Icons, Icon, IconButton, StatusDot, Avatar, Button, CampoBusca, DicaAtalho, Foco } from "components.slint";
+import { Sessao, SeatData, FaltaData } from "estado.slint";
 import { Rolagem, IconeApp } from "pecas.slint";
 
 /// Um único anel que expande e some a cada mudança de `gatilho` (nunca em loop).
@@ -89,8 +89,31 @@ component Assento inherits Rectangle {
 
     if Sessao.pulso-ativo: AnelPulso { gatilho: root.d.pulso; tint: Status.color(root.d.status == 2 ? 2 : 3); raio: Theme.r-card; w: root.width; h: root.height; }
 
+    // ---- máquina reservada para quem ainda não chegou (lugares marcados)
+    if root.vazio && root.d.reservado != "": VerticalLayout {
+        padding: 12px;
+        padding-bottom: 11px;
+        spacing: 2px;
+        HorizontalLayout {
+            // Lugar guardado: o contorno do avatar, ainda sem ninguém.
+            Rectangle {
+                width: 28px;
+                height: 28px;
+                border-radius: 8.4px;
+                border-width: 1.5px;
+                border-color: Theme.fg-3.with-alpha(0.45);
+                Icon { source: Icons.user; width: 14px; height: 14px; tint: Theme.fg-3; }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Text { text: root.d.pc-curto; color: Theme.fg-3; font-size: Theme.fs-caption; vertical-alignment: center; }
+        }
+        Rectangle { vertical-stretch: 1; min-height: 4px; }
+        Text { text: "Aguardando"; color: Theme.fg-3; font-size: Theme.fs-caption; overflow: elide; }
+        Text { text: root.d.reservado; color: Theme.fg-2; font-size: Theme.fs-body; font-weight: 600; overflow: elide; }
+    }
+
     // ---- máquina sem aluno (livre ou desligada): só um marcador discreto
-    if root.vazio: VerticalLayout {
+    if root.vazio && root.d.reservado == "": VerticalLayout {
         alignment: center;
         spacing: 5px;
         HorizontalLayout {
@@ -196,25 +219,68 @@ component Assento inherits Rectangle {
     }
 }
 
+/// Lugar da planta sem computador: só o contorno, para a sala continuar reconhecível.
+component SemMaquina inherits Rectangle {
+    border-radius: Theme.r-card;
+    border-width: 1px;
+    border-color: Theme.divisor;
+}
+
+/// Uma linha da lista de quem ainda não chegou.
+component LinhaFalta inherits HorizontalLayout {
+    in property <FaltaData> d;
+    spacing: 10px;
+    padding-left: 8px;
+    padding-right: 8px;
+    height: 44px;
+    VerticalLayout { alignment: center; Avatar { initials: root.d.iniciais; size: 28px; } }
+    VerticalLayout {
+        alignment: center;
+        spacing: 1px;
+        horizontal-stretch: 1;
+        Text { text: root.d.nome; color: Theme.fg; font-size: Theme.fs-body; font-weight: 550; overflow: elide; }
+        Text {
+            text: root.d.matricula == "" ? "Sem matrícula" : root.d.matricula;
+            color: Theme.fg-3;
+            font-size: Theme.fs-caption;
+            overflow: elide;
+        }
+    }
+    if root.d.pc != "": VerticalLayout {
+        alignment: center;
+        Text { text: root.d.pc; color: Theme.fg-2; font-size: Theme.fs-small; font-weight: 600; }
+    }
+}
+
 export component Grade inherits Rectangle {
     // Ctrl+F (no App) pede o foco da busca.
     private property <int> pedido-busca: Sessao.pedir-busca;
-    changed pedido-busca => { campo-busca.focus(); }
+    changed pedido-busca => { if Sessao.modal == 0 && Sessao.tela == 1 { campo-busca.focus(); } }
     private property <length> vao: 10px;
     private property <length> corredor: 40px;
     private property <length> borda: 8px;
     private property <length> mesa-h: 46px;
-    // No tema claro, surface-3 some no fundo: usa um tom mais escuro.
-    private property <color> controle: Theme.dark ? Theme.surface-3 : Theme.bg.darker(0.07);
-    private property <length> seat-w: max(60px, (rol.width - corredor - 4 * vao - 2 * borda) / 6);
-    private property <length> seat-h: clamp((rol.height - mesa-h - 6 * vao - 2 * borda) / 7, 86px, 112px);
-    private property <length> lado-w: 3 * seat-w + 2 * vao;
+    // A planta vem do laboratório escolhido na preparação.
+    private property <int> esq: Sessao.lab-esquerda;
+    private property <int> dir: Sessao.lab-direita;
+    private property <int> colunas: esq + dir;
+    private property <int> fileiras: Sessao.lab-fileiras;
+    private property <bool> tem-corredor: esq > 0 && dir > 0;
+    private property <length> vaos: max(0, esq - 1) * vao + max(0, dir - 1) * vao + (tem-corredor ? corredor : 0px);
+    // Poucas colunas não viram cartões gigantes: a largura tem teto e a sala fica centrada.
+    private property <length> seat-w: clamp((rol.width - vaos - 2 * borda) / max(1, colunas), 60px, 230px);
+    private property <length> seat-h: clamp((rol.height - mesa-h - (fileiras - 1) * vao - 2 * borda) / max(1, fileiras), 86px, 112px);
+    private property <length> lado-esq-w: esq > 0 ? esq * seat-w + (esq - 1) * vao : 0px;
+    private property <length> sala-w: colunas * seat-w + vaos;
+    private property <length> x0: max(borda, (rol.width - sala-w) / 2);
     // Cabeçalho responsivo: na janela mínima a busca encolhe.
-    private property <bool> estreito: cab.width < 720px;
-    private property <length> busca-w: estreito ? 150px : 210px;
-    private property <length> titulo-max: cab.width - 2 * borda - busca-w - 20px - (Sessao.selecionados > 0 ? 150px : 0px);
+    private property <bool> estreito: cab.width < 760px;
+    private property <length> busca-w: estreito ? 200px : 280px;
+    private property <length> faltam-w: Sessao.faltando.length > 0 && Sessao.fase != 3 ? 110px : 0px;
+    private property <length> titulo-max: cab.width - 2 * borda - busca-w - faltam-w - 20px - (Sessao.selecionados > 0 ? 150px : 0px);
     private property <length> sobra: titulo-max - min(titulo.preferred-width, max(80px, titulo-max));
     private property <string> contagem: Sessao.ocupados == 1 ? "1 aluno" : Sessao.ocupados + " alunos";
+    private property <bool> buscando: Sessao.encontrados >= 0;
 
     VerticalLayout {
         spacing: 10px;
@@ -244,22 +310,30 @@ export component Grade inherits Rectangle {
                 }
             }
             // Dica: completa se couber, só a contagem se apertar, nada se não houver espaço.
+            // Os atalhos aparecem como teclas, no padrão "[Esc] para limpar a busca".
             Rectangle {
                 horizontal-stretch: 1;
                 min-width: 0;
-                if Sessao.selecionados == 0 && root.sobra >= 64px: Text {
+                if Sessao.selecionados == 0 && root.sobra >= 64px: HorizontalLayout {
                     x: 0;
                     width: parent.width;
                     height: parent.height;
-                    vertical-alignment: center;
-                    text: Sessao.encontrados == 0 ? "Nenhum aluno encontrado · Esc limpa a busca"
-                        : Sessao.encontrados > 0 ? (Sessao.encontrados == 1 ? "1 encontrado" : Sessao.encontrados + " encontrados") + " · Esc limpa a busca"
-                        : Sessao.fase == 0 ? (root.sobra >= 290px ? "Os alunos aparecem aqui ao confirmar a matrícula" : "")
-                        : Sessao.fase == 3 || root.sobra < 240px ? root.contagem
-                        : root.contagem + " · Ctrl+clique para selecionar";
-                    color: Sessao.encontrados == 0 ? Theme.fg-2 : Theme.fg-3;
-                    font-size: Theme.fs-small;
-                    overflow: elide;
+                    spacing: 7px;
+                    alignment: start;
+                    Text {
+                        text: root.buscando
+                            ? (Sessao.encontrados == 0 ? "Nenhum aluno encontrado" : Sessao.encontrados == 1 ? "1 encontrado" : Sessao.encontrados + " encontrados")
+                            : Sessao.fase == 0 ? (root.sobra >= 290px ? "Os alunos aparecem aqui ao confirmar a matrícula" : "")
+                            : root.contagem;
+                        color: Sessao.encontrados == 0 ? Theme.fg-2 : Theme.fg-3;
+                        font-size: Theme.fs-small;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    if root.buscando && root.sobra >= 230px: Text { text: "·"; color: Theme.fg-3; font-size: Theme.fs-small; vertical-alignment: center; }
+                    if root.buscando && root.sobra >= 230px: DicaAtalho { teclas: ["Esc"]; text: "para limpar a busca"; }
+                    if !root.buscando && Sessao.fase != 0 && Sessao.fase != 3 && root.sobra >= 290px: Text { text: "·"; color: Theme.fg-3; font-size: Theme.fs-small; vertical-alignment: center; }
+                    if !root.buscando && Sessao.fase != 0 && Sessao.fase != 3 && root.sobra >= 290px: DicaAtalho { teclas: ["Ctrl"]; text: "+ clique para selecionar"; }
                 }
             if Sessao.selecionados > 0: HorizontalLayout {
                 x: 0;
@@ -291,16 +365,24 @@ export component Grade inherits Rectangle {
                 }
             }
             }
+            // Quem ainda não chegou: abre a lista por cima da grade.
+            if root.faltam-w > 0: VerticalLayout {
+                alignment: center;
+                Button {
+                    text: Sessao.fase == 0 ? "Turma · " + Sessao.faltando.length : "Faltam " + Sessao.faltando.length;
+                    kind: "ghost";
+                    compact: true;
+                    icon: Icons.users;
+                    has-icon: true;
+                    clicked => { Sessao.ver-faltando = !Sessao.ver-faltando; }
+                }
+            }
             VerticalLayout {
                 alignment: center;
-                campo-busca := TextField {
+                campo-busca := CampoBusca {
                     width: root.busca-w;
-                    height: 32px;
-                    placeholder: root.estreito ? "Buscar" : "Buscar aluno, PC ou matrícula";
-                    icon: Icons.search;
-                    has-icon: true;
-                    font-size: Theme.fs-small;
-                    background: root.controle;
+                    placeholder: root.estreito ? "Buscar aluno" : "Buscar aluno, PC ou matrícula";
+                    atalho: ["Ctrl", "F"];
                     text <=> Sessao.busca;
                     edited(t) => { Sessao.busca-editada(t); }
                 }
@@ -311,7 +393,7 @@ export component Grade inherits Rectangle {
         // ---- sala
         rol := Rolagem {
             vertical-stretch: 1;
-            content-height: root.mesa-h + 7 * root.seat-h + 6 * root.vao + 2 * root.borda;
+            content-height: root.mesa-h + root.fileiras * root.seat-h + (root.fileiras - 1) * root.vao + 2 * root.borda;
 
             // mesa do professor (frente da sala)
             Rectangle {
@@ -340,21 +422,27 @@ export component Grade inherits Rectangle {
                 }
             }
 
-            for f in 7: Rectangle {
-                x: root.borda;
+            for f in root.fileiras: Rectangle {
+                x: root.x0;
                 y: root.borda + root.mesa-h + f * (root.seat-h + root.vao);
-                width: rol.width - 2 * root.borda;
+                width: root.sala-w;
                 height: root.seat-h;
-                for c in 3: Assento {
-                    x: c * (root.seat-w + root.vao);
+                for c in root.colunas: cel := Rectangle {
+                    private property <int> idx: Sessao.celulas[f * root.colunas + c];
+                    x: c < root.esq ? c * (root.seat-w + root.vao) : root.lado-esq-w + (root.tem-corredor ? root.corredor : 0px) + (c - root.esq) * (root.seat-w + root.vao);
                     y: 0;
                     width: root.seat-w;
                     height: root.seat-h;
-                    d: Sessao.assentos[f * 6 + c];
-                    clicked(m) => { Sessao.assento-clicado(f * 6 + c, m); }
+                    if self.idx >= 0: Assento {
+                        width: parent.width;
+                        height: parent.height;
+                        d: Sessao.assentos[cel.idx];
+                        clicked(m) => { Sessao.assento-clicado(cel.idx, m); }
+                    }
+                    if self.idx < 0: SemMaquina { width: parent.width; height: parent.height; }
                 }
-                Text {
-                    x: root.lado-w;
+                if root.tem-corredor: Text {
+                    x: root.lado-esq-w;
                     width: root.corredor;
                     text: f + 1;
                     color: Theme.fg-3.with-alpha(0.7);
@@ -363,13 +451,59 @@ export component Grade inherits Rectangle {
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }
-                for c in 3: Assento {
-                    x: root.lado-w + root.corredor + c * (root.seat-w + root.vao);
-                    y: 0;
-                    width: root.seat-w;
-                    height: root.seat-h;
-                    d: Sessao.assentos[f * 6 + 3 + c];
-                    clicked(m) => { Sessao.assento-clicado(f * 6 + 3 + c, m); }
+            }
+        }
+    }
+
+    // ---- lista de quem ainda não chegou (por cima da grade; clicar fora fecha)
+    if Sessao.ver-faltando && root.faltam-w > 0: TouchArea {
+        clicked => { Sessao.ver-faltando = false; }
+    }
+    if Sessao.ver-faltando && root.faltam-w > 0: Rectangle {
+        x: root.width - self.width - root.borda;
+        y: 44px;
+        width: 320px;
+        height: min(lista-falta.preferred-height + 66px, root.height - 60px);
+        border-radius: Theme.r-card;
+        background: Theme.elevated;
+        drop-shadow-blur: 24px;
+        drop-shadow-offset-y: 8px;
+        drop-shadow-color: Theme.dark ? #00000090 : #00000030;
+        TouchArea { } // cliques aqui dentro não fecham a lista
+        VerticalLayout {
+            padding: 8px;
+            padding-top: 12px;
+            spacing: 6px;
+            HorizontalLayout {
+                padding-left: 8px;
+                spacing: 8px;
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    spacing: 1px;
+                    Text {
+                        text: Sessao.fase == 0 ? "Turma" : "Ainda não chegaram";
+                        color: Theme.fg;
+                        font-size: Theme.fs-body;
+                        font-weight: 650;
+                    }
+                    Text {
+                        text: Sessao.fase == 0 ? Sessao.faltando.length + " alunos esperados"
+                            : Sessao.faltando.length == 1 ? "1 aluno" : Sessao.faltando.length + " alunos";
+                        color: Theme.fg-3;
+                        font-size: Theme.fs-caption;
+                    }
+                }
+                VerticalLayout { alignment: start; IconButton { icon: Icons.x; size: 28px; dica: "Fechar"; clicked => { Sessao.ver-faltando = false; } } }
+            }
+            Rolagem {
+                vertical-stretch: 1;
+                content-height: lista-falta.preferred-height;
+                lista-falta := VerticalLayout {
+                    width: parent.width - 10px;
+                    alignment: start;
+                    spacing: 0;
+                    for a in Sessao.faltando: LinhaFalta { d: a; }
                 }
             }
         }

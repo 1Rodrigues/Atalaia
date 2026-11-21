@@ -1,0 +1,923 @@
+// Preparar a avaliação: entre escolher a turma e abrir o painel. Nome e duração, laboratório
+// (planta das máquinas), lugares (livres ou marcados) e regras. Também o editor de
+// laboratório (modal 14) e a escolha de outra turma, do SUAP ou criada à mão (modal 13).
+
+import { Theme, Icons, Icon, IconButton, Button, Segmented, TextField, CampoBusca, Avatar, Modal, Foco, LinhaSetor } from "components.slint";
+import { Sessao, TurmaData, LabData, LugarData, FaltaData } from "estado.slint";
+import { Rotulo, Rolagem, Trilho, TituloTrilho, Campo, ItemTrilho, Vazio, IconeCaixa } from "pecas.slint";
+import { Nota, CabecalhoConteudo, Opcao } from "modais.slint";
+import { Passo } from "config.slint";
+
+// ---------------------------------------------------------------- plantas
+
+/// Miniatura da planta: um retângulo por máquina, só o contorno onde não há computador.
+component MapaMini inherits Rectangle {
+    in property <LabData> lab;
+    in property <bool> sobre-cor: false;
+    private property <int> cols: lab.esquerda + lab.direita;
+    // Espaços crescem com a planta: na miniatura do cartão ficam finos, no resumo, proporcionais.
+    private property <length> g: max(3px, self.width / 70);
+    private property <length> k: lab.esquerda > 0 && lab.direita > 0 ? max(9px, self.width / 14) : 0px;
+    private property <length> cw: (self.width - max(0, cols - 2) * g - k - (k > 0 ? 0px : g)) / max(1, cols);
+    private property <length> ch: min(cw * 0.72, (self.height - (lab.fileiras - 1) * g) / max(1, lab.fileiras));
+    private property <length> esq-w: lab.esquerda * (cw + g) - g;
+    for f in root.lab.fileiras: Rectangle {
+        x: 0;
+        y: (root.height - (root.lab.fileiras * (root.ch + root.g) - root.g)) / 2 + f * (root.ch + root.g);
+        width: root.width;
+        height: root.ch;
+        for c in root.cols: Rectangle {
+            private property <bool> tem: root.lab.celulas[f * root.cols + c] == 1;
+            x: c < root.lab.esquerda ? c * (root.cw + root.g) : root.esq-w + root.k + (c - root.lab.esquerda) * (root.cw + root.g) + (root.k > 0 ? 0px : root.g);
+            width: root.cw;
+            height: root.ch;
+            border-radius: max(2px, root.cw / 9);
+            background: self.tem ? Theme.fg-3.with-alpha(0.55) : transparent;
+            border-width: self.tem ? 0 : 1px;
+            border-color: Theme.fg-3.with-alpha(0.35);
+        }
+    }
+}
+
+/// Cartão de um laboratório na lista: planta, nome e resumo; escolher e editar.
+component CartaoLab inherits Rectangle {
+    in property <LabData> d;
+    in property <bool> ativo;
+    callback escolher;
+    callback editar;
+    height: 112px;
+    border-radius: Theme.r-card;
+    background: root.ativo ? (Theme.dark ? #2c2d32 : #f0f1f3) : ta.has-hover ? Theme.hover : transparent;
+    animate background { duration: Theme.t-fast; easing: ease-out; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.escolher(); } }
+    Foco { raio: root.border-radius; ativar => { root.escolher(); } }
+    HorizontalLayout {
+        padding: 14px;
+        spacing: 18px;
+        Rectangle {
+            width: 128px;
+            border-radius: Theme.r-sm;
+            // A miniatura sempre em uma caixa: clara sobre o cartão marcado, tonal sobre o fundo.
+            background: Theme.dark ? #1a1b1f : root.ativo || ta.has-hover ? #ffffff : #f1f2f4;
+            animate background { duration: Theme.t-fast; easing: ease-out; }
+            MapaMini { x: 12px; y: 10px; width: parent.width - 24px; height: parent.height - 20px; lab: root.d; }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            horizontal-stretch: 1;
+            Text { text: root.d.nome; color: Theme.fg; font-size: Theme.fs-title; font-weight: 650; overflow: elide; }
+            Text { text: root.d.resumo; color: Theme.fg-2; font-size: Theme.fs-small; overflow: elide; }
+            Text { text: root.d.prefixo + "-PC01, " + root.d.prefixo + "-PC02…"; color: Theme.fg-3; font-size: Theme.fs-caption; overflow: elide; }
+        }
+        VerticalLayout {
+            alignment: center;
+            IconButton { icon: Icons.pen; dica: "Editar laboratório"; clicked => { root.editar(); } }
+        }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 20px;
+                height: 20px;
+                border-radius: 10px;
+                background: root.ativo ? Theme.fg : transparent;
+                border-width: root.ativo ? 0 : 1.5px;
+                border-color: Theme.fg-3;
+                if root.ativo: Icon { source: Icons.check; width: 12px; height: 12px; tint: Theme.bg; }
+            }
+        }
+    }
+}
+
+/// Mesa do professor na frente da planta (só o rótulo sobre a borda, como na grade).
+component Mesa inherits Rectangle {
+    height: 30px;
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height;
+        width: min(240px, parent.width);
+        height: 3px;
+        border-radius: 1.5px;
+        background: Theme.divisor;
+    }
+    HorizontalLayout {
+        alignment: center;
+        spacing: 7px;
+        padding-bottom: 6px;
+        VerticalLayout { alignment: center; Icon { source: Icons.graduation-cap; width: 14px; height: 14px; tint: Theme.fg-3; } }
+        Text { text: "Mesa do professor"; color: Theme.fg-3; font-size: Theme.fs-small; font-weight: 600; vertical-alignment: center; }
+    }
+}
+
+/// Planta no editor: cada lugar liga ou desliga a máquina com um clique.
+component MapaEditor inherits Rectangle {
+    in property <LabData> lab;
+    callback alternar(int);
+    private property <int> cols: lab.esquerda + lab.direita;
+    private property <length> g: 8px;
+    private property <length> k: lab.esquerda > 0 && lab.direita > 0 ? 34px : 0px;
+    private property <length> cw: min(84px, (self.width - (cols - 1) * g - k) / max(1, cols));
+    private property <length> ch: min(58px, (self.height - 40px - (lab.fileiras - 1) * g) / max(1, lab.fileiras));
+    private property <length> esq-w: lab.esquerda > 0 ? lab.esquerda * (cw + g) - g : 0px;
+    private property <length> total-w: cols * cw + (cols - 1) * g + k - (k > 0 ? g : 0px);
+    private property <length> x0: (self.width - total-w) / 2;
+    Mesa { x: 0; y: 0; width: root.width; }
+    for f in root.lab.fileiras: Rectangle {
+        x: root.x0;
+        y: 40px + f * (root.ch + root.g);
+        width: root.total-w;
+        height: root.ch;
+        for c in root.cols: cel := Rectangle {
+            private property <int> i: f * root.cols + c;
+            private property <bool> tem: root.lab.celulas[self.i] == 1;
+            x: c < root.lab.esquerda ? c * (root.cw + root.g) : root.esq-w + root.k + (c - root.lab.esquerda) * (root.cw + root.g) - (root.k > 0 ? root.g : 0px) + (root.lab.esquerda > 0 && root.k == 0 ? root.g : 0px);
+            width: root.cw;
+            height: root.ch;
+            border-radius: Theme.r-sm;
+            background: self.tem ? (t.has-hover ? Theme.surface-3.mix(Theme.fg, 0.92) : Theme.surface-3) : t.has-hover ? Theme.hover : transparent;
+            border-width: self.tem ? 0 : 1px;
+            border-color: Theme.fg-3.with-alpha(0.4);
+            animate background { duration: Theme.t-fast; easing: ease-out; }
+            Icon {
+                source: cel.tem ? Icons.monitor : Icons.plus;
+                width: 16px;
+                height: 16px;
+                tint: cel.tem ? Theme.fg-2 : Theme.fg-3.with-alpha(t.has-hover ? 1 : 0.5);
+            }
+            t := TouchArea { mouse-cursor: pointer; clicked => { root.alternar(cel.i); } }
+        }
+        if root.k > 0: Text {
+            x: root.esq-w;
+            width: root.k;
+            height: parent.height;
+            text: f + 1;
+            color: Theme.fg-3.with-alpha(0.7);
+            font-size: Theme.fs-caption;
+            font-weight: 650;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}
+
+/// Planta dos lugares marcados: quem senta em cada máquina. Clicar escolhe o aluno da
+/// máquina (para trocar) ou põe ali o aluno escolhido.
+component MapaLugares inherits Rectangle {
+    private property <int> esq: Sessao.lab-esquerda;
+    private property <int> cols: Sessao.lab-esquerda + Sessao.lab-direita;
+    private property <int> fileiras: Sessao.lab-fileiras;
+    private property <length> g: 6px;
+    private property <length> k: esq > 0 && Sessao.lab-direita > 0 ? 24px : 0px;
+    private property <length> cw: min(120px, (self.width - (cols - 1) * g - k) / max(1, cols));
+    private property <length> ch: clamp((self.height - 40px - (fileiras - 1) * g) / max(1, fileiras), 34px, 52px);
+    private property <length> esq-w: esq > 0 ? esq * (cw + g) - g : 0px;
+    private property <length> total-w: cols * cw + (cols - 1) * g + k - (k > 0 ? g : 0px);
+    private property <length> x0: max(0px, (self.width - total-w) / 2);
+    Mesa { x: 0; y: 0; width: root.width; }
+    for f in root.fileiras: Rectangle {
+        x: root.x0;
+        y: 40px + f * (root.ch + root.g);
+        width: root.total-w;
+        height: root.ch;
+        for c in root.cols: cel := Rectangle {
+            private property <int> idx: Sessao.celulas[f * root.cols + c];
+            private property <LugarData> l: Sessao.lugares[max(0, self.idx)];
+            private property <bool> ocupado: self.l.nome != "";
+            x: c < root.esq ? c * (root.cw + root.g) : root.esq-w + root.k + (c - root.esq) * (root.cw + root.g) - (root.k > 0 ? root.g : 0px) + (root.esq > 0 && root.k == 0 ? root.g : 0px);
+            width: root.cw;
+            height: root.ch;
+            border-radius: Theme.r-sm;
+            background: self.idx < 0 ? transparent
+                : self.l.escolhido ? Theme.accent
+                : self.ocupado ? (t.has-hover ? Theme.surface-3.mix(Theme.fg, 0.92) : Theme.surface-3)
+                : t.has-hover && Sessao.lugar-aluno >= 0 ? Theme.accent.with-alpha(0.16)
+                : t.has-hover ? Theme.hover : transparent;
+            border-width: self.idx < 0 || (!self.ocupado && !self.l.escolhido) ? 1px : 0;
+            border-color: self.idx < 0 ? Theme.divisor : Theme.fg-3.with-alpha(0.35);
+            opacity: self.idx >= 0 && !self.l.ligada ? 0.45 : 1;
+            animate background { duration: Theme.t-fast; easing: ease-out; }
+            if cel.idx >= 0: VerticalLayout {
+                padding-left: 7px;
+                padding-right: 6px;
+                alignment: center;
+                spacing: 0;
+                Text {
+                    text: cel.ocupado ? cel.l.nome : cel.l.ligada ? "Livre" : "Desligada";
+                    color: cel.l.escolhido ? Theme.fg-on-accent : cel.ocupado ? Theme.fg : Theme.fg-3;
+                    font-size: Theme.fs-caption;
+                    font-weight: cel.ocupado ? 600 : 500;
+                    overflow: elide;
+                }
+                if root.ch >= 40px: Text {
+                    text: cel.l.pc;
+                    color: cel.l.escolhido ? Theme.fg-on-accent.with-alpha(0.8) : Theme.fg-3;
+                    font-size: 10px;
+                    overflow: elide;
+                }
+            }
+            t := TouchArea {
+                enabled: cel.idx >= 0;
+                mouse-cursor: pointer;
+                clicked => { Sessao.lugar-clicado(cel.idx); }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- tela de preparação
+
+/// Título de uma seção do conteúdo, com a explicação embaixo.
+component TituloSecao inherits VerticalLayout {
+    in property <string> titulo;
+    in property <string> texto;
+    spacing: 3px;
+    Text { text: root.titulo; color: Theme.fg; font-size: Theme.fs-headline; font-weight: 700; letter-spacing: -0.4px; }
+    Text { text: root.texto; color: Theme.fg-3; font-size: Theme.fs-small; wrap: word-wrap; }
+}
+
+/// Linha clicável que leva a outra janela (regras): ícone, título, apoio e uma seta.
+component LinhaIr inherits Rectangle {
+    in property <image> icon;
+    in property <string> titulo;
+    in property <string> texto;
+    callback clicked;
+    height: 62px;
+    border-radius: Theme.r-card;
+    background: ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
+    animate background { duration: Theme.t-fast; easing: ease-out; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    Foco { raio: root.border-radius; ativar => { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 14px;
+        VerticalLayout { alignment: center; IconeCaixa { icon: root.icon; size: 36px; fill: Theme.dark ? #2a2b30 : #eceef1; } }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text { text: root.titulo; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; overflow: elide; }
+            Text { text: root.texto; color: Theme.fg-3; font-size: Theme.fs-small; overflow: elide; }
+        }
+        VerticalLayout { alignment: center; Icon { source: Icons.chevron-right; width: 16px; height: 16px; tint: Theme.fg-3; } }
+    }
+}
+
+component LinhaSemLugar inherits Rectangle {
+    in property <FaltaData> d;
+    callback clicked;
+    private property <bool> ativo: Sessao.lugar-aluno == d.aluno;
+    height: 40px;
+    border-radius: Theme.r-control;
+    background: root.ativo ? Theme.accent : ta.has-hover ? Theme.hover : transparent;
+    animate background { duration: Theme.t-fast; easing: ease-out; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 8px;
+        spacing: 9px;
+        VerticalLayout {
+            alignment: center;
+            Avatar {
+                initials: root.d.iniciais;
+                size: 26px;
+                tint: root.ativo ? Theme.fg-on-accent.with-alpha(0.22) : Theme.dark ? #2e3036 : #e3e5e9;
+                texto: root.ativo ? Theme.fg-on-accent : Theme.fg-2;
+            }
+        }
+        Text {
+            text: root.d.nome;
+            color: root.ativo ? Theme.fg-on-accent : Theme.fg;
+            font-size: Theme.fs-small;
+            font-weight: 550;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+    }
+}
+
+export component Preparar inherits Rectangle {
+    background: Theme.bg;
+
+    // Um único cartão, como os modais: trilho à esquerda, a seção escolhida à direita.
+    Rectangle {
+        x: 12px;
+        y: 4px;
+        width: parent.width - 24px;
+        height: parent.height - 16px;
+        border-radius: Theme.r-panel;
+        background: Theme.surface;
+
+        HorizontalLayout {
+            padding: 8px;
+            spacing: 0;
+
+            Trilho {
+                width: 300px;
+                border-radius: Theme.concentrico(8px, Theme.r-panel);
+                VerticalLayout {
+                    padding: 22px;
+                    padding-top: 16px;
+                    padding-bottom: 16px;
+                    spacing: 0;
+                    HorizontalLayout {
+                        alignment: start;
+                        Button {
+                            text: "Turmas";
+                            kind: "ghost";
+                            compact: true;
+                            icon: Icons.chevron-left;
+                            has-icon: true;
+                            clicked => { Sessao.voltar-turmas(); }
+                        }
+                    }
+                    Rectangle { height: 18px; }
+                    // A sigla no padrão de setores do IFRN, como no cartão da turma.
+                    HorizontalLayout {
+                        alignment: start;
+                        vertical-stretch: 0;
+                        VerticalLayout {
+                            spacing: 5px;
+                            alignment: start;
+                            sig := Text { text: Sessao.turma.sigla; color: Theme.fg; font-size: 26px; font-weight: 700; font-family: Theme.font-display; }
+                            LinhaSetor { width: max(sig.preferred-width, 48px); espessura: 3px; }
+                        }
+                    }
+                    Rectangle { height: 14px; }
+                    Text { text: Sessao.turma.disciplina; color: Theme.fg; font-size: Theme.fs-title; font-weight: 650; wrap: word-wrap; }
+                    Rectangle { height: 3px; }
+                    Text { text: Sessao.turma.curso; color: Theme.fg-3; font-size: Theme.fs-small; wrap: word-wrap; }
+                    Rectangle { height: 4px; }
+                    Text { text: Sessao.turma.horario + " · " + Sessao.total-alunos + " alunos"; color: Theme.fg-3; font-size: Theme.fs-small; overflow: elide; }
+                    Rectangle { height: 26px; }
+                    HorizontalLayout { padding-left: 2px; padding-bottom: 6px; Rotulo { text: "Preparar a avaliação"; } }
+                    ItemTrilho { text: "Avaliação"; icon: Icons.file-text; contagem: Sessao.prep-duracao + " min"; ativo: Sessao.prep-secao == 0; clicked => { Sessao.prep-secao = 0; } }
+                    ItemTrilho { text: "Laboratório"; icon: Icons.monitor; contagem: Sessao.labs.length > 0 ? Sessao.labs[Sessao.lab-atual].maquinas + " máquinas" : ""; ativo: Sessao.prep-secao == 1; clicked => { Sessao.prep-secao = 1; } }
+                    ItemTrilho { text: "Lugares"; icon: Icons.users; contagem: Sessao.lugares-marcados ? "Marcados" : "Livres"; ativo: Sessao.prep-secao == 2; clicked => { Sessao.prep-secao = 2; } }
+                    ItemTrilho { text: "Regras"; icon: Icons.shield-check; contagem: Sessao.total-sites + " sites"; ativo: Sessao.prep-secao == 3; clicked => { Sessao.prep-secao = 3; } }
+                    Rectangle { vertical-stretch: 1; min-height: 16px; }
+                    Nota { text: "Os alunos só são monitorados depois que você iniciar a avaliação no painel."; icon: Icons.shield-check; }
+                    Rectangle { height: 14px; }
+                    Button {
+                        text: "Abrir o painel";
+                        kind: "primary";
+                        icon: Icons.arrow-right;
+                        has-icon: true;
+                        clicked => { Sessao.abrir-painel(); }
+                    }
+                }
+            }
+
+            // ---- conteúdo da seção
+            Rectangle {
+                horizontal-stretch: 1;
+
+                // Avaliação: o formulário à esquerda e, à direita, o resumo de tudo que vai valer.
+                if Sessao.prep-secao == 0: HorizontalLayout {
+                    padding: 28px;
+                    padding-left: 36px;
+                    spacing: 40px;
+                    VerticalLayout {
+                        spacing: 0;
+                        alignment: start;
+                        width: min(440px, max(320px, (root.width - 300px) * 0.42));
+                        TituloSecao { titulo: "Avaliação"; texto: "O nome aparece no painel e no relatório. A duração define o cronômetro."; }
+                        Rectangle { height: 26px; }
+                        Rotulo { text: "Nome da avaliação"; }
+                        Rectangle { height: 7px; }
+                        TextField {
+                            placeholder: "Ex.: Prova 1, Avaliação prática 2";
+                            text <=> Sessao.prep-titulo;
+                            edited(t) => { Sessao.prep-titulo-editado(t); }
+                        }
+                        Rectangle { height: 22px; }
+                        Rotulo { text: "Duração"; }
+                        Rectangle { height: 7px; }
+                        HorizontalLayout {
+                            alignment: start;
+                            Passo {
+                                valor: Sessao.prep-duracao;
+                                minimo: 15;
+                                maximo: 300;
+                                passo: 5;
+                                unidade: "min";
+                                mudar(v) => { Sessao.prep-duracao-passo(v - Sessao.prep-duracao); }
+                            }
+                        }
+                        Rectangle { height: 6px; }
+                        Text { text: Sessao.prep-fim; color: Theme.fg-3; font-size: Theme.fs-small; }
+                        Rectangle { height: 28px; }
+                        Rotulo { text: "Turma"; }
+                        Rectangle { height: 10px; }
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 32px;
+                            Campo { rotulo: "Diário"; valor: Sessao.turma.codigo; }
+                            Campo { rotulo: "Alunos"; valor: Sessao.total-alunos; }
+                            Campo { rotulo: "Horário"; valor: Sessao.turma.horario; }
+                        }
+                    }
+
+                    // Resumo: a planta do laboratório e o que já está decidido; cada linha leva à seção.
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        border-radius: Theme.r-panel;
+                        background: Theme.dark ? #1d1e22 : #f5f6f8;
+                        VerticalLayout {
+                            padding: 22px;
+                            spacing: 0;
+                            HorizontalLayout {
+                                Text { text: "Como vai ficar"; color: Theme.fg; font-size: Theme.fs-title; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+                                Text { text: Sessao.prep-duracao + " min · " + Sessao.total-alunos + " alunos"; color: Theme.fg-3; font-size: Theme.fs-small; vertical-alignment: center; }
+                            }
+                            Rectangle { height: 16px; }
+                            // A planta, grande, com a mesa do professor em cima.
+                            Rectangle {
+                                vertical-stretch: 1;
+                                min-height: 180px;
+                                border-radius: Theme.r-card;
+                                background: Theme.dark ? #26272c : #ffffff;
+                                if Sessao.labs.length > 0: VerticalLayout {
+                                    padding: 18px;
+                                    spacing: 12px;
+                                    HorizontalLayout {
+                                        alignment: center;
+                                        Rectangle { width: 120px; height: 4px; border-radius: 2px; background: Theme.fg-3.with-alpha(0.35); }
+                                    }
+                                    HorizontalLayout {
+                                        alignment: center;
+                                        MapaMini {
+                                            lab: Sessao.labs[Sessao.lab-atual];
+                                            width: min(parent.width, 440px);
+                                        }
+                                    }
+                                }
+                            }
+                            Rectangle { height: 10px; }
+                            LinhaIr {
+                                icon: Icons.monitor;
+                                titulo: Sessao.labs.length > 0 ? Sessao.labs[Sessao.lab-atual].nome : "Laboratório";
+                                texto: Sessao.labs.length > 0 ? Sessao.labs[Sessao.lab-atual].resumo : "";
+                                clicked => { Sessao.prep-secao = 1; }
+                            }
+                            LinhaIr {
+                                icon: Icons.users;
+                                titulo: Sessao.lugares-marcados ? "Lugares marcados" : "Lugares livres";
+                                texto: Sessao.lugares-marcados
+                                    ? Sessao.com-lugar + " de " + Sessao.total-alunos + " alunos com máquina marcada"
+                                    : "Cada aluno senta onde quiser";
+                                clicked => { Sessao.prep-secao = 2; }
+                            }
+                            LinhaIr {
+                                icon: Icons.shield-check;
+                                titulo: "Regras";
+                                texto: Sessao.total-sites + " sites liberados · " + Sessao.programas-ativos + " programas bloqueados";
+                                clicked => { Sessao.prep-secao = 3; }
+                            }
+                        }
+                    }
+                }
+
+                // Laboratório: escolher, editar e criar
+                if Sessao.prep-secao == 1: VerticalLayout {
+                    padding: 28px;
+                    padding-left: 36px;
+                    padding-right: 20px;
+                    spacing: 18px;
+                    HorizontalLayout {
+                        spacing: 12px;
+                        TituloSecao { horizontal-stretch: 1; titulo: "Laboratório"; texto: "A planta das máquinas vira a grade do painel. Edite se alguma estiver fora do lugar ou sem computador."; }
+                        VerticalLayout {
+                            alignment: start;
+                            Button { text: "Novo laboratório"; icon: Icons.plus; has-icon: true; compact: true; clicked => { Sessao.editar-lab(-1); } }
+                        }
+                    }
+                    rl := Rolagem {
+                        vertical-stretch: 1;
+                        content-height: Sessao.labs.length * 120px;
+                        for l[i] in Sessao.labs: CartaoLab {
+                            x: 0;
+                            y: i * 120px;
+                            width: rl.width - 12px;
+                            d: l;
+                            ativo: Sessao.lab-atual == i;
+                            escolher => { Sessao.escolher-lab(i); }
+                            editar => { Sessao.editar-lab(i); }
+                        }
+                    }
+                }
+
+                // Lugares: livres ou marcados
+                if Sessao.prep-secao == 2: VerticalLayout {
+                    padding: 28px;
+                    padding-left: 36px;
+                    padding-right: 24px;
+                    spacing: 18px;
+                    HorizontalLayout {
+                        spacing: 12px;
+                        TituloSecao {
+                            horizontal-stretch: 1;
+                            titulo: "Lugares";
+                            texto: Sessao.lugares-marcados
+                                ? Sessao.com-lugar + " de " + Sessao.total-alunos + " alunos com máquina marcada. Escolha um aluno e depois a máquina; clicar num aluno da planta troca de lugar."
+                                : "Cada aluno senta onde quiser. O painel descobre a máquina pela matrícula.";
+                        }
+                        VerticalLayout {
+                            alignment: start;
+                            Segmented {
+                                width: 240px;
+                                options: ["Livres", "Marcados"];
+                                selected: Sessao.lugares-marcados ? 1 : 0;
+                                changed(i) => { Sessao.lugares-modo(i == 1); }
+                            }
+                        }
+                    }
+                    if !Sessao.lugares-marcados: Vazio {
+                        vertical-stretch: 1;
+                        icon: Icons.users;
+                        titulo: "Lugares livres";
+                        texto: "Use lugares marcados para separar alunos, alternar versões da prova por fileira ou manter um mapa de sala.";
+                    }
+                    if Sessao.lugares-marcados: HorizontalLayout {
+                        vertical-stretch: 1;
+                        spacing: 22px;
+                        MapaLugares { horizontal-stretch: 1; }
+                        VerticalLayout {
+                            width: 236px;
+                            spacing: 0;
+                            HorizontalLayout { padding-left: 2px; padding-bottom: 6px; Rotulo { text: "Distribuir a turma"; } }
+                            ItemTrilho { text: "Em ordem alfabética"; icon: Icons.sort-az; clicked => { Sessao.distribuir(0); } }
+                            ItemTrilho { text: "Espaçados"; icon: Icons.layout-grid; contagem: "1 vazia entre"; clicked => { Sessao.distribuir(1); } }
+                            ItemTrilho { text: "Aleatória"; icon: Icons.shuffle; clicked => { Sessao.distribuir(2); } }
+                            if Sessao.com-lugar > 0: ItemTrilho { text: "Tirar todos dos lugares"; icon: Icons.trash2; clicked => { Sessao.limpar-lugares(); } }
+                            Rectangle { height: 18px; }
+                            HorizontalLayout {
+                                padding-left: 2px;
+                                padding-bottom: 6px;
+                                Rotulo { text: Sessao.sem-lugar.length == 0 ? "Todos têm lugar" : "Sem lugar · " + Sessao.sem-lugar.length; }
+                            }
+                            if Sessao.sem-lugar.length > 0: rs := Rolagem {
+                                vertical-stretch: 1;
+                                content-height: Sessao.sem-lugar.length * 42px;
+                                for a[i] in Sessao.sem-lugar: LinhaSemLugar {
+                                    x: 0;
+                                    y: i * 42px;
+                                    width: rs.width - 10px;
+                                    d: a;
+                                    clicked => { Sessao.aluno-sem-lugar-clicado(a.aluno); }
+                                }
+                            }
+                            if Sessao.sem-lugar.length == 0: Rectangle { vertical-stretch: 1; }
+                            if Sessao.lugar-aluno >= 0: VerticalLayout {
+                                padding-top: 10px;
+                                spacing: 8px;
+                                Nota { text: "Clique numa máquina para pôr o aluno escolhido. Numa máquina ocupada, os dois trocam."; icon: Icons.info; }
+                                if Sessao.lugar-aluno-sentado: ItemTrilho { text: "Tirar do lugar"; icon: Icons.x; clicked => { Sessao.tirar-lugar(-1); } }
+                            }
+                        }
+                    }
+                }
+
+                // Regras: o que é permitido e o que é detectado
+                if Sessao.prep-secao == 3: VerticalLayout {
+                    padding: 28px;
+                    padding-left: 36px;
+                    padding-right: 24px;
+                    spacing: 0;
+                    alignment: start;
+                    TituloSecao { titulo: "Regras"; texto: "Valem a partir do início da avaliação. Dá para mudar também no painel, durante a prova."; }
+                    Rectangle { height: 20px; }
+                    LinhaIr {
+                        icon: Icons.globe;
+                        titulo: "Sites permitidos";
+                        texto: Sessao.total-sites == 1 ? "1 site liberado · o resto é bloqueado" : Sessao.total-sites + " sites liberados · o resto é bloqueado";
+                        clicked => { Sessao.abrir-modal(2); }
+                    }
+                    LinhaIr {
+                        icon: Icons.ban;
+                        titulo: "Programas bloqueados";
+                        texto: Sessao.programas-ativos == 1 ? "1 programa fecha sozinho" : Sessao.programas-ativos + " programas fecham sozinhos";
+                        clicked => { Sessao.abrir-modal(3); }
+                    }
+                    LinhaIr {
+                        icon: Icons.scan-eye;
+                        titulo: "Detecções e captura de tela";
+                        texto: "USB, máquina virtual, extensões de IDE · nas configurações";
+                        clicked => { Sessao.config-secao = 3; Sessao.abrir-modal(9); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- editor de laboratório (14)
+
+export component ModalLab inherits Modal {
+    open: Sessao.modal == 14;
+    instant: Sessao.via-teclado;
+    card-width: 980px;
+    card-height: 640px;
+    cabecalho: false;
+    close => { Sessao.fechar-modal(); }
+    private property <bool> confirmar-exclusao: false;
+    changed open => { self.confirmar-exclusao = false; }
+
+    HorizontalLayout {
+        padding: 8px;
+        spacing: 0;
+        vertical-stretch: 1;
+        Trilho {
+            VerticalLayout {
+                padding: 22px;
+                padding-top: 24px;
+                padding-bottom: 14px;
+                spacing: 0;
+                TituloTrilho {
+                    titulo: Sessao.ed-novo ? "Novo laboratório" : "Editar laboratório";
+                    subtitulo: "Fica salvo neste computador.";
+                }
+                Rectangle { height: 22px; }
+                Rotulo { text: "Nome"; }
+                Rectangle { height: 6px; }
+                TextField {
+                    placeholder: "Ex.: Laboratório 05";
+                    text <=> Sessao.ed-nome-texto;
+                    edited(t) => { Sessao.ed-nome(t); }
+                }
+                Rectangle { height: 14px; }
+                Rotulo { text: "Prefixo das máquinas"; }
+                Rectangle { height: 6px; }
+                TextField {
+                    placeholder: "Ex.: LAB05";
+                    text <=> Sessao.ed-prefixo-texto;
+                    edited(t) => { Sessao.ed-prefixo(t); }
+                }
+                Rectangle { height: 5px; }
+                Text { text: (Sessao.ed.prefixo == "" ? "LAB" : Sessao.ed.prefixo) + "-PC01, -PC02…"; color: Theme.fg-3; font-size: Theme.fs-caption; overflow: elide; }
+                Rectangle { height: 18px; }
+                HorizontalLayout {
+                    Text { text: "Fileiras"; color: Theme.fg; font-size: Theme.fs-body; vertical-alignment: center; horizontal-stretch: 1; }
+                    Passo { valor: Sessao.ed.fileiras; minimo: 1; maximo: 10; mudar(v) => { Sessao.ed-tamanho(v, Sessao.ed.esquerda, Sessao.ed.direita); } }
+                }
+                Rectangle { height: 8px; }
+                HorizontalLayout {
+                    Text { text: "Lado esquerdo"; color: Theme.fg; font-size: Theme.fs-body; vertical-alignment: center; horizontal-stretch: 1; }
+                    Passo { valor: Sessao.ed.esquerda; minimo: Sessao.ed.direita == 0 ? 1 : 0; maximo: 5; mudar(v) => { Sessao.ed-tamanho(Sessao.ed.fileiras, v, Sessao.ed.direita); } }
+                }
+                Rectangle { height: 8px; }
+                HorizontalLayout {
+                    Text { text: "Lado direito"; color: Theme.fg; font-size: Theme.fs-body; vertical-alignment: center; horizontal-stretch: 1; }
+                    Passo { valor: Sessao.ed.direita; minimo: Sessao.ed.esquerda == 0 ? 1 : 0; maximo: 5; mudar(v) => { Sessao.ed-tamanho(Sessao.ed.fileiras, Sessao.ed.esquerda, v); } }
+                }
+                Rectangle { vertical-stretch: 1; min-height: 16px; }
+                // Excluir pede um segundo clique: não dá para desfazer.
+                if Sessao.ed-pode-excluir: ItemTrilho {
+                    text: root.confirmar-exclusao ? "Clique de novo para excluir" : "Excluir laboratório";
+                    icon: Icons.trash2;
+                    clicked => {
+                        if root.confirmar-exclusao { root.confirmar-exclusao = false; Sessao.ed-excluir(); } else { root.confirmar-exclusao = true; }
+                    }
+                }
+                if Sessao.ed.nome != "": VerticalLayout {
+                    padding-top: 10px;
+                    Button { text: Sessao.ed-novo ? "Criar laboratório" : "Salvar"; kind: "primary"; icon: Icons.check; has-icon: true; clicked => { Sessao.ed-salvar(); } }
+                }
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            padding: 14px;
+            padding-left: 26px;
+            padding-right: 10px;
+            spacing: 18px;
+            CabecalhoConteudo {
+                titulo: Sessao.ed.nome == "" ? "Planta" : Sessao.ed.nome;
+                subtitulo: Sessao.ed.resumo + " · clique num lugar para tirar ou pôr a máquina";
+                fechar => { Sessao.fechar-modal(); }
+            }
+            MapaEditor {
+                vertical-stretch: 1;
+                lab: Sessao.ed;
+                alternar(i) => { Sessao.ed-alternar(i); }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- outra turma (13)
+
+/// Um diário do SUAP na lista: a sigla em destaque, como no cartão da turma.
+component LinhaDiario inherits Rectangle {
+    in property <TurmaData> d;
+    callback clicked;
+    height: 64px;
+    border-radius: Theme.r-card;
+    background: ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
+    animate background { duration: Theme.t-fast; easing: ease-out; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    Foco { raio: root.border-radius; ativar => { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 14px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 52px;
+                height: 40px;
+                border-radius: Theme.r-sm + 2px;
+                background: Theme.dark ? #2a2b30 : #eceef1;
+                Text { text: root.d.sigla; color: Theme.fg; font-size: Theme.fs-small; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text { text: root.d.disciplina; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; overflow: elide; }
+            Text { text: root.d.horario + " · " + root.d.alunos + " alunos · " + root.d.codigo; color: Theme.fg-3; font-size: Theme.fs-small; overflow: elide; }
+        }
+        VerticalLayout { alignment: center; Icon { source: Icons.chevron-right; width: 16px; height: 16px; tint: Theme.fg-3; } }
+    }
+}
+
+export component ModalOutraTurma inherits Modal {
+    open: Sessao.modal == 13;
+    instant: Sessao.via-teclado;
+    card-width: 900px;
+    card-height: 620px;
+    cabecalho: false;
+    close => { Sessao.fechar-modal(); }
+
+    private property <bool> manual: Sessao.outra-aba == 1 || Sessao.modo-manual;
+
+    HorizontalLayout {
+        padding: 8px;
+        spacing: 0;
+        vertical-stretch: 1;
+        Trilho {
+            VerticalLayout {
+                padding: 22px;
+                padding-top: 24px;
+                padding-bottom: 14px;
+                spacing: 0;
+                TituloTrilho { titulo: "Outra turma"; }
+                Rectangle { height: 18px; }
+                Rectangle { height: 1px; background: Theme.divisor; }
+                Rectangle { height: 14px; }
+                ItemTrilho {
+                    text: "Diários do SUAP";
+                    icon: Icons.graduation-cap;
+                    contagem: Sessao.modo-manual ? "sem conexão" : "";
+                    enabled: !Sessao.modo-manual;
+                    ativo: !root.manual;
+                    clicked => { Sessao.outra-aba = 0; }
+                }
+                ItemTrilho { text: "Criar à mão"; icon: Icons.pen; ativo: root.manual; clicked => { Sessao.outra-aba = 1; } }
+                Rectangle { vertical-stretch: 1; min-height: 16px; }
+                if root.manual: Nota { text: "A turma fica só neste computador e não vai para o SUAP."; }
+                if root.manual && Sessao.manual-sigla != "": VerticalLayout {
+                    padding-top: 14px;
+                    Button { text: "Preparar avaliação"; kind: "primary"; icon: Icons.arrow-right; has-icon: true; clicked => { Sessao.criar-turma-manual(); } }
+                }
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            padding: 14px;
+            padding-left: 26px;
+            padding-right: 10px;
+            spacing: 16px;
+
+            if !root.manual: CabecalhoConteudo {
+                titulo: "Seus diários no SUAP";
+                subtitulo: "Escolha uma para preparar a avaliação.";
+                fechar => { Sessao.fechar-modal(); }
+            }
+            if !root.manual: HorizontalLayout {
+                padding-right: 12px;
+                CampoBusca {
+                    placeholder: "Buscar por disciplina, sigla ou código";
+                    atalho: ["Ctrl", "F"];
+                    property <int> pedido: Sessao.pedir-busca;
+                    changed pedido => { if Sessao.modal == 13 { self.focus(); } }
+                    init => { if Sessao.modal == 13 { self.focus(); } }
+                    text <=> Sessao.outra-busca;
+                    edited(t) => { Sessao.outra-buscar(t); }
+                }
+            }
+            if !root.manual && Sessao.outras.length > 0: lo := Rolagem {
+                vertical-stretch: 1;
+                content-height: Sessao.outras.length * 66px;
+                for t[i] in Sessao.outras: LinhaDiario {
+                    x: 0;
+                    y: i * 66px;
+                    width: lo.width - 12px;
+                    d: t;
+                    clicked => { Sessao.outra-escolher(i); }
+                }
+            }
+            if !root.manual && Sessao.outras.length == 0: Vazio {
+                vertical-stretch: 1;
+                icon: Icons.search;
+                titulo: "Nenhum diário encontrado";
+                texto: "Se a turma ainda não está no SUAP, crie à mão.";
+            }
+
+            if root.manual: CabecalhoConteudo {
+                titulo: "Criar turma à mão";
+                subtitulo: "Só a sigla é obrigatória. Sem lista, cada aluno se identifica ao entrar.";
+                fechar => { Sessao.fechar-modal(); }
+            }
+            if root.manual: VerticalLayout {
+                vertical-stretch: 1;
+                padding-right: 12px;
+                spacing: 0;
+                HorizontalLayout {
+                    spacing: 12px;
+                    VerticalLayout {
+                        width: 150px;
+                        spacing: 6px;
+                        Rotulo { text: "Sigla"; }
+                        TextField {
+                            placeholder: "Ex.: POO";
+                            text <=> Sessao.manual-sigla;
+                            property <int> pedido: Sessao.pedir-novo;
+                            changed pedido => { if Sessao.modal == 13 { self.focus(); } }
+                        }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 6px;
+                        Rotulo { text: "Disciplina"; }
+                        TextField { placeholder: "Ex.: Programação Orientada a Objetos"; text <=> Sessao.manual-disciplina; }
+                    }
+                }
+                Rectangle { height: 14px; }
+                Rotulo { text: "Curso (opcional)"; }
+                Rectangle { height: 6px; }
+                TextField { placeholder: "Ex.: Tecnologia em Análise e Desenvolvimento de Sistemas"; text <=> Sessao.manual-curso; }
+                Rectangle { height: 14px; }
+                HorizontalLayout {
+                    Rotulo { text: "Lista de alunos (opcional)"; vertical-alignment: center; }
+                    Text {
+                        text: Sessao.manual-reconhecidos == 0 ? "" : Sessao.manual-reconhecidos == 1 ? " · 1 aluno reconhecido" : " · " + Sessao.manual-reconhecidos + " alunos reconhecidos";
+                        color: Theme.fg-3;
+                        font-size: Theme.fs-caption;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    Button {
+                        text: "Importar planilha";
+                        kind: "ghost";
+                        compact: true;
+                        icon: Icons.importar;
+                        has-icon: true;
+                        clicked => { Sessao.importar("alunos"); }
+                    }
+                }
+                Rectangle { height: 6px; }
+                Rectangle {
+                    vertical-stretch: 1;
+                    min-height: 120px;
+                    border-radius: Theme.r-control;
+                    background: Theme.surface-3;
+                    border-width: lista.has-focus ? 1.5px : 0;
+                    border-color: Theme.accent;
+                    Text {
+                        x: 12px;
+                        y: 10px;
+                        width: parent.width - 24px;
+                        visible: Sessao.manual-lista == "";
+                        text: "Cole aqui, uma linha por aluno: matrícula e nome.\n20251094000123  Ana Beatriz Lima\n20251094000456  João Pedro Fernandes";
+                        color: Theme.fg-3;
+                        font-size: Theme.fs-body;
+                        wrap: word-wrap;
+                    }
+                    lista := TextInput {
+                        x: 12px;
+                        y: 10px;
+                        width: parent.width - 24px;
+                        height: parent.height - 20px;
+                        single-line: false;
+                        wrap: word-wrap;
+                        color: Theme.fg;
+                        font-size: Theme.fs-body;
+                        selection-background-color: Theme.accent;
+                        selection-foreground-color: Theme.fg-on-accent;
+                        text <=> Sessao.manual-lista;
+                        edited => { Sessao.manual-lista-editada(self.text); }
+                    }
+                }
+                if Sessao.manual-reconhecidos == 0: HorizontalLayout {
+                    padding-top: 12px;
+                    spacing: 12px;
+                    Text { text: "Alunos esperados"; color: Theme.fg; font-size: Theme.fs-body; vertical-alignment: center; horizontal-stretch: 1; }
+                    Passo { valor: Sessao.manual-esperados; minimo: 1; maximo: 80; mudar(v) => { Sessao.manual-esperados = v; } }
+                }
+            }
+        }
+    }
+}

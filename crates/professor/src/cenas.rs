@@ -1,10 +1,11 @@
 //! Cenas para capturas de tela: `ATALAIA_CENA=<nome>` abre o app direto em um estado.
-//! Nomes: entrar, entrar-aguardando, entrar-erro, boas-vindas, sem-turmas, historico, vazio, iniciar,
+//! Nomes: entrar, entrar-aguardando, entrar-erro, boas-vindas, sem-turmas, historico, vazio,
 //! painel, chamado, entregas, resumo, sem-conexao, janelas, selecao, detalhes, detalhes-processos,
 //! detalhes-tela, detalhes-captura, sites, programas, transmitir, mensagem, bloquear, relatorio, demo, toasts,
 //! encerrada, configuracoes, configuracoes-avaliacao, configuracoes-monitoramento, configuracoes-busca,
 //! configuracoes-vazia, menu-avaliacao, menu-alunos, menu-ajuda,
-//! atividade-alertas.
+//! atividade-alertas, entrar-manual, modo-manual, outra-turma, outra-turma-manual, preparar,
+//! preparar-lab, preparar-lugares, preparar-regras, lab-editor, lab-novo, faltando, grade-busca.
 //! Pior caso (nomes longos, 42 máquinas em alerta, 500+ eventos): estresse,
 //! estresse-detalhes, estresse-relatorio, estresse-toasts, estresse-selecao.
 
@@ -74,6 +75,7 @@ fn montar_estresse(ui: &App, e: &mut Estado, cena: &str) {
     let turma = turma_estresse(&e.turmas[0]);
     e.turmas.push(turma);
     e.abrir_turma(ui, e.turmas.len() - 1);
+    ui.global::<Sessao>().set_tela(1);
     let mut novos = Vec::new();
     if let Some(sala) = &mut e.sala {
         for m in &mut sala.maquinas {
@@ -138,24 +140,82 @@ pub fn montar(ui: &App, e: &mut Estado, cena: &str) {
             s.set_tela(0);
             return e.abrir_modal(ui, 12);
         }
+        "entrar-manual" => {
+            s.set_login_manual(true);
+            return s.set_login_nome("Ricardo Andrade".into());
+        }
+        "modo-manual" => return e.entrar_sem_suap(ui, "Ricardo Andrade"),
+        "outra-turma" => {
+            s.set_tela(0);
+            return e.abrir_modal(ui, 13);
+        }
+        "outra-turma-manual" => {
+            s.set_tela(0);
+            e.abrir_modal(ui, 13);
+            s.set_outra_aba(1);
+            s.set_manual_sigla("POO".into());
+            s.set_manual_disciplina("Programação Orientada a Objetos · segunda chamada".into());
+            let lista = "20251094000123  Ana Beatriz Lima\n20251094000456  João Pedro Fernandes\n20251094000789  Maria Eduarda Souza";
+            s.set_manual_lista(lista.into());
+            return s.set_manual_reconhecidos(atalaia_core::suap::ler_lista(lista, "").len() as i32);
+        }
         _ => {}
+    }
+    if cena.starts_with("preparar") || cena.starts_with("lab-") {
+        e.abrir_turma(ui, 0);
+        s.set_prep_titulo("Prova 2 · Herança e polimorfismo".into());
+        if let Some(sala) = &mut e.sala {
+            sala.titulo = "Prova 2 · Herança e polimorfismo".into();
+        }
+        match cena {
+            "preparar-lab" => s.set_prep_secao(1),
+            "preparar-lugares" => {
+                s.set_prep_secao(2);
+                if let Some(sala) = &mut e.sala {
+                    sala.distribuir(atalaia_core::Distribuicao::Espacada);
+                    // Um aluno escolhido para trocar de lugar.
+                    e.v.lugar_aluno = sala.lugares.iter().flatten().nth(3).copied();
+                }
+            }
+            "preparar-regras" => s.set_prep_secao(3),
+            "lab-editor" => {
+                s.set_prep_secao(1);
+                e.editar_lab(ui, 1);
+            }
+            "lab-novo" => {
+                s.set_prep_secao(1);
+                e.editar_lab(ui, -1);
+            }
+            _ => {}
+        }
+        return;
     }
     if cena.starts_with("estresse") {
         montar_estresse(ui, e, cena);
         return;
     }
     e.abrir_turma(ui, 0);
-    if cena == "vazio" {
+    s.set_tela(1);
+    if cena == "faltando" {
+        // Lugares marcados, a turma ainda chegando: as máquinas guardadas mostram quem falta.
+        if let Some(sala) = &mut e.sala {
+            sala.distribuir(atalaia_core::Distribuicao::Alfabetica);
+            sala.iniciar();
+            avancar(sala, 6);
+        }
+        return s.set_ver_faltando(true);
+    }
+    if cena == "grade-busca" {
+        if let Some(sala) = &mut e.sala {
+            sala.iniciar();
+            avancar(sala, 40);
+        }
+        s.set_busca("ana".into());
+        e.v.busca = "ana".into();
         return;
     }
-    if cena == "iniciar" {
-        // Duas máquinas desligadas, para a checagem ter o que apontar.
-        if let Some(sala) = &mut e.sala {
-            for a in [6, 20] {
-                sala.maquinas[a].online = false;
-            }
-        }
-        return e.pedir_inicio(ui);
+    if cena == "vazio" {
+        return;
     }
 
     let mut novos = Vec::new();
@@ -258,7 +318,10 @@ pub fn montar(ui: &App, e: &mut Estado, cena: &str) {
             if let Some(sala) = &mut e.sala {
                 sala.capturar_tela(destaque);
                 let (tipo, texto) = crate::visao::tela_atual(sala, destaque);
-                e.v.capturas.insert(destaque, (tipo, texto, chrono::Local::now().format("%H:%M:%S").to_string()));
+                // Três capturas, a mais recente primeiro, para a faixa de miniaturas.
+                let agora = chrono::Local::now();
+                let hora = |min: i64| (agora - chrono::Duration::minutes(min)).format("%H:%M:%S").to_string();
+                e.v.capturas.insert(destaque, vec![(tipo, texto, hora(0)), (1, "Terminal".into(), hora(6)), (2, "docs.oracle.com".into(), hora(14))]);
             }
             e.abrir_detalhes(ui, destaque, 2);
         }

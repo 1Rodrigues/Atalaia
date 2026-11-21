@@ -9,8 +9,8 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::janela;
 use crate::{
-    App, DemoData, EventoData, PendenciaData, PresetData, ProcessoData, ProgramaData, ResumoData, SeatData,
-    Sessao, ToastData, TurmaData,
+    App, CapturaData, DemoData, EventoData, FaltaData, LabData, LugarData, PendenciaData, PresetData, ProcessoData,
+    ProgramaData, ResumoData, SeatData, Sessao, ToastData, TurmaData,
 };
 
 pub const MAX_FEED: usize = 80;
@@ -27,6 +27,11 @@ pub struct Modelos {
     pub pendencias: Rc<VecModel<PendenciaData>>,
     pub cronometro: Rc<VecModel<SharedString>>,
     pub toasts: Rc<VecModel<ToastData>>,
+    pub celulas: Rc<VecModel<i32>>,
+    pub faltando: Rc<VecModel<FaltaData>>,
+    pub lugares: Rc<VecModel<LugarData>>,
+    pub sem_lugar: Rc<VecModel<FaltaData>>,
+    pub capturas: Rc<VecModel<CapturaData>>,
 }
 
 impl Modelos {
@@ -41,6 +46,11 @@ impl Modelos {
             pendencias: Rc::default(),
             cronometro: Rc::default(),
             toasts: Rc::default(),
+            celulas: Rc::default(),
+            faltando: Rc::default(),
+            lugares: Rc::default(),
+            sem_lugar: Rc::default(),
+            capturas: Rc::default(),
         };
         let s = ui.global::<Sessao>();
         s.set_assentos(m.assentos.clone().into());
@@ -52,6 +62,11 @@ impl Modelos {
         s.set_resumo_pendencias(m.pendencias.clone().into());
         s.set_cronometro(m.cronometro.clone().into());
         s.set_toasts(m.toasts.clone().into());
+        s.set_celulas(m.celulas.clone().into());
+        s.set_faltando(m.faltando.clone().into());
+        s.set_lugares(m.lugares.clone().into());
+        s.set_sem_lugar(m.sem_lugar.clone().into());
+        s.set_detalhe_capturas(m.capturas.clone().into());
         s.set_demos(ModelRc::new(VecModel::from(
             Demo::TODOS.iter().map(|d| DemoData { rotulo: d.rotulo().into(), icone: icone_demo(*d).into() }).collect::<Vec<_>>(),
         )));
@@ -66,12 +81,18 @@ pub struct Visao {
     pub detalhe: Option<usize>,
     /// Mensagem aberta a partir dos detalhes: vai só para este assento.
     pub msg_unico: Option<usize>,
-    /// Última captura pedida pelo professor, por assento: (tipo, texto, hora).
-    pub capturas: HashMap<usize, (i32, String, String)>,
+    /// Capturas pedidas pelo professor, por assento, da mais recente à mais antiga: (tipo, texto, hora).
+    pub capturas: HashMap<usize, Vec<(i32, String, String)>>,
+    /// Aluno escolhido no mapa de lugares para mudar de máquina.
+    pub lugar_aluno: Option<usize>,
+    /// Busca da janela de programas bloqueados.
+    pub busca_programas: String,
     /// Configurações que mudam o que a interface recebe.
     pub mostrar_janela: bool,
     pub captura_ligada: bool,
     status_ant: Vec<i32>,
+    /// Planta já enviada à interface (só reenvia quando muda).
+    lab_ant: Option<atalaia_core::Laboratorio>,
     pulsos: Vec<i32>,
     sites_ant: Option<Vec<String>>,
 }
@@ -84,9 +105,12 @@ impl Visao {
             detalhe: None,
             msg_unico: None,
             capturas: HashMap::new(),
+            lugar_aluno: None,
+            busca_programas: String::new(),
             mostrar_janela: true,
             captura_ligada: true,
             status_ant: Vec::new(),
+            lab_ant: None,
             pulsos: Vec::new(),
             sites_ant: None,
         }
@@ -243,6 +267,40 @@ fn assento_ui(sala: &Sala, i: usize, v: &Visao, busca: &str) -> SeatData {
         pulso: v.pulsos.get(i).copied().unwrap_or(0),
         ocorrencias: m.ocorrencias as i32,
         chamando: m.chamou_em.is_some(),
+        // Lugar marcado e o aluno ainda não chegou: a máquina mostra quem é esperado ali.
+        reservado: match (aluno, sala.lugares_marcados, sala.lugares.get(i).copied().flatten()) {
+            (None, true, Some(esperado)) if m.online && sala.fase != FaseSessao::Encerrada => {
+                sala.turma.alunos[esperado].nome_curto().into()
+            }
+            _ => SharedString::new(),
+        },
+    }
+}
+
+/// Aluno para as listas de quem falta e de quem está sem lugar.
+fn falta_ui(sala: &Sala, aluno: usize, lugar: Option<usize>) -> FaltaData {
+    let a = &sala.turma.alunos[aluno];
+    FaltaData {
+        aluno: aluno as i32,
+        nome: a.nome.as_str().into(),
+        iniciais: a.iniciais().into(),
+        matricula: a.matricula.as_str().into(),
+        pc: lugar.map(|l| sala.assentos[l].pc.rsplit('-').next().unwrap_or(&sala.assentos[l].pc).to_string()).unwrap_or_default().into(),
+    }
+}
+
+/// Um laboratório para a lista da preparação e para o editor.
+pub fn lab_ui(l: &atalaia_core::Laboratorio) -> LabData {
+    LabData {
+        id: l.id as i32,
+        nome: l.nome.as_str().into(),
+        prefixo: l.prefixo.as_str().into(),
+        resumo: l.resumo().into(),
+        fileiras: l.fileiras as i32,
+        esquerda: l.esquerda as i32,
+        direita: l.direita as i32,
+        maquinas: l.maquinas() as i32,
+        celulas: ModelRc::new(VecModel::from(l.celulas().iter().map(|&c| (c >= 0) as i32).collect::<Vec<_>>())),
     }
 }
 
@@ -333,6 +391,48 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
     s.set_entregas(sala.entregas() as i32);
     s.set_chamados(sala.chamados().len() as i32);
 
+    // ---- planta do laboratório, lugares e quem falta
+    if s.get_lab_fileiras() != sala.lab.fileiras as i32 || s.get_lab_esquerda() != sala.lab.esquerda as i32
+        || s.get_lab_direita() != sala.lab.direita as i32 || m.celulas.row_count() != sala.lab.fileiras as usize * sala.lab.colunas() as usize
+        || v.lab_ant.as_ref() != Some(&sala.lab)
+    {
+        sincronizar(&m.celulas, sala.lab.celulas());
+        s.set_lab_fileiras(sala.lab.fileiras as i32);
+        s.set_lab_esquerda(sala.lab.esquerda as i32);
+        s.set_lab_direita(sala.lab.direita as i32);
+        v.lab_ant = Some(sala.lab.clone());
+    }
+    let faltando: Vec<FaltaData> = sala.faltando().into_iter().map(|(a, l)| falta_ui(sala, a, l)).collect();
+    sincronizar(&m.faltando, faltando);
+    s.set_lugares_marcados(sala.lugares_marcados);
+    if sala.fase == FaseSessao::Preparando {
+        if v.lugar_aluno.is_some_and(|a| a >= sala.turma.alunos.len()) {
+            v.lugar_aluno = None;
+        }
+        let lugares: Vec<LugarData> = (0..sala.assentos.len())
+            .map(|i| {
+                let esperado = sala.lugares[i];
+                LugarData {
+                    pc: sala.assentos[i].pc.rsplit('-').next().unwrap_or(&sala.assentos[i].pc).into(),
+                    nome: esperado.map(|a| sala.turma.alunos[a].nome_curto()).unwrap_or_default().into(),
+                    iniciais: esperado.map(|a| sala.turma.alunos[a].iniciais()).unwrap_or_default().into(),
+                    ligada: sala.maquinas[i].online,
+                    escolhido: esperado.is_some() && esperado == v.lugar_aluno,
+                }
+            })
+            .collect();
+        sincronizar(&m.lugares, lugares);
+        let mut sem: Vec<usize> = (0..sala.turma.alunos.len()).filter(|&a| sala.lugar_de(a).is_none()).collect();
+        sem.sort_by_key(|&a| atalaia_core::chave_ordem(&sala.turma.alunos[a].nome));
+        s.set_com_lugar((sala.turma.alunos.len() - sem.len()) as i32);
+        sincronizar(&m.sem_lugar, sem.into_iter().map(|a| falta_ui(sala, a, None)).collect());
+        s.set_lugar_aluno(v.lugar_aluno.map(|a| a as i32).unwrap_or(-1));
+        s.set_lugar_aluno_sentado(v.lugar_aluno.is_some_and(|a| sala.lugar_de(a).is_some()));
+        s.set_prep_duracao(sala.duracao_min as i32);
+        let fim = chrono::Local::now() + chrono::Duration::minutes(sala.duracao_min as i64);
+        s.set_prep_fim(format!("Se começar agora, termina às {}", fim.format("%H:%M")).into());
+    }
+
     // ---- grade (um pulso a cada vez que o status piora para alerta/crítico)
     let n = sala.maquinas.len();
     v.status_ant.resize(n, 0);
@@ -381,7 +481,8 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
         let maq = &sala.maquinas[a];
         let assento = &sala.assentos[a];
         s.set_detalhe(assento_ui(sala, a, v, ""));
-        match v.capturas.get(&a) {
+        let capturas = v.capturas.get(&a).cloned().unwrap_or_default();
+        match capturas.first() {
             Some((tipo, texto, hora)) => {
                 s.set_detalhe_captura(true);
                 s.set_detalhe_captura_tela(*tipo);
@@ -390,6 +491,16 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
             }
             None => s.set_detalhe_captura(false),
         }
+        if s.get_detalhe_captura_sel() >= capturas.len() as i32 {
+            s.set_detalhe_captura_sel(0);
+        }
+        sincronizar(
+            &m.capturas,
+            capturas
+                .iter()
+                .map(|(tipo, texto, hora)| CapturaData { tela: *tipo, texto: texto.as_str().into(), hora: hora.as_str().into() })
+                .collect(),
+        );
         s.set_captura_permitida(v.captura_ligada && matches!(sala.fase, FaseSessao::EmAndamento | FaseSessao::Pausada));
         let entrada = match maq.entrou_em {
             // O atraso já aparece no estado, ao lado do ponto.
@@ -440,13 +551,16 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
         s.set_presets(ModelRc::new(VecModel::from(presets)));
     }
 
-    // ---- programas
+    // ---- programas (filtrados pela busca; os de fábrica só desligam, os acrescentados saem)
     let mut anterior = "";
+    let busca = normalizar(v.busca_programas.trim());
+    let fabrica: Vec<String> = suap::programas_bloqueados_padrao().into_iter().map(|p| p.executavel.to_lowercase()).collect();
     sincronizar(
         &m.programas,
         sala.programas
             .iter()
             .enumerate()
+            .filter(|(_, p)| busca.is_empty() || normalizar(&format!("{} {} {}", p.nome, p.executavel, p.categoria)).contains(&busca))
             .map(|(i, p)| {
                 let cabecalho = if p.categoria != anterior { p.categoria.clone() } else { String::new() };
                 anterior = &p.categoria;
@@ -456,12 +570,14 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
                     nome: p.nome.as_str().into(),
                     executavel: p.executavel.as_str().into(),
                     ativo: p.ativo,
+                    removivel: !fabrica.contains(&p.executavel.to_lowercase()),
                 }
             })
             .collect(),
     );
     s.set_bloqueio_ativo(sala.bloqueio_ativo);
     s.set_programas_ativos(sala.programas.iter().filter(|p| p.ativo).count() as i32);
+    s.set_programas_total(sala.programas.len() as i32);
 
     // ---- transmissão
     s.set_transmitindo(sala.transmissao.is_some());

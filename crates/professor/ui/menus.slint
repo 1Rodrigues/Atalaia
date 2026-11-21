@@ -154,7 +154,7 @@ export component BarraMenus inherits HorizontalLayout {
             indice: 0;
             itens: [
                 {
-                    texto: Sessao.fase == 0 ? (Sessao.iniciar-com-checagem ? "Iniciar avaliação…" : "Iniciar avaliação")
+                    texto: Sessao.fase == 0 ? "Iniciar avaliação"
                         : Sessao.fase == 1 ? "Pausar avaliação" : Sessao.fase == 2 ? "Retomar avaliação" : "Resumo da avaliação…",
                     ativo: true,
                 },

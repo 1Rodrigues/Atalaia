@@ -1,9 +1,9 @@
-// O ciclo da avaliação fora do monitoramento: checagem antes de iniciar, resumo ao encerrar
-// e as avaliações anteriores. Os três seguem o mesmo desenho dos detalhes do aluno: trilho
+// O ciclo da avaliação fora do monitoramento: resumo ao encerrar
+// e as avaliações anteriores. Os dois seguem o mesmo desenho dos detalhes do aluno: trilho
 // tonal à esquerda (o que é, os números e as ações) e a lista à direita.
 
 import { Theme, Severity, Icons, Icon, IconButton, Button, StatusDot, Avatar, Modal, Foco } from "components.slint";
-import { Sessao, ChecagemData, PendenciaData, RegistroData } from "estado.slint";
+import { Sessao, PendenciaData, RegistroData } from "estado.slint";
 import { Rotulo, Rolagem, IconeCaixa, Trilho, TituloTrilho, Campo, ItemTrilho, Vazio, Coluna } from "pecas.slint";
 import { Nota, CabecalhoConteudo } from "modais.slint";
 
@@ -18,106 +18,6 @@ component Estado inherits HorizontalLayout {
 }
 
 // ---------------------------------------------------------------- iniciar (checagem)
-
-component LinhaChecagem inherits Rectangle {
-    in property <ChecagemData> d;
-    min-height: lay.preferred-height;
-    border-radius: Theme.r-card;
-    background: ta.has-hover ? Theme.hover : transparent;
-    animate background { duration: Theme.t-fast; easing: ease-out; }
-    ta := TouchArea { }
-    lay := HorizontalLayout {
-        padding: 12px;
-        spacing: 14px;
-        VerticalLayout {
-            alignment: center;
-            IconeCaixa { icon: Icons.by-name(root.d.icone); size: 36px; fill: Theme.dark ? #2a2b30 : #eceef1; }
-        }
-        VerticalLayout {
-            alignment: center;
-            spacing: 2px;
-            horizontal-stretch: 1;
-            HorizontalLayout {
-                spacing: 10px;
-                Text { text: root.d.titulo; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; overflow: elide; horizontal-stretch: 0; }
-                if root.d.estado == 1: Estado { text: "Atenção"; tint: Theme.warn; }
-                Rectangle { horizontal-stretch: 1; }
-            }
-            Text { text: root.d.detalhe; color: Theme.fg-2; font-size: Theme.fs-small; wrap: word-wrap; }
-        }
-        if root.d.acao != "": VerticalLayout {
-            alignment: center;
-            Button { text: root.d.acao; compact: true; clicked => { Sessao.checagem-acao(root.d.id); } }
-        }
-    }
-}
-
-export component ModalIniciar inherits Modal {
-    open: Sessao.modal == 10;
-    instant: Sessao.via-teclado;
-    card-width: 880px;
-    card-height: 560px;
-    cabecalho: false;
-    close => { Sessao.fechar-modal(); }
-
-    HorizontalLayout {
-        padding: 8px;
-        vertical-stretch: 1;
-
-        Trilho {
-            VerticalLayout {
-                padding: 22px;
-                padding-top: 24px;
-                padding-bottom: 14px;
-                spacing: 0;
-                TituloTrilho { titulo: "Iniciar avaliação"; subtitulo: Sessao.turma.disciplina; }
-                Rectangle { height: 26px; }
-                VerticalLayout {
-                    spacing: 14px;
-                    Campo { rotulo: "Turma"; valor: Sessao.turma.sigla + " · " + Sessao.turma.codigo; }
-                    Campo { rotulo: "Laboratório"; valor: Sessao.turma.laboratorio; }
-                    Campo { rotulo: "Horário"; valor: Sessao.turma.horario; }
-                    Campo { rotulo: "Alunos matriculados"; valor: Sessao.total-alunos; }
-                }
-                Rectangle { vertical-stretch: 1; min-height: 16px; }
-                Button {
-                    text: "Iniciar avaliação";
-                    kind: "primary";
-                    icon: Icons.play;
-                    has-icon: true;
-                    clicked => { Sessao.confirmar-inicio(); }
-                }
-            }
-        }
-
-        VerticalLayout {
-            horizontal-stretch: 1;
-            padding: 14px;
-            padding-left: 22px;
-            padding-right: 10px;
-            spacing: 12px;
-            CabecalhoConteudo {
-                titulo: "Antes de começar";
-                subtitulo: Sessao.checagens-atencao == 0 ? "Tudo pronto. Confira o que vai valer durante a avaliação."
-                    : Sessao.checagens-atencao == 1 ? "1 item pede atenção. Dá para corrigir agora ou iniciar mesmo assim."
-                    : Sessao.checagens-atencao + " itens pedem atenção. Dá para corrigir agora ou iniciar mesmo assim.";
-                fechar => { Sessao.fechar-modal(); }
-            }
-            VerticalLayout {
-                vertical-stretch: 1;
-                alignment: start;
-                spacing: 2px;
-                for c in Sessao.checagens: LinhaChecagem { d: c; }
-            }
-            HorizontalLayout {
-                padding-left: 12px;
-                Nota { text: "Os alunos veem o aviso de monitoramento ao entrar com a matrícula."; icon: Icons.shield-check; }
-            }
-        }
-    }
-}
-
-// ---------------------------------------------------------------- resumo ao encerrar
 
 component LinhaPendencia inherits Rectangle {
     in property <PendenciaData> d;

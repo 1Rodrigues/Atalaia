@@ -3,10 +3,13 @@
 
 pub mod exportar;
 pub mod historico;
+pub mod importar;
+pub mod lab;
 pub mod model;
 pub mod relatorio;
 pub mod sala;
 pub mod suap;
 
 pub use model::*;
-pub use sala::{Demo, Detectar, Sala};
+pub use lab::Laboratorio;
+pub use sala::{Demo, Detectar, Distribuicao, Sala};

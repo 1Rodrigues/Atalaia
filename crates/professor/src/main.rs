@@ -16,8 +16,8 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use atalaia_core::historico::{self, Registro};
-use atalaia_core::{exportar, relatorio};
-use atalaia_core::{Demo, FaseSessao, ModoTransmissao, Sala, Severidade, TipoEvento, Turma, suap};
+use atalaia_core::{exportar, importar, relatorio};
+use atalaia_core::{Demo, Distribuicao, FaseSessao, Laboratorio, ModoTransmissao, Sala, Severidade, TipoEvento, Turma, lab, suap};
 use chrono::{Datelike, Local, Timelike};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
@@ -83,6 +83,15 @@ pub struct Estado {
     espera_suap: Option<u8>,
     /// Queda de conexão simulada: (segundos sem conexão, segundos até voltar, eventos guardados).
     queda: Option<(u32, u32, Vec<u64>)>,
+    /// Laboratórios cadastrados (gravados em `laboratorios.txt`, fora das cenas).
+    labs: Vec<Laboratorio>,
+    labs_arquivo: Option<std::path::PathBuf>,
+    /// Laboratório aberto no editor: a posição em `labs` (None = novo) e o rascunho.
+    editando: Option<(Option<usize>, Laboratorio)>,
+    /// Diários de outros dias mostrados na janela "Outra turma" (já filtrados pela busca).
+    outras: Vec<Turma>,
+    /// Entrou sem o SUAP: sem turmas do dia, só turmas criadas à mão.
+    modo_manual: bool,
 }
 
 impl Estado {
@@ -356,7 +365,6 @@ impl Estado {
             self.historico_ui(ui);
         }
         let s = ui.global::<Sessao>();
-        s.set_iniciar_com_checagem(self.prefs.liga("revisar_inicio"));
         match &self.queda {
             // Sem conexão, o painel fica parado no último estado recebido.
             Some((seg, _, _)) => {
@@ -371,9 +379,6 @@ impl Estado {
                     atualizar(ui, sala, &mut self.v, &self.m);
                 }
             }
-        }
-        if s.get_modal() == 10 {
-            self.checagens(ui);
         }
     }
 
@@ -416,100 +421,9 @@ impl Estado {
         s.set_historico_retencao(format!("Apagadas depois de {}.", ["30 dias", "90 dias", "1 ano"][self.prefs.get("retencao").clamp(0, 2) as usize]).into());
     }
 
-    /// O que conferir antes de iniciar: máquinas, listas, detecções e captura.
-    fn checagens(&self, ui: &App) {
-        let Some(sala) = &self.sala else { return };
-        let p = &self.prefs;
-        let total = sala.maquinas.len();
-        let desligadas: Vec<&str> = (0..total)
-            .filter(|&i| !sala.maquinas[i].online)
-            .map(|i| sala.assentos[i].pc.rsplit('-').next().unwrap_or(&sala.assentos[i].pc))
-            .collect();
-        let matriculados = sala.turma.alunos.len();
-        let ligadas = total - desligadas.len();
-        let ativos = sala.programas.iter().filter(|x| x.ativo).count();
-        let deteccoes: Vec<&str> = [("usb", "pendrives"), ("vm", "máquinas virtuais"), ("ide", "extensões de IA"), ("colagem", "texto colado")]
-            .into_iter()
-            .filter(|(id, _)| p.liga(id))
-            .map(|(_, nome)| nome)
-            .collect();
-        let item = |id: &str, icone: &str, titulo: String, detalhe: String, estado: i32, acao: &str| ChecagemData {
-            id: id.into(),
-            icone: icone.into(),
-            titulo: titulo.into(),
-            detalhe: detalhe.into(),
-            estado,
-            acao: acao.into(),
-        };
-        let mut v = vec![
-            if desligadas.is_empty() {
-                item("maquinas", "monitor", format!("{total} máquinas prontas"), "Todas ligadas, com o agente respondendo.".into(), 0, "")
-            } else {
-                item(
-                    "maquinas",
-                    "monitor",
-                    format!("{ligadas} de {total} máquinas prontas"),
-                    format!("Desligadas: {}.{}", desligadas.join(", "), if ligadas < matriculados { " Faltam máquinas para todos os matriculados." } else { "" }),
-                    1,
-                    "",
-                )
-            },
-            item(
-                "sites",
-                "globe",
-                format!("{} sites permitidos", sala.sites_permitidos.len()),
-                sala.sites_permitidos.iter().take(3).cloned().collect::<Vec<_>>().join(", ") + if sala.sites_permitidos.len() > 3 { "…" } else { "" },
-                if sala.sites_permitidos.is_empty() { 1 } else { 0 },
-                "Editar",
-            ),
-            item(
-                "programas",
-                "ban",
-                format!("{ativos} programas bloqueados"),
-                if sala.bloqueio_ativo { "Fechados assim que abrem.".into() } else { "Bloqueio desligado: as tentativas só ficam registradas.".to_string() },
-                if sala.bloqueio_ativo { 0 } else { 1 },
-                "Editar",
-            ),
-        ];
-        v.push(if deteccoes.is_empty() {
-            item("deteccoes", "scan-eye", "Nenhuma detecção extra".into(), "Só sites, programas e conexão serão observados.".into(), 1, "Configurar")
-        } else {
-            let mut t = deteccoes.join(", ");
-            if let Some(c) = t.get(0..1) {
-                t = c.to_uppercase() + &t[1..];
-            }
-            item("deteccoes", "scan-eye", "Detecções ligadas".into(), format!("{t}."), 0, "Configurar")
-        });
-        v.push(item(
-            "captura",
-            "camera",
-            if p.liga("captura") { "Captura de tela sob demanda".into() } else { "Captura de tela desligada".into() },
-            if p.liga("captura") { "Só quando você pedir, nos detalhes do aluno.".into() } else { "O painel mostra no máximo o título da janela.".into() },
-            2,
-            "",
-        ));
-        v.push(item(
-            "tempo",
-            "timer",
-            format!("{} minutos", sala.duracao_min),
-            if p.get("ao_acabar") == 1 { "A avaliação encerra sozinha quando o tempo acabar.".into() } else { "Quando o tempo acabar, o painel avisa e você encerra.".into() },
-            2,
-            "",
-        ));
-        let atencao = v.iter().filter(|c| c.estado == 1).count();
-        let s = ui.global::<Sessao>();
-        s.set_checagens(ModelRc::new(VecModel::from(v)));
-        s.set_checagens_atencao(atencao as i32);
-    }
-
-    /// "Iniciar": abre a checagem ou, se ela estiver desligada, inicia direto.
+    /// "Iniciar": tudo já foi decidido na preparação, então começa direto.
     fn pedir_inicio(&mut self, ui: &App) {
-        if self.sala.as_ref().is_none_or(|s| s.fase != FaseSessao::Preparando) {
-            return;
-        }
-        if self.prefs.liga("revisar_inicio") {
-            self.abrir_modal(ui, 10);
-        } else {
+        if self.sala.as_ref().is_some_and(|s| s.fase == FaseSessao::Preparando) {
             self.iniciar_avaliacao(ui);
         }
     }
@@ -561,6 +475,16 @@ impl Estado {
         let s = ui.global::<Sessao>();
         s.set_modal(0);
         s.set_login_fase(0);
+        s.set_login_manual(false);
+        // Quem entrou sem o SUAP volta à entrada normal: a próxima pessoa usa o SUAP.
+        if self.modo_manual {
+            self.modo_manual = false;
+            self.turmas = suap::turmas_de_hoje();
+            s.set_turmas(ModelRc::new(VecModel::from(self.turmas.iter().map(turma_ui).collect::<Vec<_>>())));
+            let primeiro = suap::PROFESSOR.split_whitespace().next().unwrap_or(suap::PROFESSOR);
+            s.set_professor(format!("Prof. {primeiro}").into());
+            s.set_modo_manual(false);
+        }
         s.set_tela(2);
     }
 
@@ -574,18 +498,271 @@ impl Estado {
     }
 
     pub fn abrir_turma(&mut self, ui: &App, indice: usize) {
-        let Some(turma) = self.turmas.get(indice) else { return };
-        self.sala = Some(Sala::nova(turma.clone()));
+        let Some(turma) = self.turmas.get(indice).cloned() else { return };
+        self.preparar(ui, turma);
+    }
+
+    /// Turma escolhida (de hoje, outro diário do SUAP ou criada à mão): monta a sala no
+    /// laboratório dela e abre a preparação. O painel só abre depois.
+    pub fn preparar(&mut self, ui: &App, turma: Turma) {
+        let lab = self
+            .labs
+            .iter()
+            .find(|l| l.nome == turma.laboratorio)
+            .or(self.labs.first())
+            .cloned()
+            .unwrap_or_else(|| lab::padrao().remove(0));
+        let mut sala = Sala::nova_em(turma, lab);
+        sala.bloqueio_ativo = self.prefs.liga("bloqueio");
+        let titulo = sala.titulo.clone();
+        self.sala = Some(sala);
         self.v = Visao::nova();
-        if let Some(sala) = &mut self.sala {
-            sala.bloqueio_ativo = self.prefs.liga("bloqueio");
-        }
+        self.retorno = None;
         self.aplicar_prefs(ui);
+        self.labs_ui(ui);
         let s = ui.global::<Sessao>();
+        s.set_prep_titulo(titulo.into());
+        s.set_prep_secao(0);
         s.set_busca("".into());
+        s.set_ver_faltando(false);
         s.set_filtro_feed(self.prefs.get("filtro"));
         s.set_modal(0);
-        s.set_tela(1);
+        s.set_tela(3);
+    }
+
+    /// Lista de laboratórios e qual é o da sala.
+    fn labs_ui(&self, ui: &App) {
+        let s = ui.global::<Sessao>();
+        s.set_labs(ModelRc::new(VecModel::from(self.labs.iter().map(visao::lab_ui).collect::<Vec<_>>())));
+        let atual = self.sala.as_ref().and_then(|sala| self.labs.iter().position(|l| l.id == sala.lab.id)).unwrap_or(0);
+        s.set_lab_atual(atual as i32);
+    }
+
+    fn gravar_labs(&self) {
+        if let Some(a) = &self.labs_arquivo {
+            if let Some(pasta) = a.parent() {
+                let _ = std::fs::create_dir_all(pasta);
+            }
+            let _ = std::fs::write(a, lab::escrever(&self.labs));
+        }
+    }
+
+    fn editor_ui(&self, ui: &App) {
+        let Some((pos, rascunho)) = &self.editando else { return };
+        let s = ui.global::<Sessao>();
+        s.set_ed(visao::lab_ui(rascunho));
+        s.set_ed_novo(pos.is_none());
+        s.set_ed_pode_excluir(pos.is_some() && self.labs.len() > 1);
+    }
+
+    /// Acrescenta um programa ou extensão à lista, junto dos da mesma categoria. Falso se já estava.
+    fn adicionar_regra(&mut self, r: atalaia_core::model::RegraPrograma) -> bool {
+        let Some(sala) = &mut self.sala else { return false };
+        if sala.programas.iter().any(|p| p.executavel.eq_ignore_ascii_case(&r.executavel)) {
+            return false;
+        }
+        match sala.programas.iter().rposition(|p| p.categoria == r.categoria) {
+            Some(i) => sala.programas.insert(i + 1, r),
+            None => sala.programas.push(r),
+        }
+        true
+    }
+
+    /// Importa uma lista de um arquivo CSV, TXT ou JSON escolhido pelo professor.
+    fn importar(&mut self, ui: &App, tipo: &str) {
+        let titulo = match tipo {
+            "sites" => "Importar sites permitidos",
+            "programas" => "Importar programas bloqueados",
+            "alunos" => "Importar a lista de alunos",
+            _ => "Importar configurações",
+        };
+        let Some((nome, texto)) = escolher_arquivo(titulo, tipo == "config") else { return };
+        let s = ui.global::<Sessao>();
+        match tipo {
+            "sites" => {
+                let dominios: Vec<String> = importar::dominios(&texto).iter().map(|d| normalizar_dominio(d)).filter(|d| !d.is_empty()).collect();
+                let Some(sala) = &mut self.sala else { return };
+                let mut novos = 0;
+                for d in dominios {
+                    if !sala.sites_permitidos.contains(&d) {
+                        sala.sites_permitidos.push(d);
+                        novos += 1;
+                    }
+                }
+                self.resultado_importacao(novos, "site", "sites", &nome);
+            }
+            "programas" => {
+                let novos = importar::programas(&texto).into_iter().filter(|r| self.adicionar_regra(r.clone())).count();
+                self.resultado_importacao(novos, "programa", "programas", &nome);
+            }
+            "alunos" => {
+                let linhas = importar::alunos(&texto);
+                let n = linhas.lines().count();
+                if n > 0 {
+                    let atual = s.get_manual_lista().to_string();
+                    let junto = if atual.trim().is_empty() { linhas } else { format!("{}\n{linhas}", atual.trim_end()) };
+                    s.set_manual_reconhecidos(suap::ler_lista(&junto, "").len() as i32);
+                    s.set_manual_lista(junto.into());
+                }
+                self.resultado_importacao(n, "aluno", "alunos", &nome);
+            }
+            _ => self.importar_config(ui, &texto, &nome),
+        }
+    }
+
+    fn resultado_importacao(&mut self, n: usize, um: &str, varios: &str, arquivo: &str) {
+        if n == 0 {
+            self.info("info", &format!("Nenhum {um} novo"), &format!("{arquivo} não trouxe nada que já não estivesse na lista"));
+        } else {
+            self.info("importar", &format!("{} importados", plural(n, um, varios)), arquivo);
+        }
+    }
+
+    /// Opções e laboratórios num JSON, para levar a outro computador.
+    fn exportar_config(&mut self) {
+        let prefs: serde_json::Map<String, serde_json::Value> = self.prefs.alteradas().into_iter().map(|(k, v)| (k.to_string(), v.into())).collect();
+        let labs: Vec<serde_json::Value> = self
+            .labs
+            .iter()
+            .map(|l| {
+                serde_json::json!({
+                    "nome": l.nome, "prefixo": l.prefixo, "fileiras": l.fileiras, "esquerda": l.esquerda,
+                    "direita": l.direita, "vazias": l.vazias.iter().map(|(f, c)| [*f, *c]).collect::<Vec<_>>(),
+                })
+            })
+            .collect();
+        let json = serde_json::json!({ "atalaia": 1, "preferencias": prefs, "laboratorios": labs });
+        let Some(caminho) = rfd::FileDialog::new()
+            .set_title("Exportar configurações")
+            .set_file_name("atalaia-configuracoes.json")
+            .add_filter("JSON", &["json"])
+            .save_file()
+        else {
+            return;
+        };
+        match std::fs::write(&caminho, serde_json::to_string_pretty(&json).unwrap_or_default()) {
+            Ok(()) => {
+                let nome = caminho.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                self.info("check", "Configurações exportadas", &nome);
+            }
+            Err(_) => self.info("info", "Não deu para gravar o arquivo", "Escolha outra pasta"),
+        }
+    }
+
+    fn importar_config(&mut self, ui: &App, texto: &str, arquivo: &str) {
+        let Ok(json) = serde_json::from_str::<serde_json::Value>(texto.trim()) else {
+            return self.info("info", "Arquivo não reconhecido", &format!("{arquivo} não é um JSON de configurações do Atalaia"));
+        };
+        let mut opcoes = 0;
+        if let Some(p) = json.get("preferencias").and_then(|p| p.as_object()) {
+            for (k, v) in p {
+                if v.as_i64().is_some_and(|v| self.prefs.set(k, v as i32)) {
+                    opcoes += 1;
+                }
+            }
+        }
+        let mut labs = 0;
+        for l in json.get("laboratorios").and_then(|l| l.as_array()).into_iter().flatten() {
+            let num = |k: &str| l.get(k).and_then(|x| x.as_u64()).map(|x| x.min(255) as u8);
+            let (Some(nome), Some(fileiras), Some(esquerda), Some(direita)) =
+                (l.get("nome").and_then(|x| x.as_str()), num("fileiras"), num("esquerda"), num("direita"))
+            else {
+                continue;
+            };
+            let vazias = l
+                .get("vazias")
+                .and_then(|x| x.as_array())
+                .into_iter()
+                .flatten()
+                .filter_map(|p| Some((p.get(0)?.as_u64()? as u8, p.get(1)?.as_u64()? as u8)))
+                .collect();
+            let prefixo = l.get("prefixo").and_then(|x| x.as_str()).unwrap_or("LAB").to_string();
+            let mut novo = Laboratorio { id: 0, nome: nome.trim().to_string(), prefixo, fileiras, esquerda, direita, vazias };
+            if novo.nome.is_empty() || novo.esquerda.min(lab::MAX_POR_LADO) + novo.direita.min(lab::MAX_POR_LADO) == 0 {
+                continue;
+            }
+            novo.redimensionar(fileiras, esquerda, direita);
+            match self.labs.iter().position(|x| x.nome == novo.nome) {
+                Some(i) => {
+                    novo.id = self.labs[i].id;
+                    self.labs[i] = novo;
+                }
+                None => {
+                    novo.id = self.labs.iter().map(|x| x.id).max().unwrap_or(0) + 1;
+                    self.labs.push(novo);
+                }
+            }
+            labs += 1;
+        }
+        if opcoes + labs == 0 {
+            return self.info("info", "Nada para importar", &format!("{arquivo} não tem opções nem laboratórios"));
+        }
+        self.gravar_labs();
+        self.aplicar_prefs(ui);
+        self.config_ui(ui, true);
+        self.labs_ui(ui);
+        self.info("importar", "Configurações importadas", &format!("{} · {}", plural(opcoes, "opção", "opções"), plural(labs, "laboratório", "laboratórios")));
+    }
+
+    /// Abre o editor com uma cópia do laboratório `i` (ou um novo, com `i < 0`).
+    pub fn editar_lab(&mut self, ui: &App, i: i32) {
+        let rascunho = match self.labs.get(i.max(0) as usize).filter(|_| i >= 0) {
+            Some(l) => (Some(i as usize), l.clone()),
+            None => {
+                let id = self.labs.iter().map(|l| l.id).max().unwrap_or(0) + 1;
+                (None, Laboratorio { id, nome: String::new(), prefixo: "LAB".into(), fileiras: 5, esquerda: 3, direita: 3, vazias: Vec::new() })
+            }
+        };
+        let s = ui.global::<Sessao>();
+        s.set_ed_nome_texto(rascunho.1.nome.as_str().into());
+        s.set_ed_prefixo_texto(rascunho.1.prefixo.as_str().into());
+        self.editando = Some(rascunho);
+        self.editor_ui(ui);
+        self.abrir_modal(ui, 14);
+    }
+
+    /// Troca o laboratório da sala. Com lugares marcados, redistribui em ordem alfabética.
+    fn usar_lab(&mut self, lab: Laboratorio) {
+        let Some(sala) = &mut self.sala else { return };
+        let marcados = sala.lugares_marcados;
+        sala.trocar_laboratorio(lab);
+        self.v.lugar_aluno = None;
+        if marcados {
+            sala.distribuir(Distribuicao::Alfabetica);
+        }
+    }
+
+    /// Diários de outros dias, filtrados pela busca da janela "Outra turma".
+    fn outras_ui(&mut self, ui: &App) {
+        let s = ui.global::<Sessao>();
+        let busca = visao::normalizar(s.get_outra_busca().trim());
+        self.outras = if self.modo_manual {
+            Vec::new()
+        } else {
+            suap::outras_turmas()
+                .into_iter()
+                .filter(|t| busca.is_empty() || visao::normalizar(&format!("{} {} {}", t.sigla, t.disciplina, t.codigo)).contains(&busca))
+                .collect()
+        };
+        s.set_outras(ModelRc::new(VecModel::from(self.outras.iter().map(turma_ui).collect::<Vec<_>>())));
+    }
+
+    /// Entrada sem o SUAP: só o nome do professor; as turmas são criadas à mão.
+    pub fn entrar_sem_suap(&mut self, ui: &App, nome: &str) {
+        let nome = nome.trim();
+        if nome.is_empty() {
+            return;
+        }
+        self.modo_manual = true;
+        self.turmas.clear();
+        let s = ui.global::<Sessao>();
+        let primeiro = nome.split_whitespace().find(|p| !p.eq_ignore_ascii_case("prof.") && !p.eq_ignore_ascii_case("prof")).unwrap_or(nome);
+        s.set_professor(format!("Prof. {primeiro}").into());
+        s.set_modo_manual(true);
+        s.set_turmas(ModelRc::default());
+        s.set_login_manual(false);
+        s.set_login_fase(0);
+        s.set_tela(0);
     }
 
     pub fn abrir_detalhes(&mut self, ui: &App, assento: usize, aba: i32) {
@@ -593,6 +770,7 @@ impl Estado {
         if ocupado {
             self.v.detalhe = Some(assento);
             let s = ui.global::<Sessao>();
+            s.set_detalhe_captura_sel(0);
             self.lembrar_retorno(s.get_modal(), 1);
             s.set_detalhe_aba(aba);
             s.set_modal(1);
@@ -612,9 +790,6 @@ impl Estado {
         if modal == 12 {
             self.historico_ui(ui);
         }
-        if modal == 10 {
-            self.checagens(ui);
-        }
         if modal == 9 {
             s.set_config_busca("".into());
             self.config_ui(ui, true);
@@ -625,6 +800,11 @@ impl Estado {
         }
         if modal == 5 {
             s.set_msg_texto("".into());
+        }
+        if modal == 13 {
+            s.set_outra_busca("".into());
+            s.set_outra_aba(if self.modo_manual { 1 } else { 0 });
+            self.outras_ui(ui);
         }
         s.set_modal(modal);
     }
@@ -653,6 +833,18 @@ fn plural(n: usize, um: &str, varios: &str) -> String {
     if n == 1 { format!("1 {um}") } else { format!("{n} {varios}") }
 }
 
+/// O seletor de arquivo do sistema; devolve o nome e o texto do arquivo escolhido.
+fn escolher_arquivo(titulo: &str, so_json: bool) -> Option<(String, String)> {
+    let dialogo = rfd::FileDialog::new().set_title(titulo);
+    let dialogo = if so_json { dialogo.add_filter("JSON", &["json"]) } else { dialogo.add_filter("Planilha ou lista (CSV, JSON, TXT)", &["csv", "json", "txt"]) };
+    let caminho = dialogo.pick_file()?;
+    let bytes = std::fs::read(&caminho).ok()?;
+    // Planilhas salvas pelo Excel no Windows costumam vir em Latin-1, não UTF-8.
+    let texto = String::from_utf8(bytes.clone()).unwrap_or_else(|_| bytes.iter().map(|&b| b as char).collect());
+    let nome = caminho.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    Some((nome, texto.trim_start_matches('\u{feff}').to_string()))
+}
+
 fn normalizar_dominio(texto: &str) -> String {
     let t = texto.trim().to_lowercase();
     let t = t.strip_prefix("https://").or_else(|| t.strip_prefix("http://")).unwrap_or(&t);
@@ -677,6 +869,7 @@ fn main() -> Result<(), slint::PlatformError> {
     s.set_data_hoje(data_de_hoje().into());
     s.set_turmas(ModelRc::new(VecModel::from(turmas.iter().map(turma_ui).collect::<Vec<_>>())));
 
+    let labs_arquivo = if std::env::var_os("ATALAIA_CENA").is_none() { config::arquivo_labs() } else { None };
     let estado = Rc::new(RefCell::new(Estado {
         turmas,
         sala: None,
@@ -697,6 +890,11 @@ fn main() -> Result<(), slint::PlatformError> {
         retorno: None,
         espera_suap: None,
         queda: None,
+        labs: labs_arquivo.as_ref().and_then(|a| std::fs::read_to_string(a).ok()).map(|t| lab::ler(&t)).unwrap_or_else(lab::padrao),
+        labs_arquivo,
+        editando: None,
+        outras: Vec::new(),
+        modo_manual: false,
     }));
     {
         let mut e = estado.borrow_mut();
@@ -765,6 +963,195 @@ fn main() -> Result<(), slint::PlatformError> {
         e.espera_suap = None;
     });
     ligar!(on_sair, |e, u| { e.sair(&u); });
+    ligar!(on_entrar_manual, |e, u| {
+        let nome = u.global::<Sessao>().get_login_nome().to_string();
+        e.entrar_sem_suap(&u, &nome);
+    });
+
+    // ---- preparar a avaliação
+    ligar!(on_voltar_turmas, |e, u| {
+        e.sala = None;
+        e.retorno = None;
+        let s = u.global::<Sessao>();
+        s.set_modal(0);
+        s.set_tela(0);
+    });
+    ligar!(on_abrir_painel, |e, u| {
+        e.v.lugar_aluno = None;
+        let s = u.global::<Sessao>();
+        s.set_modal(0);
+        s.set_tela(1);
+    });
+    ligar!(on_voltar_preparacao, |e, u| {
+        if e.sala.as_ref().is_some_and(|s| s.fase == FaseSessao::Preparando) {
+            e.labs_ui(&u);
+            let s = u.global::<Sessao>();
+            s.set_modal(0);
+            s.set_tela(3);
+        }
+    });
+    ligar!(on_prep_titulo_editado, |e, _u, t| {
+        if let Some(sala) = &mut e.sala {
+            sala.titulo = t.trim().to_string();
+        }
+    });
+    ligar!(on_prep_duracao_passo, |e, _u, d| {
+        if let Some(sala) = &mut e.sala {
+            sala.duracao_min = (sala.duracao_min as i32 + d).clamp(15, 300) as u32;
+        }
+    });
+    ligar!(on_escolher_lab, |e, u, i| {
+        let lab = e.labs.get(i as usize).cloned();
+        if let Some(lab) = lab.filter(|l| e.sala.as_ref().is_some_and(|s| s.lab.id != l.id)) {
+            e.usar_lab(lab);
+        }
+        e.labs_ui(&u);
+    });
+    ligar!(on_editar_lab, |e, u, i| { e.editar_lab(&u, i); });
+    ligar!(on_ed_nome, |e, u, t| {
+        if let Some((_, l)) = &mut e.editando {
+            l.nome = t.trim().to_string();
+        }
+        e.editor_ui(&u);
+    });
+    ligar!(on_ed_prefixo, |e, u, t| {
+        if let Some((_, l)) = &mut e.editando {
+            l.prefixo = t.trim().to_uppercase().replace(' ', "");
+        }
+        e.editor_ui(&u);
+    });
+    ligar!(on_ed_tamanho, |e, u, f, esq, dir| {
+        if let Some((_, l)) = &mut e.editando {
+            l.redimensionar(f.max(1) as u8, esq.max(0) as u8, dir.max(0) as u8);
+        }
+        e.editor_ui(&u);
+    });
+    ligar!(on_ed_alternar, |e, u, i| {
+        if let Some((_, l)) = &mut e.editando {
+            let cols = l.colunas().max(1) as i32;
+            l.alternar((i / cols) as u8, (i % cols) as u8);
+        }
+        e.editor_ui(&u);
+    });
+    ligar!(on_ed_salvar, |e, u| {
+        let Some((pos, mut l)) = e.editando.take() else { return };
+        if l.prefixo.is_empty() {
+            l.prefixo = "LAB".into();
+        }
+        let do_sala = e.sala.as_ref().is_some_and(|s| s.lab.id == l.id);
+        match pos {
+            Some(p) if p < e.labs.len() => e.labs[p] = l.clone(),
+            _ => e.labs.push(l.clone()),
+        }
+        e.gravar_labs();
+        // Um laboratório novo já fica escolhido; o da sala, editado, é recarregado.
+        if pos.is_none() || do_sala {
+            e.usar_lab(l.clone());
+        }
+        e.labs_ui(&u);
+        u.global::<Sessao>().set_modal(0);
+        e.info("check", if pos.is_none() { "Laboratório criado" } else { "Laboratório salvo" }, &format!("{} · {}", l.nome, l.resumo()));
+    });
+    ligar!(on_ed_excluir, |e, u| {
+        let Some((Some(p), _)) = e.editando.take() else { return };
+        if e.labs.len() <= 1 || p >= e.labs.len() {
+            return;
+        }
+        let removido = e.labs.remove(p);
+        e.gravar_labs();
+        if e.sala.as_ref().is_some_and(|s| s.lab.id == removido.id) {
+            let primeiro = e.labs[0].clone();
+            e.usar_lab(primeiro);
+        }
+        e.labs_ui(&u);
+        u.global::<Sessao>().set_modal(0);
+        e.info("trash2", "Laboratório excluído", &removido.nome);
+    });
+    ligar!(on_lugares_modo, |e, _u, marcados| {
+        e.v.lugar_aluno = None;
+        if let Some(sala) = &mut e.sala {
+            // Ao marcar pela primeira vez, já sai com uma distribuição para ajustar.
+            if marcados && sala.lugares.iter().all(|l| l.is_none()) {
+                sala.distribuir(Distribuicao::Alfabetica);
+            }
+            sala.lugares_marcados = marcados;
+        }
+    });
+    ligar!(on_distribuir, |e, _u, modo| {
+        e.v.lugar_aluno = None;
+        if let Some(sala) = &mut e.sala {
+            sala.distribuir(match modo {
+                0 => Distribuicao::Alfabetica,
+                1 => Distribuicao::Espacada,
+                _ => Distribuicao::Aleatoria,
+            });
+        }
+    });
+    ligar!(on_limpar_lugares, |e, _u| {
+        e.v.lugar_aluno = None;
+        if let Some(sala) = &mut e.sala {
+            sala.limpar_lugares();
+        }
+    });
+    ligar!(on_lugar_clicado, |e, _u, i| {
+        let Some(sala) = &mut e.sala else { return };
+        let i = i as usize;
+        if i >= sala.lugares.len() {
+            return;
+        }
+        match e.v.lugar_aluno {
+            // Clicar de novo no próprio lugar desfaz a escolha.
+            Some(a) if sala.lugares[i] == Some(a) => e.v.lugar_aluno = None,
+            Some(a) if sala.maquinas[i].online => {
+                sala.colocar(a, i);
+                e.v.lugar_aluno = None;
+            }
+            Some(_) => {
+                let pc = sala.assentos[i].pc.clone();
+                e.info("power", "Máquina desligada", &format!("{pc} não ligou hoje. Escolha outra."));
+            }
+            None => e.v.lugar_aluno = sala.lugares[i],
+        }
+    });
+    ligar!(on_aluno_sem_lugar_clicado, |e, _u, a| {
+        let a = a as usize;
+        e.v.lugar_aluno = if e.v.lugar_aluno == Some(a) { None } else { Some(a) };
+    });
+    ligar!(on_tirar_lugar, |e, _u, i| {
+        let Some(sala) = &mut e.sala else { return };
+        let alvo = if i < 0 { e.v.lugar_aluno.and_then(|a| sala.lugar_de(a)) } else { Some(i as usize) };
+        if let Some(a) = alvo {
+            sala.tirar(a);
+        }
+        e.v.lugar_aluno = None;
+    });
+
+    // ---- outra turma
+    ligar!(on_outra_buscar, |e, u, _t| { e.outras_ui(&u); });
+    ligar!(on_outra_escolher, |e, u, i| {
+        if let Some(turma) = e.outras.get(i as usize).cloned() {
+            e.preparar(&u, turma);
+        }
+    });
+    ligar!(on_manual_lista_editada, |e, u, t| {
+        let _ = e;
+        u.global::<Sessao>().set_manual_reconhecidos(suap::ler_lista(&t, "").len() as i32);
+    });
+    ligar!(on_criar_turma_manual, |e, u| {
+        let s = u.global::<Sessao>();
+        let turma = suap::turma_manual(
+            &s.get_manual_sigla(),
+            &s.get_manual_disciplina(),
+            &s.get_manual_curso(),
+            &s.get_manual_lista(),
+            s.get_manual_esperados().max(1) as usize,
+        );
+        for campo in [Sessao::set_manual_sigla, Sessao::set_manual_disciplina, Sessao::set_manual_curso, Sessao::set_manual_lista] {
+            campo(&s, SharedString::new());
+        }
+        s.set_manual_reconhecidos(0);
+        e.preparar(&u, turma);
+    });
 
     // ---- navegação
     ligar!(on_escolher_turma, |e, u, i| { e.abrir_turma(&u, i as usize); });
@@ -795,18 +1182,6 @@ fn main() -> Result<(), slint::PlatformError> {
 
     // ---- sessão
     ligar!(on_iniciar, |e, u| { e.pedir_inicio(&u); });
-    ligar!(on_confirmar_inicio, |e, u| { e.iniciar_avaliacao(&u); });
-    ligar!(on_checagem_acao, |e, u, id| {
-        match id.as_str() {
-            "sites" => e.abrir_modal(&u, 2),
-            "programas" => e.abrir_modal(&u, 3),
-            "deteccoes" => {
-                u.global::<Sessao>().set_config_secao(3);
-                e.abrir_modal(&u, 9);
-            }
-            _ => {}
-        }
-    });
     ligar!(on_pausar, |e, _u| {
         if let Some(sala) = &mut e.sala {
             sala.pausar();
@@ -902,7 +1277,7 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         }
     });
-    ligar!(on_capturar_tela, |e, _u| {
+    ligar!(on_capturar_tela, |e, u| {
         if let (Some(sala), Some(a)) = (&mut e.sala, e.v.detalhe) {
             // Sob demanda e só durante a avaliação (edital, 3.3 b).
             if !e.prefs.liga("captura") || !matches!(sala.fase, FaseSessao::EmAndamento | FaseSessao::Pausada) {
@@ -911,7 +1286,11 @@ fn main() -> Result<(), slint::PlatformError> {
             sala.capturar_tela(a);
             let (tipo, texto) = visao::tela_atual(sala, a);
             let hora = Local::now().format("%H:%M:%S").to_string();
-            e.v.capturas.insert(a, (tipo, texto, hora));
+            // A mais recente primeiro; guarda as últimas 12 do aluno.
+            let lista = e.v.capturas.entry(a).or_default();
+            lista.insert(0, (tipo, texto, hora));
+            lista.truncate(12);
+            u.global::<Sessao>().set_detalhe_captura_sel(0);
             let pc = sala.assentos[a].pc.clone();
             e.info("camera", "Captura salva no histórico", &pc);
         }
@@ -965,6 +1344,29 @@ fn main() -> Result<(), slint::PlatformError> {
             e.info("ban", &nome, if ativo { "Bloqueio ativado" } else { "Bloqueio desativado" });
         }
     });
+    ligar!(on_programas_buscar, |e, _u, t| { e.v.busca_programas = t.to_string(); });
+    ligar!(on_adicionar_programa, |e, _u, texto, extensao| {
+        match importar::programa(&texto, extensao) {
+            Some(r) => {
+                let (nome, exe) = (r.nome.clone(), r.executavel.clone());
+                if e.adicionar_regra(r) {
+                    e.info("ban", &format!("{nome} bloqueado"), &exe);
+                } else {
+                    e.info("info", "Já está na lista", &exe);
+                }
+            }
+            None => e.info("info", "Não deu para entender", "Digite o nome do executável ou o identificador da extensão"),
+        }
+    });
+    ligar!(on_remover_programa, |e, _u, i| {
+        if let Some(sala) = &mut e.sala {
+            if (i as usize) < sala.programas.len() {
+                let r = sala.programas.remove(i as usize);
+                e.info("trash2", "Tirado da lista", &r.nome);
+            }
+        }
+    });
+    ligar!(on_importar, |e, u, tipo| { e.importar(&u, &tipo); });
     ligar!(on_bloqueio_ativo_mudou, |e, _u, ativo| {
         if let Some(sala) = &mut e.sala {
             sala.bloqueio_ativo = ativo;
@@ -1111,6 +1513,8 @@ fn main() -> Result<(), slint::PlatformError> {
             "sair" => {
                 e.sair(&u);
             }
+            "exportar_config" => e.exportar_config(),
+            "importar_config" => e.importar(&u, "config"),
             "restaurar" => {
                 let antes = e.prefs.clone();
                 e.prefs.restaurar();

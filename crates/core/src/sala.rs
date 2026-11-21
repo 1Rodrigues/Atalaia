@@ -6,11 +6,9 @@ use rand::rngs::SmallRng;
 use rand::seq::SliceRandom;
 use rand::{Rng, SeedableRng};
 
+use crate::lab::{self, Laboratorio};
 use crate::model::*;
 use crate::suap;
-
-pub const FILEIRAS: u8 = 7;
-pub const POR_LADO: u8 = 3;
 
 /// Detecções que o professor pode desligar nas configurações.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,9 +67,26 @@ impl Demo {
     }
 }
 
+/// Como distribuir a turma pelas máquinas quando os lugares são marcados.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Distribuicao {
+    /// Em ordem alfabética, fileira por fileira.
+    Alfabetica,
+    /// Uma máquina vazia entre dois alunos (em xadrez), quando a sala comporta.
+    Espacada,
+    Aleatoria,
+}
+
 pub struct Sala {
     pub turma: Turma,
+    /// Nome da avaliação ("Prova 1"), escolhido na preparação.
+    pub titulo: String,
+    pub lab: Laboratorio,
     pub assentos: Vec<Assento>,
+    /// Lugares marcados: o aluno (índice na turma) esperado em cada máquina.
+    pub lugares: Vec<Option<usize>>,
+    /// Com lugares marcados, cada aluno vai para a máquina dele; sem, senta onde quiser.
+    pub lugares_marcados: bool,
     pub maquinas: Vec<Maquina>,
     pub eventos: Vec<Evento>,
     pub fase: FaseSessao,
@@ -130,40 +145,25 @@ const PESOS: [(Sorteio, u32); 9] = [
 ];
 
 impl Sala {
+    /// Sala no laboratório da turma (ou no primeiro cadastrado).
     pub fn nova(turma: Turma) -> Self {
+        let labs = lab::padrao();
+        let lab = labs.iter().find(|l| l.nome == turma.laboratorio).unwrap_or(&labs[0]).clone();
+        Sala::nova_em(turma, lab)
+    }
+
+    pub fn nova_em(mut turma: Turma, lab: Laboratorio) -> Self {
         let mut rng = SmallRng::seed_from_u64(42);
-        let mut assentos = Vec::new();
-        for fileira in 1..=FILEIRAS {
-            for lado in [Lado::Esquerdo, Lado::Direito] {
-                for posicao in 0..POR_LADO {
-                    let id = assentos.len();
-                    assentos.push(Assento { id, fileira, lado, posicao, pc: format!("LAB03-PC{:02}", id + 1) });
-                }
-            }
-        }
-        let maquinas = assentos
-            .iter()
-            .map(|_| {
-                let online = rng.gen_bool(0.93);
-                Maquina {
-                    aluno: None,
-                    online,
-                    entrou_em: None,
-                    atrasado: false,
-                    processos: Vec::new(),
-                    tela: if online { Tela::Ide { arquivo: String::new() } } else { Tela::Desligada },
-                    pendente: None,
-                    ocorrencias: 0,
-                    bloqueada: false,
-                    recebendo_transmissao: false,
-                    chamou_em: None,
-                    entregou_em: None,
-                }
-            })
-            .collect();
+        turma.laboratorio = lab.nome.clone();
+        let assentos = lab.assentos();
+        let maquinas = maquinas_novas(assentos.len(), &mut rng);
         let duracao_min = turma.duracao_min;
         Sala {
             turma,
+            titulo: "Avaliação prática".into(),
+            lugares: vec![None; assentos.len()],
+            lugares_marcados: false,
+            lab,
             assentos,
             maquinas,
             eventos: Vec::new(),
@@ -184,6 +184,89 @@ impl Sala {
             tique: 0,
         }
     }
+
+    // ---------- preparação: laboratório e lugares ----------
+
+    /// Troca o laboratório (só antes de iniciar). Os lugares marcados recomeçam.
+    pub fn trocar_laboratorio(&mut self, lab: Laboratorio) {
+        if self.fase != FaseSessao::Preparando {
+            return;
+        }
+        self.turma.laboratorio = lab.nome.clone();
+        self.assentos = lab.assentos();
+        self.maquinas = maquinas_novas(self.assentos.len(), &mut self.rng);
+        self.lugares = vec![None; self.assentos.len()];
+        self.lab = lab;
+    }
+
+    /// Máquina reservada para o aluno, se houver.
+    pub fn lugar_de(&self, aluno: usize) -> Option<usize> {
+        self.lugares.iter().position(|l| *l == Some(aluno))
+    }
+
+    /// Distribui a turma inteira pelas máquinas ligadas (as desligadas ficam de fora).
+    pub fn distribuir(&mut self, modo: Distribuicao) {
+        let mut alunos: Vec<usize> = (0..self.turma.alunos.len()).collect();
+        match modo {
+            Distribuicao::Alfabetica | Distribuicao::Espacada => {
+                alunos.sort_by_key(|&i| crate::model::chave_ordem(&self.turma.alunos[i].nome))
+            }
+            Distribuicao::Aleatoria => alunos.shuffle(&mut self.rng),
+        }
+        let ligadas: Vec<usize> = (0..self.assentos.len()).filter(|&a| self.maquinas[a].online).collect();
+        let ordem: Vec<usize> = if modo == Distribuicao::Espacada {
+            // Xadrez: em cada fileira, uma sim, uma não, alternando de fileira para fileira.
+            let (xadrez, resto): (Vec<usize>, Vec<usize>) = ligadas.iter().partition(|&&a| {
+                let s = &self.assentos[a];
+                let coluna = s.posicao + if s.lado == Lado::Direito { self.lab.esquerda } else { 0 };
+                (s.fileira as usize + coluna as usize) % 2 == 1
+            });
+            xadrez.into_iter().chain(resto).collect()
+        } else {
+            ligadas
+        };
+        self.lugares = vec![None; self.assentos.len()];
+        for (aluno, assento) in alunos.into_iter().zip(ordem) {
+            self.lugares[assento] = Some(aluno);
+        }
+        self.lugares_marcados = true;
+    }
+
+    pub fn limpar_lugares(&mut self) {
+        self.lugares = vec![None; self.assentos.len()];
+    }
+
+    /// Põe o aluno na máquina. Se ela já era de outro, os dois trocam de lugar.
+    pub fn colocar(&mut self, aluno: usize, assento: usize) {
+        if assento >= self.lugares.len() || aluno >= self.turma.alunos.len() {
+            return;
+        }
+        let antes = self.lugar_de(aluno);
+        let ocupante = self.lugares[assento];
+        if let Some(a) = antes {
+            self.lugares[a] = ocupante.filter(|&o| o != aluno);
+        }
+        self.lugares[assento] = Some(aluno);
+        self.lugares_marcados = true;
+    }
+
+    pub fn tirar(&mut self, assento: usize) {
+        if let Some(l) = self.lugares.get_mut(assento) {
+            *l = None;
+        }
+    }
+
+    /// Alunos da turma que ainda não entraram, com a máquina reservada (se houver),
+    /// em ordem alfabética.
+    pub fn faltando(&self) -> Vec<(usize, Option<usize>)> {
+        let mut v: Vec<(usize, Option<usize>)> = (0..self.turma.alunos.len())
+            .filter(|i| !self.maquinas.iter().any(|m| m.aluno == Some(*i)))
+            .map(|i| (i, if self.lugares_marcados { self.lugar_de(i) } else { None }))
+            .collect();
+        v.sort_by_key(|&(i, _)| crate::model::chave_ordem(&self.turma.alunos[i].nome));
+        v
+    }
+
 
     // ---------- consultas ----------
 
@@ -553,12 +636,13 @@ impl Sala {
         let prontos: Vec<usize> = self.fila_entrada.iter().filter(|(s, _)| *s <= agora).map(|(_, a)| *a).collect();
         self.fila_entrada.retain(|(s, _)| *s > agora);
         for aluno in prontos {
-            // Prefere a máquina "dele" (mesmo índice), senão a primeira livre ligada.
-            let alvo = if aluno < self.maquinas.len() && self.maquinas[aluno].online && self.maquinas[aluno].aluno.is_none() {
-                Some(aluno)
-            } else {
-                self.maquinas.iter().position(|m| m.online && m.aluno.is_none())
-            };
+            // Com lugar marcado, vai para a máquina dele; senão (ou se ela estiver desligada ou
+            // ocupada), para a primeira livre que não está reservada para outro aluno.
+            let reservado = if self.lugares_marcados { self.lugar_de(aluno) } else { None };
+            let livre = |i: usize| self.maquinas[i].online && self.maquinas[i].aluno.is_none();
+            let alvo = reservado.filter(|&r| livre(r)).or_else(|| {
+                (0..self.maquinas.len()).find(|&i| livre(i) && (!self.lugares_marcados || self.lugares[i].is_none()))
+            }).or_else(|| (0..self.maquinas.len()).find(|&i| livre(i)));
             let Some(a) = alvo else { continue };
             let atrasado = agora > 30;
             let arquivo = ["Main.java", "Conta.java", "Banco.java", "consultas.sql", "lista.py"][aluno % 5].to_string();
@@ -773,4 +857,27 @@ mod testes {
         assert!(sala.demo(Demo::SiteIa, None).is_some());
         assert_eq!(sala.eventos.len(), antes + 1);
     }
+}
+
+/// Máquinas de um laboratório antes da aula: quase todas ligadas, nenhuma com aluno.
+fn maquinas_novas(n: usize, rng: &mut SmallRng) -> Vec<Maquina> {
+    (0..n)
+        .map(|_| {
+            let online = rng.gen_bool(0.93);
+            Maquina {
+                aluno: None,
+                online,
+                entrou_em: None,
+                atrasado: false,
+                processos: Vec::new(),
+                tela: if online { Tela::Ide { arquivo: String::new() } } else { Tela::Desligada },
+                pendente: None,
+                ocorrencias: 0,
+                bloqueada: false,
+                recebendo_transmissao: false,
+                chamou_em: None,
+                entregou_em: None,
+            }
+        })
+        .collect()
 }

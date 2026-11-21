@@ -134,12 +134,23 @@ component Conteudo inherits Rectangle {
                 Barra { valor: Sessao.progresso; tint: Sessao.tempo-esgotado ? Theme.danger : root.fase-cor; }
                 Rectangle { height: 14px; }
 
-                if Sessao.fase == 0: Button {
-                    text: "Iniciar avaliação";
-                    kind: "primary";
-                    icon: Icons.play;
-                    has-icon: true;
-                    clicked => { Sessao.iniciar(); }
+                if Sessao.fase == 0: VerticalLayout {
+                    spacing: 8px;
+                    Button {
+                        text: "Iniciar avaliação";
+                        kind: "primary";
+                        icon: Icons.play;
+                        has-icon: true;
+                        clicked => { Sessao.iniciar(); }
+                    }
+                    // Antes de iniciar, ainda dá para trocar laboratório, lugares e regras.
+                    Button {
+                        text: "Voltar à preparação";
+                        kind: "ghost";
+                        icon: Icons.chevron-left;
+                        has-icon: true;
+                        clicked => { Sessao.voltar-preparacao(); }
+                    }
                 }
                 if Sessao.fase == 1 || Sessao.fase == 2: VerticalLayout {
                     spacing: 8px;
