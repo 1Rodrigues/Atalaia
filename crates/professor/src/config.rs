@@ -95,7 +95,6 @@ pub const ITENS: &[Item] = &[
     liga("reduzir_movimento", 0, "Geral", "Reduzir animações", "Troca as transições por mudanças imediatas.", false, "movimento animacao acessibilidade"),
     liga("pulso", 0, "Grade", "Destacar quando um status piora", "O cartão do aluno pulsa uma vez ao entrar em alerta ou crítico.", true, "pulso anel animacao cartao"),
     // ---- avaliação
-    liga("revisar_inicio", 1, "Início", "Conferir antes de iniciar", "Mostra máquinas, listas e detecções antes de o monitoramento começar.", true, "checagem checklist conferir iniciar comecar"),
     Item {
         id: "tempo_extra",
         secao: 1,
@@ -143,6 +142,12 @@ pub const ITENS: &[Item] = &[
     atalho("at_menus", "Painel", "Abrir os menus", &["F10"]),
     atalho("at_demo", "Painel", "Painel de demonstração", &["Ctrl", "Shift", "D"]),
     atalho("at_detalhes", "Grade", "Abrir os detalhes do aluno", &["Enter"]),
+    atalho("at_novo", "Janelas", "Criar ou adicionar (turma, laboratório, site, programa)", &["Ctrl", "N"]),
+    atalho("at_importar", "Janelas", "Importar uma lista de arquivo", &["Ctrl", "I"]),
+    atalho("at_buscar_janela", "Janelas", "Buscar na janela aberta", &["Ctrl", "F"]),
+    atalho("at_salvar", "Janelas", "Salvar o laboratório no editor", &["Ctrl", "S"]),
+    atalho("at_principal", "Preparação", "Abrir o painel ou preparar a turma criada", &["Ctrl", "Enter"]),
+    atalho("at_secoes", "Preparação", "Ir para uma seção ou aba", &["Ctrl", "1…4"]),
     atalho("at_selecao", "Grade", "Selecionar vários alunos", &["Ctrl", "Clique"]),
     atalho("at_navegar", "Grade", "Ir para o próximo controle", &["Tab"]),
     // ---- sobre
@@ -150,6 +155,8 @@ pub const ITENS: &[Item] = &[
     info("edital", 7, "Atalaia", "Desafio", "I Desafio NADIC · IFRN"),
     info("fonte", 7, "Créditos", "Fonte", "Open Sans (OFL 1.1)"),
     info("icones", 7, "Créditos", "Ícones", "Solar, de 480 Design (CC BY 4.0)"),
+    acao("exportar_config", 7, "Configurações", "Exportar configurações", "Grava as opções e os laboratórios num arquivo JSON, para levar a outro computador.", "Exportar", false, "backup salvar json arquivo copiar levar"),
+    acao("importar_config", 7, "Configurações", "Importar configurações", "Lê um arquivo exportado por outro Atalaia. Laboratórios com o mesmo nome são substituídos.", "Importar", false, "restaurar backup json arquivo carregar"),
     acao("restaurar", 7, "Configurações", "Restaurar padrões", "Volta todas as opções ao padrão. Dá para desfazer.", "Restaurar", false, "resetar padrao redefinir"),
 ];
 
@@ -231,6 +238,13 @@ impl Prefs {
         true
     }
 
+    /// As opções que fogem do padrão, para exportar.
+    pub fn alteradas(&self) -> Vec<(&'static str, i32)> {
+        let mut v: Vec<_> = self.valores.iter().map(|(k, v)| (*k, *v)).collect();
+        v.sort();
+        v
+    }
+
     pub fn restaurar(&mut self) {
         self.valores.clear();
         self.salvar();
@@ -263,6 +277,11 @@ fn valido(it: &Item, v: i32) -> Option<i32> {
         }
         _ => None,
     }
+}
+
+/// Laboratórios cadastrados, ao lado das preferências.
+pub fn arquivo_labs() -> Option<PathBuf> {
+    Some(arquivo()?.with_file_name("laboratorios.txt"))
 }
 
 fn arquivo() -> Option<PathBuf> {

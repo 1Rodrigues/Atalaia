@@ -1,7 +1,7 @@
 // Modais do painel. Todos ficam sempre na árvore; `Sessao.modal` controla qual está aberto.
 
-import { Theme, Status, Severity, Icons, Icon, IconButton, Button, Badge, Chip, Switch, Segmented, TextField, Avatar, Modal, Foco, StatusDot } from "components.slint";
-import { Sessao, ProcessoData, ResumoData, EventoData } from "estado.slint";
+import { Theme, Status, Severity, Icons, Icon, IconButton, Button, Badge, Chip, Switch, Segmented, TextField, CampoBusca, Tecla, Avatar, Modal, Foco, StatusDot, DicaAtalho } from "components.slint";
+import { Sessao, ProcessoData, ResumoData, EventoData, CapturaData } from "estado.slint";
 import { Rotulo, Rolagem, IconeCaixa, Pilula, TelaSimulada, Trilho, TituloTrilho, Campo, ItemTrilho, Vazio, Coluna, IconeApp } from "pecas.slint";
 
 // ---------------------------------------------------------------- peças
@@ -249,6 +249,12 @@ component ModalDetalhes inherits Modal {
                     }
                 }
                 // Revisar só existe quando há o que revisar: nada de botão apagado à toa.
+                // Captura rápida: de qualquer aba, já mostra o resultado na aba Tela.
+                if Sessao.captura-permitida: ItemTrilho {
+                    text: "Capturar tela agora";
+                    icon: Icons.camera;
+                    clicked => { Sessao.capturar-tela(); Sessao.detalhe-aba = 2; }
+                }
                 ItemTrilho { text: "Enviar mensagem"; icon: Icons.message-square; clicked => { Sessao.mensagem-para-detalhe(); } }
                 ItemTrilho {
                     text: Sessao.detalhe.bloqueada ? "Desbloquear tela" : "Bloquear tela";
@@ -335,43 +341,93 @@ component ModalDetalhes inherits Modal {
                     }
                 }
 
-                // Nada ao vivo: só a última captura pedida pelo professor (edital, 3.3 b).
+                // Nada ao vivo: só as capturas pedidas pelo professor (edital, 3.3 b). A grande é a
+                // escolhida na faixa de miniaturas embaixo (a mais recente, ao abrir).
                 if Sessao.detalhe-aba == 2: VerticalLayout {
                     padding-right: 12px;
-                    spacing: 14px;
-                    if Sessao.detalhe-captura: Rectangle {
+                    spacing: 12px;
+                    HorizontalLayout {
+                        spacing: 12px;
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            spacing: 1px;
+                            Text {
+                                text: Sessao.detalhe-capturas.length == 0 ? "Capturas de tela"
+                                    : Sessao.detalhe-capturas.length == 1 ? "1 captura" : Sessao.detalhe-capturas.length + " capturas";
+                                color: Theme.fg;
+                                font-size: Theme.fs-body;
+                                font-weight: 650;
+                            }
+                            Text {
+                                text: Sessao.detalhe-capturas.length == 0 ? "Só quando você pede, e só durante a avaliação."
+                                    : "Esta às " + Sessao.detalhe-capturas[Sessao.detalhe-captura-sel].hora + " · " + Sessao.detalhe.pc + " · simulada";
+                                color: Theme.fg-3;
+                                font-size: Theme.fs-small;
+                                overflow: elide;
+                            }
+                        }
+                        if Sessao.captura-permitida: VerticalLayout {
+                            alignment: center;
+                            Button {
+                                text: "Capturar agora";
+                                kind: Sessao.detalhe-capturas.length == 0 ? "primary" : "secondary";
+                                compact: true;
+                                icon: Icons.camera;
+                                has-icon: true;
+                                clicked => { Sessao.capturar-tela(); }
+                            }
+                        }
+                    }
+                    if Sessao.detalhe-capturas.length > 0: Rectangle {
                         vertical-stretch: 1;
                         TelaSimulada {
                             width: min(parent.width, parent.height / 0.6);
                             height: self.width * 0.6;
-                            kind: Sessao.detalhe-captura-tela;
-                            label: Sessao.detalhe-captura-texto;
+                            kind: Sessao.detalhe-capturas[Sessao.detalhe-captura-sel].tela;
+                            label: Sessao.detalhe-capturas[Sessao.detalhe-captura-sel].texto;
                             border-radius: Theme.r-card;
                         }
                     }
-                    if !Sessao.detalhe-captura: Vazio {
+                    // Miniaturas das capturas recentes, da mais nova à mais antiga.
+                    if Sessao.detalhe-capturas.length > 1: HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        height: 86px;
+                        for c[i] in Sessao.detalhe-capturas: Rectangle {
+                            width: 112px;
+                            border-radius: Theme.r-sm + 3px;
+                            background: Sessao.detalhe-captura-sel == i ? Theme.surface-3 : ta-mini.has-hover ? Theme.hover : transparent;
+                            animate background { duration: Theme.t-fast; easing: ease-out; }
+                            VerticalLayout {
+                                padding: 4px;
+                                spacing: 4px;
+                                Rectangle {
+                                    height: 60px;
+                                    border-radius: Theme.r-sm;
+                                    clip: true;
+                                    border-width: Sessao.detalhe-captura-sel == i ? 2px : 0;
+                                    border-color: Theme.accent;
+                                    TelaSimulada { width: parent.width; height: parent.height; kind: c.tela; label: ""; border-radius: Theme.r-sm; }
+                                }
+                                Text {
+                                    text: c.hora;
+                                    color: Sessao.detalhe-captura-sel == i ? Theme.fg : Theme.fg-3;
+                                    font-size: Theme.fs-caption;
+                                    font-weight: Sessao.detalhe-captura-sel == i ? 650 : 500;
+                                    horizontal-alignment: center;
+                                }
+                            }
+                            ta-mini := TouchArea { mouse-cursor: pointer; clicked => { Sessao.detalhe-captura-sel = i; } }
+                        }
+                    }
+                    if Sessao.detalhe-capturas.length == 0: Vazio {
                         vertical-stretch: 1;
                         icon: Icons.camera;
                         titulo: "Nenhuma captura de " + Sessao.detalhe.nome;
                         texto: !Sessao.captura-ligada ? "A captura de tela está desligada nas configurações (Monitoramento)."
                             : Sessao.captura-permitida ? "A tela do aluno só é vista quando você pede uma captura. Ela fica registrada no histórico."
                             : "A captura só pode ser feita durante a avaliação.";
-                    }
-                    HorizontalLayout {
-                        spacing: 12px;
-                        VerticalLayout {
-                            alignment: center;
-                            horizontal-stretch: 1;
-                            if Sessao.detalhe-captura: Nota { text: "Captura de " + Sessao.detalhe.pc + " às " + Sessao.detalhe-captura-hora + " (simulada)."; icon: Icons.scan-eye; }
-                        }
-                        Button {
-                            text: Sessao.detalhe-captura ? "Nova captura" : "Capturar tela";
-                            kind: Sessao.detalhe-captura ? "secondary" : "primary";
-                            icon: Icons.camera;
-                            has-icon: true;
-                            enabled: Sessao.captura-permitida;
-                            clicked => { Sessao.capturar-tela(); }
-                        }
                     }
                 }
             }
@@ -387,15 +443,17 @@ component DestinatariosTrilho inherits VerticalLayout {
     HorizontalLayout { padding-left: 2px; padding-bottom: 6px; Rotulo { text: "Para quem"; } }
     ItemTrilho { text: "Todos os alunos"; icon: Icons.users; contagem: Sessao.ocupados; ativo: Sessao.alvo == 0; clicked => { Sessao.alvo = 0; } }
     ItemTrilho { text: "Selecionados"; icon: Icons.user; contagem: Sessao.selecionados; ativo: Sessao.alvo == 1; clicked => { Sessao.alvo = 1; } }
-    if Sessao.alvo == 1 && Sessao.selecionados == 0: HorizontalLayout {
+    if Sessao.alvo == 1 && Sessao.selecionados == 0: VerticalLayout {
         padding-top: 8px;
         padding-left: 4px;
-        Nota { text: "Ninguém selecionado. Use Ctrl+clique na grade."; }
+        spacing: 5px;
+        Text { text: "Ninguém selecionado."; color: Theme.fg-3; font-size: Theme.fs-small; }
+        DicaAtalho { teclas: ["Ctrl"]; text: "+ clique na grade"; }
     }
 }
 
 /// Opção grande e selecionável, com ícone neutro e um visto quando escolhida.
-component Opcao inherits Rectangle {
+export component Opcao inherits Rectangle {
     in property <string> titulo;
     in property <string> texto;
     in property <image> icon;
@@ -434,7 +492,7 @@ component Opcao inherits Rectangle {
 }
 
 /// Linha de lista com ícone, título, apoio e algo à direita (ação ou interruptor).
-component LinhaLista inherits Rectangle {
+export component LinhaLista inherits Rectangle {
     in property <string> titulo;
     in property <string> texto;
     in property <image> icon;
@@ -499,6 +557,8 @@ component ModalSites inherits Modal {
                     enabled: !p.presente;
                     clicked => { Sessao.adicionar-site(p.dominio); }
                 }
+                Rectangle { height: 10px; }
+                ItemTrilho { text: "Importar lista"; icon: Icons.importar; atalho: ["Ctrl", "I"]; clicked => { Sessao.importar("sites"); } }
                 Rectangle { vertical-stretch: 1; min-height: 12px; }
                 Nota { text: "Qualquer outro domínio é bloqueado e vira ocorrência."; }
             }
@@ -520,6 +580,8 @@ component ModalSites inherits Modal {
                 spacing: 8px;
                 campo := TextField {
                     horizontal-stretch: 1;
+                    property <int> pedido: Sessao.pedir-novo;
+                    changed pedido => { if Sessao.modal == 2 { self.focus(); } }
                     placeholder: "exemplo.com.br";
                     icon: Icons.globe;
                     has-icon: true;
@@ -579,7 +641,7 @@ component ModalProgramas inherits Modal {
                 spacing: 0;
                 TituloTrilho { titulo: "Programas bloqueados"; subtitulo: "Aplicativos e extensões que não podem rodar durante a avaliação."; }
                 Rectangle { height: 22px; }
-                Campo { rotulo: "Na lista"; valor: Sessao.programas-ativos + " de " + Sessao.programas.length; grande: true; }
+                Campo { rotulo: "Na lista"; valor: Sessao.programas-ativos + " de " + Sessao.programas-total; grande: true; }
                 Rectangle { height: 22px; }
                 HorizontalLayout { padding-left: 2px; padding-bottom: 6px; Rotulo { text: "Quando abrirem"; } }
                 ItemTrilho {
@@ -594,6 +656,33 @@ component ModalProgramas inherits Modal {
                     ativo: !Sessao.bloqueio-ativo;
                     clicked => { Sessao.bloqueio-ativo = false; Sessao.bloqueio-ativo-mudou(false); }
                 }
+                Rectangle { height: 22px; }
+                HorizontalLayout {
+                    padding-left: 2px;
+                    padding-bottom: 8px;
+                    spacing: 3px;
+                    Rotulo { text: "Adicionar à lista"; horizontal-stretch: 1; }
+                    VerticalLayout { alignment: center; Tecla { text: "Ctrl"; pequena: true; } }
+                    VerticalLayout { alignment: center; Tecla { text: "N"; pequena: true; } }
+                }
+                tipo := Segmented { options: ["Programa", "Extensão"]; }
+                Rectangle { height: 8px; }
+                novo := TextField {
+                    property <int> pedido: Sessao.pedir-novo;
+                    changed pedido => { if Sessao.modal == 3 { self.focus(); } }
+                    placeholder: tipo.selected == 0 ? "Ex.: Notion.exe" : "Ex.: github.copilot";
+                    accepted(t) => { Sessao.adicionar-programa(t, tipo.selected == 1); self.text = ""; }
+                }
+                Rectangle { height: 6px; }
+                Text {
+                    text: tipo.selected == 0 ? "Nome do executável, com ou sem .exe. Enter adiciona."
+                        : "Identificador ou link do Marketplace do VS Code. Enter adiciona.";
+                    color: Theme.fg-3;
+                    font-size: Theme.fs-caption;
+                    wrap: word-wrap;
+                }
+                Rectangle { height: 10px; }
+                ItemTrilho { text: "Importar lista"; icon: Icons.importar; atalho: ["Ctrl", "I"]; clicked => { Sessao.importar("programas"); } }
                 Rectangle { vertical-stretch: 1; min-height: 12px; }
                 Nota {
                     text: Sessao.bloqueio-ativo ? "O programa fecha assim que abre e a ocorrência aparece no painel."
@@ -613,7 +702,26 @@ component ModalProgramas inherits Modal {
                 subtitulo: "Desligue o que a turma pode usar nesta avaliação.";
                 fechar => { Sessao.fechar-modal(); }
             }
-            Rolagem {
+            HorizontalLayout {
+                padding-right: 12px;
+                padding-bottom: 6px;
+                CampoBusca {
+                    horizontal-stretch: 1;
+                    placeholder: "Buscar programa ou extensão";
+                    atalho: ["Ctrl", "F"];
+                    property <int> pedido: Sessao.pedir-busca;
+                    changed pedido => { if Sessao.modal == 3 { self.focus(); } }
+                    text <=> Sessao.programas-busca;
+                    edited(t) => { Sessao.programas-buscar(t); }
+                }
+            }
+            if Sessao.programas.length == 0: Vazio {
+                vertical-stretch: 1;
+                icon: Icons.search;
+                titulo: "Nada encontrado";
+                texto: "Para bloquear algo que não está aqui, adicione pelo trilho.";
+            }
+            if Sessao.programas.length > 0: Rolagem {
                 vertical-stretch: 1;
                 content-height: lista.preferred-height;
                 lista := VerticalLayout {
@@ -632,6 +740,10 @@ component ModalProgramas inherits Modal {
                                 : p.executavel == "AnyDesk.exe" || p.executavel == "TeamViewer.exe" ? Icons.cast
                                 : p.executavel.ends-with(".exe") ? Icons.sparkles
                                 : Icons.puzzle;
+                            if p.removivel: VerticalLayout {
+                                alignment: center;
+                                IconButton { icon: Icons.x; size: 30px; dica: "Tirar da lista"; perigo: true; tint: Theme.fg-3; clicked => { Sessao.remover-programa(p.indice); } }
+                            }
                             VerticalLayout {
                                 alignment: center;
                                 Switch { checked: p.ativo; toggled(v) => { Sessao.alternar-programa(p.indice, v); } }
@@ -1083,7 +1195,7 @@ component ModalDemo inherits Modal {
                 ItemTrilho { text: "Queda de conexão"; icon: Icons.wifi-off; clicked => { Sessao.simular-queda(); } }
                 ItemTrilho { text: "Avançar 60 segundos"; icon: Icons.timer; clicked => { Sessao.avancar-60(); } }
                 Rectangle { vertical-stretch: 1; min-height: 12px; }
-                Nota { text: "Atalho: Ctrl+Shift+D"; icon: Icons.keyboard; }
+                DicaAtalho { teclas: ["Ctrl", "Shift", "D"]; text: "abre e fecha esta janela"; }
             }
         }
 
