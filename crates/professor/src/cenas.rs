@@ -5,7 +5,8 @@
 //! encerrada, configuracoes, configuracoes-avaliacao, configuracoes-monitoramento, configuracoes-busca,
 //! configuracoes-vazia, menu-avaliacao, menu-alunos, menu-ajuda,
 //! atividade-alertas, entrar-manual, modo-manual, outra-turma, outra-turma-manual, preparar,
-//! preparar-lab, preparar-lugares, preparar-regras, lab-editor, lab-novo, faltando, grade-busca.
+//! preparar-lab, preparar-lugares, preparar-regras, lab-editor, lab-novo, faltando, grade-busca,
+//! sobre, sobre-entrar, configuracoes-sobre, configuracoes-sem-suap.
 //! Pior caso (nomes longos, 42 máquinas em alerta, 500+ eventos): estresse,
 //! estresse-detalhes, estresse-relatorio, estresse-toasts, estresse-selecao.
 
@@ -131,6 +132,21 @@ pub fn montar(ui: &App, e: &mut Estado, cena: &str) {
             return s.set_login_fase(2);
         }
         "boas-vindas" => return s.set_tela(0),
+        "sobre-entrar" => return s.set_modal(15),
+        "configuracoes-sem-suap" => {
+            e.entrar_sem_suap(ui, "Ricardo Andrade");
+            s.set_config_secao(5);
+            return e.abrir_modal(ui, 9);
+        }
+        "sobre" => {
+            s.set_tela(0);
+            return e.abrir_modal(ui, 15);
+        }
+        "configuracoes-sobre" => {
+            s.set_tela(0);
+            s.set_config_secao(7);
+            return e.abrir_modal(ui, 9);
+        }
         "sem-turmas" => {
             e.turmas.clear();
             s.set_turmas(slint::ModelRc::default());

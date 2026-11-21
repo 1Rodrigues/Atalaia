@@ -33,9 +33,12 @@ component Menu inherits Rectangle {
     background: ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
     animate background { duration: Theme.t-fast; easing: ease-out; }
 
+    // Em janela estreita, o menu pode cair sobre a coluna verde (boas-vindas e entrar):
+    // ali o título fica branco, como a marca.
+    private property <bool> sobre-verde: Sessao.tela != 1 && root.absolute-position.x < 340px;
     rotulo := Text {
         text: root.titulo;
-        color: Theme.fg;
+        color: root.sobre-verde ? #ffffff : Theme.fg;
         font-size: Theme.fs-small;
         font-weight: 550;
     }
@@ -219,15 +222,18 @@ export component BarraMenus inherits HorizontalLayout {
             indice: 2;
             pela-direita: true;
             largura: 260px;
-            itens: [
+            // Antes de entrar não há o que configurar: o menu leva só ao "Sobre", que não
+            // depende de conta (os atalhos ficam nas configurações).
+            itens: Sessao.tela == 2 ? [{ texto: "Sobre o Atalaia…", ativo: true }] : [
                 { texto: "Atalhos de teclado", ativo: true },
                 { texto: "Demonstração", atalho: "Ctrl+Shift+D", ativo: root.no-painel },
-                { texto: "Sobre o Atalaia", ativo: true, separador: true },
+                { texto: "Sobre o Atalaia…", ativo: true, separador: true },
             ];
             escolher(i) => {
-                if i == 0 { Sessao.config-secao = 6; Sessao.abrir-modal(9); }
+                if Sessao.tela == 2 { Sessao.abrir-modal(15); }
+                else if i == 0 { Sessao.config-secao = 6; Sessao.abrir-modal(9); }
                 else if i == 1 { Sessao.abrir-modal(8); }
-                else if i == 2 { Sessao.config-secao = 7; Sessao.abrir-modal(9); }
+                else if i == 2 { Sessao.abrir-modal(15); }
             }
         }
     }

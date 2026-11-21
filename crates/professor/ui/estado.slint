@@ -100,7 +100,10 @@ export struct EventoData {
 export struct ConfigItem {
     id: string,
     titulo: string,
+    /// Aviso que fica à vista (consequência ou garantia de privacidade).
     descricao: string,
+    /// Explicação que aparece só na dica, ao passar o ponteiro no ícone de informação.
+    dica: string,
     tipo: int,
     /// Opções do seletor, ou as teclas do atalho.
     opcoes: [string],
@@ -189,7 +192,7 @@ export global Sessao {
     in-out property <int> modal: 0;           // 0 nenhum, 1 detalhes, 2 sites, 3 programas, 4 transmitir,
                                               // 5 mensagem, 6 bloquear, 7 relatório, 8 demonstração, 9 configurações,
                                               // 10 (livre), 11 resumo, 12 avaliações anteriores,
-                                              // 13 outra turma, 14 editor de laboratório
+                                              // 13 outra turma, 14 editor de laboratório, 15 sobre
     callback abrir-modal(int);
     callback fechar-modal();
     /// A última entrada veio do teclado: modais abrem e fecham sem animação.
