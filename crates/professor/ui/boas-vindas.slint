@@ -139,9 +139,9 @@ component Conteudo inherits Rectangle {
                 HorizontalLayout {
                     alignment: start;
                     spacing: 7px;
-                    VerticalLayout { alignment: center; StatusDot { tint: Theme.ok; width: 8px; height: 8px; } }
+                    VerticalLayout { alignment: center; StatusDot { tint: Sessao.modo-manual ? Theme.fg-3 : Theme.ok; width: 8px; height: 8px; } }
                     Text {
-                        text: "Conectado ao SUAP";
+                        text: Sessao.modo-manual ? "Sem SUAP · modo manual" : "Conectado ao SUAP";
                         color: Theme.fg-2;
                         font-size: Theme.fs-small;
                         font-weight: 600;
@@ -161,7 +161,7 @@ component Conteudo inherits Rectangle {
                 }
                 Rectangle { height: 8px; }
                 Text {
-                    text: Sessao.data-hoje + " · Escolha a turma para abrir o painel do laboratório.";
+                    text: Sessao.data-hoje + " · Escolha a turma para preparar a avaliação.";
                     color: Theme.fg-2;
                     font-size: Theme.fs-title;
                 }
@@ -171,6 +171,15 @@ component Conteudo inherits Rectangle {
                     VerticalLayout { alignment: center; Icon { source: Icons.calendar-days; width: 16px; height: 16px; tint: Theme.accent-text; } }
                     Text { text: "Turmas de hoje"; color: Theme.accent-text; font-size: Theme.fs-title; font-weight: 700; vertical-alignment: center; }
                     Rectangle { horizontal-stretch: 1; }
+                    // Reposição, segunda chamada ou turma fora do SUAP: discreto, ao lado do histórico.
+                    Button {
+                        text: "Outra turma";
+                        kind: "ghost";
+                        compact: true;
+                        icon: Icons.plus;
+                        has-icon: true;
+                        clicked => { Sessao.abrir-modal(13); }
+                    }
                     Button {
                         text: "Avaliações anteriores";
                         kind: "ghost";
@@ -210,9 +219,10 @@ component Conteudo inherits Rectangle {
                             }
                         }
                         Rectangle { height: 4px; }
-                        Text { text: "Nenhuma turma no laboratório hoje"; color: Theme.fg; font-size: Theme.fs-title; font-weight: 650; horizontal-alignment: center; }
+                        Text { text: Sessao.modo-manual ? "Sem turmas do SUAP" : "Nenhuma turma no laboratório hoje"; color: Theme.fg; font-size: Theme.fs-title; font-weight: 650; horizontal-alignment: center; }
                         Text {
-                            text: "As turmas vêm do SUAP. Se alguma deveria estar aqui, sincronize de novo.";
+                            text: Sessao.modo-manual ? "Você entrou sem o SUAP. Crie a turma à mão para preparar a avaliação."
+                                : "As turmas vêm do SUAP. Se alguma deveria estar aqui, sincronize de novo, ou escolha outra turma.";
                             color: Theme.fg-2;
                             font-size: Theme.fs-body;
                             horizontal-alignment: center;
@@ -220,11 +230,19 @@ component Conteudo inherits Rectangle {
                         Rectangle { height: 6px; }
                         HorizontalLayout {
                             alignment: center;
-                            Button {
+                            spacing: 8px;
+                            if !Sessao.modo-manual: Button {
                                 text: "Sincronizar com o SUAP";
                                 icon: Icons.rotate-ccw;
                                 has-icon: true;
                                 clicked => { Sessao.config-acao("sincronizar"); }
+                            }
+                            Button {
+                                text: Sessao.modo-manual ? "Criar turma" : "Outra turma";
+                                kind: Sessao.modo-manual ? "primary" : "secondary";
+                                icon: Icons.plus;
+                                has-icon: true;
+                                clicked => { Sessao.abrir-modal(13); }
                             }
                         }
                     }

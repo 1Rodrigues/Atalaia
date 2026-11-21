@@ -73,6 +73,71 @@ pub fn turmas_de_hoje() -> Vec<Turma> {
     ]
 }
 
+/// Outros diários do professor no SUAP (outros dias, outras disciplinas), para quando a
+/// avaliação não é de uma turma de hoje: reposição, segunda chamada, turma trocada de horário.
+pub fn outras_turmas() -> Vec<Turma> {
+    let t = |codigo: &str, disciplina: &str, sigla: &str, curso: &str, horario: &str, n: usize, ano: u32, semente: u32| Turma {
+        codigo: codigo.into(),
+        disciplina: disciplina.into(),
+        sigla: sigla.into(),
+        curso: curso.into(),
+        professor: PROFESSOR.into(),
+        horario: horario.into(),
+        laboratorio: LABORATORIO.into(),
+        duracao_min: 90,
+        alunos: alunos(if curso.starts_with("Técnico") { "Informática" } else { "TADS" }, ano, n, semente),
+    };
+    vec![
+        t("20262.TADS.1M.LP", "Lógica de Programação", "LP", "Tecnologia em Análise e Desenvolvimento de Sistemas", "Segunda · 07:00 às 08:30", 40, 2026, 3),
+        t("20262.INFO.2V.WEB", "Desenvolvimento Web", "WEB", "Técnico Integrado em Informática", "Terça · 13:00 às 14:30", 36, 2025, 4),
+        t("20262.TADS.4N.ES", "Engenharia de Software", "ES", "Tecnologia em Análise e Desenvolvimento de Sistemas", "Quarta · 19:00 às 20:30", 28, 2024, 5),
+        t("20262.INFO.3M.SO", "Sistemas Operacionais", "SO", "Técnico Integrado em Informática", "Sexta · 09:40 às 11:10", 33, 2024, 6),
+        t("20261.TADS.2M.POO", "Programação Orientada a Objetos (2026.1)", "POO", "Tecnologia em Análise e Desenvolvimento de Sistemas", "Semestre passado · reposição", 12, 2025, 7),
+    ]
+}
+
+/// Turma criada à mão, sem o SUAP. `lista`: uma linha por aluno, com a matrícula (só
+/// dígitos) e o nome em qualquer ordem; uma linha só com o nome também vale. Sem lista,
+/// os alunos se identificam ao entrar (aqui, `esperados` alunos simulados).
+pub fn turma_manual(sigla: &str, disciplina: &str, curso: &str, lista: &str, esperados: usize) -> Turma {
+    let mut v = ler_lista(lista, curso);
+    if v.is_empty() {
+        v = alunos(curso, 2025, esperados.clamp(1, 80), 9);
+    }
+    let sigla = sigla.trim();
+    Turma {
+        codigo: format!("MANUAL.{}", if sigla.is_empty() { "TURMA" } else { sigla }),
+        disciplina: if disciplina.trim().is_empty() { "Avaliação sem turma do SUAP".into() } else { disciplina.trim().into() },
+        sigla: if sigla.is_empty() { "TURMA".into() } else { sigla.to_uppercase() },
+        curso: if curso.trim().is_empty() { "Turma criada no Atalaia".into() } else { curso.trim().into() },
+        professor: PROFESSOR.into(),
+        horario: "Agora".into(),
+        laboratorio: LABORATORIO.into(),
+        duracao_min: 90,
+        alunos: v,
+    }
+}
+
+/// Alunos de uma lista colada: uma linha por aluno, matrícula (só dígitos) e nome em
+/// qualquer ordem, separados por espaço, vírgula, ponto e vírgula ou tabulação.
+pub fn ler_lista(lista: &str, curso: &str) -> Vec<Aluno> {
+    lista
+        .lines()
+        .filter_map(|linha| {
+            let partes: Vec<&str> = linha.split(|c: char| c.is_whitespace() || c == ';' || c == ',' || c == '\t').filter(|p| !p.is_empty()).collect();
+            if partes.is_empty() {
+                return None;
+            }
+            let matricula = partes.iter().find(|p| p.chars().all(|c| c.is_ascii_digit())).map(|p| p.to_string()).unwrap_or_default();
+            let nome: Vec<&str> = partes.iter().copied().filter(|p| !p.chars().all(|c| c.is_ascii_digit())).collect();
+            if nome.is_empty() {
+                return None;
+            }
+            Some(Aluno { matricula, nome: nome.join(" "), curso: curso.to_string(), matiz: 0 })
+        })
+        .collect()
+}
+
 /// Procura um aluno pela matrícula (app do aluno). Para testes, qualquer matrícula no
 /// formato do campus (`AAAA1094` + 6 dígitos) também vale e vira um aluno da primeira turma.
 pub fn buscar_aluno(matricula: &str) -> Option<(Aluno, Turma)> {
@@ -155,5 +220,25 @@ mod testes {
         assert!(buscar_aluno("20251094").is_none());
         assert!(buscar_aluno("20259999040004").is_none());
         assert!(buscar_aluno("19991094040004").is_none());
+    }
+}
+
+#[cfg(test)]
+mod testes_manual {
+    use super::*;
+
+    #[test]
+    fn lista_manual_aceita_matricula_e_nome_em_qualquer_ordem() {
+        let t = turma_manual("bd", "", "", "20251094000001 Ana Lima\nBruno Sena; 20251094000002\n\nSó Nome\n123", 0);
+        assert_eq!(t.sigla, "BD");
+        assert_eq!(t.alunos.len(), 3);
+        assert_eq!(t.alunos[1].nome, "Bruno Sena");
+        assert_eq!(t.alunos[1].matricula, "20251094000002");
+        assert_eq!(t.alunos[2].matricula, "");
+    }
+
+    #[test]
+    fn sem_lista_gera_os_esperados() {
+        assert_eq!(turma_manual("X", "Y", "Z", "", 25).alunos.len(), 25);
     }
 }
