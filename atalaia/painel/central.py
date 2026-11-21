@@ -25,7 +25,7 @@ from ..comum import pareamento, protocolo as P
 from ..comum.listas import normalizar_politica
 from . import certificado
 from .banco import Banco
-from .validacao import (MensagemInvalida, id_do_evento, ler_json, texto, validar_evento, validar_ola,
+from .validacao import (FORMATO_SESSAO, MensagemInvalida, id_do_evento, ler_json, texto, validar_evento, validar_ola,
                         validar_resumo)
 
 log = logging.getLogger("atalaia.painel")
@@ -100,11 +100,20 @@ class Central:
         return pareamento.montar_codigo(self.token, self.impressao, self.porta_agentes)
 
     def _recontar(self):
-        """Refaz os contadores a partir do livro (usado ao retomar uma sessão)."""
+        """Refaz os contadores a partir do livro (usado ao retomar uma sessão).
+
+        A contagem é agregada no banco: carregar a lista de eventos limitava
+        a conta aos primeiros 5000 e deixava os alertas pendentes errados.
+        """
         for maquina in self.maquinas.values():
             maquina.zerar_contagem()
-        for evento in self.banco.eventos(self.sessao["id"]):
-            self._contabilizar(evento)
+        for maquina_id, conta in self.banco.contagem(self.sessao["id"]).items():
+            maquina = self.maquinas.get(maquina_id)
+            if maquina is None:
+                continue
+            maquina.alertas, maquina.avisos = conta["alertas"], conta["avisos"]
+            maquina.alertas_pendentes = conta["pendentes"]
+            maquina.ultimo_evento, maquina.ultimo_alerta = conta["ultimo"], conta["ultimo_alerta"]
 
     def _contabilizar(self, evento: dict):
         maquina = self.maquinas.get(evento["maquina_id"])
@@ -139,7 +148,7 @@ class Central:
             "politica": self.banco.politica(),
             "pareamento": {"codigo": self.codigo_pareamento(), "porta": self.porta_agentes,
                            "enderecos": enderecos_locais()},
-            "eventos": self.banco.eventos(self.sessao["id"])[-400:] if self.sessao else [],
+            "eventos": self.banco.eventos_recentes(self.sessao["id"], 400) if self.sessao else [],
         }
 
     async def difundir(self, mensagem: dict):
@@ -179,12 +188,21 @@ class Central:
         return gravado
 
     def _janela(self, sessao_id: str):
-        """(início, fim) da sessão, com memória para não consultar o banco toda hora."""
+        """(início, fim) da sessão, com memória para não consultar o banco toda hora.
+
+        Só guarda sessões que existem: ids inventados por um agente não
+        ocupam memória, e os que nem têm o formato certo nem vão ao banco.
+        """
         if self.sessao and sessao_id == self.sessao["id"]:
             return self.sessao["inicio"], None
-        if sessao_id not in self._janelas_sessao:
-            sessao = self.banco.sessao(sessao_id)
-            self._janelas_sessao[sessao_id] = (sessao["inicio"], sessao["fim"]) if sessao else None
+        if sessao_id in self._janelas_sessao:
+            return self._janelas_sessao[sessao_id]
+        if not FORMATO_SESSAO.match(sessao_id):
+            return None
+        sessao = self.banco.sessao(sessao_id)
+        if sessao is None or sessao["fim"] is None:
+            return None
+        self._janelas_sessao[sessao_id] = (sessao["inicio"], sessao["fim"])
         return self._janelas_sessao[sessao_id]
 
     async def _receber_eventos(self, maquina: Maquina, lote: list) -> list[str]:
@@ -202,8 +220,16 @@ class Central:
                 inicio, fim = janela
                 ts = evento["ts"]
                 # Só vale o que aconteceu DENTRO da avaliação (privacidade):
-                if ts < inicio - 5 or (fim is not None and ts > fim + 5):
+                if ts < inicio - 5 or (fim is not None and ts > fim + P.TOLERANCIA_FIM):
                     continue
+                if fim is not None:
+                    # Sessão já encerrada: só aceita a entrega atrasada de quem estava
+                    # na prova (agente sem rede), dentro do prazo, e deixa isso marcado.
+                    # Sem isso, quem conhece o id da prova de ontem escrevia nela hoje.
+                    if (time.time() > fim + P.PRAZO_ENTREGA_POS_FIM
+                            or not self.banco.participou(evento["sessao_id"], maquina.id)):
+                        continue
+                    evento["detalhes"] = {**evento["detalhes"], "chegou_apos_fim": True}
                 evento["ts"] = min(ts, time.time() + 5)   # relógio adiantado não "viaja" ao futuro
                 await self._gravar(evento, maquina.id)
             except (MensagemInvalida, KeyError, TypeError, ValueError, sqlite3.Error) as erro:

@@ -40,6 +40,14 @@ def _dados(banco: Banco, sessao_id: str, maquina_id: str | None):
     return sessao, participantes, nomes, eventos
 
 
+def _descricao(evento: dict) -> str:
+    """Descrição do evento, com a marca de entrega atrasada quando houver."""
+    detalhes = evento.get("detalhes") if isinstance(evento.get("detalhes"), dict) else {}
+    if detalhes.get("chegou_apos_fim"):
+        return f"{evento['descricao']} [entregue após o fim da sessão]"
+    return evento["descricao"]
+
+
 def gerar_csv(banco: Banco, sessao_id: str, maquina_id: str | None = None) -> bytes:
     sessao, participantes, nomes, eventos = _dados(banco, sessao_id, maquina_id)
     saida = io.StringIO()
@@ -54,7 +62,7 @@ def gerar_csv(banco: Banco, sessao_id: str, maquina_id: str | None = None) -> by
             nomes.get(evento["maquina_id"], evento["maquina_id"][:8]),
             participante.get("matricula") or "", participante.get("nome") or "",
             participante.get("usuario_so") or "", evento["gravidade"], evento["tipo"],
-            evento["descricao"], evento["hash"]])
+            _descricao(evento), evento["hash"]])
     return ("﻿" + saida.getvalue()).encode("utf-8")     # BOM: acentos certos no Excel
 
 
@@ -170,7 +178,7 @@ def gerar_pdf(banco: Banco, sessao_id: str, maquina_id: str | None = None) -> by
             pdf.cell(15, 4.8, _latin(ROTULO_GRAVIDADE[evento["gravidade"]]))
             pdf.set_font("Helvetica", "", 8.5)
             pdf.set_text_color(26, 30, 36)
-            pdf.multi_cell(0, 4.8, _latin(evento["descricao"]), new_x="LMARGIN", new_y="NEXT")
+            pdf.multi_cell(0, 4.8, _latin(_descricao(evento)), new_x="LMARGIN", new_y="NEXT")
         pdf.ln(4)
 
     # --- Lacre -----------------------------------------------------------------

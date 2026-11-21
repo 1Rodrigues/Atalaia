@@ -20,6 +20,22 @@ from ..comum import cadeia
 from ..comum.listas import normalizar_politica, politica_padrao
 from ..comum.pareamento import novo_token
 
+LIMITE_DETALHES = 4000          # caracteres do JSON de "detalhes" guardado por evento
+
+
+def serializar_detalhes(detalhes) -> str:
+    """JSON dos detalhes, limitado ANTES de gravar.
+
+    Cortar o texto já serializado (como era feito) grava JSON pela metade:
+    a linha não pode mais ser lida nem consertada (o livro é só de
+    acrescentar), e a sessão inteira deixava de abrir.
+    """
+    texto = json.dumps(detalhes or {}, ensure_ascii=False, sort_keys=True, allow_nan=False)
+    if len(texto) <= LIMITE_DETALHES:
+        return texto
+    return json.dumps({"truncado": True, "tamanho": len(texto), "amostra": texto[:500]},
+                      ensure_ascii=False, sort_keys=True)
+
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS config (
     chave TEXT PRIMARY KEY,
@@ -226,8 +242,7 @@ class Banco:
             "ts": ts, "ts_recebido": time.time(),
             "tipo": str(evento["tipo"])[:60], "gravidade": evento["gravidade"],
             "descricao": str(evento["descricao"])[:500],
-            "detalhes": json.dumps(evento.get("detalhes") or {}, ensure_ascii=False,
-                                   sort_keys=True, allow_nan=False)[:4000],
+            "detalhes": serializar_detalhes(evento.get("detalhes")),
         }
         anterior = self._hash_da_sessao(registro["sessao_id"])
         registro["hash_anterior"] = anterior
@@ -259,9 +274,48 @@ class Banco:
     @staticmethod
     def _para_fora(registro: dict) -> dict:
         saida = dict(registro)
-        saida["detalhes"] = json.loads(saida["detalhes"]) if isinstance(saida["detalhes"], str) else saida["detalhes"]
+        if isinstance(saida["detalhes"], str):
+            try:
+                saida["detalhes"] = json.loads(saida["detalhes"])
+            except ValueError:                        # linha antiga gravada cortada: mostra, não quebra
+                saida["detalhes"] = {"_ilegivel": saida["detalhes"][:500]}
         saida.setdefault("visto", None)
         return saida
+
+    def eventos_recentes(self, sessao_id, limite=400) -> list[dict]:
+        """Os ``limite`` eventos MAIS NOVOS da sessão, em ordem de chegada."""
+        linhas = [dict(l) for l in self.db.execute(
+            "SELECT e.*, v.quando AS visto FROM eventos e LEFT JOIN vistos v ON v.evento_id = e.id "
+            "WHERE e.sessao_id=? ORDER BY e.seq DESC LIMIT ?", (sessao_id, limite))]
+        return [self._para_fora(l) for l in reversed(linhas)]
+
+    def contagem(self, sessao_id) -> dict[str, dict]:
+        """Contadores por máquina calculados no próprio banco (sem carregar a sessão inteira)."""
+        saida: dict[str, dict] = {}
+        for l in self.db.execute(
+                "SELECT e.maquina_id, SUM(e.gravidade='alerta') alertas, SUM(e.gravidade='aviso') avisos, "
+                "SUM(e.gravidade='alerta' AND v.evento_id IS NULL) pendentes, MAX(e.seq) ultimo, "
+                "MAX(CASE WHEN e.gravidade='alerta' THEN e.seq END) ultimo_alerta "
+                "FROM eventos e LEFT JOIN vistos v ON v.evento_id = e.id "
+                "WHERE e.sessao_id=? GROUP BY e.maquina_id", (sessao_id,)):
+            saida[l["maquina_id"]] = {"alertas": l["alertas"] or 0, "avisos": l["avisos"] or 0,
+                                      "pendentes": l["pendentes"] or 0,
+                                      "ultimo": self._resumo_evento(l["ultimo"]),
+                                      "ultimo_alerta": self._resumo_evento(l["ultimo_alerta"])}
+        return saida
+
+    def _resumo_evento(self, seq):
+        if seq is None:
+            return None
+        l = self.db.execute("SELECT descricao, ts, gravidade FROM eventos WHERE seq=?", (seq,)).fetchone()
+        return dict(l) if l else None
+
+    def participou(self, sessao_id, maquina_id) -> bool:
+        """A máquina esteve nesta sessão (mandou evento ou foi identificada)?"""
+        return bool(self.db.execute(
+            "SELECT 1 FROM eventos WHERE sessao_id=? AND maquina_id=? UNION "
+            "SELECT 1 FROM participantes WHERE sessao_id=? AND maquina_id=? LIMIT 1",
+            (sessao_id, maquina_id, sessao_id, maquina_id)).fetchone())
 
     def marcar_vistos(self, sessao_id, maquina_id=None, evento_id=None) -> int:
         """Professor deu "ciente". Não mexe no evento: anota à parte."""
