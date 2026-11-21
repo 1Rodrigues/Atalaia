@@ -206,11 +206,19 @@ def gerar_pdf(banco: Banco, sessao_id: str, maquina_id: str | None = None) -> by
     pdf.texto(f"Eventos na sessão: {integridade['total']}   ·   Registro {situacao}.", 9.5,
               cor=(22, 122, 72) if integridade["integro"] else COR_GRAVIDADE["alerta"], estilo="B")
     pdf.texto(f"Hash final (SHA-256): {integridade['hash_final']}", 8, cor=(90, 98, 110))
+    if integridade.get("lacre"):
+        confere = "confere" if integridade["lacre_confere"] else "NÃO confere"
+        pdf.texto(f"Lacre do encerramento: {integridade['lacre']} ({confere})", 8, cor=(90, 98, 110))
+        if integridade["apos_lacre"]:
+            pdf.texto(f"{integridade['apos_lacre']} evento(s) entregue(s) após o encerramento "
+                      "(máquina sem rede no fim da prova), marcados na linha do tempo.", 8, cor=(90, 98, 110))
     pdf.ln(1)
-    pdf.texto("Cada evento guarda o hash do anterior. Alterar ou apagar qualquer linha muda o hash "
-              "final acima, o que torna a adulteração verificável. O monitoramento ocorreu apenas entre "
-              "o início e o fim desta sessão; não foram coletadas senhas, teclas digitadas nem conteúdo "
-              "de mensagens.", 8, cor=(110, 116, 126), altura=4.2)
+    pdf.texto("Cada evento guarda o hash do anterior: alterar ou apagar uma linha quebra a cadeia, e a "
+              "conferência aponta onde. A cadeia não usa segredo, então quem tiver acesso ao arquivo do "
+              "banco poderia refazê-la inteira; por isso, a garantia vale comparando o lacre acima com o "
+              "código mostrado ao professor no encerramento e guardado fora deste computador. O "
+              "monitoramento ocorreu apenas entre o início e o fim desta sessão; não foram coletadas "
+              "senhas, teclas digitadas nem conteúdo de mensagens.", 8, cor=(110, 116, 126), altura=4.2)
     if maquina_id:
         pdf.texto("Este relatório foi filtrado para uma única máquina; a verificação de integridade "
                   "considera a sessão inteira.", 8, cor=(110, 116, 126), altura=4.2)

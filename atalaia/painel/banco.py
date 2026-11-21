@@ -54,7 +54,9 @@ CREATE TABLE IF NOT EXISTS sessoes (
     inicio REAL, fim REAL,            -- fim NULL = sessão em andamento
     limite REAL,                      -- prazo máximo: o agente para sozinho ao atingi-lo
     politica TEXT,                    -- regras usadas, em JSON
-    lista TEXT                        -- lista da turma (matrícula → nome), em JSON
+    lista TEXT,                       -- lista da turma (matrícula → nome), em JSON
+    hash_final TEXT,                  -- lacre: hash do último evento no encerramento
+    total_eventos INTEGER             -- quantos eventos o lacre cobre
 );
 CREATE TABLE IF NOT EXISTS participantes (
     sessao_id TEXT, maquina_id TEXT,
@@ -100,7 +102,15 @@ class Banco:
         self.db.execute("PRAGMA journal_mode=WAL")   # resiste melhor a queda de energia
         self.db.execute("PRAGMA synchronous=NORMAL")
         self.db.executescript(ESQUEMA)
+        self._migrar()
         self.db.commit()
+
+    def _migrar(self):
+        """Acrescenta colunas novas em bancos criados por versões anteriores."""
+        colunas = {l["name"] for l in self.db.execute("PRAGMA table_info(sessoes)")}
+        for coluna, tipo in (("hash_final", "TEXT"), ("total_eventos", "INTEGER")):
+            if coluna not in colunas:
+                self.db.execute(f"ALTER TABLE sessoes ADD COLUMN {coluna} {tipo}")
 
     @contextlib.contextmanager
     def lote(self):
@@ -182,6 +192,22 @@ class Banco:
         self.db.execute("UPDATE sessoes SET fim=? WHERE id=? AND fim IS NULL", (fim, sessao_id))
         self.db.commit()
         return fim
+
+    def lacre(self, sessao_id) -> dict:
+        """Grava o lacre da sessão (hash final + total) e o devolve.
+
+        A cadeia de hash sozinha não tem segredo: quem mexer no arquivo do
+        banco pode recalcular tudo. O lacre só prova algo se o professor o
+        guardar FORA daqui (anotado, impresso, enviado por e-mail).
+        """
+        linha = self.db.execute("SELECT COUNT(*) total, (SELECT hash FROM eventos WHERE sessao_id=? "
+                                "ORDER BY seq DESC LIMIT 1) ultimo FROM eventos WHERE sessao_id=?",
+                                (sessao_id, sessao_id)).fetchone()
+        lacre = {"hash_final": linha["ultimo"] or cadeia.HASH_INICIAL, "total_eventos": linha["total"]}
+        self.db.execute("UPDATE sessoes SET hash_final=?, total_eventos=? WHERE id=? AND hash_final IS NULL",
+                        (lacre["hash_final"], lacre["total_eventos"], sessao_id))
+        self.db.commit()
+        return lacre
 
     def atualizar_politica_sessao(self, sessao_id, politica):
         self.db.execute("UPDATE sessoes SET politica=? WHERE id=?",
@@ -355,9 +381,17 @@ class Banco:
         """Refaz todos os carimbos da sessão e diz se o livro está intacto."""
         linhas = self.eventos(sessao_id, limite=10_000_000, brutos=True)
         integro, posicao = cadeia.verificar(linhas)
-        return {"integro": integro, "total": len(linhas),
-                "falha_em": None if integro else linhas[posicao]["seq"],
-                "hash_final": linhas[-1]["hash"] if linhas else cadeia.HASH_INICIAL}
+        saida = {"integro": integro, "total": len(linhas),
+                 "falha_em": None if integro else linhas[posicao]["seq"],
+                 "hash_final": linhas[-1]["hash"] if linhas else cadeia.HASH_INICIAL,
+                 "lacre": None, "lacre_confere": None, "apos_lacre": 0}
+        sessao = self.sessao(sessao_id)
+        if sessao and sessao.get("hash_final"):
+            total = sessao["total_eventos"] or 0
+            no_lacre = linhas[total - 1]["hash"] if 0 < total <= len(linhas) else cadeia.HASH_INICIAL
+            saida.update(lacre=sessao["hash_final"], lacre_confere=no_lacre == sessao["hash_final"],
+                         apos_lacre=max(0, len(linhas) - total))
+        return saida
 
     # --- capturas de tela ----------------------------------------------------
     def gravar_captura(self, sessao_id, maquina_id, arquivo) -> str:

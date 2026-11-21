@@ -37,16 +37,41 @@ def processo_do_par(porta_do_par: int, porta_local: int) -> psutil.Process | Non
     return None
 
 
+def _invoca_auxiliar(argumentos: list[str]) -> bool:
+    """A linha de comando é exatamente a do auxiliar (fora do executável congelado)?
+
+    Aceita ``python -m atalaia.agente auxiliar``, ``python -m atalaia.agente.auxiliar``
+    e o script instalado ``atalaia-agente auxiliar``. Antes bastava a palavra
+    "atalaia" aparecer em qualquer lugar — até no caminho do ambiente virtual.
+    """
+    resto = argumentos[1:]
+    for posicao in range(len(resto) - 1):
+        if resto[posicao] == "-m":
+            modulo, depois = resto[posicao + 1], resto[posicao + 2:posicao + 3]
+            return modulo == "atalaia.agente.auxiliar" or (modulo == "atalaia.agente" and depois == ["auxiliar"])
+    if len(resto) >= 2 and os.path.basename(resto[0]).lower() in ("atalaia-agente", "atalaia-agente.exe"):
+        return resto[1] == "auxiliar"
+    return False
+
+
 def par_legitimo(processo: psutil.Process | None) -> bool | None:
     """True = é o Atalaia; False = é outro programa; None = não deu para saber."""
     if processo is None:
         return None
     try:
+        mesmo_executavel = os.path.realpath(processo.exe()) == os.path.realpath(sys.executable)
         if getattr(sys, "frozen", False):
-            return os.path.realpath(processo.exe()) == os.path.realpath(sys.executable)
-        return "atalaia" in " ".join(processo.cmdline()).lower()
+            return mesmo_executavel
+        return mesmo_executavel and _invoca_auxiliar(processo.cmdline())
     except psutil.Error:
         return None
+
+
+def nome_do_processo(processo: psutil.Process | None) -> str:
+    try:
+        return processo.name() if processo is not None else "processo não identificado"
+    except psutil.Error:
+        return "processo já encerrado"
 
 
 class PonteAuxiliar:
@@ -105,12 +130,24 @@ class PonteAuxiliar:
     async def _atender(self, leitor: asyncio.StreamReader, escritor: asyncio.StreamWriter):
         porta_do_par = escritor.get_extra_info("peername")[1]
         processo = await asyncio.to_thread(processo_do_par, porta_do_par, self.porta)
-        if par_legitimo(processo) is False:
+        veredito = par_legitimo(processo)
+        if veredito is False:
             self.nucleo.emitir("auxiliar_falso", P.ALERTA,
-                               f"Programa desconhecido ({processo.name()}) tentou se passar pelo "
-                               "auxiliar de tela do agente")
+                               f"Programa desconhecido ({nome_do_processo(processo)}) tentou se passar "
+                               "pelo auxiliar de tela do agente")
             escritor.close()
             return
+        if veredito is None:
+            # Na dúvida, não abre a porta: antes, "não deu para conferir" era aceito.
+            self.nucleo.emitir("auxiliar_nao_conferido", P.AVISO,
+                               "Não foi possível conferir o programa que se apresentou como auxiliar "
+                               "de tela; a conexão foi recusada")
+            escritor.close()
+            return
+        if self.escritor is not None and self.escritor is not escritor:
+            self.nucleo.emitir("auxiliar_substituido", P.AVISO,
+                               "Uma segunda conexão do auxiliar de tela substituiu a anterior")
+            self.escritor.close()
         self.escritor = escritor
         try:
             await self.enviar_sessao()

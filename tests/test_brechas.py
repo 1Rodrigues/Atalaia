@@ -518,3 +518,165 @@ async def test_mensagem_acima_do_limite_derruba_so_quem_mandou(painel):
         await ws.send_str(json.dumps({"t": "sinal", "resumo": {"x": "a" * (5 * 1024 * 1024)}}))
         assert await fechou(ws)
     await aguardar(lambda: not central.maquinas[ID_ATACANTE].conectada)
+
+
+# --- 7: só o auxiliar de verdade fala com o núcleo ----------------------------------------
+
+@pytest.mark.parametrize("linha,esperado", [
+    (["python", "-m", "atalaia.agente", "auxiliar"], True),
+    (["python", "-m", "atalaia.agente.auxiliar"], True),
+    (["python", "/usr/bin/atalaia-agente", "auxiliar"], True),
+    (["python", "/tmp/atalaia.py"], False),                                 # nome parecido
+    (["python", "-m", "pytest", "/home/x/.local/share/atalaia-cross/t.py"], False),  # caminho com "atalaia"
+    (["python", "-m", "atalaia.agente", "nucleo"], False),
+    (["python", "-c", "import atalaia; print('auxiliar')"], False),
+])
+def test_linha_de_comando_do_auxiliar(linha, esperado):
+    from atalaia.agente.ponte import _invoca_auxiliar
+    assert _invoca_auxiliar(linha) is esperado
+
+
+def test_outro_interpretador_nao_vale_como_auxiliar(monkeypatch):
+    from atalaia.agente import ponte
+
+    class Processo:
+        def exe(self):
+            return "/usr/bin/outro-python"
+
+        def cmdline(self):
+            return ["python", "-m", "atalaia.agente", "auxiliar"]
+    assert ponte.par_legitimo(Processo()) is False
+
+
+async def test_auxiliar_que_nao_da_para_conferir_e_recusado(painel, pasta_agente, monkeypatch):
+    from atalaia.agente import local
+    from atalaia.agente.nucleo import Nucleo
+    from conftest import DetectorDeTeste, porta_livre
+    monkeypatch.setattr("atalaia.agente.ponte.par_legitimo", lambda processo: None)
+    central = painel.central
+    porta = porta_livre()
+    nucleo = Nucleo(local.configurar(central.codigo_pareamento(), painel="127.0.0.1"),
+                    detectores=[DetectorDeTeste()], porta_auxiliar=porta, com_vigia=False)
+    tarefa = asyncio.ensure_future(nucleo.rodar())
+    await aguardar(lambda: central.maquinas and next(iter(central.maquinas.values())).conectada)
+    sessao = await central.iniciar_sessao("Prova", "", "", 60, None)
+    await aguardar(lambda: nucleo.sessao is not None)
+    leitor, escritor = await asyncio.open_connection("127.0.0.1", porta)
+    assert await asyncio.wait_for(leitor.read(), 5) == b""
+    await aguardar(lambda: any(e["tipo"] == "auxiliar_nao_conferido" for e in central.banco.eventos(sessao["id"])))
+    assert not nucleo.auxiliar.conectado
+    escritor.close()
+    nucleo.parar()
+    await asyncio.wait_for(tarefa, 10)
+
+
+# --- 20: uma máquina se passando por outra não passa em silêncio --------------------------
+
+async def test_conexao_substituida_e_ip_novo_viram_aviso(painel):
+    central = painel.central
+    sessao = await central.iniciar_sessao("Prova", "", "", 60, None)
+    async with agente_falso(painel) as vitima:
+        assert (await vitima.receive_json())["t"] == "bemvindo"
+        async with agente_falso(painel) as impostor:                  # mesmo id, token roubado
+            assert (await impostor.receive_json())["t"] == "bemvindo"
+            assert await fechou(vitima)
+            await aguardar(lambda: any(e["tipo"] == "conexao_substituida"
+                                       for e in central.banco.eventos(sessao["id"])))
+    await aguardar(lambda: not central.maquinas[ID_ATACANTE].conectada)
+    central.maquinas[ID_ATACANTE].ip = "10.0.0.9"                       # estava em outra máquina
+    async with agente_falso(painel) as ws:
+        assert (await ws.receive_json())["t"] == "bemvindo"
+    assert any(e["tipo"] == "ip_mudou" and "10.0.0.9" in e["descricao"]
+               for e in central.banco.eventos(sessao["id"]))
+
+
+# --- 22: resposta de comando só vale da máquina que recebeu o comando ---------------------
+
+async def test_resposta_de_outra_maquina_e_ignorada_e_lista_e_limpa(painel):
+    central = painel.central
+    await central.iniciar_sessao("Prova", "", "", 60, None)
+    outra = "c" * 32
+    async with agente_falso(painel) as alvo, agente_falso(painel, maquina_id=outra) as intrometida:
+        assert (await alvo.receive_json())["t"] == "bemvindo"
+        assert (await intrometida.receive_json())["t"] == "bemvindo"
+        pedido = asyncio.ensure_future(central.listar_processos(ID_ATACANTE))
+        comando = await alvo.receive_json()
+        while comando.get("t") != "comando":
+            comando = await alvo.receive_json()
+        await intrometida.send_json({"t": "resposta", "id": comando["id"], "ok": True,
+                                     "processos": [{"nome": "resposta forjada", "n": 1}]})
+        await asyncio.sleep(0.2)
+        assert not pedido.done()
+        await alvo.send_json({"t": "resposta", "id": comando["id"], "ok": True, "processos": [
+            {"pid": 1, "nome": "code"}, {"pid": 2, "nome": "code"}, {"nome": "bash", "n": 3},
+            {"nome": ["x"]}, "lixo", {"nome": "python3", "n": True}]})
+        resposta = await pedido
+    assert resposta == {"ok": True, "processos": [{"nome": "bash", "n": 3}, {"nome": "code", "n": 2},
+                                                  {"nome": "python3", "n": 1}]}
+
+
+# --- 21: lacre guardado no encerramento ---------------------------------------------------
+
+async def test_lacre_do_encerramento_e_conferido(painel):
+    central = painel.central
+    sessao = await central.iniciar_sessao("Prova", "", "", 60, None)
+    central.banco.gravar_evento(P.novo_evento("x", P.ALERTA, "durante", sessao_id=sessao["id"]), ID_ATACANTE)
+    encerrada = await central.encerrar_sessao()
+    assert len(encerrada["hash_final"]) == 64 and encerrada["total_eventos"] == 3
+    conferencia = central.banco.verificar_integridade(sessao["id"])
+    assert conferencia["lacre_confere"] and conferencia["apos_lacre"] == 0
+
+    # Quem refaz a cadeia inteira no arquivo do banco não acerta o lacre guardado.
+    from atalaia.comum import cadeia
+    db = central.banco.db
+    db.execute("DROP TRIGGER eventos_sem_alterar")
+    db.execute("UPDATE eventos SET descricao='nada aconteceu' WHERE descricao='durante'")
+    anterior = cadeia.HASH_INICIAL
+    for linha in central.banco.eventos(sessao["id"], brutos=True):
+        novo = cadeia.calcular_hash(anterior, linha)
+        db.execute("UPDATE eventos SET hash_anterior=?, hash=? WHERE seq=?", (anterior, novo, linha["seq"]))
+        anterior = novo
+    db.commit()
+    conferencia = central.banco.verificar_integridade(sessao["id"])
+    assert conferencia["integro"] and conferencia["lacre_confere"] is False
+
+
+async def test_banco_antigo_ganha_as_colunas_do_lacre(tmp_path):
+    import sqlite3
+    from atalaia.painel.banco import Banco
+    arquivo = tmp_path / "antigo.db"
+    antigo = sqlite3.connect(arquivo)
+    antigo.execute("CREATE TABLE sessoes (id TEXT PRIMARY KEY, nome TEXT, turma TEXT, professor TEXT, "
+                   "inicio REAL, fim REAL, limite REAL, politica TEXT, lista TEXT)")
+    antigo.commit()
+    antigo.close()
+    banco = Banco(arquivo)
+    sessao = banco.criar_sessao("Prova", "", "", 60, {})
+    banco.encerrar_sessao(sessao["id"])
+    assert banco.lacre(sessao["id"])["total_eventos"] == 0
+    banco.fechar()
+
+
+# --- 24: relatório grande enquanto os agentes sinalizam ------------------------------------
+
+@pytest.mark.parametrize("quantidade", [
+    10_000,
+    pytest.param(50_000, marks=pytest.mark.skipif(
+        not __import__("os").environ.get("ATALAIA_TESTES_LENTOS"),
+        reason="lento: defina ATALAIA_TESTES_LENTOS=1")),
+])
+async def test_pdf_grande_nao_gera_falsa_queda(painel, agente, monkeypatch, quantidade):
+    monkeypatch.setattr(P, "LIMITE_SEM_SINAL", 3.0)
+    central = painel.central
+    await aguardar(lambda: any(m.conectada for m in central.maquinas.values()))
+    sessao = await central.iniciar_sessao("Prova longa", "", "", 60, None)
+    maquina_id = next(iter(central.maquinas))
+    with central.banco.lote():
+        for n in range(quantidade):
+            central.banco.gravar_evento(P.novo_evento("teste", P.INFO, f"ev{n}", sessao_id=sessao["id"]),
+                                        maquina_id)
+    async with aiohttp.ClientSession() as http:
+        async with http.get(f"http://127.0.0.1:{painel.porta_interface}"
+                            f"/api/sessoes/{sessao['id']}/relatorio.pdf") as r:
+            assert r.status == 200 and (await r.read()).startswith(b"%PDF")
+    assert not any(e["tipo"] == "desconectada" for e in central.banco.eventos_recentes(sessao["id"], 50))

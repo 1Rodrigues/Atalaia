@@ -120,7 +120,7 @@ class Central:
             m["id"]: Maquina(m) for m in self.banco.maquinas()}
         self.sessao: dict | None = self.banco.sessao_ativa()   # retoma após reinício do painel
         self.telas: set[web.WebSocketResponse] = set()         # abas do professor abertas
-        self.pendentes: dict[str, asyncio.Future] = {}         # comandos aguardando resposta
+        self.pendentes: dict[str, tuple[str, asyncio.Future]] = {}   # comando → (máquina, resposta)
         self._janelas_sessao: dict[str, tuple[float, float | None] | None] = {}
         self._pendentes_ip: dict[str, int] = {}                # conexões ainda sem pareamento
         if self.sessao:
@@ -331,8 +331,18 @@ class Central:
             maquina = self.maquinas.get(maquina_id)
             if maquina is None:
                 maquina = self.maquinas[maquina_id] = Maquina({"id": maquina_id})
+            ip_anterior = maquina.ip
             if maquina.ws is not None and not maquina.ws.closed:
-                await maquina.ws.close(code=4409, message=b"substituida")   # linha antiga cai
+                # Mesmo id com a linha antiga de pé: pode ser o agente reiniciado, mas
+                # também alguém usando o token de outra máquina. Nunca em silêncio.
+                antiga, maquina.ws = maquina.ws, None
+                await antiga.close(code=4409, message=b"substituida")   # linha antiga cai
+                await self.registrar(maquina_id, "conexao_substituida", P.AVISO,
+                                     f"Nova conexão com a identidade desta máquina derrubou a anterior "
+                                     f"(de {ip_anterior or '?'} para {request.remote or '?'})")
+            elif self.sessao and ip_anterior and request.remote and ip_anterior != request.remote:
+                await self.registrar(maquina_id, "ip_mudou", P.AVISO,
+                                     f"A máquina voltou de outro endereço: {ip_anterior} → {request.remote}")
             maquina.hostname, maquina.so = dados_ola["hostname"], dados_ola["so"]
             maquina.versao = dados_ola["versao"]
             maquina.ip = request.remote
@@ -354,41 +364,8 @@ class Central:
 
             # 3) Conversa.
             async for mensagem in ws:
-                if mensagem.type != WSMsgType.TEXT:
-                    continue
-                try:
-                    dados = ler_json(mensagem.data)
-                except MensagemInvalida:
-                    continue                           # mensagem fora do protocolo: ignora
-                tipo = dados.get("t")
-                maquina.ultimo_sinal = time.monotonic()
-                if tipo == "sinal":
-                    resumo = validar_resumo(dados.get("resumo"))
-                    mudou = resumo != maquina.resumo
-                    maquina.resumo = resumo
-                    if mudou:
-                        await self.difundir_maquina(maquina)
-                elif tipo == "eventos":
-                    lote = dados.get("lote")
-                    ids = await self._receber_eventos(maquina, lote if isinstance(lote, list) else [])
-                    await ws.send_json({"t": "recebido", "ids": ids})
-                elif tipo == "resposta":
-                    futuro = self.pendentes.pop(str(dados.get("id")), None)
-                    if futuro and not futuro.done():
-                        futuro.set_result(dados)
-                elif tipo == "identificacao" and self.sessao:
-                    if time.monotonic() - maquina.ultima_identificacao < INTERVALO_IDENTIFICACAO:
-                        continue                       # repetição em rajada: ignora
-                    maquina.ultima_identificacao = time.monotonic()
-                    matricula = texto(dados.get("matricula"), 30).strip()
-                    nome = texto(dados.get("nome"), 120).strip()
-                    nome = await self._conferir_matricula(maquina, matricula, nome)
-                    self.banco.identificar(self.sessao["id"], maquina.id, matricula, nome)
-                    await self.registrar(maquina.id, "identificacao", P.INFO,
-                                         f"Estudante identificou-se: {nome or '—'} (matrícula {matricula or '—'})")
-                    await self.difundir_maquina(maquina)
-                elif tipo == "despedida":
-                    maquina.despedida = texto(dados.get("motivo"), 200)
+                if mensagem.type == WSMsgType.TEXT:
+                    await self.tratar_mensagem(maquina, ws, mensagem.data)
         except (asyncio.TimeoutError, TypeError, ConnectionError):
             pass
         except Exception:                              # nunca deixar uma ficha derrubar a mesa
@@ -401,6 +378,45 @@ class Central:
                           else "Conexão caiu de repente (agente encerrado, máquina desligada ou rede cortada)")
                 await self._marcar_desconectada(maquina, motivo)
         return ws
+
+    async def tratar_mensagem(self, maquina: Maquina, ws, texto_bruto: str):
+        """Uma mensagem de um agente já pareado. Nada do que vier aqui derruba a linha."""
+        try:
+            dados = ler_json(texto_bruto)
+        except MensagemInvalida:
+            return                                     # mensagem fora do protocolo: ignora
+        tipo = dados.get("t")
+        maquina.ultimo_sinal = time.monotonic()
+        if tipo == "sinal":
+            resumo = validar_resumo(dados.get("resumo"))
+            mudou = resumo != maquina.resumo
+            maquina.resumo = resumo
+            if mudou:
+                await self.difundir_maquina(maquina)
+        elif tipo == "eventos":
+            lote = dados.get("lote")
+            ids = await self._receber_eventos(maquina, lote if isinstance(lote, list) else [])
+            await ws.send_json({"t": "recebido", "ids": ids})
+        elif tipo == "resposta":
+            # Só a máquina que recebeu o comando pode respondê-lo.
+            pendente = self.pendentes.get(texto(dados.get("id"), 64))
+            if pendente and pendente[0] == maquina.id:
+                del self.pendentes[dados["id"]]
+                if not pendente[1].done():
+                    pendente[1].set_result(dados)
+        elif tipo == "identificacao" and self.sessao:
+            if time.monotonic() - maquina.ultima_identificacao < INTERVALO_IDENTIFICACAO:
+                return                                 # repetição em rajada: ignora
+            maquina.ultima_identificacao = time.monotonic()
+            matricula = texto(dados.get("matricula"), 30).strip()
+            nome = texto(dados.get("nome"), 120).strip()
+            nome = await self._conferir_matricula(maquina, matricula, nome)
+            self.banco.identificar(self.sessao["id"], maquina.id, matricula, nome)
+            await self.registrar(maquina.id, "identificacao", P.INFO,
+                                 f"Estudante identificou-se: {nome or '—'} (matrícula {matricula or '—'})")
+            await self.difundir_maquina(maquina)
+        elif tipo == "despedida":
+            maquina.despedida = texto(dados.get("motivo"), 200)
 
     async def _conferir_matricula(self, maquina: Maquina, matricula: str, nome: str) -> str:
         """Confere a matrícula digitada com a lista da turma (importada do SUAP).
@@ -475,7 +491,7 @@ class Central:
             return {"ok": False, "erro": "máquina desconectada"}
         comando_id = secrets.token_hex(8)
         futuro = asyncio.get_running_loop().create_future()
-        self.pendentes[comando_id] = futuro
+        self.pendentes[comando_id] = (maquina_id, futuro)
         if not await self._enviar(maquina, {"t": "comando", "id": comando_id, "acao": acao, **extra}):
             self.pendentes.pop(comando_id, None)
             return {"ok": False, "erro": "falha ao enviar o comando"}
@@ -537,6 +553,7 @@ class Central:
                              if automatico else "Sessão encerrada pelo professor")
         encerrada = self.sessao
         encerrada["fim"] = self.banco.encerrar_sessao(encerrada["id"])
+        encerrada.update(self.banco.lacre(encerrada["id"]))      # hash final para o professor guardar
         self._janelas_sessao[encerrada["id"]] = (encerrada["inicio"], encerrada["fim"])
         self.sessao = None
         for maquina in self.maquinas.values():
@@ -576,6 +593,7 @@ class Central:
             return {"ok": False, "erro": "consulta só é permitida durante uma sessão"}
         resposta = await self.comando(maquina_id, "processos")
         if resposta.get("ok"):
+            resposta = {"ok": True, "processos": _lista_de_processos(resposta.get("processos"))}
             await self.registrar(maquina_id, "processos_consultados", P.INFO,
                                  "Lista de programas abertos consultada pelo professor")
         return resposta
@@ -617,6 +635,25 @@ class Central:
 
 
 LIMITE_CAPTURA = 8 * 1024 * 1024
+
+
+def _lista_de_processos(bruta) -> list[dict]:
+    """Programas abertos no formato da tela: [{"nome": str, "n": int}], agrupados por nome.
+
+    O agente Python já manda agrupado; o Rust manda um item por processo
+    (com pid). Qualquer outra coisa é descartada.
+    """
+    contagem: dict[str, int] = {}
+    for item in bruta if isinstance(bruta, list) else []:
+        if not isinstance(item, dict):
+            continue
+        nome = texto(item.get("nome"), 80)
+        n = item.get("n", 1)
+        if not isinstance(n, int) or isinstance(n, bool) or not 0 < n < 10_000:
+            n = 1
+        if nome and (nome in contagem or len(contagem) < 500):
+            contagem[nome] = contagem.get(nome, 0) + n
+    return [{"nome": nome, "n": n} for nome, n in sorted(contagem.items(), key=lambda x: x[0].lower())]
 
 
 def _imagem_jpeg(texto) -> bytes | None:
