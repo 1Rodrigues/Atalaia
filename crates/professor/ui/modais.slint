@@ -604,7 +604,6 @@ component ModalSites inherits Modal {
                 Rectangle { height: 10px; }
                 ItemTrilho { text: "Importar lista"; icon: Icons.importar; atalho: ["Ctrl", "I"]; clicked => { Sessao.importar("sites"); } }
                 Rectangle { vertical-stretch: 1; min-height: 12px; }
-                Nota { text: "Qualquer outro domínio é bloqueado e vira ocorrência."; }
             }
         }
         HorizontalLayout {
@@ -700,7 +699,7 @@ component ModalProgramas inherits Modal {
                 padding-top: 24px;
                 padding-bottom: 14px;
                 spacing: 0;
-                TituloTrilho { titulo: "Programas bloqueados"; subtitulo: "Aplicativos e extensões que não podem rodar durante a avaliação."; }
+                TituloTrilho { titulo: "Programas bloqueados"; }
                 Rectangle { height: 22px; }
                 Campo { rotulo: "Na lista"; valor: Sessao.programas-ativos + " de " + Sessao.programas-total; grande: true; }
                 Rectangle { height: 22px; }
@@ -890,7 +889,7 @@ component ModalTransmitir inherits Modal {
                 padding-left: 22px;
                 padding-right: 10px;
                 spacing: 14px;
-                CabecalhoConteudo { titulo: "Como aparece"; subtitulo: "Dá para trocar depois sem parar a aula."; fechar => { Sessao.fechar-modal(); } }
+                CabecalhoConteudo { titulo: "Como aparece"; fechar => { Sessao.fechar-modal(); } }
                 VerticalLayout {
                     padding-right: 12px;
                     spacing: 6px;
@@ -1285,7 +1284,7 @@ component ModalRelatorio inherits Modal {
                 spacing: 14px;
                 CabecalhoConteudo {
                     titulo: Sessao.relatorio-grupo == 0 ? "Por aluno" : "Por máquina";
-                    subtitulo: "Quem teve mais ocorrências aparece primeiro. Clique para ver os detalhes.";
+                    subtitulo: "Quem teve mais ocorrências aparece primeiro.";
                     fechar => { Sessao.fechar-modal(); }
                 }
                 VerticalLayout {

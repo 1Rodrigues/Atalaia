@@ -251,7 +251,7 @@ component TituloSecao inherits VerticalLayout {
     in property <string> texto;
     spacing: 3px;
     Text { text: root.titulo; color: Theme.fg; font-size: Theme.fs-headline; font-weight: 700; letter-spacing: -0.4px; }
-    Text { text: root.texto; color: Theme.fg-3; font-size: Theme.fs-small; wrap: word-wrap; }
+    if root.texto != "": Text { text: root.texto; color: Theme.fg-3; font-size: Theme.fs-small; wrap: word-wrap; }
 }
 
 /// Linha clicável que leva a outra janela (regras): ícone, título, apoio e uma seta.
@@ -434,7 +434,7 @@ export component Preparar inherits Rectangle {
                             width: root.compacta ? max(0px, root.width - 40px - root.trilho-w - root.pad - root.pad-esq)
                                 : root.estreita ? min(520px, root.width - root.trilho-w - 100px)
                                 : min(440px, max(320px, (root.width - root.trilho-w) * 0.42));
-                            TituloSecao { titulo: "Avaliação"; texto: "O nome aparece no painel e no relatório. A duração define o cronômetro."; }
+                            TituloSecao { titulo: "Avaliação"; }
                             Rectangle { height: 26px; }
                             Rotulo { text: "Nome da avaliação"; }
                             Rectangle { height: 7px; }
@@ -550,7 +550,7 @@ export component Preparar inherits Rectangle {
                         spacing: 18px;
                         HorizontalLayout {
                             spacing: 12px;
-                            TituloSecao { horizontal-stretch: 1; titulo: "Laboratório"; texto: "A planta das máquinas vira a grade do painel. Edite se alguma estiver fora do lugar ou sem computador."; }
+                            TituloSecao { horizontal-stretch: 1; titulo: "Laboratório"; texto: "Edite se alguma máquina estiver fora do lugar."; }
                             VerticalLayout {
                                 alignment: start;
                                 Button { nome: "Novo laboratório"; text: root.compacta ? "" : "Novo laboratório"; icon: Icons.plus; has-icon: true; compact: true; clicked => { Sessao.editar-lab(-1); } }
@@ -686,7 +686,7 @@ export component Preparar inherits Rectangle {
                         padding-right: root.compacta ? 16px : 24px;
                         spacing: 0;
                         alignment: start;
-                        TituloSecao { titulo: "Regras"; texto: "Valem a partir do início da avaliação. Dá para mudar também no painel, durante a prova."; }
+                        TituloSecao { titulo: "Regras"; texto: "Dá para mudar durante a prova."; }
                         Rectangle { height: 20px; }
                         LinhaIr {
                             icon: Icons.globe;
@@ -943,7 +943,6 @@ export component ModalOutraTurma inherits Modal {
 
                 if !root.manual: CabecalhoConteudo {
                     titulo: "Seus diários no SUAP";
-                    subtitulo: "Escolha uma para preparar a avaliação.";
                     fechar => { Sessao.fechar-modal(); }
                 }
                 if !root.manual: HorizontalLayout {
