@@ -680,3 +680,12 @@ async def test_pdf_grande_nao_gera_falsa_queda(painel, agente, monkeypatch, quan
                             f"/api/sessoes/{sessao['id']}/relatorio.pdf") as r:
             assert r.status == 200 and (await r.read()).startswith(b"%PDF")
     assert not any(e["tipo"] == "desconectada" for e in central.banco.eventos_recentes(sessao["id"], 50))
+
+
+# --- relatórios: o próprio painel não conta como máquina da sala ---------------------------
+
+async def test_lista_de_sessoes_nao_conta_o_painel_como_maquina(painel):
+    central = painel.central
+    sessao = await central.iniciar_sessao("Prova", "", "", 60, None)     # evento do "painel"
+    central.banco.gravar_evento(P.novo_evento("x", P.INFO, "na sala", sessao_id=sessao["id"]), ID_ATACANTE)
+    assert central.banco.sessoes()[0]["maquinas"] == 1

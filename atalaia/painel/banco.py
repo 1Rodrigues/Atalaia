@@ -231,7 +231,8 @@ class Banco:
             sessao.pop("lista")
             contagem = self.db.execute(
                 "SELECT COUNT(*) total, SUM(gravidade='alerta') alertas, "
-                "COUNT(DISTINCT maquina_id) maquinas FROM eventos WHERE sessao_id=?",
+                "COUNT(DISTINCT NULLIF(maquina_id, 'painel')) maquinas "   # o painel não é máquina da sala
+                "FROM eventos WHERE sessao_id=?",
                 (sessao["id"],)).fetchone()
             sessao.update(eventos=contagem["total"], alertas=contagem["alertas"] or 0,
                           maquinas=contagem["maquinas"])
