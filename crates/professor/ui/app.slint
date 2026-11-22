@@ -1,6 +1,6 @@
 // Atalaia — painel do professor (protótipo de interface, tudo simulado).
 
-import { Theme, TitleBar, Toaster } from "components.slint";
+import { Theme, TitleBar, Toaster, Camada } from "components.slint";
 import { Sessao } from "estado.slint";
 import { BoasVindas } from "boas-vindas.slint";
 import { Painel } from "painel.slint";
@@ -199,4 +199,7 @@ export component App inherits Window {
     }
 
     init => { teclado.focus(); }
+    // Janela fechada sem um controle de origem: o teclado volta para a janela principal.
+    private property <int> voltar-raiz: Camada.voltar-raiz;
+    changed voltar-raiz => { teclado.focus(); }
 }

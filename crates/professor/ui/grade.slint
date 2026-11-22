@@ -1,6 +1,6 @@
 // Grade do laboratório: mesa do professor + as fileiras da planta (lado esquerdo, corredor, lado direito).
 
-import { Theme, Status, Icons, Icon, IconButton, StatusDot, Avatar, Button, CampoBusca, DicaAtalho, Foco } from "components.slint";
+import { Theme, Status, Icons, Icon, IconButton, StatusDot, Avatar, Button, CampoBusca, DicaAtalho, Foco, Camada } from "components.slint";
 import { Sessao, SeatData, FaltaData } from "estado.slint";
 import { Rolagem, IconeApp } from "pecas.slint";
 
@@ -62,7 +62,33 @@ component Marcas inherits HorizontalLayout {
 /// Cartão de uma máquina. Nunca mostra a tela do aluno, só o título da janela (edital, 3.3 b).
 component Assento inherits Rectangle {
     in property <SeatData> d;
+    /// Posição na planta (fileira × colunas + coluna), para andar pelas setas.
+    in property <int> pos;
+    /// Só um assento por vez fica no Tab (o último focado); as setas andam entre eles.
+    in property <bool> no-tab: true;
+    /// Sobe quando as setas escolhem um assento: o de `alvo` pega o foco.
+    in property <int> alvo: -1;
+    in property <int> gatilho;
     callback clicked(bool);
+    callback mover(int, int);
+    callback focado();
+    changed gatilho => { if root.alvo == root.pos { foco.focus(); } }
+    private property <bool> tem-foco: foco.has-focus;
+    changed tem-foco => { if self.tem-foco { root.focado(); } }
+
+    // Leitores de tela: a máquina, quem está nela e o estado, numa frase só.
+    accessible-role: button;
+    accessible-label: vazio
+        ? (d.reservado != "" ? d.pc + ", reservado para " + d.reservado + ", aguardando" : d.pc + ", " + Status.label(d.status))
+        : d.pc + ", " + d.nome-completo + ", " + status-texto
+            + (d.janela != "" ? ", janela: " + d.janela : "")
+            + (d.bloqueada ? ", tela bloqueada" : "")
+            + (d.ocorrencias > 0 ? ", " + d.ocorrencias + (d.ocorrencias == 1 ? " ocorrência" : " ocorrências") : "");
+    accessible-enabled: !vazio;
+    accessible-item-selectable: !vazio;
+    accessible-item-selected: sel;
+    accessible-action-default => { if !root.vazio { root.clicked(false); } }
+    forward-focus: foco;
 
     private property <bool> vazio: !d.ocupado;
     /// Cartão estreito (janela mínima): o status em palavra desce para a linha da janela.
@@ -206,14 +232,28 @@ component Assento inherits Rectangle {
         }
         clicked => { root.clicked(root.multi); }
     }
-    // Teclado: Tab chega ao assento, Enter abre os detalhes (Ctrl+Enter seleciona).
-    Foco {
+    // Teclado: Tab chega à grade, as setas andam entre os assentos, Enter abre os detalhes
+    // e Ctrl+Enter (ou Ctrl+Espaço) seleciona.
+    foco := Foco {
         enabled: !root.vazio;
         raio: root.border-radius;
+        focus-on-tab-navigation: root.no-tab && Camada.alcanca(self.absolute-position.x, self.absolute-position.y);
         ativar => { root.clicked(false); }
         key-pressed(e) => {
-            if e.text == Key.Return && e.modifiers.control { root.clicked(true); return accept; }
-            if e.text == Key.Return || e.text == " " { root.clicked(false); return accept; }
+            if (e.text == Key.Return || e.text == " ") && e.modifiers.control { root.clicked(true); return accept; }
+            if e.text == Key.Return || e.text == " " {
+                Camada.origem-x = self.absolute-position.x;
+                Camada.origem-y = self.absolute-position.y;
+                Camada.ativou-em = animation-tick();
+                root.clicked(false);
+                return accept;
+            }
+            if e.text == Key.LeftArrow { root.mover(-1, 0); return accept; }
+            if e.text == Key.RightArrow { root.mover(1, 0); return accept; }
+            if e.text == Key.UpArrow { root.mover(0, -1); return accept; }
+            if e.text == Key.DownArrow { root.mover(0, 1); return accept; }
+            if e.text == Key.Home { root.mover(-99, 0); return accept; }
+            if e.text == Key.End { root.mover(99, 0); return accept; }
             return reject;
         }
     }
@@ -253,6 +293,8 @@ component LinhaFalta inherits HorizontalLayout {
 }
 
 export component Grade inherits Rectangle {
+    accessible-role: main;
+    accessible-label: "Laboratório";
     // Ctrl+F (no App) pede o foco da busca.
     private property <int> pedido-busca: Sessao.pedir-busca;
     changed pedido-busca => { if Sessao.modal == 0 && Sessao.tela == 1 { campo-busca.focus(); } }
@@ -281,6 +323,12 @@ export component Grade inherits Rectangle {
     private property <length> sobra: titulo-max - min(titulo.preferred-width, max(80px, titulo-max));
     private property <string> contagem: Sessao.ocupados == 1 ? "1 aluno" : Sessao.ocupados + " alunos";
     private property <bool> buscando: Sessao.encontrados >= 0;
+    // Assento com o "Tab" da grade (o último focado) e o pedido de foco das setas.
+    private property <int> pos-tab: -1;
+    private property <int> pos-alvo: -1;
+    private property <int> pos-gatilho: 0;
+    private property <bool> pos-tab-vale: pos-tab >= 0 && pos-tab < Sessao.celulas.length
+        && Sessao.celulas[pos-tab] >= 0 && Sessao.assentos[Sessao.celulas[pos-tab]].ocupado;
 
     VerticalLayout {
         spacing: 10px;
@@ -379,7 +427,7 @@ export component Grade inherits Rectangle {
             }
             VerticalLayout {
                 alignment: center;
-                campo-busca := CampoBusca {
+                campo-busca := CampoBusca { nome: "Buscar aluno ou máquina";
                     width: root.busca-w;
                     placeholder: root.estreito ? "Buscar aluno" : "Buscar aluno, PC ou matrícula";
                     atalho: ["Ctrl", "F"];
@@ -437,7 +485,16 @@ export component Grade inherits Rectangle {
                         width: parent.width;
                         height: parent.height;
                         d: Sessao.assentos[cel.idx];
+                        pos: f * root.colunas + c;
+                        no-tab: !root.pos-tab-vale || root.pos-tab == self.pos;
+                        alvo: root.pos-alvo;
+                        gatilho: root.pos-gatilho;
                         clicked(m) => { Sessao.assento-clicado(cel.idx, m); }
+                        focado => { root.pos-tab = self.pos; }
+                        mover(dx, dy) => {
+                            root.pos-alvo = Sessao.proxima-celula(self.pos, dx, dy);
+                            root.pos-gatilho += 1;
+                        }
                     }
                     if self.idx < 0: SemMaquina { width: parent.width; height: parent.height; }
                 }

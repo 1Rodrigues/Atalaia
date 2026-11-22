@@ -45,12 +45,18 @@ component CartaoLab inherits Rectangle {
     in property <bool> ativo;
     callback escolher;
     callback editar;
+    accessible-role: button;
+    accessible-label: root.d.nome + ", " + root.d.resumo;
+    accessible-checkable: true;
+    accessible-checked: root.ativo;
+    accessible-action-default => { root.escolher(); }
+    forward-focus: foco-cartao;
     height: 112px;
     border-radius: Theme.r-card;
     background: root.ativo ? (Theme.dark ? #2c2d32 : #f0f1f3) : ta.has-hover ? Theme.hover : transparent;
     animate background { duration: Theme.t-fast; easing: ease-out; }
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.escolher(); } }
-    Foco { raio: root.border-radius; ativar => { root.escolher(); } }
+    foco-cartao := Foco { raio: root.border-radius; ativar => { root.escolher(); } }
     HorizontalLayout {
         padding: 14px;
         spacing: 18px;
@@ -130,6 +136,11 @@ component MapaEditor inherits Rectangle {
         for c in root.cols: cel := Rectangle {
             private property <int> i: f * root.cols + c;
             private property <bool> tem: root.lab.celulas[self.i] == 1;
+            accessible-role: checkbox;
+            accessible-label: "Fileira " + (f + 1) + ", lugar " + (c + 1) + ", computador";
+            accessible-checkable: true;
+            accessible-checked: self.tem;
+            accessible-action-default => { root.alternar(cel.i); }
             x: c < root.lab.esquerda ? c * (root.cw + root.g) : root.esq-w + root.k + (c - root.lab.esquerda) * (root.cw + root.g) - (root.k > 0 ? root.g : 0px) + (root.lab.esquerda > 0 && root.k == 0 ? root.g : 0px);
             width: root.cw;
             height: root.ch;
@@ -145,6 +156,8 @@ component MapaEditor inherits Rectangle {
                 tint: cel.tem ? Theme.fg-2 : Theme.fg-3.with-alpha(t.has-hover ? 1 : 0.5);
             }
             t := TouchArea { mouse-cursor: pointer; clicked => { root.alternar(cel.i); } }
+            // Teclado: Tab chega a cada lugar; Enter ou Espaço põe ou tira a máquina.
+            Foco { raio: parent.border-radius; ativar => { root.alternar(cel.i); } }
         }
         if root.k > 0: Text {
             x: root.esq-w;
@@ -183,6 +196,11 @@ component MapaLugares inherits Rectangle {
             private property <int> idx: Sessao.celulas[f * root.cols + c];
             private property <LugarData> l: Sessao.lugares[max(0, self.idx)];
             private property <bool> ocupado: self.l.nome != "";
+            accessible-role: button;
+            accessible-label: self.idx < 0 ? "" : self.l.pc + ", " + (self.ocupado ? self.l.nome : self.l.ligada ? "livre" : "desligada")
+                + (self.l.escolhido ? ", escolhido para trocar" : "");
+            accessible-enabled: self.idx >= 0;
+            accessible-action-default => { if cel.idx >= 0 { Sessao.lugar-clicado(cel.idx); } }
             x: c < root.esq ? c * (root.cw + root.g) : root.esq-w + root.k + (c - root.esq) * (root.cw + root.g) - (root.k > 0 ? root.g : 0px) + (root.esq > 0 && root.k == 0 ? root.g : 0px);
             width: root.cw;
             height: root.ch;
@@ -220,6 +238,7 @@ component MapaLugares inherits Rectangle {
                 mouse-cursor: pointer;
                 clicked => { Sessao.lugar-clicado(cel.idx); }
             }
+            Foco { enabled: cel.idx >= 0; raio: parent.border-radius; ativar => { Sessao.lugar-clicado(cel.idx); } }
         }
     }
 }
@@ -241,6 +260,10 @@ component LinhaIr inherits Rectangle {
     in property <string> titulo;
     in property <string> texto;
     callback clicked;
+    accessible-role: button;
+    accessible-label: root.titulo;
+    accessible-description: root.texto;
+    accessible-action-default => { root.clicked(); }
     height: 62px;
     border-radius: Theme.r-card;
     background: ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
@@ -267,11 +290,17 @@ component LinhaSemLugar inherits Rectangle {
     in property <FaltaData> d;
     callback clicked;
     private property <bool> ativo: Sessao.lugar-aluno == d.aluno;
+    accessible-role: button;
+    accessible-label: root.d.nome + ", sem lugar";
+    accessible-checkable: true;
+    accessible-checked: root.ativo;
+    accessible-action-default => { root.clicked(); }
     height: 40px;
     border-radius: Theme.r-control;
     background: root.ativo ? Theme.accent : ta.has-hover ? Theme.hover : transparent;
     animate background { duration: Theme.t-fast; easing: ease-out; }
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    Foco { raio: root.border-radius; ativar => { root.clicked(); } }
     HorizontalLayout {
         padding-left: 6px;
         padding-right: 8px;
@@ -298,6 +327,8 @@ component LinhaSemLugar inherits Rectangle {
 }
 
 export component Preparar inherits Rectangle {
+    accessible-role: main;
+    accessible-label: "Preparar avaliação";
     background: Theme.bg;
 
     // Um único cartão, como os modais: trilho à esquerda, a seção escolhida à direita.
@@ -386,7 +417,7 @@ export component Preparar inherits Rectangle {
                         Rectangle { height: 26px; }
                         Rotulo { text: "Nome da avaliação"; }
                         Rectangle { height: 7px; }
-                        TextField {
+                        TextField { nome: "Nome da avaliação";
                             placeholder: "Ex.: Prova 1, Avaliação prática 2";
                             text <=> Sessao.prep-titulo;
                             edited(t) => { Sessao.prep-titulo-editado(t); }
@@ -527,6 +558,7 @@ export component Preparar inherits Rectangle {
                             alignment: start;
                             Segmented {
                                 width: 240px;
+                                nome: "Lugares";
                                 options: ["Livres", "Marcados"];
                                 selected: Sessao.lugares-marcados ? 1 : 0;
                                 changed(i) => { Sessao.lugares-modo(i == 1); }
@@ -620,6 +652,8 @@ export component ModalLab inherits Modal {
     card-width: 980px;
     card-height: 640px;
     cabecalho: false;
+    // Sem cabeçalho desenhado: o título fica só para leitores de tela.
+    title: "Laboratório";
     close => { Sessao.fechar-modal(); }
     private property <bool> confirmar-exclusao: false;
     changed open => { self.confirmar-exclusao = false; }
@@ -641,7 +675,7 @@ export component ModalLab inherits Modal {
                 Rectangle { height: 22px; }
                 Rotulo { text: "Nome"; }
                 Rectangle { height: 6px; }
-                TextField {
+                TextField { nome: "Nome do laboratório";
                     placeholder: "Ex.: Laboratório 05";
                     text <=> Sessao.ed-nome-texto;
                     edited(t) => { Sessao.ed-nome(t); }
@@ -649,7 +683,7 @@ export component ModalLab inherits Modal {
                 Rectangle { height: 14px; }
                 Rotulo { text: "Prefixo das máquinas"; }
                 Rectangle { height: 6px; }
-                TextField {
+                TextField { nome: "Prefixo das máquinas";
                     placeholder: "Ex.: LAB05";
                     text <=> Sessao.ed-prefixo-texto;
                     edited(t) => { Sessao.ed-prefixo(t); }
@@ -712,6 +746,9 @@ export component ModalLab inherits Modal {
 component LinhaDiario inherits Rectangle {
     in property <TurmaData> d;
     callback clicked;
+    accessible-role: button;
+    accessible-label: root.d.sigla + ", " + root.d.disciplina + ", " + root.d.curso;
+    accessible-action-default => { root.clicked(); }
     height: 64px;
     border-radius: Theme.r-card;
     background: ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
@@ -749,6 +786,8 @@ export component ModalOutraTurma inherits Modal {
     card-width: 900px;
     card-height: 620px;
     cabecalho: false;
+    // Sem cabeçalho desenhado: o título fica só para leitores de tela.
+    title: "Outra turma";
     close => { Sessao.fechar-modal(); }
 
     private property <bool> manual: Sessao.outra-aba == 1 || Sessao.modo-manual;
@@ -798,7 +837,7 @@ export component ModalOutraTurma inherits Modal {
             }
             if !root.manual: HorizontalLayout {
                 padding-right: 12px;
-                CampoBusca {
+                CampoBusca { nome: "Buscar diário";
                     placeholder: "Buscar por disciplina, sigla ou código";
                     atalho: ["Ctrl", "F"];
                     property <int> pedido: Sessao.pedir-busca;
@@ -841,7 +880,7 @@ export component ModalOutraTurma inherits Modal {
                         width: 150px;
                         spacing: 6px;
                         Rotulo { text: "Sigla"; }
-                        TextField {
+                        TextField { nome: "Sigla";
                             placeholder: "Ex.: POO";
                             text <=> Sessao.manual-sigla;
                             property <int> pedido: Sessao.pedir-novo;
@@ -852,13 +891,13 @@ export component ModalOutraTurma inherits Modal {
                         horizontal-stretch: 1;
                         spacing: 6px;
                         Rotulo { text: "Disciplina"; }
-                        TextField { placeholder: "Ex.: Programação Orientada a Objetos"; text <=> Sessao.manual-disciplina; }
+                        TextField { nome: "Disciplina"; placeholder: "Ex.: Programação Orientada a Objetos"; text <=> Sessao.manual-disciplina; }
                     }
                 }
                 Rectangle { height: 14px; }
                 Rotulo { text: "Curso (opcional)"; }
                 Rectangle { height: 6px; }
-                TextField { placeholder: "Ex.: Tecnologia em Análise e Desenvolvimento de Sistemas"; text <=> Sessao.manual-curso; }
+                TextField { nome: "Curso (opcional)"; placeholder: "Ex.: Tecnologia em Análise e Desenvolvimento de Sistemas"; text <=> Sessao.manual-curso; }
                 Rectangle { height: 14px; }
                 HorizontalLayout {
                     Rotulo { text: "Lista de alunos (opcional)"; vertical-alignment: center; }

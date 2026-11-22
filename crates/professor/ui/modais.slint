@@ -158,6 +158,8 @@ component ModalDetalhes inherits Modal {
     card-width: 900px;
     card-height: 640px;
     cabecalho: false;
+    // Sem cabeçalho desenhado: o título fica só para leitores de tela.
+    title: "Detalhes de " + Sessao.detalhe.nome;
     close => { Sessao.fechar-modal(); }
 
     private property <int> st: Sessao.detalhe.status;
@@ -287,6 +289,7 @@ component ModalDetalhes inherits Modal {
                 spacing: 12px;
                 Segmented {
                     width: 372px;
+                    nome: "Detalhes do aluno";
                     options: ["Linha do tempo", "Processos", "Tela"];
                     icons: [Icons.clock, Icons.cpu, Icons.monitor];
                     selected <=> Sessao.detalhe-aba;
@@ -395,6 +398,11 @@ component ModalDetalhes inherits Modal {
                         alignment: start;
                         height: 86px;
                         for c[i] in Sessao.detalhe-capturas: Rectangle {
+                            accessible-role: button;
+                            accessible-label: "Captura das " + c.hora + ": " + c.texto;
+                            accessible-checkable: true;
+                            accessible-checked: Sessao.detalhe-captura-sel == i;
+                            accessible-action-default => { Sessao.detalhe-captura-sel = i; }
                             width: 112px;
                             border-radius: Theme.r-sm + 3px;
                             background: Sessao.detalhe-captura-sel == i ? Theme.surface-3 : ta-mini.has-hover ? Theme.hover : transparent;
@@ -419,6 +427,16 @@ component ModalDetalhes inherits Modal {
                                 }
                             }
                             ta-mini := TouchArea { mouse-cursor: pointer; clicked => { Sessao.detalhe-captura-sel = i; } }
+                            Foco {
+                                raio: parent.border-radius;
+                                ativar => { Sessao.detalhe-captura-sel = i; }
+                                key-pressed(e) => {
+                                    if e.text == Key.Return || e.text == " " { Sessao.detalhe-captura-sel = i; return accept; }
+                                    if e.text == Key.LeftArrow && i > 0 { Sessao.detalhe-captura-sel = i - 1; return accept; }
+                                    if e.text == Key.RightArrow && i < Sessao.detalhe-capturas.length - 1 { Sessao.detalhe-captura-sel = i + 1; return accept; }
+                                    return reject;
+                                }
+                            }
                         }
                     }
                     if Sessao.detalhe-capturas.length == 0: Vazio {
@@ -459,6 +477,12 @@ export component Opcao inherits Rectangle {
     in property <image> icon;
     in property <bool> ativo;
     callback clicked;
+    accessible-role: radio-button;
+    accessible-label: root.titulo;
+    accessible-description: root.texto;
+    accessible-checkable: true;
+    accessible-checked: root.ativo;
+    accessible-action-default => { root.clicked(); }
     min-height: lay.preferred-height;
     border-radius: Theme.r-card;
     background: root.ativo ? (Theme.dark ? #2c2d32 : #f0f1f3) : ta.has-hover ? Theme.hover : transparent;
@@ -534,6 +558,8 @@ component ModalSites inherits Modal {
     card-width: 860px;
     card-height: 580px;
     cabecalho: false;
+    // Sem cabeçalho desenhado: o título fica só para leitores de tela.
+    title: "Sites permitidos";
     close => { Sessao.fechar-modal(); }
 
     HorizontalLayout {
@@ -578,7 +604,7 @@ component ModalSites inherits Modal {
             HorizontalLayout {
                 padding-right: 12px;
                 spacing: 8px;
-                campo := TextField {
+                campo := TextField { nome: "Novo site permitido";
                     horizontal-stretch: 1;
                     property <int> pedido: Sessao.pedir-novo;
                     changed pedido => { if Sessao.modal == 2 { self.focus(); } }
@@ -627,6 +653,8 @@ component ModalProgramas inherits Modal {
     card-width: 880px;
     card-height: 640px;
     cabecalho: false;
+    // Sem cabeçalho desenhado: o título fica só para leitores de tela.
+    title: "Programas bloqueados";
     close => { Sessao.fechar-modal(); }
 
     HorizontalLayout {
@@ -665,9 +693,9 @@ component ModalProgramas inherits Modal {
                     VerticalLayout { alignment: center; Tecla { text: "Ctrl"; pequena: true; } }
                     VerticalLayout { alignment: center; Tecla { text: "N"; pequena: true; } }
                 }
-                tipo := Segmented { options: ["Programa", "Extensão"]; }
+                tipo := Segmented { nome: "Tipo"; options: ["Programa", "Extensão"]; }
                 Rectangle { height: 8px; }
-                novo := TextField {
+                novo := TextField { nome: "Novo programa ou extensão";
                     property <int> pedido: Sessao.pedir-novo;
                     changed pedido => { if Sessao.modal == 3 { self.focus(); } }
                     placeholder: tipo.selected == 0 ? "Ex.: Notion.exe" : "Ex.: github.copilot";
@@ -705,7 +733,7 @@ component ModalProgramas inherits Modal {
             HorizontalLayout {
                 padding-right: 12px;
                 padding-bottom: 6px;
-                CampoBusca {
+                CampoBusca { nome: "Buscar programas";
                     horizontal-stretch: 1;
                     placeholder: "Buscar programa ou extensão";
                     atalho: ["Ctrl", "F"];
@@ -746,7 +774,7 @@ component ModalProgramas inherits Modal {
                             }
                             VerticalLayout {
                                 alignment: center;
-                                Switch { checked: p.ativo; toggled(v) => { Sessao.alternar-programa(p.indice, v); } }
+                                Switch { nome: "Bloquear " + p.nome; checked: p.ativo; toggled(v) => { Sessao.alternar-programa(p.indice, v); } }
                             }
                         }
                     }
@@ -765,6 +793,8 @@ component ModalTransmitir inherits Modal {
     card-width: 820px;
     card-height: 500px;
     cabecalho: false;
+    // Sem cabeçalho desenhado: o título fica só para leitores de tela.
+    title: "Transmitir tela";
     close => { Sessao.fechar-modal(); }
 
     HorizontalLayout {
@@ -835,6 +865,8 @@ component ModalMensagem inherits Modal {
     card-width: 820px;
     card-height: 500px;
     cabecalho: false;
+    // Sem cabeçalho desenhado: o título fica só para leitores de tela.
+    title: "Mensagem para os alunos";
     close => { Sessao.fechar-modal(); }
 
     HorizontalLayout {
@@ -872,7 +904,7 @@ component ModalMensagem inherits Modal {
             CabecalhoConteudo { titulo: "Mensagem"; subtitulo: "Enter envia."; fechar => { Sessao.fechar-modal(); } }
             HorizontalLayout {
                 padding-right: 12px;
-                TextField {
+                TextField { nome: "Mensagem para os alunos";
                     placeholder: "Escreva a mensagem…";
                     icon: Icons.message-square;
                     has-icon: true;
@@ -888,7 +920,11 @@ component ModalMensagem inherits Modal {
                 for m in ["Faltam 10 minutos para o fim da avaliação.", "Salvem o trabalho antes de continuar.", "Silêncio, por favor.", "Venham até a mesa do professor."]: LinhaLista {
                     titulo: m;
                     icon: Icons.message-square;
+                    accessible-role: button;
+                    accessible-label: "Usar a mensagem: " + m;
+                    accessible-action-default => { Sessao.msg-texto = m; }
                     TouchArea { mouse-cursor: pointer; clicked => { Sessao.msg-texto = m; } }
+                    Foco { ativar => { Sessao.msg-texto = m; } }
                 }
             }
             Rectangle { vertical-stretch: 1; }
@@ -907,6 +943,8 @@ component ModalBloquear inherits Modal {
     card-width: 820px;
     card-height: 480px;
     cabecalho: false;
+    // Sem cabeçalho desenhado: o título fica só para leitores de tela.
+    title: "Bloquear telas";
     close => { Sessao.fechar-modal(); }
 
     HorizontalLayout {
@@ -1032,6 +1070,10 @@ component NumeroPonto inherits HorizontalLayout {
 component LinhaResumo inherits Rectangle {
     in property <ResumoData> d;
     in property <bool> cabecalho: false;
+    accessible-role: list-item;
+    accessible-label: cabecalho ? "" : d.titulo + ", " + d.subtitulo + ", " + d.ocorrencias + (d.ocorrencias == 1 ? " ocorrência" : " ocorrências")
+        + (d.criticos > 0 ? ", " + d.criticos + (d.criticos == 1 ? " crítica" : " críticas") : "");
+    accessible-action-default => { if !root.cabecalho { Sessao.abrir-detalhes(root.d.assento); } }
     height: cabecalho ? 28px : 54px;
     border-radius: Theme.r-card;
     background: !cabecalho && ta.has-hover ? Theme.hover : transparent;
@@ -1041,6 +1083,7 @@ component LinhaResumo inherits Rectangle {
         mouse-cursor: root.cabecalho ? default : pointer;
         clicked => { Sessao.abrir-detalhes(root.d.assento); }
     }
+    Foco { enabled: !root.cabecalho; raio: root.border-radius; ativar => { Sessao.abrir-detalhes(root.d.assento); } }
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 12px;
@@ -1077,6 +1120,8 @@ component ModalRelatorio inherits Modal {
     card-width: 980px;
     card-height: 660px;
     cabecalho: false;
+    // Sem cabeçalho desenhado: o título fica só para leitores de tela.
+    title: "Relatório";
     close => { Sessao.fechar-modal(); }
 
     HorizontalLayout {
@@ -1174,6 +1219,8 @@ component ModalDemo inherits Modal {
     card-width: 860px;
     card-height: 560px;
     cabecalho: false;
+    // Sem cabeçalho desenhado: o título fica só para leitores de tela.
+    title: "Demonstração";
     close => { Sessao.fechar-modal(); }
 
     HorizontalLayout {
@@ -1215,7 +1262,11 @@ component ModalDemo inherits Modal {
                     width: parent.width - 12px;
                     titulo: d.rotulo;
                     icon: Icons.by-name(d.icone);
+                    accessible-role: button;
+                    accessible-label: d.rotulo;
+                    accessible-action-default => { Sessao.demo(i); }
                     TouchArea { mouse-cursor: pointer; clicked => { Sessao.demo(i); } }
+                    Foco { ativar => { Sessao.demo(i); } }
                     VerticalLayout { alignment: center; Icon { source: Icons.play; width: 14px; height: 14px; tint: Theme.fg-3; } }
                 }
             }

@@ -27,6 +27,10 @@ component Menu inherits Rectangle {
     private property <int> gatilho: Sessao.menu-gatilho;
     changed gatilho => { if Sessao.menu-alvo == root.indice { root.abrir(); } }
 
+    accessible-role: button;
+    accessible-label: "Menu " + root.titulo;
+    accessible-expandable: true;
+    accessible-action-default => { root.abrir(); }
     height: 28px;
     width: rotulo.preferred-width + 20px;
     border-radius: Theme.r-sm;
@@ -71,6 +75,12 @@ component Menu inherits Rectangle {
             drop-shadow-color: Theme.shadow;
 
             teclas := FocusScope {
+                // O leitor de tela acompanha o item marcado pelas setas.
+                accessible-role: list;
+                accessible-label: caixa.marcado >= 0 && caixa.marcado < root.itens.length
+                    ? root.itens[caixa.marcado].texto + (root.itens[caixa.marcado].atalho != "" ? ", " + root.itens[caixa.marcado].atalho : "")
+                        + (root.itens[caixa.marcado].ativo ? "" : ", indisponível")
+                    : "Menu " + root.titulo;
                 key-pressed(e) => {
                     if e.text == Key.Escape { lista.close(); return accept; }
                     if e.text == Key.DownArrow { caixa.marcado = Math.mod(caixa.marcado + 1, root.itens.length); return accept; }
@@ -95,6 +105,11 @@ component Menu inherits Rectangle {
                     }
                     linha := Rectangle {
                         private property <bool> em-foco: caixa.marcado == i && it.ativo;
+                        accessible-role: list-item;
+                        accessible-label: it.texto;
+                        accessible-enabled: it.ativo;
+                        accessible-item-selected: self.em-foco;
+                        accessible-action-default => { if it.ativo { root.escolher(i); lista.close(); } }
                         height: 30px;
                         border-radius: Theme.r-sm;
                         background: em-foco ? Theme.accent : transparent;

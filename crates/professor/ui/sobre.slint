@@ -37,6 +37,8 @@ export component ModalSobre inherits Modal {
     card-width: 760px;
     card-height: 500px;
     cabecalho: false;
+    // Sem cabeçalho desenhado: o título fica só para leitores de tela.
+    title: "Sobre o Atalaia";
     close => { Sessao.fechar-modal(); }
 
     HorizontalLayout {

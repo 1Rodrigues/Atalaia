@@ -17,22 +17,80 @@ export component Icon inherits Image {
     height: 18px;
     colorize: tint;
     image-fit: contain;
+    // Decorativo: quem leva o nome é o botão ou o texto ao lado.
+    accessible-role: none;
 }
 
 // ---------------------------------------------------------------- Foco e dica
 
+/// A janela (modal) aberta por cima de tudo. O Slint não tem `inert`: com uma janela aberta,
+/// só o que fica dentro do cartão dela entra no Tab, e ao fechar o foco volta para o controle
+/// que a abriu pelo teclado (ou para a janela principal).
+export global Camada {
+    /// Quantas janelas estão abertas agora.
+    in-out property <int> abertas;
+    /// O cartão da janela de cima, em coordenadas da janela do app.
+    in-out property <length> x;
+    in-out property <length> y;
+    in-out property <length> w;
+    in-out property <length> h;
+    /// Último controle ativado pelo teclado (Enter/Espaço) e quando.
+    in-out property <length> origem-x: -1px;
+    in-out property <length> origem-y: -1px;
+    in-out property <duration> ativou-em: -10s;
+    /// Sobe ao fechar uma janela aberta pelo teclado: o controle em `origem` pega o foco.
+    in-out property <int> voltar;
+    /// Sobe ao fechar uma janela aberta de outro jeito: a janela principal pega o foco.
+    in-out property <int> voltar-raiz;
+    /// Quanto as listas roláveis da janela passam do cartão: o que está rolado para fora
+    /// ainda é da janela.
+    in-out property <length> estouro;
+    /// Controle que acabou de receber o foco: a lista rolável que o contém rola até ele.
+    in-out property <length> mostrar-x;
+    in-out property <length> mostrar-y;
+    in-out property <length> mostrar-h;
+    in-out property <int> mostrar;
+
+    /// O ponto está na camada de cima (sem janela aberta, tudo está).
+    public pure function alcanca(px: length, py: length) -> bool {
+        return abertas == 0 || (px >= x && px < x + w && py >= y - estouro && py < y + h + estouro);
+    }
+}
+
 /// Foco de teclado de um controle: Enter/Espaço chamam `ativar`; desenha o anel quando focado.
+/// O nome e o papel para leitores de tela ficam no controle que usa o Foco.
 export component Foco inherits FocusScope {
     in property <length> raio: Theme.r-control;
     in property <bool> ativo: true;
     callback ativar;
     focus-on-click: false;
+    // Atrás de uma janela aberta, o controle sai do Tab (a janela prende o foco).
+    focus-on-tab-navigation: Camada.alcanca(self.absolute-position.x, self.absolute-position.y);
+    accessible-role: none;
     key-pressed(e) => {
         if root.ativo && (e.text == Key.Return || e.text == " ") {
+            Camada.origem-x = self.absolute-position.x;
+            Camada.origem-y = self.absolute-position.y;
+            Camada.ativou-em = animation-tick();
             root.ativar();
             return accept;
         }
         return reject;
+    }
+    // Focado (pelo Tab ou pelas setas): a lista rolável em volta traz o controle para a vista.
+    changed has-focus => {
+        if self.has-focus {
+            Camada.mostrar-x = self.absolute-position.x;
+            Camada.mostrar-y = self.absolute-position.y;
+            Camada.mostrar-h = self.height;
+            Camada.mostrar += 1;
+        }
+    }
+    private property <int> voltar: Camada.voltar;
+    changed voltar => {
+        if self.absolute-position.x == Camada.origem-x && self.absolute-position.y == Camada.origem-y {
+            self.focus();
+        }
     }
     if root.has-focus: Rectangle {
         x: -3px;
@@ -75,6 +133,7 @@ export component Dica inherits Rectangle {
                 padding-top: 4px;
                 padding-bottom: 4px;
                 linha := Text {
+                    accessible-role: none;
                     text: root.text;
                     color: Theme.dark ? #1d1d1b : #ffffff;
                     font-size: Theme.fs-small;
@@ -99,6 +158,8 @@ export component Tecla inherits Rectangle {
     border-radius: pequena ? 5px : 6px;
     // A aresta: aparece 2px embaixo e 1px nos lados.
     background: Theme.dark ? #08090b : #c3c7ce;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
     Rectangle {
         x: 1px;
         y: 1px;
@@ -112,6 +173,7 @@ export component Tecla inherits Rectangle {
         padding-right: root.pequena ? 5px : 7px;
         padding-bottom: root.pequena ? 1.5px : 2px;
         Text {
+            accessible-role: none;
             text: root.text;
             color: Theme.fg-2;
             font-size: root.pequena ? 10.5px : Theme.fs-small;
@@ -130,8 +192,16 @@ export component Button inherits Rectangle {
     in property <string> kind: "secondary";
     in property <bool> enabled: true;
     in property <bool> compact: false;
+    /// Nome para leitores de tela quando o texto sozinho não basta (botão só de ícone).
+    in property <string> nome;
     out property <bool> hovered: ta.has-hover;
     callback clicked;
+
+    accessible-role: button;
+    accessible-label: root.nome != "" ? root.nome : root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    forward-focus: foco;
 
     private property <color> base: kind == "primary" ? Theme.accent
         : kind == "danger" ? Theme.danger
@@ -163,6 +233,7 @@ export component Button inherits Rectangle {
             Icon { source: root.icon; tint: root.fg; width: compact ? 15px : 16px; height: self.width; }
         }
         if root.text != "": Text {
+            accessible-role: none;
             text: root.text;
             color: root.fg;
             font-size: compact ? Theme.fs-small : Theme.fs-body;
@@ -175,7 +246,7 @@ export component Button inherits Rectangle {
         mouse-cursor: root.enabled ? pointer : default;
         clicked => { if root.enabled { root.clicked(); } }
     }
-    Foco { ativo: root.enabled; raio: root.border-radius; ativar => { root.clicked(); } }
+    foco := Foco { ativo: root.enabled; raio: root.border-radius; ativar => { root.clicked(); } }
 }
 
 /// Botão só de ícone. O alvo tem no mínimo 32 px; `dica` dá o nome do botão.
@@ -188,6 +259,10 @@ export component IconButton inherits Rectangle {
     /// Ação de apagar ou tirar: no hover, o fundo e o ícone ficam vermelhos.
     in property <bool> perigo: false;
     callback clicked;
+    accessible-role: button;
+    accessible-label: root.dica;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: foco;
     width: size;
     height: size;
     border-radius: min(Theme.r-control, size / 2);
@@ -211,7 +286,7 @@ export component IconButton inherits Rectangle {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
-    Foco { raio: root.border-radius; ativar => { root.clicked(); } }
+    foco := Foco { raio: root.border-radius; ativar => { root.clicked(); } }
     Dica { text: root.dica; sobre: ta.has-hover; alvo-w: root.width; alvo-h: root.height; }
 }
 
@@ -255,7 +330,7 @@ export component Chip inherits Rectangle {
         Text { text: root.text; color: Theme.fg; font-size: Theme.fs-small; vertical-alignment: center; }
         if root.removable: VerticalLayout {
             alignment: center;
-            IconButton { icon: Icons.x; size: 22px; dica: "Remover"; perigo: true; clicked => { root.remove(); } }
+            IconButton { icon: Icons.x; size: 22px; dica: "Remover " + root.text; perigo: true; clicked => { root.remove(); } }
         }
     }
 }
@@ -273,7 +348,15 @@ export component StatusDot inherits Rectangle {
 
 export component Switch inherits Rectangle {
     in-out property <bool> checked;
+    /// Nome para leitores de tela (o título da linha ao lado).
+    in property <string> nome;
     callback toggled(bool);
+    accessible-role: switch;
+    accessible-label: root.nome;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.checked = !root.checked; root.toggled(root.checked); }
+    forward-focus: foco;
     width: 38px;
     height: 22px;
     border-radius: 11px;
@@ -298,7 +381,7 @@ export component Switch inherits Rectangle {
             root.toggled(root.checked);
         }
     }
-    Foco {
+    foco := Foco {
         raio: root.border-radius;
         ativar => {
             root.checked = !root.checked;
@@ -312,7 +395,15 @@ export component Segmented inherits Rectangle {
     in property <[string]> options;
     in property <[image]> icons;
     in-out property <int> selected: 0;
+    /// Nome do grupo para leitores de tela; `nomes` dá nome às opções só de ícone.
+    in property <string> nome;
+    in property <[string]> nomes;
+    out property <bool> focado: foco.has-focus;
     callback changed(int);
+    accessible-role: radio-group;
+    accessible-label: root.nome;
+    accessible-value: root.nomes.length > root.selected ? root.nomes[root.selected] : root.options[root.selected];
+    forward-focus: foco;
     private property <length> seg-w: (self.width - 4px) / max(1, options.length);
     height: 32px;
     min-width: options.length * 84px;
@@ -333,6 +424,13 @@ export component Segmented inherits Rectangle {
     for opt[i] in root.options: Rectangle {
         x: 2px + i * root.seg-w;
         width: root.seg-w;
+        accessible-role: radio-button;
+        accessible-label: i < root.nomes.length ? root.nomes[i] : opt;
+        accessible-checkable: true;
+        accessible-checked: i == root.selected;
+        accessible-item-index: i;
+        accessible-item-count: root.options.length;
+        accessible-action-default => { root.selected = i; root.changed(i); }
         HorizontalLayout {
             alignment: center;
             spacing: 6px;
@@ -341,6 +439,7 @@ export component Segmented inherits Rectangle {
                 Icon { source: root.icons[i]; width: 15px; height: 15px; tint: i == root.selected ? Theme.fg : Theme.fg-2; }
             }
             if opt != "": Text {
+                accessible-role: none;
                 text: opt;
                 vertical-alignment: center;
                 font-size: Theme.fs-small;
@@ -358,7 +457,7 @@ export component Segmented inherits Rectangle {
         }
     }
     // Teclado: Tab foca o controle inteiro; setas trocam a opção.
-    Foco {
+    foco := Foco {
         raio: root.border-radius;
         key-pressed(e) => {
             if e.text == Key.LeftArrow && root.selected > 0 {
@@ -385,6 +484,8 @@ export component TextField inherits Rectangle {
     in property <bool> invalid: false;
     in property <length> font-size: Theme.fs-body;
     in property <InputType> input-type: InputType.text;
+    /// Nome do campo para leitores de tela (o rótulo de cima); sem ele, vale o placeholder.
+    in property <string> nome;
     out property <bool> has-focus: input.has-focus;
     callback edited(string);
     callback accepted(string);
@@ -405,6 +506,7 @@ export component TextField inherits Rectangle {
         }
         Rectangle {
             Text {
+                accessible-role: none;
                 x: 0;
                 width: parent.width;
                 text: root.placeholder;
@@ -420,6 +522,10 @@ export component TextField inherits Rectangle {
                 font-size: root.font-size;
                 vertical-alignment: center;
                 input-type: root.input-type;
+                accessible-label: root.nome != "" ? root.nome : root.placeholder;
+                accessible-placeholder-text: root.placeholder;
+                // Atrás de uma janela aberta, o campo sai do Tab.
+                enabled: Camada.alcanca(self.absolute-position.x, self.absolute-position.y);
                 selection-background-color: Theme.accent;
                 selection-foreground-color: Theme.fg-on-accent;
                 edited => { root.edited(self.text); }
@@ -448,6 +554,8 @@ export component CampoBusca inherits Rectangle {
     in-out property <string> text <=> input.text;
     in property <string> placeholder;
     in property <[string]> atalho;
+    /// Nome do campo para leitores de tela; sem ele, vale o placeholder.
+    in property <string> nome;
     out property <bool> has-focus: input.has-focus;
     callback edited(string);
     callback accepted(string);
@@ -473,6 +581,7 @@ export component CampoBusca inherits Rectangle {
                 x: 0;
                 width: parent.width;
                 height: parent.height;
+                accessible-role: none;
                 text: root.placeholder;
                 visible: input.text == "";
                 color: Theme.fg-3;
@@ -486,6 +595,9 @@ export component CampoBusca inherits Rectangle {
                 font-size: Theme.fs-body;
                 vertical-alignment: center;
                 single-line: true;
+                accessible-label: root.nome != "" ? root.nome : root.placeholder;
+                accessible-placeholder-text: root.placeholder;
+                enabled: Camada.alcanca(self.absolute-position.x, self.absolute-position.y);
                 selection-background-color: Theme.accent;
                 selection-foreground-color: Theme.fg-on-accent;
                 edited => { root.edited(self.text); }
@@ -527,7 +639,10 @@ export component Avatar inherits Rectangle {
     border-radius: size * 0.3;
     clip: true;
     background: tint;
+    // Decorativo: o nome do aluno aparece ao lado.
+    accessible-role: none;
     Text {
+        accessible-role: none;
         text: root.initials;
         color: root.texto;
         font-size: root.size * 0.38;
@@ -579,13 +694,51 @@ export component Modal inherits Rectangle {
         easing: open ? spring(0) : ease-out-quart;
     }
 
+    // Foco: ao abrir, entra na janela (e o Tab fica nela); ao fechar, volta para quem abriu.
+    private property <bool> pelo-teclado;
+    private property <length> origem-x;
+    private property <length> origem-y;
+    changed open => {
+        if self.open {
+            self.pelo-teclado = animation-tick() - Camada.ativou-em < 600ms;
+            self.origem-x = Camada.origem-x;
+            self.origem-y = Camada.origem-y;
+            Camada.abertas += 1;
+            Camada.estouro = 0;
+            self.publicar();
+            janela.focus();
+        } else {
+            Camada.abertas = max(0, Camada.abertas - 1);
+            if self.pelo-teclado {
+                Camada.origem-x = self.origem-x;
+                Camada.origem-y = self.origem-y;
+                Camada.voltar += 1;
+            } else {
+                Camada.voltar-raiz += 1;
+            }
+        }
+    }
+    function publicar() {
+        if self.open {
+            Camada.x = card.absolute-position.x;
+            Camada.y = card.absolute-position.y;
+            Camada.w = card.width;
+            Camada.h = card.height;
+        }
+    }
+
     visible: t > 0.001;
     background: Theme.scrim.transparentize(1 - t * Theme.scrim.to-hsv().alpha) ;
 
     // Bloqueia cliques no conteúdo atrás; clique fora fecha.
     TouchArea { clicked => { root.close(); } }
-    FocusScope {
+    janela := FocusScope {
         enabled: root.open;
+        focus-on-tab-navigation: false;
+        // Para leitores de tela: a janela se anuncia pelo título ao receber o foco.
+        accessible-role: groupbox;
+        accessible-label: root.title;
+        accessible-description: root.subtitle;
         key-pressed(e) => {
             if e.text == Key.Escape { root.close(); return accept; }
             return reject;
@@ -593,6 +746,8 @@ export component Modal inherits Rectangle {
     }
 
     card := Rectangle {
+        changed width => { root.publicar(); }
+        changed height => { root.publicar(); }
         width: min(root.card-width, root.width - 48px);
         height: root.card-height > 0 ? min(root.card-height, root.height - 48px) : min(lay.preferred-height, root.height - 48px);
         x: (root.width - self.width) / 2;
@@ -665,6 +820,10 @@ component Toast inherits Rectangle {
     private property <float> depth-opacity: index > 2 && !expanded ? 0 : 1;
     animate depth-opacity { duration: 240ms; easing: ease-out-quart; }
 
+    // Lido de uma vez: "Alerta. Título. Detalhe."
+    accessible-role: groupbox;
+    accessible-label: Severity.label(root.data.severity) + ". " + root.data.title;
+    accessible-description: root.data.body;
     x: 0;
     z: -index; // o mais recente fica na frente
     width: 360px;
@@ -726,6 +885,10 @@ export component Toaster inherits Rectangle {
     private property <int> n: toasts.length;
     width: 360px;
     height: 400px;
+    // Região ao vivo: cada aviso novo é lido sem tirar o foco de onde está.
+    accessible-role: groupbox;
+    accessible-label: "Notificações";
+    accessible-live-region: polite;
     area := TouchArea {
         x: 0;
         width: root.width;
@@ -751,6 +914,9 @@ component WinControl inherits Rectangle {
     in property <string> kind: "min";
     callback clicked;
     private property <bool> is-close: kind == "close";
+    accessible-role: button;
+    accessible-label: kind == "close" ? "Fechar" : kind == "max" ? "Maximizar" : "Minimizar";
+    accessible-action-default => { root.clicked(); }
     private property <color> tint: ta.has-hover && is-close ? white : Theme.fg-2;
     width: 46px;
     background: ta.has-hover ? (is-close ? #c42b1c : Theme.hover) : transparent;
@@ -795,6 +961,7 @@ export component TitleBar inherits Rectangle {
     callback maximize();
     callback close();
     height: 40px;
+    accessible-role: window-title-bar;
 
     TouchArea {
         pointer-event(e) => {

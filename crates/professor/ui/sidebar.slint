@@ -5,13 +5,18 @@ import { Sessao } from "estado.slint";
 import { Rotulo, Secao, Rolagem, Barra } from "pecas.slint";
 import { LinhaAtividade } from "feed.slint";
 
-component Digitos inherits HorizontalLayout {
+component Digitos inherits Rectangle {
     in property <[string]> chars;
     in property <length> size: 40px;
     in property <color> tint: Theme.fg;
+    // Leitores de tela: o tempo inteiro de uma vez, não dígito a dígito.
+    accessible-role: AccessibleRole.text;
+    accessible-label: "Tempo " + chars[0] + chars[1] + chars[2] + chars[3] + chars[4] + chars[5] + chars[6] + chars[7];
+    HorizontalLayout {
     alignment: start;
     spacing: 0;
     for c in root.chars: Text {
+        accessible-role: none;
         width: c == ":" ? root.size * 0.30 : root.size * 0.60;
         text: c;
         color: root.tint;
@@ -20,6 +25,7 @@ component Digitos inherits HorizontalLayout {
         font-weight: 700;
         horizontal-alignment: center;
         animate color { duration: Theme.t-base; easing: ease-out; }
+    }
     }
 }
 
@@ -259,6 +265,7 @@ component Conteudo inherits Rectangle {
                     Segmented {
                         width: 128px;
                         height: 28px;
+                        nome: "Atividade";
                         options: ["Tudo", "Alertas"];
                         selected <=> Sessao.filtro-feed;
                         changed(i) => { Sessao.filtro-feed-mudou(i); }
@@ -301,6 +308,9 @@ component Conteudo inherits Rectangle {
 
 /// Barra lateral: turma, sessão, presença, máquinas e a atividade ao vivo.
 export component Sidebar inherits Material {
+    // Região de apoio: turma, sessão, presença e atividade.
+    accessible-role: complementary;
+    accessible-label: "Sessão e atividade";
     clip: true;
     Conteudo { }
 }

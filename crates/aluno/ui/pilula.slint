@@ -78,7 +78,24 @@ export component Pilula inherits Rectangle {
     animate t2 { duration: expandida ? 240ms : 140ms; delay: expandida ? 85ms : 0ms; easing: ease-out-quart; }
     animate t3 { duration: expandida ? 220ms : 140ms; delay: expandida ? 120ms : 0ms; easing: ease-out-quart; }
 
+    // Leitores de tela: o que chega do professor é anunciado na hora, sem precisar abrir
+    // a pílula com o ponteiro (o relógio fica de fora, senão seria lido a cada segundo).
+    Text {
+        x: 0;
+        y: 0;
+        width: 1px;
+        height: 1px;
+        opacity: 0;
+        accessible-live-region: assertive;
+        text: root.visao == 1 ? "Site bloqueado: " + root.site
+            : root.visao == 2 ? "Mensagem de " + root.professor + ": " + root.mensagem
+            : root.visao == 4 ? root.professor + " está a caminho. O seu chamado foi visto."
+            : "";
+    }
+
     corpo := Rectangle {
+        accessible-role: groupbox;
+        accessible-label: "Atalaia · " + root.sigla + " · " + root.pc;
         x: root.width - self.width - root.margem;
         y: root.margem;
         width: root.w;

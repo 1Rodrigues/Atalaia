@@ -14,6 +14,9 @@ export component LinhaAtividade inherits Rectangle {
     private property <string> linha1: com-aluno ? d.nome : d.titulo;
     private property <string> linha2: com-aluno ? d.acao : d.detalhe;
     callback clicked;
+    accessible-role: list-item;
+    accessible-label: (d.severidade > 0 ? Severity.label(d.severidade) + ". " : "") + linha1 + (linha2 != "" ? ", " + linha2 : "") + ", " + d.hora-curta;
+    accessible-action-default => { if root.clicavel { root.clicked(); } }
     height: linha2 != "" ? 50px : 38px;
     border-radius: Theme.r-control;
     background: !clicavel ? transparent : ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;

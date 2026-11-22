@@ -84,7 +84,7 @@ dos Institutos Federais.
 ## Interação
 
 - **Teclado em tudo:** o que se aperta recebe foco pelo Tab e funciona com Enter ou Espaço
-  (`Foco`). O anel de foco aparece só pelo teclado; o clique não deixa anel.
+  (`Foco`). O anel de foco aparece só pelo teclado; o clique não deixa anel. Ver também "Acessibilidade".
 - **Alvo mínimo de 32 px**, mesmo quando o desenho é menor.
 - **Botão só de ícone tem dica** (`Dica`), que aparece depois de um instante com o ponteiro em cima.
 - **Atalhos:** Esc fecha o modal ou volta um passo (limpa a busca); Ctrl+F vai para a busca;
@@ -141,6 +141,45 @@ dos Institutos Federais.
   são normalizados; a busca ignora acentos e maiúsculas.
 - **Responsivo sem cortar:** na janela mínima (1200 × 760), rótulos encurtam e depois viram só
   ícones com dica, e as barras laterais recolhem para um trilho. Nada se sobrepõe nem some.
+
+## Acessibilidade
+
+Adaptado das [accessibility-skills](https://github.com/mgifford/accessibility-skills) (feitas
+para a web) para o Slint, que expõe a interface aos leitores de tela pelo AccessKit (AT-SPI no
+Linux, UI Automation no Windows).
+
+- **Todo controle tem nome e papel.** Os componentes de `ui/components.slint` já trazem
+  `accessible-role` e `accessible-label`: `Button` usa o texto (ou `nome`, se só tiver ícone),
+  `IconButton` usa a `dica`, `Switch` e `Segmented` usam `nome`, `TextField` e `CampoBusca`
+  usam `nome` (o rótulo de cima) e o placeholder como dica. Componente novo que recebe clique
+  declara o papel na raiz, `forward-focus` para o `Foco` e `accessible-action-default`; o texto
+  interno fica com `accessible-role: none` para não ser lido duas vezes. Ícones são decorativos.
+- **Uma frase por cartão:** o assento é lido como "LAB03-PC08, Clara Vasconcelos, Crítico,
+  janela: chatgpt.com, 2 ocorrências"; a atividade, como "Crítico. Nome, o que fez, hora"; o
+  cronômetro, inteiro ("Tempo 1:24:59"), nunca dígito a dígito.
+- **Janelas prendem o foco:** ao abrir, o foco entra na janela, que se anuncia pelo título
+  (todo modal tem `title`, mesmo sem cabeçalho desenhado). O Tab só anda dentro dela (`Camada`:
+  o Slint não tem `inert`) e, ao fechar, o foco volta ao controle que a abriu pelo teclado.
+  Listas roláveis trazem o controle focado para a vista.
+- **Grade como uma grade:** o Tab entra na grade uma vez (no último assento focado) e as setas
+  andam entre os assentos com aluno; Home e End vão ao começo e ao fim da fileira.
+- **O que é mouse também é teclado:** miniaturas de captura, mensagens prontas, lugares da planta
+  e do mapa de lugares, linhas do resumo e da checagem: todos com `Foco`. A explicação de uma
+  configuração (dica do ícone de informação) aparece também quando o controle da linha está
+  focado.
+- **Avisos falam sozinhos:** a pilha de toasts é uma região ao vivo (educada); na pílula do aluno,
+  site bloqueado, mensagem do professor e chamado atendido são anunciados na hora, sem precisar
+  abrir a pílula com o ponteiro.
+- **Contraste de 4,5:1 para texto** nos dois temas, inclusive o de apoio (`fg-3`). O verde do
+  botão principal fica um tom abaixo do oficial (`#258535`), para o branco por cima passar de
+  4,5:1; o âmbar leva texto escuro. Cor nunca fala sozinha: status sempre com a palavra.
+- **Regiões:** a grade, a tela de boas-vindas e a preparação são `main`; a barra lateral é
+  `complementary`; a tela de entrar é `form`; a barra de título é `window-title-bar`.
+- **Preferências** (Configurações > Aparência > Acessibilidade): "Tamanho da interface" (100%,
+  110% ou 125%, por cima da escala do sistema), "Mais contraste" (textos de apoio e divisões
+  mais fortes) e "Reduzir animações".
+- **Como conferir:** com o AT-SPI ligado (`busctl --user set-property org.a11y.Bus /org/a11y/bus
+  org.a11y.Status IsEnabled b true`), a árvore aparece no Accerciser ou no Orca. Desligue depois.
 
 ## Preparar a avaliação
 

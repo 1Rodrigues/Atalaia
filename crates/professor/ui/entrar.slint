@@ -18,6 +18,8 @@ component Girando inherits Rectangle {
 }
 
 export component Entrar inherits Rectangle {
+    accessible-role: form;
+    accessible-label: "Entrar";
     HorizontalLayout {
         ColunaInstitucional { width: 340px; }
         VerticalLayout {
@@ -59,7 +61,7 @@ export component Entrar inherits Rectangle {
                         VerticalLayout {
                             spacing: 6px;
                             Text { text: "Matrícula"; color: Theme.fg-2; font-size: Theme.fs-small; font-weight: 600; }
-                            mat := TextField {
+                            mat := TextField { nome: "Matrícula do SUAP";
                                 height: 44px;
                                 placeholder: "Sua matrícula do SUAP";
                                 icon: Icons.user;
@@ -73,7 +75,7 @@ export component Entrar inherits Rectangle {
                         VerticalLayout {
                             spacing: 6px;
                             Text { text: "Senha"; color: Theme.fg-2; font-size: Theme.fs-small; font-weight: 600; }
-                            senha := TextField {
+                            senha := TextField { nome: "Senha do SUAP";
                                 height: 44px;
                                 placeholder: "Sua senha do SUAP";
                                 icon: Icons.lock;
@@ -148,7 +150,7 @@ export component Entrar inherits Rectangle {
                             VerticalLayout {
                                 spacing: 6px;
                                 Text { text: "Seu nome"; color: Theme.fg-2; font-size: Theme.fs-small; font-weight: 600; }
-                                nome := TextField {
+                                nome := TextField { nome: "Seu nome";
                                     height: 44px;
                                     placeholder: "Como aparece nos relatórios";
                                     icon: Icons.user;

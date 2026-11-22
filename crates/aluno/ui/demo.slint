@@ -1,12 +1,15 @@
 // Painel de demonstração oculto (Ctrl+Shift+D): dispara os estados que viriam do professor.
 
-import { Theme, Icons, Icon, IconButton } from "components.slint";
+import { Theme, Icons, Icon, IconButton, Foco } from "components.slint";
 
 component ItemDemo inherits Rectangle {
     in property <image> icone;
     in property <string> texto;
     in property <color> cor: Theme.fg-2;
     callback clicado;
+    accessible-role: button;
+    accessible-label: root.texto;
+    accessible-action-default => { root.clicado(); }
     height: 36px;
     border-radius: Theme.r-control;
     background: ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
@@ -21,6 +24,7 @@ component ItemDemo inherits Rectangle {
         Text { text: root.texto; color: Theme.fg; font-size: Theme.fs-body; font-weight: 500; vertical-alignment: center; overflow: elide; }
     }
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicado(); } }
+    Foco { raio: root.border-radius; ativar => { root.clicado(); } }
 }
 
 export component ListaDemo inherits VerticalLayout {

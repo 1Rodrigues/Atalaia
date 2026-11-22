@@ -19,6 +19,9 @@ component TurmaCard inherits Rectangle {
     in property <TurmaData> d;
     in property <int> ordem;
     callback clicked;
+    accessible-role: button;
+    accessible-label: root.d.sigla + ", " + root.d.disciplina + ", " + root.d.horario + ", " + root.d.laboratorio + ", " + root.d.alunos + " alunos";
+    accessible-action-default => { root.clicked(); }
 
     private property <bool> shown: false;
     private property <float> t: shown ? 1 : 0;
@@ -125,6 +128,8 @@ export component ColunaInstitucional inherits Rectangle {
 }
 
 component Conteudo inherits Rectangle {
+    accessible-role: main;
+    accessible-label: "Turmas de hoje";
     VerticalLayout {
         alignment: center;
         padding: 40px;

@@ -181,6 +181,11 @@ impl Estado {
             tema.set_modo(p.get("tema"));
         }
         tema.set_reduzir_movimento(p.liga("reduzir_movimento"));
+        tema.set_contraste(p.liga("contraste"));
+        let tamanho = [1.0, 1.1, 1.25][p.get("tamanho").clamp(0, 2) as usize];
+        if ESCALA.replace(tamanho) != tamanho {
+            aplicar_escala(ui);
+        }
         let s = ui.global::<Sessao>();
         s.set_pulso_ativo(p.liga("pulso"));
         s.set_captura_ligada(p.liga("captura"));
@@ -941,6 +946,11 @@ fn main() -> Result<(), slint::PlatformError> {
         use slint::winit_030::{EventResult, WinitWindowAccessor};
         let fraco = ui.as_weak();
         ui.window().on_winit_window_event(move |_, evento| {
+            // O sistema mudou a escala (outro monitor): o tamanho escolhido vai por cima.
+            if let WindowEvent::ScaleFactorChanged { .. } = evento {
+                let f = fraco.clone();
+                Timer::single_shot(Duration::ZERO, move || { if let Some(u) = f.upgrade() { aplicar_escala(&u); } });
+            }
             let teclado = match evento {
                 WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => Some(true),
                 WindowEvent::MouseInput { state: ElementState::Pressed, .. } | WindowEvent::Touch(_) => Some(false),
@@ -1256,6 +1266,25 @@ fn main() -> Result<(), slint::PlatformError> {
     });
 
     // ---- grade
+    // Setas entre os assentos: só lê a planta que já está na tela.
+    {
+        let fraco = ui.as_weak();
+        s.on_proxima_celula(move |pos, dx, dy| {
+            let Some(u) = fraco.upgrade() else { return pos };
+            let s = u.global::<Sessao>();
+            let colunas = (s.get_lab_esquerda() + s.get_lab_direita()).max(1);
+            let (celulas, assentos) = (s.get_celulas(), s.get_assentos());
+            let ocupada = |p: i32| {
+                p >= 0
+                    && celulas
+                        .row_data(p as usize)
+                        .filter(|&i| i >= 0)
+                        .and_then(|i| assentos.row_data(i as usize))
+                        .is_some_and(|a| a.ocupado)
+            };
+            proxima_celula(pos, dx, dy, colunas, celulas.row_count() as i32, ocupada)
+        });
+    }
     ligar!(on_assento_clicado, |e, u, id, multi| {
         let a = id as usize;
         if multi {
@@ -1642,5 +1671,78 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
+    // A escala do monitor só existe com a janela aberta: o tamanho escolhido entra logo depois.
+    {
+        let f = ui.as_weak();
+        Timer::single_shot(Duration::ZERO, move || { if let Some(u) = f.upgrade() { aplicar_escala(&u); } });
+    }
     ui.run()
+}
+
+/// A próxima célula com aluno a partir de `pos`, andando (dx, dy) numa planta de `colunas`.
+/// dx ±99 vai à primeira ou à última da fileira. Sem nenhuma na direção, fica em `pos`.
+fn proxima_celula(pos: i32, dx: i32, dy: i32, colunas: i32, total: i32, ocupada: impl Fn(i32) -> bool) -> i32 {
+    let (linha, coluna) = (pos / colunas, pos % colunas);
+    if dx.abs() == 99 {
+        let mut c: Vec<i32> = (0..colunas).map(|c| linha * colunas + c).filter(|&p| ocupada(p)).collect();
+        if dx > 0 {
+            c.reverse();
+        }
+        return c.first().copied().unwrap_or(pos);
+    }
+    let fileiras = (total + colunas - 1) / colunas;
+    let (mut l, mut c) = (linha + dy, coluna + dx);
+    while l >= 0 && l < fileiras && c >= 0 && c < colunas {
+        let p = l * colunas + c;
+        if p < total && ocupada(p) {
+            return p;
+        }
+        // Na vertical, se a coluna estiver vazia nesta fileira, tenta a mais perto ao lado.
+        if dy != 0 {
+            for d in 1..colunas {
+                for c2 in [c - d, c + d] {
+                    let p = l * colunas + c2;
+                    if c2 >= 0 && c2 < colunas && p < total && ocupada(p) {
+                        return p;
+                    }
+                }
+            }
+        }
+        l += dy;
+        c += dx;
+    }
+    pos
+}
+
+#[cfg(test)]
+mod testes_grade {
+    use super::proxima_celula;
+
+    #[test]
+    fn setas_pulam_lugares_vazios() {
+        // 2 fileiras × 4 colunas; só 0, 3, 5 e 6 têm aluno.
+        let com_aluno = |p: i32| [0, 3, 5, 6].contains(&p);
+        assert_eq!(proxima_celula(0, 1, 0, 4, 8, com_aluno), 3);
+        assert_eq!(proxima_celula(3, 1, 0, 4, 8, com_aluno), 3);
+        assert_eq!(proxima_celula(0, 0, 1, 4, 8, com_aluno), 5);
+        assert_eq!(proxima_celula(3, 0, 1, 4, 8, com_aluno), 6);
+        assert_eq!(proxima_celula(5, 99, 0, 4, 8, com_aluno), 6);
+        assert_eq!(proxima_celula(6, -99, 0, 4, 8, com_aluno), 5);
+    }
+}
+
+thread_local! {
+    /// "Tamanho da interface" das configurações, por cima da escala do sistema.
+    static ESCALA: std::cell::Cell<f32> = const { std::cell::Cell::new(1.0) };
+}
+
+/// Aplica o tamanho escolhido: a escala do monitor (do winit) vezes o das configurações.
+/// Antes de a janela existir não há escala do monitor; `main` chama de novo depois.
+fn aplicar_escala(ui: &App) {
+    use slint::winit_030::WinitWindowAccessor;
+    let Some(base) = ui.window().with_winit_window(|w| w.scale_factor() as f32) else { return };
+    let scale_factor = base * ESCALA.get();
+    if (ui.window().scale_factor() - scale_factor).abs() > 0.001 {
+        ui.window().dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor });
+    }
 }

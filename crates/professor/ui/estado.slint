@@ -319,6 +319,9 @@ export global Sessao {
     in property <[SeatData]> assentos;
     /// Planta do laboratório: por lugar (fileira a fileira), o índice em `assentos` ou -1.
     in property <[int]> celulas;
+    /// Setas na grade: a próxima célula com aluno a partir de `pos` na direção (dx, dy);
+    /// dx ±99 vai ao começo ou ao fim da fileira. Sem nenhuma, devolve `pos`.
+    callback proxima-celula(int, int, int) -> int;
     in property <int> lab-fileiras: 7;
     in property <int> lab-esquerda: 3;
     in property <int> lab-direita: 3;

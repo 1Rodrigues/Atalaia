@@ -21,11 +21,15 @@ component Estado inherits HorizontalLayout {
 
 component LinhaPendencia inherits Rectangle {
     in property <PendenciaData> d;
+    accessible-role: button;
+    accessible-label: root.d.nome + ", " + Severity.label(root.d.severidade) + ", " + root.d.resumo;
+    accessible-action-default => { Sessao.abrir-detalhes(root.d.assento); }
     height: 58px;
     border-radius: Theme.r-card;
     background: ta.has-hover ? Theme.hover : transparent;
     animate background { duration: Theme.t-fast; easing: ease-out; }
     ta := TouchArea { mouse-cursor: pointer; clicked => { Sessao.abrir-detalhes(root.d.assento); } }
+    Foco { raio: root.border-radius; ativar => { Sessao.abrir-detalhes(root.d.assento); } }
     HorizontalLayout {
         padding-left: 10px;
         padding-right: 10px;
@@ -56,6 +60,8 @@ export component ModalResumo inherits Modal {
     card-width: 920px;
     card-height: 620px;
     cabecalho: false;
+    // Sem cabeçalho desenhado: o título fica só para leitores de tela.
+    title: "Resumo da avaliação";
     close => { Sessao.fechar-modal(); }
 
     HorizontalLayout {
@@ -207,6 +213,8 @@ export component ModalHistorico inherits Modal {
     card-width: 1000px;
     card-height: 640px;
     cabecalho: false;
+    // Sem cabeçalho desenhado: o título fica só para leitores de tela.
+    title: "Avaliações anteriores";
     close => { Sessao.fechar-modal(); }
 
     HorizontalLayout {

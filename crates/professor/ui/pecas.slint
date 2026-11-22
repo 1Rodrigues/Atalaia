@@ -1,6 +1,6 @@
 // Peças genéricas do painel do professor (o que não existe em ui/components.slint).
 
-import { Theme, Icons, Icon, Foco, Tecla } from "components.slint";
+import { Theme, Icons, Icon, Foco, Tecla, Camada } from "components.slint";
 
 /// Ícone do programa em primeiro plano: glifo branco num quadrado de cor chapada, como um
 /// ícone de app em miniatura. A cor identifica o programa, não um estado (o estado fica na
@@ -108,6 +108,13 @@ export component ItemTrilho inherits Rectangle {
     in property <bool> ativo: false;
     in property <bool> enabled: true;
     callback clicked;
+    accessible-role: button;
+    accessible-label: root.text + (root.contagem != "" ? ", " + root.contagem : "");
+    accessible-enabled: root.enabled;
+    accessible-checkable: root.ativo;
+    accessible-checked: root.ativo;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    forward-focus: foco;
     height: 36px;
     border-radius: Theme.r-control;
     opacity: enabled ? 1 : 0.45;
@@ -120,15 +127,15 @@ export component ItemTrilho inherits Rectangle {
         padding-right: 10px;
         spacing: 11px;
         if root.has-icon: VerticalLayout { alignment: center; Icon { source: root.icon; width: 16px; height: 16px; tint: root.ativo ? Theme.fg : Theme.fg-2; } }
-        Text { text: root.text; color: Theme.fg; font-size: Theme.fs-body; font-weight: root.ativo ? 650 : 500; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
-        if root.contagem != "": Text { text: root.contagem; color: Theme.fg-3; font-size: Theme.fs-small; vertical-alignment: center; }
+        Text { accessible-role: none; text: root.text; color: Theme.fg; font-size: Theme.fs-body; font-weight: root.ativo ? 650 : 500; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        if root.contagem != "": Text { accessible-role: none; text: root.contagem; color: Theme.fg-3; font-size: Theme.fs-small; vertical-alignment: center; }
         if root.atalho.length > 0: HorizontalLayout {
             spacing: 3px;
             for t in root.atalho: VerticalLayout { alignment: center; Tecla { text: t; pequena: true; } }
         }
     }
     ta := TouchArea { enabled: root.enabled; mouse-cursor: root.enabled ? pointer : default; clicked => { root.clicked(); } }
-    Foco { enabled: root.enabled; raio: root.border-radius; ativar => { root.clicked(); } }
+    foco := Foco { enabled: root.enabled; raio: root.border-radius; ativar => { root.clicked(); } }
 }
 
 /// Estado vazio: ícone, frase e uma linha que explica.
@@ -203,6 +210,30 @@ export component Rolagem inherits Rectangle {
     in property <length> content-height;
     out property <length> scroll-y: -fl.content-y;
     clip: true;
+
+    // Teclado: o controle focado dentro da lista vem para a vista (o Flickable não rola sozinho).
+    private property <int> mostrar: Camada.mostrar;
+    changed mostrar => {
+        let topo = self.absolute-position.y;
+        // Posição do controle no conteúdo da lista (0 = começo do conteúdo).
+        let pos = Camada.mostrar-y - topo + root.scroll-y;
+        if Camada.mostrar-x >= self.absolute-position.x && Camada.mostrar-x < self.absolute-position.x + self.width
+            && pos >= 0 && pos < fl.content-height && fl.content-height > self.height + 1px {
+            if pos < root.scroll-y {
+                fl.content-y = -max(0, pos - 12px);
+            } else if pos + Camada.mostrar-h > root.scroll-y + self.height {
+                fl.content-y = -min(fl.content-height - self.height, pos + Camada.mostrar-h + 12px - self.height);
+            }
+        }
+    }
+    // Numa janela aberta, o que passa do cartão ainda é da janela (ver `Camada.estouro`).
+    // Só conta a lista inteira dentro do cartão (as de trás, como a atividade, não).
+    private property <bool> na-janela: Camada.abertas > 0
+        && self.absolute-position.x >= Camada.x && self.absolute-position.x + self.width <= Camada.x + Camada.w
+        && self.absolute-position.y >= Camada.y && self.absolute-position.y + self.height <= Camada.y + Camada.h;
+    private property <length> sobra: max(0, root.content-height - self.height);
+    changed na-janela => { if self.na-janela { Camada.estouro = max(Camada.estouro, self.sobra); } }
+    changed sobra => { if self.na-janela { Camada.estouro = max(Camada.estouro, self.sobra); } }
     fl := Flickable {
         interactive: false;
         content-width: root.width;
@@ -259,6 +290,11 @@ export component Pilula inherits Rectangle {
     in property <bool> has-icon: false;
     in property <bool> enabled: true;
     callback clicked;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    forward-focus: foco;
     height: 30px;
     border-radius: Theme.r-control;
     background: !enabled ? Theme.hover : ta.pressed ? Theme.pressed.mix(Theme.surface-3, 0.5) : ta.has-hover ? Theme.surface-3.mix(Theme.fg, 0.93) : Theme.surface-3;
@@ -274,13 +310,13 @@ export component Pilula inherits Rectangle {
             alignment: center;
             Icon { source: root.icon; width: 13px; height: 13px; tint: Theme.fg-2; }
         }
-        Text { text: root.text; color: Theme.fg; font-size: Theme.fs-small; font-weight: 500; vertical-alignment: center; }
+        Text { accessible-role: none; text: root.text; color: Theme.fg; font-size: Theme.fs-small; font-weight: 500; vertical-alignment: center; }
     }
     ta := TouchArea {
         mouse-cursor: root.enabled ? pointer : default;
         clicked => { if root.enabled { root.clicked(); } }
     }
-    Foco { enabled: root.enabled; raio: root.border-radius; ativar => { root.clicked(); } }
+    foco := Foco { enabled: root.enabled; raio: root.border-radius; ativar => { root.clicked(); } }
 }
 
 // ---------------------------------------------------------------- Tela simulada

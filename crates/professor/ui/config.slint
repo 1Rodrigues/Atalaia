@@ -1,7 +1,7 @@
 // Configurações: barra lateral com busca e seções, conteúdo em grupos de linhas.
 // O Rust monta as linhas (seção atual ou resultados da busca) e aplica cada mudança na hora.
 
-import { Theme, Icons, Icon, IconButton, Button, Segmented, TextField, CampoBusca, Tecla, DicaAtalho, Foco, Dica } from "components.slint";
+import { Theme, Icons, Icon, IconButton, Button, Segmented, TextField, CampoBusca, Tecla, DicaAtalho, Foco, Dica, Camada } from "components.slint";
 import { Sessao, ConfigItem } from "estado.slint";
 import { Rolagem, Rotulo, Pilula, IconeCaixa, Trilho } from "pecas.slint";
 
@@ -13,7 +13,17 @@ struct SecaoConfig {
 /// Interruptor sem estado próprio: mostra `ligado` e pede a troca ao dono.
 component Interruptor inherits Rectangle {
     in property <bool> ligado;
+    in property <string> nome;
+    in property <string> descricao;
+    out property <bool> focado: foco.has-focus;
     callback alternar;
+    accessible-role: switch;
+    accessible-label: root.nome;
+    accessible-description: root.descricao;
+    accessible-checkable: true;
+    accessible-checked: root.ligado;
+    accessible-action-default => { root.alternar(); }
+    forward-focus: foco;
     width: 38px;
     height: 22px;
     border-radius: 11px;
@@ -38,7 +48,7 @@ component Interruptor inherits Rectangle {
         mouse-cursor: pointer;
         clicked => { root.alternar(); }
     }
-    Foco { raio: root.border-radius; ativar => { root.alternar(); } }
+    foco := Foco { raio: root.border-radius; ativar => { root.alternar(); } }
 }
 
 /// Número com − e + (setas do teclado também mudam o valor).
@@ -48,6 +58,9 @@ export component Passo inherits HorizontalLayout {
     in property <int> maximo;
     in property <int> passo: 1;
     in property <string> unidade;
+    in property <string> nome;
+    in property <string> descricao;
+    out property <bool> focado: foco.has-focus;
     callback mudar(int);
     spacing: 4px;
     alignment: end;
@@ -63,6 +76,7 @@ export component Passo inherits HorizontalLayout {
         border-radius: Theme.r-control;
         background: Theme.dark ? Theme.surface-3 : Theme.bg.darker(0.03);
         Text {
+            accessible-role: none;
             text: root.valor + " " + root.unidade;
             color: Theme.fg;
             font-size: Theme.fs-body;
@@ -70,7 +84,16 @@ export component Passo inherits HorizontalLayout {
             horizontal-alignment: center;
             vertical-alignment: center;
         }
-        Foco {
+        accessible-role: spinbox;
+        accessible-label: root.nome;
+        accessible-description: root.descricao;
+        accessible-value: root.valor + " " + root.unidade;
+        accessible-value-minimum: root.minimo;
+        accessible-value-maximum: root.maximo;
+        accessible-value-step: root.passo;
+        accessible-action-increment => { if root.valor < root.maximo { root.mudar(root.valor + root.passo); } }
+        accessible-action-decrement => { if root.valor > root.minimo { root.mudar(root.valor - root.passo); } }
+        foco := Foco {
             key-pressed(e) => {
                 if (e.text == Key.RightArrow || e.text == Key.UpArrow) && root.valor < root.maximo { root.mudar(root.valor + root.passo); return accept; }
                 if (e.text == Key.LeftArrow || e.text == Key.DownArrow) && root.valor > root.minimo { root.mudar(root.valor - root.passo); return accept; }
@@ -93,6 +116,8 @@ component LinhaConfig inherits VerticalLayout {
     private property <length> r: Theme.r-card;
     // Ação perigosa: o primeiro clique pede confirmação, o segundo executa.
     private property <bool> confirmar: false;
+    // A explicação da dica também aparece com o controle focado pelo teclado.
+    private property <bool> controle-focado: false;
 
     if root.d.grupo != "": HorizontalLayout {
         padding-left: 4px;
@@ -146,7 +171,7 @@ component LinhaConfig inherits VerticalLayout {
                             height: 18px;
                             Icon { source: Icons.info; width: 14px; height: 14px; tint: info-ta.has-hover ? Theme.fg-2 : Theme.fg-3; }
                             info-ta := TouchArea { }
-                            Dica { text: root.d.dica; sobre: info-ta.has-hover; alvo-w: parent.width; alvo-h: parent.height; largura-max: 300px; }
+                            Dica { text: root.d.dica; sobre: info-ta.has-hover || root.controle-focado; alvo-w: parent.width; alvo-h: parent.height; largura-max: 300px; }
                         }
                     }
                     Rectangle { horizontal-stretch: 1; }
@@ -162,17 +187,25 @@ component LinhaConfig inherits VerticalLayout {
                 alignment: center;
                 horizontal-stretch: 0;
                 if root.d.tipo == 0: Interruptor {
+                    nome: root.d.titulo;
+                    descricao: root.d.dica != "" ? root.d.dica : root.d.descricao;
+                    changed focado => { root.controle-focado = self.focado; }
                     ligado: root.d.valor == 1;
                     alternar => { if root.d.habilitado { Sessao.config-mudar(root.d.id, root.d.valor == 1 ? 0 : 1); } }
                 }
                 if root.d.tipo == 1: Segmented {
                     width: max(self.min-width, root.d.opcoes.length * 92px);
                     options: root.d.opcoes;
+                    nome: root.d.titulo;
+                    changed focado => { root.controle-focado = self.focado; }
                     selected: root.d.valor;
                     background: Theme.dark ? Theme.surface-3 : Theme.bg.darker(0.03);
                     changed(i) => { Sessao.config-mudar(root.d.id, i); }
                 }
                 if root.d.tipo == 2: Passo {
+                    nome: root.d.titulo;
+                    descricao: root.d.dica != "" ? root.d.dica : root.d.descricao;
+                    changed focado => { root.controle-focado = self.focado; }
                     valor: root.d.valor;
                     minimo: root.d.minimo;
                     maximo: root.d.maximo;
@@ -190,6 +223,7 @@ component LinhaConfig inherits VerticalLayout {
                     kind: root.d.perigo ? (root.confirmar ? "danger" : "danger-soft") : "secondary";
                     compact: true;
                     enabled: root.d.habilitado;
+                    nome: root.confirmar ? "Confirmar: " + root.d.titulo : root.d.texto + ": " + root.d.titulo;
                     text: root.confirmar ? "Confirmar" : root.d.texto;
                     clicked => {
                         if root.d.perigo && !root.confirmar {
@@ -219,6 +253,12 @@ component ItemSecao inherits Rectangle {
     in property <SecaoConfig> s;
     in property <bool> ativo;
     callback clicked;
+    accessible-role: tab;
+    accessible-label: root.s.titulo;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.ativo;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: foco;
     height: 36px;
     border-radius: Theme.r-control;
     background: ativo ? (Theme.dark ? #36373e : #e4e6ea) : ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
@@ -244,7 +284,7 @@ component ItemSecao inherits Rectangle {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
-    Foco { raio: root.border-radius; ativar => { root.clicked(); } }
+    foco := Foco { raio: root.border-radius; ativar => { root.clicked(); } }
 }
 
 export component Configuracoes inherits Rectangle {
@@ -266,14 +306,49 @@ export component Configuracoes inherits Rectangle {
         duration: Sessao.via-teclado || Theme.reduzir-movimento ? 0ms : open ? Theme.t-modal : 180ms;
         easing: open ? spring(0) : ease-out-quart;
     }
-    // Ao abrir, a busca já recebe o teclado: é só digitar.
-    changed open => { if self.open { busca.focus(); } }
+    // Ao abrir, a busca já recebe o teclado: é só digitar. O Tab fica dentro da janela
+    // (ver `Camada`) e, ao fechar, o foco volta para quem abriu.
+    private property <bool> pelo-teclado;
+    private property <length> origem-x;
+    private property <length> origem-y;
+    changed open => {
+        if self.open {
+            self.pelo-teclado = animation-tick() - Camada.ativou-em < 600ms;
+            self.origem-x = Camada.origem-x;
+            self.origem-y = Camada.origem-y;
+            Camada.abertas += 1;
+            Camada.estouro = 0;
+            self.publicar();
+            busca.focus();
+        } else {
+            Camada.abertas = max(0, Camada.abertas - 1);
+            if self.pelo-teclado {
+                Camada.origem-x = self.origem-x;
+                Camada.origem-y = self.origem-y;
+                Camada.voltar += 1;
+            } else {
+                Camada.voltar-raiz += 1;
+            }
+        }
+    }
+    function publicar() {
+        if self.open {
+            Camada.x = card.absolute-position.x;
+            Camada.y = card.absolute-position.y;
+            Camada.w = card.width;
+            Camada.h = card.height;
+        }
+    }
+    accessible-role: groupbox;
+    accessible-label: "Configurações";
 
     visible: t > 0.001;
     background: Theme.scrim.transparentize(1 - t * Theme.scrim.to-hsv().alpha);
     TouchArea { clicked => { Sessao.fechar-modal(); } }
 
     card := Rectangle {
+        changed width => { root.publicar(); }
+        changed height => { root.publicar(); }
         width: min(940px, root.width - 48px);
         height: min(680px, root.height - 48px);
         x: (root.width - self.width) / 2;
@@ -307,7 +382,7 @@ export component Configuracoes inherits Rectangle {
                             font-weight: 700;
                         }
                     }
-                    busca := CampoBusca {
+                    busca := CampoBusca { nome: "Buscar nas configurações";
                         placeholder: "Buscar configuração";
                         atalho: ["Ctrl", "F"];
                         property <int> pedido: Sessao.pedir-busca;

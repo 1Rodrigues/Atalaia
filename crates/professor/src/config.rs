@@ -103,8 +103,10 @@ const fn atalho(id: &'static str, grupo: &'static str, titulo: &'static str, tec
 pub const ITENS: &[Item] = &[
     // ---- aparência
     opcoes("tema", 0, "Geral", "Tema", "\"Sistema\" acompanha o tema do Windows.", &["Claro", "Escuro", "Sistema"], 0, "cor modo escuro claro noturno dark light"),
-    liga("reduzir_movimento", 0, "Geral", "Reduzir animações", "Para quem sente desconforto com movimento na tela.", false, "movimento animacao acessibilidade"),
     liga("pulso", 0, "Grade", "Destacar quando um status piora", "O cartão pulsa uma vez quando o aluno entra em alerta.", true, "pulso anel animacao cartao"),
+    opcoes("tamanho", 0, "Acessibilidade", "Tamanho da interface", "Aumenta textos, botões e espaços juntos, como o zoom do sistema.", &["100%", "110%", "125%"], 0, "zoom escala texto fonte letra maior baixa visao acessibilidade"),
+    liga("contraste", 0, "Acessibilidade", "Mais contraste", "Textos de apoio e divisões mais escuros, para ler melhor.", false, "contraste baixa visao leitura acessibilidade"),
+    liga("reduzir_movimento", 0, "Acessibilidade", "Reduzir animações", "Para quem sente desconforto com movimento na tela.", false, "movimento animacao acessibilidade"),
     // ---- avaliação
     Item {
         id: "tempo_extra",

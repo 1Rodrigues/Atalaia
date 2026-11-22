@@ -12,6 +12,8 @@ export global Theme {
     out property <bool> dark: modo == 2 ? Palette.color-scheme == ColorScheme.dark : modo == 1;
     /// Troca as transições por mudanças imediatas.
     in-out property <bool> reduzir-movimento: false;
+    /// Mais contraste: textos de apoio e divisões mais escuros (no escuro, mais claros).
+    in-out property <bool> contraste: false;
 
     // Superfícies (do fundo para cima). Sem bordas sólidas: separação por tom e sombra.
     out property <color> bg: dark ? #0d0e10 : #e8eaec;
@@ -25,15 +27,16 @@ export global Theme {
     // Hover visível de verdade: 7% no claro, 8% no escuro (antes 4–5% sumia no branco).
     out property <color> hover: dark ? #ffffff14 : #00000012;
     out property <color> pressed: dark ? #ffffff21 : #0000001f;
-    out property <color> hairline: dark ? #ffffff0f : #0000000d;
+    out property <color> hairline: contraste ? (dark ? #ffffff2e : #00000030) : dark ? #ffffff0f : #0000000d;
     /// Divisor entre áreas encaixadas (barra lateral, ferramentas, feed).
-    out property <color> divisor: dark ? #ffffff14 : #00000017;
+    out property <color> divisor: contraste ? (dark ? #ffffff38 : #00000040) : dark ? #ffffff14 : #00000017;
     out property <color> scrim: dark ? #00000099 : #0000004d;
 
     // Texto
     out property <color> fg: dark ? #f3f4f6 : #1d1d1b;
-    out property <color> fg-2: dark ? #a4a7ae : #5a5e66;
-    out property <color> fg-3: dark ? #6b6e76 : #8d9098;
+    out property <color> fg-2: contraste ? (dark ? #d2d4d9 : #3a3d43) : dark ? #a4a7ae : #5a5e66;
+    /// Texto de apoio (placeholders, dicas): ainda com 4,5:1 sobre as superfícies.
+    out property <color> fg-3: contraste ? (dark ? #b4b7bd : #4a4d54) : dark ? #8b8f97 : #676b73;
     out property <color> fg-on-accent: #ffffff;
 
     // Cores institucionais do IFRN (valores oficiais).
@@ -44,20 +47,21 @@ export global Theme {
     out property <color> faixa: dark ? #1f6b2b : #2f9e41;
 
     // Destaque: verde IFRN
-    out property <color> accent: #2f9e41;
-    out property <color> accent-hover: #2a8f3b;
+    // Um tom abaixo do verde oficial: o branco por cima chega a 4,7:1 (no #2f9e41 fica em 3,4).
+    out property <color> accent: #258535;
+    out property <color> accent-hover: #207530;
     /// Verde para texto sobre a superfície (no escuro, mais claro para ler bem).
-    out property <color> accent-text: dark ? #52c062 : #2f9e41;
+    out property <color> accent-text: dark ? #52c062 : #237a32;
 
     // Status
     out property <color> ok: accent;
     out property <color> warn: dark ? #f2b84b : #d08c00;
     /// Conteúdo sobre fundo âmbar sólido: no escuro o âmbar é claro demais para branco.
-    out property <color> fg-on-warn: dark ? #1c1404 : #ffffff;
+    out property <color> fg-on-warn: #1c1404;
     out property <color> danger: dark ? #e5383d : #cd191e;
     /// Fundo do hover em ações de apagar ou tirar.
     out property <color> danger-hover: dark ? #e5383d33 : #cd191e1f;
-    out property <color> offline: dark ? #6b6e76 : #9a9da4;
+    out property <color> offline: dark ? #8b8f97 : #7a7e86;
     out property <color> info: dark ? #4f8ff0 : #2f6fde;
 
     // Raios: cantos macios, mas firmes (nada de pílula onde não é pílula).
