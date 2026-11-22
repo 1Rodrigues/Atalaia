@@ -9,7 +9,10 @@
 
 // --- Estado em memória (espelho do que o servidor mandou) ---------------------
 const estado = { sessao: null, maquinas: new Map(), eventos: [], politica: null, pareamento: null, versao: "" };
-const tela = { filtroSala: "todas", filtroFeed: "alerta", maquinaAberta: null, som: lerPreferencia("som", "1") === "1", processos: {} };
+let diferencaRelogio = 0;                       // relógio do painel − relógio deste navegador (s)
+const agora = () => Date.now() / 1000 + diferencaRelogio;
+const tela = { filtroSala: "todas", filtroFeed: "alerta", maquinaAberta: null, som: lerPreferencia("som", "1") === "1", processos: {},
+  emAndamento: new Set() };     // "máquina:ação" pedidas e ainda sem resposta (sobrevivem ao redesenho da janela)
 const PESO = { info: 0, aviso: 1, alerta: 2 };
 const ROTULO = { normal: "Normal", alerta: "Em alerta", desconectada: "Desconectada" };
 const ICONE = { alerta: "ic-erro", aviso: "ic-aviso", info: "ic-info" };
@@ -80,6 +83,20 @@ async function api(metodo, caminho, corpo) {
   return dados;
 }
 
+/** Executa a ação com o botão travado ("Aguarde..."): evita o duplo clique e mostra que algo acontece. */
+async function ocupado(botao, tarefa) {
+  if (botao.disabled) return;
+  const rotulo = botao.textContent;
+  botao.disabled = true;
+  botao.textContent = "Aguarde...";
+  document.body.classList.add("esperando");
+  try { return await tarefa(); } finally {
+    document.body.classList.remove("esperando");
+    if (botao.isConnected) { botao.disabled = false; botao.textContent = rotulo; }
+  }
+}
+const emAlertaAgora = () => [...estado.maquinas.values()].filter((m) => m.situacao === "alerta").length;
+
 // --- Ligação ao vivo com o servidor ---------------------------------------------
 let conectado = false;
 function conectar() {
@@ -93,6 +110,7 @@ function receber(m) {
   if (m.t === "estado") {
     Object.assign(estado, { sessao: m.estado.sessao, eventos: m.estado.eventos, politica: m.estado.politica,
       pareamento: m.estado.pareamento, versao: m.estado.versao });
+    if (typeof m.estado.agora === "number") diferencaRelogio = m.estado.agora - Date.now() / 1000;
     estado.maquinas = new Map(m.estado.maquinas.map((x) => [x.id, x]));
     desenharTudo();
   } else if (m.t === "maquina" || m.t === "vistos") {
@@ -154,7 +172,7 @@ function desenharBarra() {
   const botao = $("btn-sessao");
   botao.replaceChildren(icone(s ? "ic-parar" : "ic-iniciar"), h("span", {}, s ? "Encerrar avaliação" : "Iniciar avaliação"));
   $("sessao-info").replaceChildren(...(s
-    ? [h("span", { class: "gravando", title: "Monitorando" }), h("b", {}, s.nome), h("span", { class: "relogio", id: "relogio" }, duracao(Date.now() / 1000 - s.inicio))]
+    ? [h("span", { class: "gravando", title: "Monitorando" }), h("b", {}, s.nome), h("span", { class: "relogio", id: "relogio" }, duracao(agora() - s.inicio))]
     : [h("span", {}, "Nenhuma avaliação em andamento")]));
   const emAlerta = [...estado.maquinas.values()].filter((m) => m.situacao === "alerta").length;
   document.title = (emAlerta ? `(${emAlerta}) ` : "") + "Atalaia — Painel do Professor";
@@ -238,8 +256,14 @@ function acrescentarAoFeed(e) {
 
 // --- Janelas (caixas de diálogo no estilo XP) ---------------------------------------------
 function abrirJanela({ titulo, conteudo, botoes, larga, classe, aoFechar }) {
-  const erro = h("span", { class: "erro" });
-  const fechar = () => { fundo.remove(); if (aoFechar) aoFechar(); };
+  const erro = h("span", { class: "erro", role: "alert" });
+  const origem = document.activeElement;        // o foco volta para quem abriu a janela
+  const fechar = () => {
+    if (!fundo.isConnected) return;
+    fundo.remove();
+    if (aoFechar) aoFechar();
+    if (origem && origem.isConnected && !document.querySelector(".fundo-janela")) origem.focus();
+  };
   const janela = h("div", { class: `window${larga ? " larga" : ""}${classe ? " " + classe : ""}`, role: "dialog", "aria-modal": "true" },
     h("div", { class: "title-bar" },
       h("div", { class: "title-bar-text" }, titulo),
@@ -247,7 +271,13 @@ function abrirJanela({ titulo, conteudo, botoes, larga, classe, aoFechar }) {
     h("div", { class: "window-body" }, conteudo),
     h("div", { class: "rodape-janela" }, erro, ...(botoes ? botoes(fechar) : [h("button", { onclick: fechar }, "Fechar")])));
   const fundo = h("div", { class: "fundo-janela" }, janela);
-  fundo.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); fechar(); } });
+  fundo.fechar = fechar;
+  fundo.addEventListener("keydown", (e) => {
+    // Enter confirma (botão padrão), menos dentro de caixas de texto longas e de outros botões.
+    if (e.key !== "Enter" || e.target.tagName === "TEXTAREA" || e.target.tagName === "BUTTON") return;
+    const padrao = janela.querySelector(".rodape-janela button[data-padrao]");
+    if (padrao && !padrao.disabled) { e.preventDefault(); padrao.click(); }
+  });
   $("camada-janelas").append(fundo);
   const primeiro = janela.querySelector(".window-body input, .window-body textarea, .window-body select") || janela.querySelector(".rodape-janela button");
   if (primeiro) {
@@ -256,6 +286,13 @@ function abrirJanela({ titulo, conteudo, botoes, larga, classe, aoFechar }) {
   }
   return { erro, fechar, corpo: janela.querySelector(".window-body") };
 }
+
+// Esc fecha a janela de cima mesmo quando o foco se perdeu (ex.: depois de redesenhar o conteúdo).
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  const janelas = document.querySelectorAll("#camada-janelas .fundo-janela");
+  if (janelas.length) { e.preventDefault(); janelas[janelas.length - 1].fechar(); }
+});
 
 function campo(rotulo, entrada, dica) {
   const id = entrada.id || (entrada.id = `c${++contadorId}`);
@@ -307,9 +344,9 @@ function desenharJanelaMaquina() {
         item("Situação", `${ROTULO[m.situacao]} — ${m.alertas} alerta(s), ${m.avisos} aviso(s)`),
         item("Sistema", `${m.so} · agente ${m.versao}`), item("Endereço", `${m.hostname} · ${m.ip || "sem conexão"}`)))),
     h("div", { class: "botoes" },
-      h("button", { disabled: !m.alertas_pendentes, onclick: () => acao(m, "visto") }, "Marcar como visto"),
-      h("button", { disabled: !emSessao || !m.conectada, onclick: () => acao(m, "captura") }, "Capturar tela"),
-      h("button", { disabled: !emSessao || !m.conectada, onclick: () => acao(m, "processos") }, "Programas abertos"),
+      botaoAcao(m, "visto", "Marcar como visto", !m.alertas_pendentes),
+      botaoAcao(m, "captura", "Capturar tela", !emSessao || !m.conectada),
+      botaoAcao(m, "processos", "Programas abertos", !emSessao || !m.conectada),
       h("button", { disabled: !emSessao, onclick: () => janelaIdentificar(m) }, "Identificar estudante..."),
       h("button", { onclick: () => janelaApelido(m) }, "Renomear..."),
       emSessao ? h("button", { onclick: () => { location.href = `/api/sessoes/${estado.sessao.id}/relatorio.pdf?maquina=${m.id}`; } }, "Relatório (PDF)") : null,
@@ -324,20 +361,39 @@ function desenharJanelaMaquina() {
   janelaMaquina.corpo.querySelector(".lista").scrollTop = rolagem;
 }
 
+function botaoAcao(m, qual, rotulo, desabilitado) {
+  const andando = tela.emAndamento.has(`${m.id}:${qual}`);
+  return h("button", { disabled: desabilitado || andando, "aria-busy": andando ? "true" : null,
+    onclick: () => acao(m, qual) }, andando ? "Aguarde..." : rotulo);
+}
+
 async function acao(m, qual) {
+  const chave = `${m.id}:${qual}`;
+  if (tela.emAndamento.has(chave)) return;          // pedido igual ainda em curso
+  tela.emAndamento.add(chave);
+  document.body.classList.add("esperando");
+  desenharJanelaMaquina();
   try {
     const r = await api("POST", `/api/maquinas/${m.id}/${qual}`);
-    if (qual === "processos" && r.ok) { tela.processos[m.id] = r.processos; desenharJanelaMaquina(); }
+    if (qual === "processos" && r.ok) tela.processos[m.id] = r.processos;
     if (r.ok === false) janelaAviso("Atalaia", r.erro || "Não foi possível concluir.");
-  } catch (erro) { janelaAviso("Atalaia", erro.message); }
+  } catch (erro) { janelaAviso("Atalaia", erro.message); } finally {
+    tela.emAndamento.delete(chave);
+    if (!tela.emAndamento.size) document.body.classList.remove("esperando");
+    desenharJanelaMaquina();
+  }
 }
 
 function esquecer(m) {
-  abrirJanela({ titulo: "Remover da sala",
+  const caixa = abrirJanela({ titulo: "Remover da sala",
     conteudo: h("div", { class: "cabecalho-dialogo" }, icone("ic-aviso"),
-      h("p", {}, `Remover "${nomeMaquina(m)}" da sala? Os eventos já registrados são mantidos.`)),
+      h("div", {}, h("p", {}, `Remover "${nomeMaquina(m)}" da sala? Os eventos já registrados são mantidos.`),
+        h("p", { class: "sub" }, "Se o agente continuar instalado e ligado nessa máquina, ela volta a aparecer como máquina nova quando reconectar. Para tirá-la de vez, desinstale o agente."))),
     botoes: (fechar) => [
-      h("button", { onclick: async () => { await api("DELETE", `/api/maquinas/${m.id}`).catch(() => {}); fechar(); if (janelaMaquina) janelaMaquina.fechar(); } }, "Sim"),
+      h("button", { onclick: (e) => ocupado(e.currentTarget, async () => {
+        try { await api("DELETE", `/api/maquinas/${m.id}`); fechar(); if (janelaMaquina) janelaMaquina.fechar(); }
+        catch (erro) { caixa.erro.textContent = erro.message; }
+      }) }, "Sim"),
       h("button", { onclick: fechar }, "Não")] });
 }
 
@@ -376,7 +432,7 @@ function janelaNovaSessao() {
     ],
     botoes: (fechar) => [
       h("button", { onclick: () => { fechar(); janelaRegras(); } }, "Listas de bloqueio..."),
-      h("button", { onclick: async () => {
+      h("button", { "data-padrao": true, onclick: (ev) => ocupado(ev.currentTarget, async () => {
         try {
           gravarPreferencia("professor", professor.value);
           await api("POST", "/api/sessao/iniciar", { nome: nome.value, turma: turma.value, professor: professor.value,
@@ -388,7 +444,7 @@ function janelaNovaSessao() {
           tela.processos = {};
           fechar();
         } catch (e) { erro.textContent = e.message; }
-      } }, "Iniciar"),
+      }) }, "Iniciar"),
       h("button", { onclick: fechar }, "Cancelar"),
     ],
   });
@@ -396,15 +452,38 @@ function janelaNovaSessao() {
 
 function janelaEncerrar() {
   const s = estado.sessao;
-  abrirJanela({
+  const caixa = abrirJanela({
     titulo: "Encerrar avaliação",
     conteudo: h("div", { class: "cabecalho-dialogo" }, icone("ic-aviso"), h("div", {},
       h("p", {}, h("b", {}, `Encerrar "${s.nome}"?`)),
-      h("p", {}, `Os agentes param de monitorar imediatamente. Duração até agora: ${duracao(Date.now() / 1000 - s.inicio)}.`))),
+      h("p", {}, `Os agentes param de monitorar imediatamente. Duração até agora: ${duracao(agora() - s.inicio)}.`),
+      emAlertaAgora() ? h("p", { class: "aviso-encerrar" }, `Ainda há ${emAlertaAgora()} máquina(s) com alerta não visto.`) : null)),
     botoes: (fechar) => [
-      h("button", { onclick: async () => { await api("POST", "/api/sessao/encerrar").catch(() => {}); fechar(); janelaRelatorios(); } }, "Encerrar"),
+      h("button", { "data-padrao": true, onclick: (ev) => ocupado(ev.currentTarget, async () => {
+        try {
+          const { sessao } = await api("POST", "/api/sessao/encerrar");
+          fechar();
+          janelaLacre(sessao);
+        } catch (e) { caixa.erro.textContent = e.message; }
+      }) }, "Encerrar"),
       h("button", { onclick: fechar }, "Cancelar")],
   });
+}
+
+/** Mostra o lacre do encerramento: o professor guarda este código fora deste computador. */
+function janelaLacre(sessao) {
+  const codigo = sessao && sessao.hash_final;
+  abrirJanela({ titulo: "Avaliação encerrada",
+    conteudo: h("div", { class: "cabecalho-dialogo" }, icone("ic-info"), h("div", {},
+      h("p", {}, h("b", {}, `"${sessao ? sessao.nome : ""}" foi encerrada.`)),
+      codigo ? [h("p", {}, `Lacre do registro (${sessao.total_eventos} eventos). Anote, imprima ou envie para você mesmo: é com ele que se prova depois que o registro não foi refeito.`),
+        h("div", { class: "codigo" }, codigo)] : null)),
+    botoes: (fechar) => {
+      const copiar = h("button", { onclick: async () => {
+        try { await navigator.clipboard.writeText(codigo); copiar.textContent = "Copiado"; } catch { copiar.textContent = "Selecione e copie"; }
+      } }, "Copiar lacre");
+      return [codigo ? copiar : null, h("button", { "data-padrao": true, onclick: () => { fechar(); janelaRelatorios(); } }, "Ver relatórios")].filter(Boolean);
+    } });
 }
 
 function janelaRegras() {
@@ -427,7 +506,7 @@ function janelaRegras() {
         campo("Palavras no título da janela:", area("palavras", p.palavras_janela.join("\n")), "Conferidas na própria máquina; só o título que bater é enviado."))),
     ],
     botoes: (fechar) => [
-      h("button", { onclick: async () => {
+      h("button", { "data-padrao": true, onclick: (ev) => ocupado(ev.currentTarget, async () => {
         const nova = { ...p, processos: {}, dominios: {} };
         for (const c of Object.keys(CATEGORIAS_PROCESSO)) nova.processos[c] = linhas(areas["proc-" + c].value);
         for (const c of Object.keys(CATEGORIAS_DOMINIO)) nova.dominios[c] = linhas(areas["dom-" + c].value);
@@ -436,7 +515,7 @@ function janelaRegras() {
         nova.extensoes = Object.fromEntries(linhas(areas.extensoes.value).map((l) => {
           const [k, ...resto] = l.split("="); return [k.trim(), resto.join("=").trim() || k.trim()]; }));
         try { await api("PUT", "/api/politica", nova); fechar(); } catch (e) { erro.textContent = e.message; }
-      } }, "OK"),
+      }) }, "OK"),
       h("button", { onclick: fechar }, "Cancelar")],
   });
 }
@@ -467,20 +546,32 @@ function janelaParear() {
 
 async function janelaRelatorios() {
   const corpo = h("tbody", {}, h("tr", {}, h("td", { colspan: 6 }, "Carregando...")));
-  abrirJanela({
+  const caixa = abrirJanela({
     larga: true, titulo: "Relatórios das avaliações",
     conteudo: [
       h("p", { class: "sub" }, "PDF para arquivar, CSV para planilha. \"Conferir\" refaz a cadeia de hash do registro e aponta qualquer alteração."),
       h("div", { class: "lista", style: "max-height:56vh" }, h("table", { class: "tabela-simples" },
         h("thead", {}, h("tr", {}, ["Avaliação", "Data", "Máquinas", "Alertas", "Baixar", "Registro"].map((t) => h("th", {}, t)))), corpo))],
   });
-  const { sessoes } = await api("GET", "/api/sessoes");
+  let sessoes;
+  try { ({ sessoes } = await api("GET", "/api/sessoes")); } catch (e) {
+    corpo.replaceChildren(h("tr", {}, h("td", { colspan: 6 }, "Não foi possível carregar as avaliações.")));
+    caixa.erro.textContent = e.message;
+    return;
+  }
   corpo.replaceChildren(...(sessoes.length ? sessoes.map((s) => {
-    const celula = h("td", {}, h("button", { onclick: async () => {
-      const r = await api("GET", `/api/sessoes/${s.id}/integridade`);
-      celula.replaceChildren(h("span", { class: r.integro ? "integro" : "violado", title: "Hash final: " + r.hash_final },
-        r.integro ? `Íntegro (${r.total} eventos)` : `Violado no evento ${r.falha_em}`));
-    } }, "Conferir"));
+    const celula = h("td", {}, h("button", { title: s.hash_final ? "Lacre: " + s.hash_final : null,
+      onclick: (ev) => ocupado(ev.currentTarget, async () => {
+        try {
+          const r = await api("GET", `/api/sessoes/${s.id}/integridade`);
+          const lacreRuim = r.lacre_confere === false;
+          celula.replaceChildren(h("span", { class: r.integro && !lacreRuim ? "integro" : "violado",
+            title: `Hash final: ${r.hash_final}${r.lacre ? "\nLacre do encerramento: " + r.lacre : ""}` },
+            !r.integro ? `Violado no evento ${r.falha_em}`
+              : lacreRuim ? "Lacre não confere"
+                : `Íntegro (${r.total} eventos${r.apos_lacre ? `, ${r.apos_lacre} após o fim` : ""})`));
+        } catch (e) { caixa.erro.textContent = e.message; }
+      }) }, "Conferir"));
     return h("tr", {},
       h("td", {}, h("b", {}, s.nome), s.fim ? "" : " (em andamento)", h("br"), [s.turma, s.professor].filter(Boolean).join(" · ")),
       h("td", {}, dataHora(s.inicio)), h("td", {}, s.maquinas), h("td", {}, s.alertas),
@@ -497,21 +588,24 @@ function janelaIdentificar(m) {
     titulo: `Identificar estudante — ${nomeMaquina(m)}`,
     conteudo: grupo("Estudante", campo("Matrícula:", matricula), campo("Nome:", nome, "Em branco, o nome é buscado na lista da turma.")),
     botoes: (fechar) => [
-      h("button", { onclick: async () => {
+      h("button", { "data-padrao": true, onclick: (ev) => ocupado(ev.currentTarget, async () => {
         try { await api("POST", `/api/maquinas/${m.id}/identificar`, { matricula: matricula.value, nome: nome.value }); fechar(); }
         catch (e) { erro.textContent = e.message; }
-      } }, "OK"),
+      }) }, "OK"),
       h("button", { onclick: fechar }, "Cancelar")],
   });
 }
 
 function janelaApelido(m) {
   const apelido = h("input", { type: "text", value: m.apelido || "", placeholder: m.hostname, maxlength: 40 });
-  abrirJanela({
+  const caixa = abrirJanela({
     titulo: "Renomear máquina",
     conteudo: grupo(`Nome do computador: ${m.hostname}`, campo("Nome exibido no painel:", apelido, "ex.: Bancada 3 · PC 12")),
     botoes: (fechar) => [
-      h("button", { onclick: async () => { await api("POST", `/api/maquinas/${m.id}/apelido`, { apelido: apelido.value }).catch(() => {}); fechar(); } }, "OK"),
+      h("button", { "data-padrao": true, onclick: (ev) => ocupado(ev.currentTarget, async () => {
+        try { await api("POST", `/api/maquinas/${m.id}/apelido`, { apelido: apelido.value }); fechar(); }
+        catch (e) { caixa.erro.textContent = e.message; }
+      }) }, "OK"),
       h("button", { onclick: fechar }, "Cancelar")],
   });
 }
@@ -548,7 +642,7 @@ $("btn-som").onclick = () => { tela.som = !tela.som; gravarPreferencia("som", te
 rotuloSom();
 setInterval(() => {                                      // relógio da sessão
   const relogio = $("relogio");
-  if (relogio && estado.sessao) relogio.textContent = duracao(Date.now() / 1000 - estado.sessao.inicio);
+  if (relogio && estado.sessao) relogio.textContent = duracao(agora() - estado.sessao.inicio);
 }, 1000);
 
 conectar();
