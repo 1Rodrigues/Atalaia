@@ -2,7 +2,7 @@
 
 import { Theme, Status, Severity, Icons, Icon, IconButton, Button, Badge, Chip, Switch, Segmented, TextField, CampoBusca, Tecla, Avatar, Modal, Foco, StatusDot, DicaAtalho } from "components.slint";
 import { Sessao, ProcessoData, ResumoData, EventoData, CapturaData } from "estado.slint";
-import { Rotulo, Rolagem, IconeCaixa, Pilula, TelaSimulada, Trilho, TituloTrilho, Campo, ItemTrilho, Vazio, Coluna, IconeApp } from "pecas.slint";
+import { Rotulo, Rolagem, IconeCaixa, Pilula, TelaSimulada, Trilho, TituloTrilho, Campo, ItemTrilho, EscolhaTrilho, Vazio, Coluna, IconeApp } from "pecas.slint";
 
 // ---------------------------------------------------------------- peças
 
@@ -472,8 +472,8 @@ component ModalDetalhes inherits Modal {
 component DestinatariosTrilho inherits VerticalLayout {
     spacing: 0;
     HorizontalLayout { padding-left: 2px; padding-bottom: 6px; Rotulo { text: "Para quem"; } }
-    ItemTrilho { text: "Todos os alunos"; icon: Icons.users; contagem: Sessao.ocupados; ativo: Sessao.alvo == 0; clicked => { Sessao.alvo = 0; } }
-    ItemTrilho { text: "Selecionados"; icon: Icons.user; contagem: Sessao.selecionados; ativo: Sessao.alvo == 1; clicked => { Sessao.alvo = 1; } }
+    EscolhaTrilho { text: "Todos os alunos"; icon: Icons.users; contagem: Sessao.ocupados; ativo: Sessao.alvo == 0; clicked => { Sessao.alvo = 0; } }
+    EscolhaTrilho { text: "Selecionados"; icon: Icons.user; contagem: Sessao.selecionados; ativo: Sessao.alvo == 1; clicked => { Sessao.alvo = 1; } }
     if Sessao.alvo == 1 && Sessao.selecionados == 0: VerticalLayout {
         padding-top: 8px;
         padding-left: 4px;
@@ -705,13 +705,13 @@ component ModalProgramas inherits Modal {
                 Campo { rotulo: "Na lista"; valor: Sessao.programas-ativos + " de " + Sessao.programas-total; grande: true; }
                 Rectangle { height: 22px; }
                 HorizontalLayout { padding-left: 2px; padding-bottom: 6px; Rotulo { text: "Quando abrirem"; } }
-                ItemTrilho {
+                EscolhaTrilho {
                     text: "Fechar e registrar";
                     icon: Icons.ban;
                     ativo: Sessao.bloqueio-ativo;
                     clicked => { Sessao.bloqueio-ativo = true; Sessao.bloqueio-ativo-mudou(true); }
                 }
-                ItemTrilho {
+                EscolhaTrilho {
                     text: "Só registrar";
                     icon: Icons.eye;
                     ativo: !Sessao.bloqueio-ativo;

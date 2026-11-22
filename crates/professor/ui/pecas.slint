@@ -140,6 +140,51 @@ export component ItemTrilho inherits Rectangle {
     }
 }
 
+/// Escolha entre opções no trilho (uma vale por vez): o marcador redondo à direita diz que é
+/// uma escolha, e não uma aba ou um filtro. A escolhida não ganha fundo, só o marcador cheio.
+export component EscolhaTrilho inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <string> contagem;
+    in property <bool> ativo: false;
+    callback clicked;
+    accessible-role: radio-button;
+    accessible-label: root.text + (root.contagem != "" ? ", " + root.contagem : "");
+    accessible-checkable: true;
+    accessible-checked: root.ativo;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: foco;
+    height: 36px;
+    border-radius: Theme.r-control;
+    background: ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
+    transform-scale: ta.pressed ? 0.97 : 1;
+    animate transform-scale { duration: Theme.t-press; easing: ease-out-quart; }
+    animate background { duration: Theme.t-fast; easing: ease-out; }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 11px;
+        VerticalLayout { alignment: center; Icon { source: root.icon; width: 16px; height: 16px; tint: root.ativo ? Theme.fg : Theme.fg-2; } }
+        Text { accessible-role: none; text: root.text; color: Theme.fg; font-size: Theme.fs-body; font-weight: root.ativo ? 650 : 500; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        if root.contagem != "": Text { accessible-role: none; text: root.contagem; color: Theme.fg-3; font-size: Theme.fs-small; vertical-alignment: center; }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 18px;
+                height: 18px;
+                border-radius: 9px;
+                border-width: root.ativo ? 0 : 1.5px;
+                border-color: Theme.fg-3;
+                background: root.ativo ? Theme.fg : transparent;
+                animate background { duration: Theme.t-fast; easing: ease-out; }
+                if root.ativo: Rectangle { width: 6px; height: 6px; border-radius: 3px; background: Theme.bg; }
+            }
+        }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    foco := Foco { raio: root.border-radius; ativar => { root.clicked(); } }
+}
+
 /// Estado vazio: ícone, frase e uma linha que explica.
 export component Vazio inherits VerticalLayout {
     in property <image> icon;
