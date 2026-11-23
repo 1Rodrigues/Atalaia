@@ -137,6 +137,23 @@ export struct ProcessoData {
     protegido: bool,
 }
 
+/// Uma aba aberta no navegador do aluno.
+export struct AbaData {
+    dominio: string,
+    titulo: string,
+    /// O Atalaia mostrou a página de bloqueio no lugar do site.
+    bloqueada: bool,
+    ativa: bool,
+}
+
+/// Um site no histórico do aluno: quando abriu e se estava liberado.
+export struct VisitaData {
+    dominio: string,
+    titulo: string,
+    hora: string,
+    permitido: bool,
+}
+
 export struct ProgramaData {
     indice: int,
     cabecalho: string,
@@ -337,6 +354,9 @@ export global Sessao {
     in property <int> lab-direita: 3;
     /// Mesa do professor na grade: 0 esquerda, 1 centro, 2 direita.
     in property <int> lab-mesa: 1;
+    /// Como a sala aparece no painel: false a planta do laboratório (com a mesa e o formato
+    /// real, como o U do de Redes), true uma grade uniforme, todo mundo do mesmo tamanho.
+    in-out property <bool> vista-grade: false;
     /// Quem ainda não chegou.
     in property <[FaltaData]> faltando;
     in-out property <bool> ver-faltando: false;
@@ -376,6 +396,8 @@ export global Sessao {
     in property <string> detalhe-lugar;
     in property <[EventoData]> detalhe-eventos;
     in property <[ProcessoData]> detalhe-processos;
+    in property <[AbaData]> detalhe-abas;
+    in property <[VisitaData]> detalhe-sites;
     in-out property <int> detalhe-aba: 0;
     in property <string> detalhe-chamado;     // "" sem chamado aberto
     in property <string> detalhe-entrega;     // "" se ainda não terminou

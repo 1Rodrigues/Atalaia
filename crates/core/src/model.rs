@@ -306,6 +306,36 @@ impl Tela {
     }
 }
 
+/// Uma aba aberta no navegador do aluno (endereço e título, nunca o conteúdo da página).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Aba {
+    pub dominio: String,
+    pub titulo: String,
+    /// O Atalaia mostrou a página de bloqueio no lugar do site.
+    pub bloqueada: bool,
+    /// A aba em primeiro plano.
+    pub ativa: bool,
+}
+
+/// Título que o navegador mostraria para um domínio conhecido (simulado).
+pub fn titulo_do_site(dominio: &str) -> String {
+    let t = match dominio {
+        "suap.ifrn.edu.br" => "SUAP · IFRN",
+        "ava.ifrn.edu.br" => "AVA · Programação Orientada a Objetos",
+        "docs.oracle.com" => "Java Platform SE 21 · Documentação",
+        "docs.python.org" => "Documentação do Python 3",
+        "developer.mozilla.org" => "MDN Web Docs",
+        "chatgpt.com" => "ChatGPT",
+        "claude.ai" => "Claude",
+        "gemini.google.com" => "Gemini",
+        "copilot.microsoft.com" => "Microsoft Copilot",
+        "deepseek.com" => "DeepSeek",
+        "perplexity.ai" => "Perplexity",
+        outro => return outro.to_string(),
+    };
+    t.to_string()
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Maquina {
     pub aluno: Option<usize>,
@@ -313,6 +343,8 @@ pub struct Maquina {
     pub entrou_em: Option<DateTime<Local>>,
     pub atrasado: bool,
     pub processos: Vec<Processo>,
+    /// Abas abertas no navegador (vazio quando não há navegador aberto).
+    pub abas: Vec<Aba>,
     pub tela: Tela,
     /// Maior severidade ainda não revisada pelo professor.
     pub pendente: Option<Severidade>,

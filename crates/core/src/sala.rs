@@ -466,6 +466,10 @@ impl Sala {
             if matches!(m.tela, Tela::Navegador { .. }) && p.nome.contains("chrome") {
                 m.tela = Tela::Ide { arquivo: "Main.java".into() };
             }
+            // Fechar o navegador fecha as abas.
+            if p.nome.contains("chrome") {
+                m.abas.clear();
+            }
             self.registrar(Some(assento), TipoEvento::ProcessoEncerrado(p.nome.clone()), Severidade::Info, &format!("{} encerrado pelo professor", p.nome), &format!("PID {}", p.pid));
         }
     }
@@ -625,6 +629,8 @@ impl Sala {
                 if matches!(self.maquinas[a].tela, Tela::Ide { .. } | Tela::Terminal) {
                     self.maquinas[a].tela = Tela::Navegador { dominio: dominio.clone(), bloqueado: false };
                 }
+                let pid = self.rng.gen_range(12000..16000);
+                self.abrir_aba(a, pid, &dominio, false);
                 self.registrar(Some(a), TipoEvento::SitePermitido(dominio.clone()), Severidade::Info, &format!("{nome} abriu {dominio}"), "Domínio na lista de permitidos");
             }
             Sorteio::Burla(_) => {}
@@ -652,6 +658,16 @@ impl Sala {
             m.atrasado = atrasado;
             m.tela = if aluno % 7 == 3 { Tela::Terminal } else { Tela::Ide { arquivo } };
             m.processos = processos_base(&mut self.rng);
+            // A maioria já entra com o navegador aberto no AVA e, às vezes, numa documentação.
+            if aluno % 5 != 4 {
+                let pid = self.rng.gen_range(12000..16000);
+                m.processos.push(processo(pid, "chrome.exe", "Google Chrome", 260 + (aluno as u32 % 7) * 30, false));
+                m.abas.push(Aba { dominio: "ava.ifrn.edu.br".into(), titulo: titulo_do_site("ava.ifrn.edu.br"), bloqueada: false, ativa: aluno % 3 != 0 });
+                if aluno % 3 == 0 {
+                    let doc = self.sites_permitidos.get(2 + aluno % 3).cloned().unwrap_or_else(|| "docs.oracle.com".into());
+                    m.abas.push(Aba { titulo: titulo_do_site(&doc), dominio: doc, bloqueada: false, ativa: true });
+                }
+            }
             let nome = self.turma.alunos[aluno].nome_curto();
             if atrasado {
                 self.registrar(Some(a), TipoEvento::EntradaAtrasada, Severidade::Info, &format!("{nome} entrou atrasado"), "Matrícula confirmada após o início");
@@ -695,6 +711,30 @@ impl Sala {
         self.voltas.push((self.tique + segundos, a, antes));
     }
 
+    /// Abre (ou traz para a frente) uma aba no navegador do aluno, abrindo o navegador se
+    /// preciso. No máximo oito abas: a mais antiga fecha.
+    fn abrir_aba(&mut self, a: usize, pid: u32, dominio: &str, bloqueada: bool) {
+        let m = &mut self.maquinas[a];
+        if !m.processos.iter().any(|p| p.nome == "chrome.exe") {
+            m.processos.push(processo(pid, "chrome.exe", "Google Chrome", 412, bloqueada));
+        }
+        for aba in &mut m.abas {
+            aba.ativa = false;
+        }
+        match m.abas.iter_mut().find(|x| x.dominio == dominio) {
+            Some(aba) => {
+                aba.ativa = true;
+                aba.bloqueada = bloqueada;
+            }
+            None => {
+                if m.abas.len() >= 8 {
+                    m.abas.remove(0);
+                }
+                m.abas.push(Aba { dominio: dominio.into(), titulo: titulo_do_site(dominio), bloqueada, ativa: true });
+            }
+        }
+    }
+
     fn aluno_aleatorio(&mut self) -> Option<usize> {
         let ocupados: Vec<usize> = (0..self.maquinas.len())
             .filter(|&i| self.maquinas[i].aluno.is_some() && self.maquinas[i].online && self.maquinas[i].entregou_em.is_none())
@@ -713,8 +753,9 @@ impl Sala {
                     .choose(&mut self.rng)
                     .unwrap();
                 self.maquinas[a].tela = Tela::Navegador { dominio: dominio.into(), bloqueado: bloqueio };
-                if !self.maquinas[a].processos.iter().any(|p| p.nome == "chrome.exe") {
-                    self.maquinas[a].processos.push(processo(pid, "chrome.exe", "Google Chrome", 412, true));
+                self.abrir_aba(a, pid, dominio, bloqueio);
+                if let Some(p) = self.maquinas[a].processos.iter_mut().find(|p| p.nome == "chrome.exe") {
+                    p.suspeito = true;
                 }
                 self.registrar(Some(a), TipoEvento::SiteBloqueado(dominio.into()), Severidade::Critico, &format!("{nome} tentou acessar {dominio}"), &format!("Domínio fora da lista de permitidos · {acao}"))
             }
@@ -870,6 +911,7 @@ fn maquinas_novas(n: usize, rng: &mut SmallRng) -> Vec<Maquina> {
                 entrou_em: None,
                 atrasado: false,
                 processos: Vec::new(),
+                abas: Vec::new(),
                 tela: if online { Tela::Ide { arquivo: String::new() } } else { Tela::Desligada },
                 pendente: None,
                 ocorrencias: 0,

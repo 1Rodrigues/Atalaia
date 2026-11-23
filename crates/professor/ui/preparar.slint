@@ -411,8 +411,12 @@ export component Preparar inherits Rectangle {
                             LinhaSetor { width: max(sig.preferred-width, 48px); espessura: 3px; }
                         }
                     }
+                    // Altura do conteúdo, sem esticar: a sobra vai toda para o espaço acima do
+                    // "Abrir o painel" (antes ela se dividia entre os textos e abria buracos).
                     if !root.compacta: VerticalLayout {
                         spacing: 0;
+                        vertical-stretch: 0;
+                        alignment: start;
                         Rectangle { height: 14px; }
                         Text { text: Sessao.turma.disciplina; color: Theme.fg; font-size: Theme.fs-title; font-weight: 650; wrap: word-wrap; }
                         Rectangle { height: 3px; }

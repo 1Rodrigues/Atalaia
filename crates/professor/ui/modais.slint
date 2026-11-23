@@ -300,10 +300,10 @@ component ModalDetalhes inherits Modal {
                 HorizontalLayout {
                     spacing: 12px;
                     Segmented {
-                        width: 372px;
+                        width: 500px;
                         nome: "Detalhes do aluno";
-                        options: ["Linha do tempo", "Processos", "Tela"];
-                        icons: [Icons.clock, Icons.cpu, Icons.monitor];
+                        options: ["Linha do tempo", "Processos", "Tela", "Navegador"];
+                        icons: [Icons.clock, Icons.cpu, Icons.monitor, Icons.globe];
                         selected <=> Sessao.detalhe-aba;
                     }
                     Rectangle { horizontal-stretch: 1; }
@@ -459,6 +459,123 @@ component ModalDetalhes inherits Modal {
                                 : Sessao.captura-permitida ? "A tela do aluno só é vista quando você pede uma captura. Ela fica registrada no histórico."
                                 : "A captura só pode ser feita durante a avaliação.";
                         }
+                    }
+
+                    // Navegador: as abas abertas agora e o histórico de sites da avaliação (só o
+                    // endereço e o título, nunca o conteúdo da página).
+                    if Sessao.detalhe-aba == 3 && (Sessao.detalhe-abas.length > 0 || Sessao.detalhe-sites.length > 0): rn := Rolagem {
+                        content-height: 34px + max(1, Sessao.detalhe-abas.length) * 52px + 50px + max(1, Sessao.detalhe-sites.length) * 44px;
+                        VerticalLayout {
+                            width: rn.width - 12px;
+                            alignment: start;
+                            spacing: 0;
+                            HorizontalLayout {
+                                height: 34px;
+                                padding-left: 10px;
+                                Text {
+                                    text: Sessao.detalhe-abas.length == 0 ? "Navegador fechado"
+                                        : Sessao.detalhe-abas.length == 1 ? "1 aba aberta" : Sessao.detalhe-abas.length + " abas abertas";
+                                    color: Theme.fg;
+                                    font-size: Theme.fs-body;
+                                    font-weight: 650;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            if Sessao.detalhe-abas.length == 0: HorizontalLayout {
+                                height: 52px;
+                                padding-left: 10px;
+                                Text { text: "Nenhum navegador aberto nesta máquina agora."; color: Theme.fg-3; font-size: Theme.fs-small; vertical-alignment: center; }
+                            }
+                            for aba in Sessao.detalhe-abas: Rectangle {
+                                height: 52px;
+                                border-radius: Theme.r-control;
+                                background: aba.ativa ? (Theme.dark ? #2c2d32 : #f0f1f3) : transparent;
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    padding-right: 12px;
+                                    spacing: 12px;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        IconeCaixa { icon: aba.bloqueada ? Icons.ban : Icons.globe; size: 30px; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 1px;
+                                        horizontal-stretch: 1;
+                                        Text {
+                                            text: aba.bloqueada ? "Bloqueado pelo Atalaia" : aba.titulo;
+                                            color: Theme.fg;
+                                            font-size: Theme.fs-body;
+                                            font-weight: 600;
+                                            overflow: elide;
+                                        }
+                                        Text { text: aba.dominio; color: Theme.fg-3; font-size: Theme.fs-small; overflow: elide; }
+                                    }
+                                    if aba.bloqueada: VerticalLayout {
+                                        alignment: center;
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            VerticalLayout { alignment: center; Rectangle { width: 6px; height: 6px; border-radius: 3px; background: Theme.danger; } }
+                                            Text { text: "Fora da lista"; color: Theme.fg-2; font-size: Theme.fs-small; vertical-alignment: center; }
+                                        }
+                                    }
+                                    if aba.ativa: VerticalLayout {
+                                        alignment: center;
+                                        Text { text: "Em primeiro plano"; color: Theme.fg-3; font-size: Theme.fs-small; }
+                                    }
+                                }
+                            }
+                            HorizontalLayout {
+                                height: 50px;
+                                padding-left: 10px;
+                                padding-top: 16px;
+                                Text {
+                                    text: "Histórico de sites";
+                                    color: Theme.fg;
+                                    font-size: Theme.fs-body;
+                                    font-weight: 650;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                }
+                                Text {
+                                    text: Sessao.detalhe-sites.length == 1 ? "1 acesso" : Sessao.detalhe-sites.length + " acessos";
+                                    color: Theme.fg-3;
+                                    font-size: Theme.fs-small;
+                                    vertical-alignment: center;
+                                }
+                                Rectangle { width: 12px; }
+                            }
+                            if Sessao.detalhe-sites.length == 0: HorizontalLayout {
+                                height: 44px;
+                                padding-left: 10px;
+                                Text { text: "Nenhum site aberto desde que entrou."; color: Theme.fg-3; font-size: Theme.fs-small; vertical-alignment: center; }
+                            }
+                            for v in Sessao.detalhe-sites: HorizontalLayout {
+                                height: 44px;
+                                padding-left: 10px;
+                                padding-right: 12px;
+                                spacing: 14px;
+                                Text { width: 42px; text: v.hora; color: Theme.fg-3; font-size: Theme.fs-small; vertical-alignment: center; }
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 1px;
+                                    horizontal-stretch: 1;
+                                    Text { text: v.titulo; color: Theme.fg; font-size: Theme.fs-body; overflow: elide; }
+                                    if v.titulo != v.dominio: Text { text: v.dominio; color: Theme.fg-3; font-size: Theme.fs-caption; overflow: elide; }
+                                }
+                                // A cor fica só no ponto: vermelho para o que estava fora da lista.
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    VerticalLayout { alignment: center; Rectangle { width: 6px; height: 6px; border-radius: 3px; background: v.permitido ? Theme.fg-3.with-alpha(0.5) : Theme.danger; } }
+                                    Text { text: v.permitido ? "Na lista" : "Fora da lista"; color: Theme.fg-2; font-size: Theme.fs-small; vertical-alignment: center; }
+                                }
+                            }
+                        }
+                    }
+                    if Sessao.detalhe-aba == 3 && Sessao.detalhe-abas.length == 0 && Sessao.detalhe-sites.length == 0: Vazio {
+                        icon: Icons.globe;
+                        titulo: "Nenhum navegador aberto";
+                        texto: "Quando " + Sessao.detalhe.nome + " abrir o navegador, as abas e os sites aparecem aqui.";
                     }
                 }
             }

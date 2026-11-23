@@ -1049,12 +1049,7 @@ fn main() -> Result<(), slint::PlatformError> {
     ligar!(on_escolher_lab, |e, u, i| {
         let lab = e.labs.get(i as usize).cloned();
         if let Some(lab) = lab.filter(|l| e.sala.as_ref().is_some_and(|s| s.lab.id != l.id)) {
-            let (nome, resumo) = (lab.nome.clone(), lab.resumo());
             e.usar_lab(lab);
-            // Na grade (antes de iniciar), a troca aparece só pela planta: o aviso confirma.
-            if u.global::<Sessao>().get_tela() == 1 {
-                e.info("monitor", "Laboratório trocado", &format!("{nome} · {resumo}"));
-            }
         }
         e.labs_ui(&u);
     });

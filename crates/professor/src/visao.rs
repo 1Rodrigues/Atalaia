@@ -4,13 +4,13 @@ use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
 use atalaia_core::relatorio::{self, Agrupamento};
-use atalaia_core::{Demo, Evento, FaseSessao, Lado, ModoTransmissao, Sala, Severidade, Status, Tela, Turma, suap};
+use atalaia_core::{Demo, Evento, FaseSessao, Lado, ModoTransmissao, Sala, Severidade, Status, Tela, TipoEvento, Turma, suap};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::janela;
 use crate::{
-    App, CapturaData, DemoData, EventoData, FaltaData, LabData, LugarData, PendenciaData, PresetData, ProcessoData,
-    ProgramaData, ResumoData, SeatData, Sessao, ToastData, TurmaData,
+    AbaData, App, CapturaData, DemoData, EventoData, FaltaData, LabData, LugarData, PendenciaData, PresetData, ProcessoData,
+    ProgramaData, ResumoData, SeatData, Sessao, ToastData, TurmaData, VisitaData,
 };
 
 pub const MAX_FEED: usize = 80;
@@ -22,6 +22,8 @@ pub struct Modelos {
     pub eventos: Rc<VecModel<EventoData>>,
     pub det_eventos: Rc<VecModel<EventoData>>,
     pub det_processos: Rc<VecModel<ProcessoData>>,
+    pub det_abas: Rc<VecModel<AbaData>>,
+    pub det_sites: Rc<VecModel<VisitaData>>,
     pub programas: Rc<VecModel<ProgramaData>>,
     pub relatorio: Rc<VecModel<ResumoData>>,
     pub pendencias: Rc<VecModel<PendenciaData>>,
@@ -41,6 +43,8 @@ impl Modelos {
             eventos: Rc::default(),
             det_eventos: Rc::default(),
             det_processos: Rc::default(),
+            det_abas: Rc::default(),
+            det_sites: Rc::default(),
             programas: Rc::default(),
             relatorio: Rc::default(),
             pendencias: Rc::default(),
@@ -57,6 +61,8 @@ impl Modelos {
         s.set_eventos(m.eventos.clone().into());
         s.set_detalhe_eventos(m.det_eventos.clone().into());
         s.set_detalhe_processos(m.det_processos.clone().into());
+        s.set_detalhe_abas(m.det_abas.clone().into());
+        s.set_detalhe_sites(m.det_sites.clone().into());
         s.set_programas(m.programas.clone().into());
         s.set_relatorio(m.relatorio.clone().into());
         s.set_resumo_pendencias(m.pendencias.clone().into());
@@ -543,6 +549,31 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
                     memoria: format!("{} MB", p.memoria_mb).into(),
                     suspeito: p.suspeito,
                     protegido: p.nome.starts_with("atalaia"),
+                })
+                .collect(),
+        );
+        sincronizar(
+            &m.det_abas,
+            maq.abas
+                .iter()
+                .map(|x| AbaData { dominio: x.dominio.as_str().into(), titulo: x.titulo.as_str().into(), bloqueada: x.bloqueada, ativa: x.ativa })
+                .collect(),
+        );
+        // Histórico de sites: sai dos próprios eventos da máquina, do mais recente ao mais antigo.
+        sincronizar(
+            &m.det_sites,
+            sala.eventos_do_assento(a)
+                .filter_map(|e| match &e.tipo {
+                    TipoEvento::SitePermitido(d) => Some((d, e, true)),
+                    TipoEvento::SiteBloqueado(d) => Some((d, e, false)),
+                    _ => None,
+                })
+                .take(MAX_FEED)
+                .map(|(d, e, permitido)| VisitaData {
+                    dominio: d.as_str().into(),
+                    titulo: atalaia_core::titulo_do_site(d).into(),
+                    hora: e.hora.format("%H:%M").to_string().into(),
+                    permitido,
                 })
                 .collect(),
         );
