@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use atalaia_core::historico::{self, Registro};
 use atalaia_core::{exportar, importar, relatorio};
-use atalaia_core::{Demo, Distribuicao, FaseSessao, Laboratorio, ModoTransmissao, Sala, Severidade, TipoEvento, Turma, lab, suap};
+use atalaia_core::{Demo, Distribuicao, FaseSessao, Formato, Laboratorio, Mesa, ModoTransmissao, Sala, Severidade, TipoEvento, Turma, lab, suap};
 use chrono::{Datelike, Local, Timelike};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
@@ -653,6 +653,8 @@ impl Estado {
                 serde_json::json!({
                     "nome": l.nome, "prefixo": l.prefixo, "fileiras": l.fileiras, "esquerda": l.esquerda,
                     "direita": l.direita, "vazias": l.vazias.iter().map(|(f, c)| [*f, *c]).collect::<Vec<_>>(),
+                    "formato": if l.formato == Formato::U { "u" } else { "fileiras" },
+                    "mesa": match l.mesa { Mesa::Esquerda => "esquerda", Mesa::Centro => "centro", Mesa::Direita => "direita" },
                 })
             })
             .collect();
@@ -702,8 +704,10 @@ impl Estado {
                 .filter_map(|p| Some((p.get(0)?.as_u64()? as u8, p.get(1)?.as_u64()? as u8)))
                 .collect();
             let prefixo = l.get("prefixo").and_then(|x| x.as_str()).unwrap_or("LAB").to_string();
-            let mut novo = Laboratorio { id: 0, nome: nome.trim().to_string(), prefixo, fileiras, esquerda, direita, vazias };
-            if novo.nome.is_empty() || novo.esquerda.min(lab::MAX_POR_LADO) + novo.direita.min(lab::MAX_POR_LADO) == 0 {
+            let formato = l.get("formato").and_then(|x| x.as_str()).and_then(Formato::de_codigo).unwrap_or(Formato::Fileiras);
+            let mesa = l.get("mesa").and_then(|x| x.as_str()).and_then(Mesa::de_codigo).unwrap_or(Mesa::Centro);
+            let mut novo = Laboratorio { id: 0, nome: nome.trim().to_string(), prefixo, fileiras, esquerda, direita, vazias, formato, mesa };
+            if novo.nome.is_empty() || (formato == Formato::Fileiras && novo.esquerda.min(lab::MAX_POR_LADO) + novo.direita.min(lab::MAX_POR_LADO) == 0) {
                 continue;
             }
             novo.redimensionar(fileiras, esquerda, direita);
@@ -735,7 +739,17 @@ impl Estado {
             Some(l) => (Some(i as usize), l.clone()),
             None => {
                 let id = self.labs.iter().map(|l| l.id).max().unwrap_or(0) + 1;
-                (None, Laboratorio { id, nome: String::new(), prefixo: "LAB".into(), fileiras: 5, esquerda: 3, direita: 3, vazias: Vec::new() })
+                (None, Laboratorio {
+                    id,
+                    nome: String::new(),
+                    prefixo: "LAB".into(),
+                    fileiras: 5,
+                    esquerda: 3,
+                    direita: 3,
+                    vazias: Vec::new(),
+                    formato: Formato::Fileiras,
+                    mesa: Mesa::Esquerda,
+                })
             }
         };
         let s = ui.global::<Sessao>();
@@ -1035,7 +1049,12 @@ fn main() -> Result<(), slint::PlatformError> {
     ligar!(on_escolher_lab, |e, u, i| {
         let lab = e.labs.get(i as usize).cloned();
         if let Some(lab) = lab.filter(|l| e.sala.as_ref().is_some_and(|s| s.lab.id != l.id)) {
+            let (nome, resumo) = (lab.nome.clone(), lab.resumo());
             e.usar_lab(lab);
+            // Na grade (antes de iniciar), a troca aparece só pela planta: o aviso confirma.
+            if u.global::<Sessao>().get_tela() == 1 {
+                e.info("monitor", "Laboratório trocado", &format!("{nome} · {resumo}"));
+            }
         }
         e.labs_ui(&u);
     });
@@ -1055,6 +1074,18 @@ fn main() -> Result<(), slint::PlatformError> {
     ligar!(on_ed_tamanho, |e, u, f, esq, dir| {
         if let Some((_, l)) = &mut e.editando {
             l.redimensionar(f.max(1) as u8, esq.max(0) as u8, dir.max(0) as u8);
+        }
+        e.editor_ui(&u);
+    });
+    ligar!(on_ed_formato, |e, u, u_| {
+        if let Some((_, l)) = &mut e.editando {
+            l.mudar_formato(if u_ { Formato::U } else { Formato::Fileiras });
+        }
+        e.editor_ui(&u);
+    });
+    ligar!(on_ed_mesa, |e, u, m| {
+        if let Some((_, l)) = &mut e.editando {
+            l.mesa = match m { 0 => Mesa::Esquerda, 2 => Mesa::Direita, _ => Mesa::Centro };
         }
         e.editor_ui(&u);
     });

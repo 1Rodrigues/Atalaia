@@ -11,5 +11,5 @@ pub mod sala;
 pub mod suap;
 
 pub use model::*;
-pub use lab::Laboratorio;
+pub use lab::{Formato, Laboratorio, Mesa};
 pub use sala::{Demo, Detectar, Distribuicao, Sala};

@@ -3,6 +3,7 @@
 import { Theme, Status, Icons, Icon, IconButton, StatusDot, Avatar, Button, CampoBusca, DicaAtalho, Foco, Camada } from "components.slint";
 import { Sessao, SeatData, FaltaData } from "estado.slint";
 import { Rolagem, IconeApp } from "pecas.slint";
+import { MapaMini } from "preparar.slint";
 
 /// Um único anel que expande e some a cada mudança de `gatilho` (nunca em loop).
 component AnelPulso inherits Rectangle {
@@ -317,6 +318,8 @@ export component Grade inherits Rectangle {
     private property <int> colunas: esq + dir;
     private property <int> fileiras: Sessao.lab-fileiras;
     private property <bool> tem-corredor: esq > 0 && dir > 0;
+    // Trocar de laboratório só antes de iniciar: depois, as máquinas já têm alunos.
+    private property <bool> pode-trocar: Sessao.fase == 0 && Sessao.labs.length > 1;
     private property <length> vaos: max(0, esq - 1) * vao + max(0, dir - 1) * vao + (tem-corredor ? corredor : 0px);
     // Poucas colunas não viram cartões gigantes: a largura tem teto e a sala fica centrada.
     // Janela bem estreita: o cartão pode afinar mais (o nome do PC elide).
@@ -356,17 +359,103 @@ export component Grade inherits Rectangle {
             padding-left: root.borda;
             padding-right: root.borda;
             spacing: 10px;
-            // Nome do laboratório: tem prioridade sobre a dica; elide só quando não cabe.
+            // Nome do laboratório: tem prioridade sobre a dica; elide só quando não cabe. Antes
+            // de iniciar, é também o botão para trocar de laboratório (a planta muda na hora).
             VerticalLayout {
                 alignment: center;
-                width: min(titulo.preferred-width, max(80px, root.titulo-max));
-                titulo := Text {
-                    text: Sessao.turma.laboratorio;
-                    color: Theme.fg;
-                    font-size: Theme.fs-title;
-                    font-weight: 650;
-                    letter-spacing: -0.2px;
-                    overflow: elide;
+                width: min(titulo.preferred-width + (root.pode-trocar ? 30px : 0px), max(80px, root.titulo-max));
+                troca := Rectangle {
+                    height: 30px;
+                    border-radius: Theme.r-control;
+                    background: !root.pode-trocar ? transparent : troca-ta.pressed ? Theme.pressed : troca-ta.has-hover ? Theme.hover : transparent;
+                    animate background { duration: Theme.t-fast; easing: ease-out; }
+                    accessible-role: button;
+                    accessible-enabled: root.pode-trocar;
+                    accessible-label: Sessao.turma.laboratorio + (root.pode-trocar ? ", trocar de laboratório" : "");
+                    accessible-action-default => { if root.pode-trocar { lista-labs.show(); } }
+                    HorizontalLayout {
+                        padding-left: root.pode-trocar ? 8px : 0px;
+                        padding-right: root.pode-trocar ? 6px : 0px;
+                        spacing: 4px;
+                        titulo := Text {
+                            text: Sessao.turma.laboratorio;
+                            color: Theme.fg;
+                            font-size: Theme.fs-title;
+                            font-weight: 650;
+                            letter-spacing: -0.2px;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        if root.pode-trocar: VerticalLayout {
+                            alignment: center;
+                            Icon { source: Icons.chevron-down; width: 14px; height: 14px; tint: Theme.fg-2; }
+                        }
+                    }
+                    troca-ta := TouchArea {
+                        enabled: root.pode-trocar;
+                        mouse-cursor: root.pode-trocar ? pointer : default;
+                        clicked => { lista-labs.show(); }
+                    }
+                    Foco { enabled: root.pode-trocar; raio: parent.border-radius; ativar => { lista-labs.show(); } }
+                    lista-labs := PopupWindow {
+                        x: 0;
+                        y: parent.height + 6px;
+                        width: 340px;
+                        close-policy: close-on-click-outside;
+                        Rectangle {
+                            background: Theme.elevated;
+                            border-radius: Theme.r-card;
+                            drop-shadow-blur: 24px;
+                            drop-shadow-offset-y: 8px;
+                            drop-shadow-color: Theme.shadow;
+                            VerticalLayout {
+                                padding: 6px;
+                                spacing: 2px;
+                                for l[i] in Sessao.labs: Rectangle {
+                                    height: 60px;
+                                    border-radius: Theme.r-control;
+                                    background: lab-ta.has-hover ? Theme.hover : transparent;
+                                    accessible-role: radio-button;
+                                    accessible-label: l.nome + ", " + l.resumo;
+                                    accessible-checkable: true;
+                                    accessible-checked: Sessao.lab-atual == i;
+                                    HorizontalLayout {
+                                        padding-left: 8px;
+                                        padding-right: 10px;
+                                        spacing: 12px;
+                                        VerticalLayout {
+                                            alignment: center;
+                                            Rectangle {
+                                                width: 64px;
+                                                height: 44px;
+                                                border-radius: Theme.r-sm;
+                                                background: Theme.dark ? #1a1b1f : #f1f2f4;
+                                                MapaMini { x: 6px; y: 5px; width: parent.width - 12px; height: parent.height - 10px; lab: l; }
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            spacing: 1px;
+                                            horizontal-stretch: 1;
+                                            Text { text: l.nome; color: Theme.fg; font-size: Theme.fs-body; font-weight: Sessao.lab-atual == i ? 650 : 550; overflow: elide; }
+                                            Text { text: l.resumo; color: Theme.fg-3; font-size: Theme.fs-small; overflow: elide; }
+                                        }
+                                        if Sessao.lab-atual == i: VerticalLayout {
+                                            alignment: center;
+                                            Icon { source: Icons.check; width: 16px; height: 16px; tint: Theme.fg; }
+                                        }
+                                    }
+                                    lab-ta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            Sessao.escolher-lab(i);
+                                            lista-labs.close();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
             // Dica: completa se couber, só a contagem se apertar, nada se não houver espaço.
@@ -456,9 +545,11 @@ export component Grade inherits Rectangle {
             vertical-stretch: 1;
             content-height: root.mesa-h + root.fileiras * root.seat-h + (root.fileiras - 1) * root.vao + 2 * root.borda;
 
-            // mesa do professor (frente da sala)
+            // mesa do professor (frente da sala), no canto em que ela fica no laboratório
             Rectangle {
-                x: (rol.width - self.width) / 2;
+                x: Sessao.lab-mesa == 0 ? root.x0
+                    : Sessao.lab-mesa == 2 ? root.x0 + root.sala-w - self.width
+                    : (rol.width - self.width) / 2;
                 y: root.borda;
                 width: min(280px, rol.width - 2 * root.borda);
                 height: 30px;
@@ -509,7 +600,8 @@ export component Grade inherits Rectangle {
                             root.pos-gatilho += 1;
                         }
                     }
-                    if self.idx < 0: SemMaquina { width: parent.width; height: parent.height; }
+                    // -1: lugar sem máquina; -2: não é lugar (o meio da sala em U), fica vazio.
+                    if self.idx == -1: SemMaquina { width: parent.width; height: parent.height; }
                 }
                 if root.tem-corredor: Text {
                     x: root.lado-esq-w;

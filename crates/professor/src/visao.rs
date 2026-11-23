@@ -294,6 +294,15 @@ fn falta_ui(sala: &Sala, aluno: usize, lugar: Option<usize>) -> FaltaData {
 }
 
 /// Um laboratório para a lista da preparação e para o editor.
+/// Posição da mesa para a interface: 0 esquerda, 1 centro, 2 direita.
+pub fn mesa_ui(m: atalaia_core::Mesa) -> i32 {
+    match m {
+        atalaia_core::Mesa::Esquerda => 0,
+        atalaia_core::Mesa::Centro => 1,
+        atalaia_core::Mesa::Direita => 2,
+    }
+}
+
 pub fn lab_ui(l: &atalaia_core::Laboratorio) -> LabData {
     LabData {
         id: l.id as i32,
@@ -304,7 +313,10 @@ pub fn lab_ui(l: &atalaia_core::Laboratorio) -> LabData {
         esquerda: l.esquerda as i32,
         direita: l.direita as i32,
         maquinas: l.maquinas() as i32,
-        celulas: ModelRc::new(VecModel::from(l.celulas().iter().map(|&c| (c >= 0) as i32).collect::<Vec<_>>())),
+        // 1 com máquina, 0 lugar sem máquina, 2 não é lugar (o meio do U).
+        celulas: ModelRc::new(VecModel::from(l.celulas().iter().map(|&c| if c >= 0 { 1 } else if c == -1 { 0 } else { 2 }).collect::<Vec<_>>())),
+        em_u: l.formato == atalaia_core::Formato::U,
+        mesa: mesa_ui(l.mesa),
     }
 }
 
@@ -403,6 +415,7 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
         sincronizar(&m.celulas, sala.lab.celulas());
         s.set_lab_fileiras(sala.lab.fileiras as i32);
         s.set_lab_esquerda(sala.lab.esquerda as i32);
+        s.set_lab_mesa(mesa_ui(sala.lab.mesa));
         s.set_lab_direita(sala.lab.direita as i32);
         v.lab_ant = Some(sala.lab.clone());
     }

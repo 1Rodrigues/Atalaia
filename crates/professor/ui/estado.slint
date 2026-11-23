@@ -53,8 +53,12 @@ export struct LabData {
     esquerda: int,
     direita: int,
     maquinas: int,
-    /// Por lugar da planta (fileira a fileira): 1 com máquina, 0 sem.
+    /// Por lugar da planta (fileira a fileira): 1 com máquina, 0 sem, 2 não é lugar (meio do U).
     celulas: [int],
+    /// Máquinas nas paredes, em U (sem corredor).
+    em-u: bool,
+    /// Mesa do professor: 0 esquerda, 1 centro, 2 direita.
+    mesa: int,
 }
 
 /// Aluno que ainda não entrou (ou sem lugar marcado, na preparação).
@@ -281,6 +285,10 @@ export global Sessao {
     callback ed-prefixo(string);
     callback ed-tamanho(int, int, int);
     callback ed-alternar(int);
+    /// Formato no editor: em U (true) ou em fileiras.
+    callback ed-formato(bool);
+    /// Mesa no editor: 0 esquerda, 1 centro, 2 direita.
+    callback ed-mesa(int);
     callback ed-salvar();
     callback ed-excluir();
 
@@ -327,6 +335,8 @@ export global Sessao {
     in property <int> lab-fileiras: 7;
     in property <int> lab-esquerda: 3;
     in property <int> lab-direita: 3;
+    /// Mesa do professor na grade: 0 esquerda, 1 centro, 2 direita.
+    in property <int> lab-mesa: 1;
     /// Quem ainda não chegou.
     in property <[FaltaData]> faltando;
     in-out property <bool> ver-faltando: false;

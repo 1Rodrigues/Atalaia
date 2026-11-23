@@ -11,7 +11,7 @@ import { Passo } from "config.slint";
 // ---------------------------------------------------------------- plantas
 
 /// Miniatura da planta: um retângulo por máquina, só o contorno onde não há computador.
-component MapaMini inherits Rectangle {
+export component MapaMini inherits Rectangle {
     in property <LabData> lab;
     in property <bool> sobre-cor: false;
     private property <int> cols: lab.esquerda + lab.direita;
@@ -19,11 +19,21 @@ component MapaMini inherits Rectangle {
     private property <length> g: max(3px, self.width / 70);
     private property <length> k: lab.esquerda > 0 && lab.direita > 0 ? max(9px, self.width / 14) : 0px;
     private property <length> cw: (self.width - max(0, cols - 2) * g - k - (k > 0 ? 0px : g)) / max(1, cols);
-    private property <length> ch: min(cw * 0.72, (self.height - (lab.fileiras - 1) * g) / max(1, lab.fileiras));
+    // 6 px no topo para o traço da mesa.
+    private property <length> ch: min(cw * 0.72, (self.height - 6px - (lab.fileiras - 1) * g) / max(1, lab.fileiras));
     private property <length> esq-w: lab.esquerda * (cw + g) - g;
+    // Onde fica a mesa do professor: um traço na frente da sala.
+    Rectangle {
+        width: root.width * 0.34;
+        height: 2px;
+        y: 0;
+        x: root.lab.mesa == 0 ? 0px : root.lab.mesa == 2 ? root.width - self.width : (root.width - self.width) / 2;
+        border-radius: 1px;
+        background: Theme.fg-3;
+    }
     for f in root.lab.fileiras: Rectangle {
         x: 0;
-        y: (root.height - (root.lab.fileiras * (root.ch + root.g) - root.g)) / 2 + f * (root.ch + root.g);
+        y: 6px + (root.height - 6px - (root.lab.fileiras * (root.ch + root.g) - root.g)) / 2 + f * (root.ch + root.g);
         width: root.width;
         height: root.ch;
         for c in root.cols: Rectangle {
@@ -32,8 +42,9 @@ component MapaMini inherits Rectangle {
             width: root.cw;
             height: root.ch;
             border-radius: max(2px, root.cw / 9);
+            private property <bool> lugar: root.lab.celulas[f * root.cols + c] != 2;
             background: self.tem ? Theme.fg-3.with-alpha(0.55) : transparent;
-            border-width: self.tem ? 0 : 1px;
+            border-width: self.tem || !self.lugar ? 0 : 1px;
             border-color: Theme.fg-3.with-alpha(0.35);
         }
     }
@@ -95,18 +106,28 @@ component CartaoLab inherits Rectangle {
     }
 }
 
-/// Mesa do professor na frente da planta (só o rótulo sobre a borda, como na grade).
+/// Mesa do professor na frente da planta (só o rótulo sobre a borda, como na grade), no canto
+/// em que ela fica: 0 esquerda, 1 centro, 2 direita. `x0` e `largura` são os da planta.
 component Mesa inherits Rectangle {
+    in property <int> lado: 1;
+    in property <length> x0: 0;
+    in property <length> largura: self.width;
+    private property <length> mesa-w: min(240px, root.width);
+    private property <length> mesa-x: root.lado == 0 ? max(0px, root.x0)
+        : root.lado == 2 ? min(root.width - root.mesa-w, root.x0 + root.largura - root.mesa-w)
+        : (root.width - root.mesa-w) / 2;
     height: 30px;
     Rectangle {
-        x: (parent.width - self.width) / 2;
+        x: root.mesa-x;
         y: parent.height - self.height;
-        width: min(240px, parent.width);
+        width: root.mesa-w;
         height: 3px;
         border-radius: 1.5px;
         background: Theme.divisor;
     }
     HorizontalLayout {
+        x: root.mesa-x;
+        width: root.mesa-w;
         alignment: center;
         spacing: 7px;
         padding-bottom: 6px;
@@ -127,7 +148,7 @@ component MapaEditor inherits Rectangle {
     private property <length> esq-w: lab.esquerda > 0 ? lab.esquerda * (cw + g) - g : 0px;
     private property <length> total-w: cols * cw + (cols - 1) * g + k - (k > 0 ? g : 0px);
     private property <length> x0: (self.width - total-w) / 2;
-    Mesa { x: 0; y: 0; width: root.width; }
+    Mesa { x: 0; y: 0; width: root.width; lado: root.lab.mesa; x0: root.x0; largura: root.total-w; }
     for f in root.lab.fileiras: Rectangle {
         x: root.x0;
         y: 40px + f * (root.ch + root.g);
@@ -136,6 +157,9 @@ component MapaEditor inherits Rectangle {
         for c in root.cols: cel := Rectangle {
             private property <int> i: f * root.cols + c;
             private property <bool> tem: root.lab.celulas[self.i] == 1;
+            // O meio da sala em U não é lugar: nem desenha, nem aceita clique.
+            private property <bool> lugar: root.lab.celulas[self.i] != 2;
+            visible: self.lugar;
             accessible-role: checkbox;
             accessible-label: "Fileira " + (f + 1) + ", lugar " + (c + 1) + ", computador";
             accessible-checkable: true;
@@ -186,7 +210,7 @@ component MapaLugares inherits Rectangle {
     private property <length> esq-w: esq > 0 ? esq * (cw + g) - g : 0px;
     private property <length> total-w: cols * cw + (cols - 1) * g + k - (k > 0 ? g : 0px);
     private property <length> x0: max(0px, (self.width - total-w) / 2);
-    Mesa { x: 0; y: 0; width: root.width; }
+    Mesa { x: 0; y: 0; width: root.width; lado: Sessao.lab-mesa; x0: root.x0; largura: root.total-w; }
     for f in root.fileiras: Rectangle {
         x: root.x0;
         y: 40px + f * (root.ch + root.g);
@@ -210,6 +234,7 @@ component MapaLugares inherits Rectangle {
                 : self.ocupado ? (t.has-hover ? Theme.surface-3.mix(Theme.fg, 0.92) : Theme.surface-3)
                 : t.has-hover && Sessao.lugar-aluno >= 0 ? Theme.accent.with-alpha(0.16)
                 : t.has-hover ? Theme.hover : transparent;
+            visible: self.idx != -2;
             border-width: self.idx < 0 || (!self.ocupado && !self.l.escolhido) ? 1px : 0;
             border-color: self.idx < 0 ? Theme.divisor : Theme.fg-3.with-alpha(0.35);
             opacity: self.idx >= 0 && !self.l.ligada ? 0.45 : 1;
@@ -504,10 +529,7 @@ export component Preparar inherits Rectangle {
                                     if Sessao.labs.length > 0: VerticalLayout {
                                         padding: 18px;
                                         spacing: 12px;
-                                        HorizontalLayout {
-                                            alignment: center;
-                                            Rectangle { width: 120px; height: 4px; border-radius: 2px; background: Theme.fg-3.with-alpha(0.35); }
-                                        }
+                                        // A mesa aparece dentro da miniatura, no lado em que fica.
                                         HorizontalLayout {
                                             alignment: center;
                                             MapaMini {
@@ -732,7 +754,7 @@ export component ModalLab inherits Modal {
     open: Sessao.modal == 14;
     instant: Sessao.via-teclado;
     card-width: 980px;
-    card-height: 640px;
+    card-height: 720px;
     cabecalho: false;
     // Sem cabeçalho desenhado: o título fica só para leitores de tela.
     title: "Laboratório";
@@ -778,17 +800,40 @@ export component ModalLab inherits Modal {
                 Rectangle { height: 5px; }
                 Text { text: (Sessao.ed.prefixo == "" ? "LAB" : Sessao.ed.prefixo) + "-PC01, -PC02…"; color: Theme.fg-3; font-size: Theme.fs-caption; overflow: elide; }
                 Rectangle { height: 18px; }
+                Rotulo { text: "Máquinas"; }
+                Rectangle { height: 6px; }
+                Segmented {
+                    nome: "Como as máquinas ficam";
+                    options: ["Em fileiras", "Nas paredes (U)"];
+                    selected: Sessao.ed.em-u ? 1 : 0;
+                    changed(i) => { Sessao.ed-formato(i == 1); }
+                }
+                Rectangle { height: 14px; }
+                Rotulo { text: "Mesa do professor"; }
+                Rectangle { height: 6px; }
+                Segmented {
+                    nome: "Mesa do professor";
+                    options: ["Esquerda", "Centro", "Direita"];
+                    selected: Sessao.ed.mesa;
+                    changed(i) => { Sessao.ed-mesa(i); }
+                }
+                Rectangle { height: 16px; }
                 HorizontalLayout {
-                    Text { text: "Fileiras"; color: Theme.fg; font-size: Theme.fs-body; vertical-alignment: center; horizontal-stretch: 1; }
-                    Passo { valor: Sessao.ed.fileiras; minimo: 1; maximo: 10; mudar(v) => { Sessao.ed-tamanho(v, Sessao.ed.esquerda, Sessao.ed.direita); } }
+                    Text { text: Sessao.ed.em-u ? "Em cada lateral" : "Fileiras"; color: Theme.fg; font-size: Theme.fs-body; vertical-alignment: center; horizontal-stretch: 1; }
+                    Passo { valor: Sessao.ed.fileiras; minimo: Sessao.ed.em-u ? 2 : 1; maximo: 10; mudar(v) => { Sessao.ed-tamanho(v, Sessao.ed.esquerda, Sessao.ed.direita); } }
                 }
                 Rectangle { height: 8px; }
                 HorizontalLayout {
-                    Text { text: "Lado esquerdo"; color: Theme.fg; font-size: Theme.fs-body; vertical-alignment: center; horizontal-stretch: 1; }
-                    Passo { valor: Sessao.ed.esquerda; minimo: Sessao.ed.direita == 0 ? 1 : 0; maximo: 5; mudar(v) => { Sessao.ed-tamanho(Sessao.ed.fileiras, v, Sessao.ed.direita); } }
+                    Text { text: Sessao.ed.em-u ? "No fundo" : "Lado esquerdo"; color: Theme.fg; font-size: Theme.fs-body; vertical-alignment: center; horizontal-stretch: 1; }
+                    Passo {
+                        valor: Sessao.ed.esquerda;
+                        minimo: Sessao.ed.em-u ? 2 : Sessao.ed.direita == 0 ? 1 : 0;
+                        maximo: Sessao.ed.em-u ? 10 : 5;
+                        mudar(v) => { Sessao.ed-tamanho(Sessao.ed.fileiras, v, Sessao.ed.direita); }
+                    }
                 }
-                Rectangle { height: 8px; }
-                HorizontalLayout {
+                if !Sessao.ed.em-u: Rectangle { height: 8px; }
+                if !Sessao.ed.em-u: HorizontalLayout {
                     Text { text: "Lado direito"; color: Theme.fg; font-size: Theme.fs-body; vertical-alignment: center; horizontal-stretch: 1; }
                     Passo { valor: Sessao.ed.direita; minimo: Sessao.ed.esquerda == 0 ? 1 : 0; maximo: 5; mudar(v) => { Sessao.ed-tamanho(Sessao.ed.fileiras, Sessao.ed.esquerda, v); } }
                 }
