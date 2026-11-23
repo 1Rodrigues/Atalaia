@@ -41,11 +41,16 @@ export component ModalSobre inherits Modal {
     title: "Sobre o Atalaia";
     close => { Sessao.fechar-modal(); }
 
-    HorizontalLayout {
-        padding: 8px;
+    // Janela estreita: a coluna sobe para cima do conteúdo (rola sozinha) e o conteúdo fica embaixo.
+    Rectangle {
         vertical-stretch: 1;
-
+        property <length> tw: 268px;
+        property <length> th: root.estreito ? min(self.height * 0.4, 280px) : 0;
         Trilho {
+            x: 8px;
+            y: 8px;
+            width: root.estreito ? parent.width - 16px : parent.tw;
+            height: root.estreito ? parent.th : parent.height - 16px;
             VerticalLayout {
                 padding: 22px;
                 padding-top: 24px;
@@ -60,28 +65,38 @@ export component ModalSobre inherits Modal {
                 Nota { text: "Funciona na rede do laboratório. O SUAP é opcional."; icon: Icons.shield-check; }
             }
         }
+        HorizontalLayout {
+            x: root.estreito ? 0 : 8px + parent.tw;
+            y: root.estreito ? 8px + parent.th : 0;
+            width: parent.width - self.x;
+            height: parent.height - self.y;
+            padding: 8px;
+            padding-left: root.estreito ? 8px : 0;
+            padding-top: root.estreito ? 0 : 8px;
+            spacing: 0;
 
-        VerticalLayout {
-            horizontal-stretch: 1;
-            padding: 14px;
-            padding-left: 22px;
-            padding-right: 14px;
-            spacing: 4px;
-            CabecalhoConteudo { titulo: "Sobre o Atalaia"; fechar => { Sessao.fechar-modal(); } }
-            Grupo {
-                titulo: "Desafio";
-                LinhaSobre { icon: Icons.graduation-cap; titulo: "I Desafio NADIC"; detalhe: "Instituto Federal do Rio Grande do Norte"; }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                padding: 14px;
+                padding-left: 22px;
+                padding-right: 14px;
+                spacing: 4px;
+                CabecalhoConteudo { titulo: "Sobre o Atalaia"; fechar => { Sessao.fechar-modal(); } }
+                Grupo {
+                    titulo: "Desafio";
+                    LinhaSobre { icon: Icons.graduation-cap; titulo: "I Desafio NADIC"; detalhe: "Instituto Federal do Rio Grande do Norte"; }
+                }
+                Grupo {
+                    titulo: "Equipe";
+                    LinhaSobre { icon: Icons.users; titulo: "Antropicos"; detalhe: "Kellyson Raphael · Matheus Couto · Rodrigues"; }
+                }
+                Grupo {
+                    titulo: "Créditos";
+                    LinhaSobre { icon: Icons.file-text; titulo: "Fonte Open Sans"; detalhe: "Licença SIL Open Font 1.1"; }
+                    LinhaSobre { icon: Icons.sparkles; titulo: "Ícones Solar, de 480 Design"; detalhe: "Licença Creative Commons BY 4.0"; }
+                }
+                Rectangle { vertical-stretch: 1; }
             }
-            Grupo {
-                titulo: "Equipe";
-                LinhaSobre { icon: Icons.users; titulo: "Antropicos"; detalhe: "Kellyson Raphael · Matheus Couto · Rodrigues"; }
-            }
-            Grupo {
-                titulo: "Créditos";
-                LinhaSobre { icon: Icons.file-text; titulo: "Fonte Open Sans"; detalhe: "Licença SIL Open Font 1.1"; }
-                LinhaSobre { icon: Icons.sparkles; titulo: "Ícones Solar, de 480 Design"; detalhe: "Licença Creative Commons BY 4.0"; }
-            }
-            Rectangle { vertical-stretch: 1; }
         }
     }
 }

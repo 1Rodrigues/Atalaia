@@ -251,6 +251,10 @@ fn assento_ui(sala: &Sala, i: usize, v: &Visao, busca: &str) -> SeatData {
         ocupado: aluno.is_some(),
         nome: aluno.map(|x| x.nome_curto()).unwrap_or_default().into(),
         nome_completo: aluno.map(|x| x.nome.clone()).unwrap_or_default().into(),
+        primeiro_nome: aluno
+            .and_then(|x| x.nome.split_whitespace().next())
+            .unwrap_or_default()
+            .into(),
         iniciais: aluno.map(|x| x.iniciais()).unwrap_or_default().into(),
         tint: aluno.map(|x| janela::cor_avatar(x.matiz)).unwrap_or_default(),
         matricula: aluno.map(|x| x.matricula.clone()).unwrap_or_default().into(),

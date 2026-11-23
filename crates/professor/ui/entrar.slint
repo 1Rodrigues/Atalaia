@@ -20,8 +20,10 @@ component Girando inherits Rectangle {
 export component Entrar inherits Rectangle {
     accessible-role: form;
     accessible-label: "Entrar";
+    /// A coluna verde só aparece quando cabe ao lado do formulário (440) com folga.
+    out property <bool> com-coluna: root.width >= 880px;
     HorizontalLayout {
-        ColunaInstitucional { width: 340px; }
+        if root.com-coluna: ColunaInstitucional { width: 340px; }
         VerticalLayout {
             horizontal-stretch: 1;
             spacing: 0;
@@ -29,6 +31,9 @@ export component Entrar inherits Rectangle {
                 vertical-stretch: 1;
                 HorizontalLayout {
                     alignment: center;
+                    // Janela estreita: o formulário encolhe, mas não encosta nas bordas.
+                    padding-left: 24px;
+                    padding-right: 24px;
                     VerticalLayout {
                         preferred-width: 440px;
                         max-width: 440px;

@@ -139,8 +139,19 @@ dos Institutos Federais.
   traço e, vazio, mostra o atalho em teclas; com texto, vira um X para limpar.
 - **Aceitar entrada bagunçada:** a matrícula pode vir com espaços, pontos ou traços; os domínios
   são normalizados; a busca ignora acentos e maiúsculas.
-- **Responsivo sem cortar:** na janela mínima (1200 × 760), rótulos encurtam e depois viram só
-  ícones com dica, e as barras laterais recolhem para um trilho. Nada se sobrepõe nem some.
+- **Responsivo sem cortar:** a janela vai de 960 × 600 (meia tela de 1920 ou um notebook de
+  1366 × 768) a telas grandes. Nada se sobrepõe nem fica fora de alcance; o que não cabe rola.
+  - **Largura:** abaixo de 1100 px as barras laterais afinam; abaixo de 1180 px o resumo
+    "Como vai ficar" da preparação sai (cada linha dele tem a sua seção no trilho); abaixo de
+    1300 px a boas-vindas tira a coluna verde. As turmas quebram linha em vez de sair da tela.
+  - **Altura:** abaixo de 700 px a barra lateral do painel fica compacta (cronômetro menor, a
+    legenda sobe para a linha da fase e as máquinas entram no bloco de presença), para a
+    atividade continuar visível. Trilhos dos modais e a boas-vindas rolam quando faltam linhas.
+  - **Grade:** no cartão estreito, o status desce para a linha da janela; se o nome curto não
+    cabe, fica o primeiro nome inteiro (iniciais no avatar e nome completo no leitor de tela),
+    nunca um nome cortado ao meio.
+  - **Tela grande:** os cartões têm largura máxima; a grade e o conteúdo ficam centrados em
+    vez de esticar.
 
 ## Acessibilidade
 
@@ -296,3 +307,4 @@ Helvetica, sem dependências); o CSV usa ponto e vírgula e BOM para o Excel.
   `crates/aluno/src/cena.rs`).
 - Pior caso: `ATALAIA_CENA=estresse` (nomes longos, 42 máquinas em alerta, mais de 500 eventos),
   na janela mínima.
+- Tamanhos: a janela mínima (960 × 600), 1280 × 720 e 1920 × 1080.

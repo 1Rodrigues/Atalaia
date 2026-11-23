@@ -27,6 +27,8 @@ export component Icon inherits Image {
 /// só o que fica dentro do cartão dela entra no Tab, e ao fechar o foco volta para o controle
 /// que a abriu pelo teclado (ou para a janela principal).
 export global Camada {
+    /// Largura da janela do app (0 = desconhecida): as dicas não saem por ela.
+    in-out property <length> janela-w: 0;
     /// Quantas janelas estão abertas agora.
     in-out property <int> abertas;
     /// O cartão da janela de cima, em coordenadas da janela do app.
@@ -111,22 +113,44 @@ export component Dica inherits Rectangle {
     in property <length> alvo-h;
     /// Maior que zero: o texto quebra em linhas até essa largura (explicações mais longas).
     in property <length> largura-max: 0;
+    /// À direita do alvo, centrada na altura (controles numa coluna estreita, só de ícone).
+    in property <bool> ao-lado: false;
     width: 0;
     height: 0;
+    // `aberta` evita reabrir; o timer não pode se desligar sozinho (`self.running = false`
+    // apagaria o binding e a dica nunca mais apareceria).
+    private property <bool> aberta: false;
     Timer {
         interval: 550ms;
-        running: root.sobre && root.text != "";
-        triggered => { popup.show(); self.running = false; }
+        running: root.sobre && root.text != "" && !root.aberta;
+        triggered => { root.aberta = true; popup.show(); }
     }
-    changed sobre => { if !self.sobre { popup.close(); } }
+    changed sobre => { if !self.sobre { popup.close(); self.aberta = false; } }
+    // Centrada no alvo, mas sem sair da janela (perto da borda, encosta nela).
+    // A largura da caixa é medida aqui fora: o popup não deixa ler o que está dentro dele.
+    medida := Text {
+        visible: false;
+        accessible-role: none;
+        text: root.text;
+        font-size: Theme.fs-small;
+        font-weight: 600;
+    }
+    private property <length> caixa-w: root.largura-max > 0 ? min(medida.preferred-width + 16px, root.largura-max) : medida.preferred-width + 16px;
+    private property <length> cx: (root.alvo-w - root.caixa-w) / 2;
+    private property <length> borda: 8px;
+    // A dica (0×0) fica no meio do alvo, não no canto: as contas partem do canto do alvo.
+    private property <length> alvo-x: root.absolute-position.x - root.x;
     popup := PopupWindow {
         close-policy: no-auto-close;
-        x: (root.alvo-w - caixa.preferred-width) / 2;
-        y: root.alvo-h + 6px;
+        x: -root.x + (root.ao-lado ? root.alvo-w + 8px
+            : Camada.janela-w <= 0 ? root.cx
+            : clamp(root.alvo-x + root.cx, root.borda, max(root.borda, Camada.janela-w - root.caixa-w - root.borda)) - root.alvo-x);
+        // Sem quebra de linha, a caixa tem a altura do texto mais 8 px de margem.
+        y: -root.y + (root.ao-lado ? (root.alvo-h - medida.preferred-height - 8px) / 2 : root.alvo-h + 6px);
         caixa := Rectangle {
             background: Theme.dark ? #f3f4f6 : #1d1d1b;
             border-radius: Theme.r-sm;
-            width: root.largura-max > 0 ? min(linha.preferred-width + 16px, root.largura-max) : self.preferred-width;
+            width: root.caixa-w;
             HorizontalLayout {
                 padding-left: 8px;
                 padding-right: 8px;
@@ -247,6 +271,8 @@ export component Button inherits Rectangle {
         clicked => { if root.enabled { root.clicked(); } }
     }
     foco := Foco { ativo: root.enabled; raio: root.border-radius; ativar => { root.clicked(); } }
+    // Só ícone: o nome aparece como dica no hover e no foco pelo teclado.
+    if root.text == "" && root.nome != "": Dica { text: root.nome; sobre: ta.has-hover || foco.has-focus; alvo-w: root.width; alvo-h: root.height; }
 }
 
 /// Botão só de ícone. O alvo tem no mínimo 32 px; `dica` dá o nome do botão.
@@ -287,7 +313,7 @@ export component IconButton inherits Rectangle {
         clicked => { root.clicked(); }
     }
     foco := Foco { raio: root.border-radius; ativar => { root.clicked(); } }
-    Dica { text: root.dica; sobre: ta.has-hover; alvo-w: root.width; alvo-h: root.height; }
+    Dica { text: root.dica; sobre: ta.has-hover || foco.has-focus; alvo-w: root.width; alvo-h: root.height; }
 }
 
 // ---------------------------------------------------------------- Rótulos
@@ -686,6 +712,9 @@ export component Modal inherits Rectangle {
     /// Desligado, o modal não desenha título nem margem: o conteúdo monta o próprio
     /// cabeçalho (e o botão de fechar).
     in property <bool> cabecalho: true;
+    /// Janela estreita: o cartão ocupa quase toda a janela e quem tem coluna lateral a
+    /// empilha em cima do conteúdo.
+    out property <bool> estreito: root.width < 760px;
     callback close;
 
     private property <float> t: open ? 1 : 0;
@@ -748,8 +777,9 @@ export component Modal inherits Rectangle {
     card := Rectangle {
         changed width => { root.publicar(); }
         changed height => { root.publicar(); }
-        width: min(root.card-width, root.width - 48px);
-        height: root.card-height > 0 ? min(root.card-height, root.height - 48px) : min(lay.preferred-height, root.height - 48px);
+        width: root.estreito ? root.width - 24px : min(root.card-width, root.width - 48px);
+        height: root.estreito && root.card-height > 0 ? root.height - 24px
+            : root.card-height > 0 ? min(root.card-height, root.height - 48px) : min(lay.preferred-height, root.height - 48px);
         x: (root.width - self.width) / 2;
         y: (root.height - self.height) / 2;
         background: Theme.elevated;

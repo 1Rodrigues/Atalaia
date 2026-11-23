@@ -21,6 +21,8 @@ component Menu inherits Rectangle {
     in property <bool> pela-direita: false;
     /// Posição na barra, para abrir pelo teclado (F10).
     in property <int> indice: -1;
+    /// Largura da coluna verde por baixo da barra (0 = sem coluna).
+    in property <length> faixa: 0;
     callback escolher(int);
 
     function abrir() { lista.show(); }
@@ -38,8 +40,8 @@ component Menu inherits Rectangle {
     animate background { duration: Theme.t-fast; easing: ease-out; }
 
     // Em janela estreita, o menu pode cair sobre a coluna verde (boas-vindas e entrar):
-    // ali o título fica branco, como a marca.
-    private property <bool> sobre-verde: Sessao.tela != 1 && root.absolute-position.x < 340px;
+    // ali o título fica branco, como a marca. Sem a coluna, fica sempre na cor do texto.
+    private property <bool> sobre-verde: root.absolute-position.x < root.faixa;
     rotulo := Text {
         text: root.titulo;
         color: root.sobre-verde ? #ffffff : Theme.fg;
@@ -152,6 +154,8 @@ component Menu inherits Rectangle {
 }
 
 export component BarraMenus inherits HorizontalLayout {
+    /// Largura da coluna verde por baixo da barra (a mesma da `TitleBar`).
+    in property <length> faixa: 0;
     private property <bool> no-painel: Sessao.tela == 1;
     private property <bool> em-curso: Sessao.fase == 1 || Sessao.fase == 2;
     spacing: 2px;
@@ -159,6 +163,7 @@ export component BarraMenus inherits HorizontalLayout {
     if Sessao.tela == 0: VerticalLayout {
         alignment: center;
         Menu {
+            faixa: root.faixa;
             titulo: "Avaliações";
             indice: 0;
             itens: [{ texto: "Avaliações anteriores…", ativo: true }];
@@ -168,6 +173,7 @@ export component BarraMenus inherits HorizontalLayout {
     if root.no-painel: VerticalLayout {
         alignment: center;
         Menu {
+            faixa: root.faixa;
             titulo: "Avaliação";
             indice: 0;
             itens: [
@@ -204,6 +210,7 @@ export component BarraMenus inherits HorizontalLayout {
     if root.no-painel: VerticalLayout {
         alignment: center;
         Menu {
+            faixa: root.faixa;
             titulo: "Alunos";
             indice: 1;
             itens: [
@@ -233,6 +240,7 @@ export component BarraMenus inherits HorizontalLayout {
     VerticalLayout {
         alignment: center;
         Menu {
+            faixa: root.faixa;
             titulo: "Ajuda";
             indice: 2;
             pela-direita: true;

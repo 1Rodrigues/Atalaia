@@ -64,11 +64,16 @@ export component ModalResumo inherits Modal {
     title: "Resumo da avaliação";
     close => { Sessao.fechar-modal(); }
 
-    HorizontalLayout {
-        padding: 8px;
+    // Janela estreita: a coluna sobe para cima do conteúdo (rola sozinha) e o conteúdo fica embaixo.
+    Rectangle {
         vertical-stretch: 1;
-
+        property <length> tw: 268px;
+        property <length> th: root.estreito ? min(self.height * 0.4, 280px) : 0;
         Trilho {
+            x: 8px;
+            y: 8px;
+            width: root.estreito ? parent.width - 16px : parent.tw;
+            height: root.estreito ? parent.th : parent.height - 16px;
             VerticalLayout {
                 padding: 22px;
                 padding-top: 24px;
@@ -96,48 +101,58 @@ export component ModalResumo inherits Modal {
                 Button { text: "Voltar às turmas"; kind: "primary"; clicked => { Sessao.trocar-turma(); } }
             }
         }
+        HorizontalLayout {
+            x: root.estreito ? 0 : 8px + parent.tw;
+            y: root.estreito ? 8px + parent.th : 0;
+            width: parent.width - self.x;
+            height: parent.height - self.y;
+            padding: 8px;
+            padding-left: root.estreito ? 8px : 0;
+            padding-top: root.estreito ? 0 : 8px;
+            spacing: 0;
 
-        VerticalLayout {
-            horizontal-stretch: 1;
-            padding: 14px;
-            padding-left: 22px;
-            padding-right: 10px;
-            spacing: 12px;
-            CabecalhoConteudo {
-                titulo: "Ainda sem revisão";
-                subtitulo: Sessao.resumo-pendencias.length == 0 ? "Nada pendente."
-                    : Sessao.resumo-pendencias.length == 1 ? "1 aluno com ocorrência que você ainda não viu."
-                    : Sessao.resumo-pendencias.length + " alunos com ocorrências que você ainda não viu.";
-                fechar => { Sessao.fechar-modal(); }
-            }
-            if Sessao.resumo-pendencias.length == 0: Vazio {
-                vertical-stretch: 1;
-                icon: Icons.circle-check;
-                titulo: "Tudo revisado";
-                texto: "Todas as ocorrências desta avaliação já foram vistas.";
-            }
-            if Sessao.resumo-pendencias.length > 0: rp := Rolagem {
-                vertical-stretch: 1;
-                content-height: Sessao.resumo-pendencias.length * 60px;
-                for p[i] in Sessao.resumo-pendencias: LinhaPendencia {
-                    x: 0;
-                    y: i * 60px;
-                    width: rp.width - 12px;
-                    d: p;
-                }
-            }
-            // Quem faltou: uma linha, sem cartão.
             VerticalLayout {
-                padding-left: 10px;
-                padding-right: 12px;
-                padding-top: 4px;
-                spacing: 4px;
-                Rotulo { text: Sessao.resumo-ausentes-n == 0 ? "Presença" : Sessao.resumo-ausentes-n == 1 ? "Não compareceu" : "Não compareceram · " + Sessao.resumo-ausentes-n; }
-                Text {
-                    text: Sessao.resumo-ausentes-n > 0 ? Sessao.resumo-ausentes : "Todos os matriculados compareceram.";
-                    color: Theme.fg;
-                    font-size: Theme.fs-small;
-                    wrap: word-wrap;
+                horizontal-stretch: 1;
+                padding: 14px;
+                padding-left: 22px;
+                padding-right: 10px;
+                spacing: 12px;
+                CabecalhoConteudo {
+                    titulo: "Ainda sem revisão";
+                    subtitulo: Sessao.resumo-pendencias.length == 0 ? "Nada pendente."
+                        : Sessao.resumo-pendencias.length == 1 ? "1 aluno com ocorrência que você ainda não viu."
+                        : Sessao.resumo-pendencias.length + " alunos com ocorrências que você ainda não viu.";
+                    fechar => { Sessao.fechar-modal(); }
+                }
+                if Sessao.resumo-pendencias.length == 0: Vazio {
+                    vertical-stretch: 1;
+                    icon: Icons.circle-check;
+                    titulo: "Tudo revisado";
+                    texto: "Todas as ocorrências desta avaliação já foram vistas.";
+                }
+                if Sessao.resumo-pendencias.length > 0: rp := Rolagem {
+                    vertical-stretch: 1;
+                    content-height: Sessao.resumo-pendencias.length * 60px;
+                    for p[i] in Sessao.resumo-pendencias: LinhaPendencia {
+                        x: 0;
+                        y: i * 60px;
+                        width: rp.width - 12px;
+                        d: p;
+                    }
+                }
+                // Quem faltou: uma linha, sem cartão.
+                VerticalLayout {
+                    padding-left: 10px;
+                    padding-right: 12px;
+                    padding-top: 4px;
+                    spacing: 4px;
+                    Rotulo { text: Sessao.resumo-ausentes-n == 0 ? "Presença" : Sessao.resumo-ausentes-n == 1 ? "Não compareceu" : "Não compareceram · " + Sessao.resumo-ausentes-n; }
+                    Text {
+                        text: Sessao.resumo-ausentes-n > 0 ? Sessao.resumo-ausentes : "Todos os matriculados compareceram.";
+                        color: Theme.fg;
+                        font-size: Theme.fs-small;
+                        wrap: word-wrap;
+                    }
                 }
             }
         }
@@ -217,12 +232,16 @@ export component ModalHistorico inherits Modal {
     title: "Avaliações anteriores";
     close => { Sessao.fechar-modal(); }
 
-    HorizontalLayout {
-        padding: 8px;
+    // Janela estreita: a coluna sobe para cima do conteúdo (rola sozinha) e o conteúdo fica embaixo.
+    Rectangle {
         vertical-stretch: 1;
-
+        property <length> tw: 248px;
+        property <length> th: root.estreito ? min(self.height * 0.4, 280px) : 0;
         Trilho {
-            width: 248px;
+            x: 8px;
+            y: 8px;
+            width: root.estreito ? parent.width - 16px : parent.tw;
+            height: root.estreito ? parent.th : parent.height - 16px;
             VerticalLayout {
                 padding: 22px;
                 padding-top: 24px;
@@ -241,36 +260,46 @@ export component ModalHistorico inherits Modal {
                 Nota { text: "Apagar tira a avaliação deste computador. Dá para desfazer logo em seguida."; }
             }
         }
+        HorizontalLayout {
+            x: root.estreito ? 0 : 8px + parent.tw;
+            y: root.estreito ? 8px + parent.th : 0;
+            width: parent.width - self.x;
+            height: parent.height - self.y;
+            padding: 8px;
+            padding-left: root.estreito ? 8px : 0;
+            padding-top: root.estreito ? 0 : 8px;
+            spacing: 0;
 
-        VerticalLayout {
-            horizontal-stretch: 1;
-            padding: 14px;
-            padding-left: 22px;
-            padding-right: 10px;
-            spacing: 12px;
-            CabecalhoConteudo {
-                titulo: Sessao.historico-filtro == 0 ? "Todas as turmas" : Sessao.historico-filtros[Sessao.historico-filtro];
-                subtitulo: Sessao.historico.length == 1 ? "1 avaliação" : Sessao.historico.length + " avaliações · a mais recente primeiro";
-                fechar => { Sessao.fechar-modal(); }
-            }
             VerticalLayout {
-                vertical-stretch: 1;
-                spacing: 2px;
-                HorizontalLayout { padding-right: 12px; LinhaRegistro { cabecalho: true; } }
-                if Sessao.historico.length == 0: Vazio {
-                    vertical-stretch: 1;
-                    icon: Icons.clock;
-                    titulo: "Nenhuma avaliação guardada";
-                    texto: "As avaliações aparecem aqui quando você as encerra.";
+                horizontal-stretch: 1;
+                padding: 14px;
+                padding-left: 22px;
+                padding-right: 10px;
+                spacing: 12px;
+                CabecalhoConteudo {
+                    titulo: Sessao.historico-filtro == 0 ? "Todas as turmas" : Sessao.historico-filtros[Sessao.historico-filtro];
+                    subtitulo: Sessao.historico.length == 1 ? "1 avaliação" : Sessao.historico.length + " avaliações · a mais recente primeiro";
+                    fechar => { Sessao.fechar-modal(); }
                 }
-                if Sessao.historico.length > 0: rh := Rolagem {
+                VerticalLayout {
                     vertical-stretch: 1;
-                    content-height: Sessao.historico.length * 62px;
-                    for r[i] in Sessao.historico: LinhaRegistro {
-                        x: 0;
-                        y: i * 62px;
-                        width: rh.width - 12px;
-                        d: r;
+                    spacing: 2px;
+                    HorizontalLayout { padding-right: 12px; LinhaRegistro { cabecalho: true; } }
+                    if Sessao.historico.length == 0: Vazio {
+                        vertical-stretch: 1;
+                        icon: Icons.clock;
+                        titulo: "Nenhuma avaliação guardada";
+                        texto: "As avaliações aparecem aqui quando você as encerra.";
+                    }
+                    if Sessao.historico.length > 0: rh := Rolagem {
+                        vertical-stretch: 1;
+                        content-height: Sessao.historico.length * 62px;
+                        for r[i] in Sessao.historico: LinhaRegistro {
+                            x: 0;
+                            y: i * 62px;
+                            width: rh.width - 12px;
+                            d: r;
+                        }
                     }
                 }
             }

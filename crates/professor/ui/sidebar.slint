@@ -48,6 +48,18 @@ component Contagem inherits VerticalLayout {
     Text { text: root.rotulo; color: Theme.fg-3; font-size: Theme.fs-caption; overflow: elide; }
 }
 
+/// Contagem numa linha (barra lateral compacta): ponto, número e rótulo.
+component ContagemCurta inherits HorizontalLayout {
+    in property <int> valor;
+    in property <string> rotulo;
+    in property <color> cor;
+    spacing: 5px;
+    horizontal-stretch: 0;
+    VerticalLayout { alignment: center; Rectangle { width: 6px; height: 6px; border-radius: 3px; background: root.cor; } }
+    Text { text: root.valor; color: Theme.fg; font-size: Theme.fs-small; font-weight: 700; vertical-alignment: center; }
+    Text { text: root.rotulo; color: Theme.fg-3; font-size: Theme.fs-small; vertical-alignment: center; overflow: elide; }
+}
+
 component Vazio inherits Text {
     color: Theme.fg-3;
     font-size: Theme.fs-small;
@@ -55,6 +67,11 @@ component Vazio inherits Text {
 }
 
 component Conteudo inherits Rectangle {
+    /// Janela baixa: a sessão aperta e máquinas entram no bloco de presença, para sobrar
+    /// espaço para a atividade.
+    in property <bool> compacto;
+    /// Painel empilhado (janela estreita): sem a atividade, a barra fica na altura natural.
+    in property <bool> sem-atividade;
     private property <bool> confirmar: false;
     // O menu Avaliação pede o encerramento: a confirmação acontece aqui, no botão.
     private property <int> pedido: Sessao.pedir-encerrar;
@@ -71,8 +88,142 @@ component Conteudo inherits Rectangle {
         spacing: 12px;
 
         // Só a atividade cresce: os blocos de cima ficam na altura natural.
+        // ---- painel empilhado (janela estreita): sessão, presença e máquinas num bloco só,
+        // com as ações numa linha embaixo. A turma já está na barra de título (e o "Trocar
+        // de turma", no menu Avaliação).
+        if root.sem-atividade: Rectangle {
+            vertical-stretch: 0;
+            border-radius: Theme.concentrico(12px, Theme.r-panel);
+            background: Theme.dark ? #ffffff0a : #0000000a;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 6px;
+                HorizontalLayout {
+                    spacing: 7px;
+                    VerticalLayout { alignment: center; StatusDot { tint: root.fase-cor; } }
+                    Text {
+                        text: Sessao.fase-rotulo + " · " + Sessao.cronometro-legenda;
+                        color: Theme.fg-2;
+                        font-size: Theme.fs-small;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                    }
+                    Text {
+                        text: "Presença " + Sessao.presentes + "/" + Sessao.total-alunos;
+                        color: Theme.fg-2;
+                        font-size: Theme.fs-small;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Digitos {
+                        size: 30px;
+                        chars: Sessao.cronometro;
+                        tint: Sessao.tempo-esgotado ? Theme.danger : Sessao.fase == 0 || Sessao.fase == 3 ? Theme.fg-2 : Theme.fg;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    VerticalLayout {
+                        alignment: center;
+                        HorizontalLayout {
+                            spacing: 10px;
+                            ContagemCurta { valor: Sessao.maq-online; rotulo: "online"; cor: Theme.ok; }
+                            ContagemCurta { valor: Sessao.maq-alerta; rotulo: "em alerta"; cor: Theme.warn; }
+                            ContagemCurta { valor: Sessao.maq-desconectadas; rotulo: "offline"; cor: Theme.fg-3; }
+                        }
+                    }
+                }
+                Barra { valor: Sessao.progresso; tint: Sessao.tempo-esgotado ? Theme.danger : root.fase-cor; }
+                Rectangle { height: 4px; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    if Sessao.fase == 0: Button {
+                        horizontal-stretch: 1;
+                        text: "Preparação";
+                        nome: "Voltar à preparação";
+                        kind: "ghost";
+                        compact: true;
+                        icon: Icons.chevron-left;
+                        has-icon: true;
+                        clicked => { Sessao.voltar-preparacao(); }
+                    }
+                    if Sessao.fase == 0: Button {
+                        horizontal-stretch: 2;
+                        text: "Iniciar avaliação";
+                        kind: "primary";
+                        compact: true;
+                        icon: Icons.play;
+                        has-icon: true;
+                        clicked => { Sessao.iniciar(); }
+                    }
+                    if Sessao.fase == 1: Button {
+                        horizontal-stretch: 1;
+                        text: "Pausar";
+                        compact: true;
+                        icon: Icons.pause;
+                        has-icon: true;
+                        clicked => { Sessao.pausar(); }
+                    }
+                    if Sessao.fase == 2: Button {
+                        horizontal-stretch: 1;
+                        text: "Retomar";
+                        kind: "primary";
+                        compact: true;
+                        icon: Icons.play;
+                        has-icon: true;
+                        clicked => { Sessao.retomar(); }
+                    }
+                    if Sessao.fase == 1 || Sessao.fase == 2: Button {
+                        horizontal-stretch: 1;
+                        text: "+" + Sessao.tempo-extra + " min";
+                        nome: "Adicionar " + Sessao.tempo-extra + " minutos";
+                        compact: true;
+                        icon: Icons.clock-plus;
+                        has-icon: true;
+                        clicked => { Sessao.mais-tempo(); }
+                    }
+                    if Sessao.fase == 1 || Sessao.fase == 2: Button {
+                        horizontal-stretch: 1;
+                        text: root.confirmar ? "Confirmar" : "Encerrar";
+                        nome: root.confirmar ? "Confirmar encerramento" : "Encerrar avaliação";
+                        kind: root.confirmar ? "danger" : "danger-soft";
+                        compact: true;
+                        icon: Icons.circle-stop;
+                        has-icon: true;
+                        clicked => {
+                            if root.confirmar {
+                                root.confirmar = false;
+                                Sessao.encerrar();
+                            } else {
+                                root.confirmar = true;
+                            }
+                        }
+                    }
+                    if Sessao.fase == 3: Button {
+                        horizontal-stretch: 1;
+                        text: "Ver resumo";
+                        compact: true;
+                        icon: Icons.file-text;
+                        has-icon: true;
+                        clicked => { Sessao.abrir-modal(11); }
+                    }
+                    if Sessao.chamados > 0: Button {
+                        text: Sessao.chamados == 1 ? "1 chamando" : Sessao.chamados + " chamando";
+                        icon: Icons.hand;
+                        has-icon: true;
+                        compact: true;
+                        kind: "ghost";
+                        clicked => { Sessao.proximo-chamado(); }
+                    }
+                }
+            }
+        }
+
         // ---- turma
-        HorizontalLayout {
+        if !root.sem-atividade: HorizontalLayout {
             vertical-stretch: 0;
             spacing: 10px;
             padding: 4px;
@@ -107,12 +258,12 @@ component Conteudo inherits Rectangle {
         }
 
         // ---- sessão
-        Rectangle {
+        if !root.sem-atividade: Rectangle {
             vertical-stretch: 0;
             border-radius: Theme.concentrico(12px, Theme.r-panel);
             background: Theme.dark ? #ffffff0a : #0000000a;
             VerticalLayout {
-                padding: 16px;
+                padding: root.compacto ? 12px : 16px;
                 spacing: 0;
                 HorizontalLayout {
                     spacing: 7px;
@@ -125,20 +276,29 @@ component Conteudo inherits Rectangle {
                         font-weight: 600;
                         vertical-alignment: center;
                     }
+                    // Compacto: a legenda do cronômetro sobe para a linha da fase.
+                    if root.compacto: Text {
+                        text: "· " + Sessao.cronometro-legenda;
+                        color: Theme.fg-3;
+                        font-size: Theme.fs-small;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
                 }
-                Rectangle { height: 6px; }
+                Rectangle { height: root.compacto ? 2px : 6px; }
                 Digitos {
+                    size: root.compacto ? 32px : 40px;
                     chars: Sessao.cronometro;
                     tint: Sessao.tempo-esgotado ? Theme.danger : Sessao.fase == 0 || Sessao.fase == 3 ? Theme.fg-2 : Theme.fg;
                 }
-                Text {
+                if !root.compacto: Text {
                     text: Sessao.cronometro-legenda;
                     color: Theme.fg-3;
                     font-size: Theme.fs-caption;
                 }
-                Rectangle { height: 12px; }
+                Rectangle { height: root.compacto ? 8px : 12px; }
                 Barra { valor: Sessao.progresso; tint: Sessao.tempo-esgotado ? Theme.danger : root.fase-cor; }
-                Rectangle { height: 14px; }
+                Rectangle { height: root.compacto ? 10px : 14px; }
 
                 if Sessao.fase == 0: VerticalLayout {
                     spacing: 8px;
@@ -210,7 +370,7 @@ component Conteudo inherits Rectangle {
         }
 
         // ---- turma agora
-        Secao {
+        if !root.sem-atividade: Secao {
             vertical-stretch: 0;
             titulo: "Presença";
             detalhe: Sessao.presentes + "/" + Sessao.total-alunos;
@@ -232,8 +392,17 @@ component Conteudo inherits Rectangle {
                     clicked => { Sessao.proximo-chamado(); }
                 }
             }
+            // Compacto: as máquinas numa linha só, dentro da presença (quebra se não couber).
+            if root.compacto: FlexboxLayout {
+                spacing: 10px;
+                padding: 0;
+                ContagemCurta { valor: Sessao.maq-online; rotulo: "online"; cor: Theme.ok; }
+                ContagemCurta { valor: Sessao.maq-alerta; rotulo: "em alerta"; cor: Theme.warn; }
+                // "offline", como no cartão da grade: cabe na linha.
+                ContagemCurta { valor: Sessao.maq-desconectadas; rotulo: "offline"; cor: Theme.fg-3; }
+            }
         }
-        Secao {
+        if !root.compacto && !root.sem-atividade: Secao {
             vertical-stretch: 0;
             titulo: "Máquinas";
             HorizontalLayout {
@@ -245,7 +414,7 @@ component Conteudo inherits Rectangle {
         }
 
         // ---- atividade: o registro de tudo, ocupando o resto da barra
-        VerticalLayout {
+        if !root.sem-atividade: VerticalLayout {
             vertical-stretch: 1;
             spacing: 4px;
             HorizontalLayout {
@@ -308,9 +477,11 @@ component Conteudo inherits Rectangle {
 
 /// Barra lateral: turma, sessão, presença, máquinas e a atividade ao vivo.
 export component Sidebar inherits Material {
+    in property <bool> compacto;
+    in property <bool> sem-atividade;
     // Região de apoio: turma, sessão, presença e atividade.
     accessible-role: complementary;
     accessible-label: "Sessão e atividade";
     clip: true;
-    Conteudo { }
+    Conteudo { compacto: root.compacto; sem-atividade: root.sem-atividade; }
 }

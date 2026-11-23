@@ -25,8 +25,8 @@ export component App inherits Window {
     no-frame: true;
     preferred-width: 1440px;
     preferred-height: 900px;
-    min-width: 1200px;
-    min-height: 760px;
+    min-width: 960px;
+    min-height: 600px;
     background: Theme.bg;
     default-font-family: Theme.font;
     default-font-size: Theme.fs-body;
@@ -165,7 +165,8 @@ export component App inherits Window {
             x: 0;
             y: 0;
             width: parent.width;
-            sobre-faixa: Sessao.tela == 0 || Sessao.tela == 2 ? 340px : 0;
+            // A boas-vindas tira a coluna verde em janela estreita (ver `BoasVindas.com-coluna`).
+            sobre-faixa: root.faixa;
             title: Sessao.tela == 1 ? Sessao.turma.sigla + " · " + (Sessao.prep-titulo == "" ? "" : Sessao.prep-titulo + " · ") + Sessao.turma.laboratorio
                 : Sessao.tela == 3 ? "Preparar avaliação · " + Sessao.turma.sigla
                 : Sessao.tela == 2 ? "" : "Painel do professor";
@@ -176,7 +177,7 @@ export component App inherits Window {
             maximize => { root.janela-maximizar(); }
             close => { root.janela-fechar(); }
             if Sessao.transmitindo: PilulaTransmissao { }
-            BarraMenus { }
+            BarraMenus { faixa: root.faixa; }
         }
 
         Modais { }
@@ -198,7 +199,12 @@ export component App inherits Window {
         }
     }
 
-    init => { teclado.focus(); }
+    // Largura da coluna verde por baixo da barra de título (0 = sem coluna).
+    // Os limites são os de `Entrar.com-coluna` e `BoasVindas.com-coluna`.
+    private property <length> faixa: (Sessao.tela == 2 && root.width >= 880px) || (Sessao.tela == 0 && root.width >= 1300px) ? 340px : 0;
+
+    init => { teclado.focus(); Camada.janela-w = self.width; }
+    changed width => { Camada.janela-w = self.width; }
     // Janela fechada sem um controle de origem: o teclado volta para a janela principal.
     private property <int> voltar-raiz: Camada.voltar-raiz;
     changed voltar-raiz => { teclado.focus(); }

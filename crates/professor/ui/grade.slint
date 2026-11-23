@@ -93,6 +93,7 @@ component Assento inherits Rectangle {
     private property <bool> vazio: !d.ocupado;
     /// Cartão estreito (janela mínima): o status em palavra desce para a linha da janela.
     private property <bool> estreito: self.width < 140px;
+    private property <bool> cabe-nome: medida.preferred-width <= self.width - 24px;
     // Chamado aberto fala mais alto que "normal" ou "terminou", nunca mais que um alerta.
     private property <bool> chamado-a-vista: d.chamando && (d.status == 1 || d.status == 6);
     private property <string> status-texto: chamado-a-vista ? "Chamando" : d.status == 4 ? "Offline" : Status.label(d.status);
@@ -214,12 +215,20 @@ component Assento inherits Rectangle {
             }
         }
         Text {
-            text: root.d.nome;
+            // Cartão estreito: se o nome curto não cabe, fica o primeiro nome inteiro (as
+            // iniciais no avatar e o leitor de tela continuam com o nome completo).
+            text: root.cabe-nome ? root.d.nome : root.d.primeiro-nome;
             color: root.d.status == 6 && !root.sel ? Theme.fg-2 : root.texto;
             font-size: Theme.fs-body;
             font-weight: 600;
             overflow: elide;
         }
+    }
+    medida := Text {
+        visible: false;
+        text: root.d.nome;
+        font-size: Theme.fs-body;
+        font-weight: 600;
     }
 
     ta := TouchArea {
@@ -310,15 +319,18 @@ export component Grade inherits Rectangle {
     private property <bool> tem-corredor: esq > 0 && dir > 0;
     private property <length> vaos: max(0, esq - 1) * vao + max(0, dir - 1) * vao + (tem-corredor ? corredor : 0px);
     // Poucas colunas não viram cartões gigantes: a largura tem teto e a sala fica centrada.
-    private property <length> seat-w: clamp((rol.width - vaos - 2 * borda) / max(1, colunas), 60px, 230px);
+    // Janela bem estreita: o cartão pode afinar mais (o nome do PC elide).
+    private property <length> seat-w: clamp((rol.width - vaos - 2 * borda) / max(1, colunas), rol.width < 560px ? 44px : 60px, 230px);
     private property <length> seat-h: clamp((rol.height - mesa-h - (fileiras - 1) * vao - 2 * borda) / max(1, fileiras), 86px, 112px);
     private property <length> lado-esq-w: esq > 0 ? esq * seat-w + (esq - 1) * vao : 0px;
     private property <length> sala-w: colunas * seat-w + vaos;
     private property <length> x0: max(borda, (rol.width - sala-w) / 2);
     // Cabeçalho responsivo: na janela mínima a busca encolhe.
     private property <bool> estreito: cab.width < 760px;
-    private property <length> busca-w: estreito ? 200px : 280px;
-    private property <length> faltam-w: Sessao.faltando.length > 0 && Sessao.fase != 3 ? 110px : 0px;
+    // Bem estreito: busca curta e o botão da turma só com o ícone.
+    private property <bool> minimo: cab.width < 560px;
+    private property <length> busca-w: minimo ? 150px : estreito ? 200px : 280px;
+    private property <length> faltam-w: Sessao.faltando.length > 0 && Sessao.fase != 3 ? (minimo ? 36px : 110px) : 0px;
     private property <length> titulo-max: cab.width - 2 * borda - busca-w - faltam-w - 20px - (Sessao.selecionados > 0 ? 150px : 0px);
     private property <length> sobra: titulo-max - min(titulo.preferred-width, max(80px, titulo-max));
     private property <string> contagem: Sessao.ocupados == 1 ? "1 aluno" : Sessao.ocupados + " alunos";
@@ -417,7 +429,8 @@ export component Grade inherits Rectangle {
             if root.faltam-w > 0: VerticalLayout {
                 alignment: center;
                 Button {
-                    text: Sessao.fase == 0 ? "Turma · " + Sessao.faltando.length : "Faltam " + Sessao.faltando.length;
+                    nome: Sessao.fase == 0 ? "Turma · " + Sessao.faltando.length : "Faltam " + Sessao.faltando.length;
+                    text: root.minimo ? "" : Sessao.fase == 0 ? "Turma · " + Sessao.faltando.length : "Faltam " + Sessao.faltando.length;
                     kind: "ghost";
                     compact: true;
                     icon: Icons.users;
@@ -429,8 +442,8 @@ export component Grade inherits Rectangle {
                 alignment: center;
                 campo-busca := CampoBusca { nome: "Buscar aluno ou máquina";
                     width: root.busca-w;
-                    placeholder: root.estreito ? "Buscar aluno" : "Buscar aluno, PC ou matrícula";
-                    atalho: ["Ctrl", "F"];
+                    placeholder: root.minimo ? "Buscar" : root.estreito ? "Buscar aluno" : "Buscar aluno, PC ou matrícula";
+                    atalho: root.minimo ? [] : ["Ctrl", "F"];
                     text <=> Sessao.busca;
                     edited(t) => { Sessao.busca-editada(t); }
                 }
@@ -519,7 +532,7 @@ export component Grade inherits Rectangle {
     if Sessao.ver-faltando && root.faltam-w > 0: Rectangle {
         x: root.width - self.width - root.borda;
         y: 44px;
-        width: 320px;
+        width: min(320px, root.width - 2 * root.borda);
         height: min(lista-falta.preferred-height + 66px, root.height - 60px);
         border-radius: Theme.r-card;
         background: Theme.elevated;

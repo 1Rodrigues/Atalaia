@@ -113,6 +113,8 @@ export component Passo inherits HorizontalLayout {
 /// Uma linha de configuração: título e explicação à esquerda, o controle à direita.
 component LinhaConfig inherits VerticalLayout {
     in property <ConfigItem> d;
+    /// Janela estreita: as opções (segmentado) descem para baixo do título.
+    in property <bool> empilhar: false;
     private property <length> r: Theme.r-card;
     // Ação perigosa: o primeiro clique pede confirmação, o segundo executa.
     private property <bool> confirmar: false;
@@ -182,6 +184,17 @@ component LinhaConfig inherits VerticalLayout {
                     font-size: Theme.fs-small;
                     wrap: word-wrap;
                 }
+                if root.empilhar && root.d.tipo == 1: VerticalLayout {
+                    padding-top: 8px;
+                    Segmented {
+                        options: root.d.opcoes;
+                        nome: root.d.titulo;
+                        changed focado => { root.controle-focado = self.focado; }
+                        selected: root.d.valor;
+                        background: Theme.dark ? Theme.surface-3 : Theme.bg.darker(0.03);
+                        changed(i) => { Sessao.config-mudar(root.d.id, i); }
+                    }
+                }
             }
             VerticalLayout {
                 alignment: center;
@@ -193,7 +206,7 @@ component LinhaConfig inherits VerticalLayout {
                     ligado: root.d.valor == 1;
                     alternar => { if root.d.habilitado { Sessao.config-mudar(root.d.id, root.d.valor == 1 ? 0 : 1); } }
                 }
-                if root.d.tipo == 1: Segmented {
+                if root.d.tipo == 1 && !root.empilhar: Segmented {
                     width: max(self.min-width, root.d.opcoes.length * 92px);
                     options: root.d.opcoes;
                     nome: root.d.titulo;
@@ -252,6 +265,8 @@ component LinhaConfig inherits VerticalLayout {
 component ItemSecao inherits Rectangle {
     in property <SecaoConfig> s;
     in property <bool> ativo;
+    /// Janela estreita: só o ícone.
+    in property <bool> so-icone: false;
     callback clicked;
     accessible-role: tab;
     accessible-label: root.s.titulo;
@@ -263,7 +278,8 @@ component ItemSecao inherits Rectangle {
     border-radius: Theme.r-control;
     background: ativo ? (Theme.dark ? #36373e : #e4e6ea) : ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
     animate background { duration: Theme.t-fast; easing: ease-out; }
-    HorizontalLayout {
+    if root.so-icone: Icon { source: root.s.icone; width: 16px; height: 16px; tint: root.ativo ? Theme.fg : Theme.fg-2; }
+    if !root.so-icone: HorizontalLayout {
         padding-left: 10px;
         padding-right: 10px;
         spacing: 10px;
@@ -285,10 +301,13 @@ component ItemSecao inherits Rectangle {
         clicked => { root.clicked(); }
     }
     foco := Foco { raio: root.border-radius; ativar => { root.clicked(); } }
+    if root.so-icone: Dica { text: root.s.titulo; sobre: ta.has-hover || foco.has-focus; alvo-w: root.width; alvo-h: root.height; ao-lado: true; }
 }
 
 export component Configuracoes inherits Rectangle {
     in property <bool> open: Sessao.modal == 9;
+    /// Janela estreita: o trilho vira uma coluna de ícones e a busca sobe para o conteúdo.
+    private property <bool> estreita: card.width < 720px;
     private property <bool> buscando: Sessao.config-busca != "";
     private property <[SecaoConfig]> secoes: [
         { titulo: "Aparência", icone: Icons.monitor },
@@ -319,7 +338,7 @@ export component Configuracoes inherits Rectangle {
             Camada.abertas += 1;
             Camada.estouro = 0;
             self.publicar();
-            busca.focus();
+            if self.estreita { busca-c.focus(); } else { busca.focus(); }
         } else {
             Camada.abertas = max(0, Camada.abertas - 1);
             if self.pelo-teclado {
@@ -367,12 +386,12 @@ export component Configuracoes inherits Rectangle {
             padding: 8px;
             // ---- trilho lateral, igual ao dos outros modais
             Trilho {
-                width: 260px;
+                width: root.estreita ? 60px : 260px;
                 VerticalLayout {
-                    padding: 16px;
+                    padding: root.estreita ? 8px : 16px;
                     padding-top: 22px;
                     spacing: 4px;
-                    HorizontalLayout {
+                    if !root.estreita: HorizontalLayout {
                         padding-left: 6px;
                         padding-bottom: 14px;
                         Text {
@@ -382,22 +401,26 @@ export component Configuracoes inherits Rectangle {
                             font-weight: 700;
                         }
                     }
+                    // Na janela estreita a busca fica no conteúdo (`busca-c`): esta sai do caminho.
                     busca := CampoBusca { nome: "Buscar nas configurações";
+                        visible: !root.estreita;
+                        height: root.estreita ? 0 : self.preferred-height;
                         placeholder: "Buscar configuração";
                         atalho: ["Ctrl", "F"];
                         property <int> pedido: Sessao.pedir-busca;
-                        changed pedido => { if Sessao.modal == 9 { self.focus(); } }
+                        changed pedido => { if Sessao.modal == 9 && !root.estreita { self.focus(); } }
                         text <=> Sessao.config-busca;
                         edited(t) => { Sessao.config-buscar(t); }
                     }
-                    Rectangle { height: 8px; }
+                    Rectangle { height: root.estreita ? 0 : 8px; }
                     for s[i] in root.secoes: ItemSecao {
+                        so-icone: root.estreita;
                         s: s;
                         ativo: !root.buscando && Sessao.config-secao == i;
                         clicked => { Sessao.config-ir(i); }
                     }
                     Rectangle { vertical-stretch: 1; }
-                    HorizontalLayout {
+                    if !root.estreita: HorizontalLayout {
                         padding-left: 6px;
                         spacing: 7px;
                         VerticalLayout { alignment: center; Icon { source: Icons.circle-check; width: 13px; height: 13px; tint: Theme.fg-3; } }
@@ -415,9 +438,23 @@ export component Configuracoes inherits Rectangle {
             VerticalLayout {
                 horizontal-stretch: 1;
                 padding: 14px;
-                padding-left: 22px;
+                padding-left: root.estreita ? 14px : 22px;
                 padding-right: 10px;
                 spacing: 4px;
+                // Janela estreita: a busca no alto do conteúdo, no lugar da do trilho.
+                VerticalLayout {
+                    visible: root.estreita;
+                    height: root.estreita ? self.preferred-height : 0;
+                    padding-right: 6px;
+                    padding-bottom: root.estreita ? 10px : 0;
+                    busca-c := CampoBusca { nome: "Buscar nas configurações";
+                        placeholder: "Buscar configuração";
+                        property <int> pedido: Sessao.pedir-busca;
+                        changed pedido => { if Sessao.modal == 9 && root.estreita { self.focus(); } }
+                        text <=> Sessao.config-busca;
+                        edited(t) => { Sessao.config-buscar(t); }
+                    }
+                }
                 HorizontalLayout {
                     spacing: 12px;
                     padding-right: 6px;
@@ -459,7 +496,7 @@ export component Configuracoes inherits Rectangle {
                         width: rol.width - 10px;
                         alignment: start;
                         spacing: 0;
-                        for it in Sessao.config-itens: LinhaConfig { d: it; }
+                        for it in Sessao.config-itens: LinhaConfig { d: it; empilhar: root.estreita; }
                     }
                 }
 
