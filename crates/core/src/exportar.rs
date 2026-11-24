@@ -455,6 +455,15 @@ pub fn relatorio_pdf(sala: &Sala) -> Vec<u8> {
         let y = p.y;
         p.regua(y);
     }
+
+    if let Some(lacre) = &sala.lacre {
+        p.espaco(24.0);
+        let situacao = if lacre.integro { "conferido, sem alterações" } else { "NÃO CONFERE: o registro foi alterado" };
+        p.titulo_secao("Registro", &format!("{} · {situacao}", plural(lacre.eventos, "evento", "eventos")));
+        p.paragrafo(8.5, true, if lacre.integro { TEXTO } else { VERMELHO }, &lacre.hash, 4.0);
+        p.paragrafo(9.0, false, TEXTO_2, "Último hash (SHA-256) da cadeia de eventos guardada no computador do professor.", 2.0);
+        p.paragrafo(9.0, false, TEXTO_2, "Anote-o na ata: conferido depois, prova que nenhum evento foi apagado ou mudado.", 4.0);
+    }
     p.fechar("Atalaia · Monitoramento de avaliações · IFRN Campus Pau dos Ferros")
 }
 
@@ -527,12 +536,25 @@ mod testes {
     }
 
     #[test]
+    fn relatorio_traz_o_hash_do_registro() {
+        let mut sala = Sala::nova(crate::suap::turmas_de_hoje().remove(0));
+        sala.iniciar();
+        let hash = "ab12".repeat(16);
+        assert!(!relatorio_pdf(&sala).windows(64).any(|w| w == hash.as_bytes()));
+        sala.lacre = Some(crate::Lacre { eventos: 42, hash: hash.clone(), integro: true });
+        let b = relatorio_pdf(&sala);
+        assert!(b.windows(64).any(|w| w == hash.as_bytes()), "hash fora do PDF");
+        assert!(crate::relatorio::csv(&sala).trim_end().ends_with(&format!("último hash {hash}")));
+    }
+
+    #[test]
     fn relatorio_de_uma_sala() {
         let mut sala = Sala::nova(crate::suap::turmas_de_hoje().remove(0));
         sala.iniciar();
         for _ in 0..2400 {
             sala.passo();
         }
+        sala.lacre = Some(crate::Lacre { eventos: 187, hash: "3f9a".repeat(16), integro: true });
         let b = relatorio_pdf(&sala);
         assert!(b.starts_with(b"%PDF-1.4"));
         if let Some(dir) = std::env::var_os("ATALAIA_PDF_TESTE") {

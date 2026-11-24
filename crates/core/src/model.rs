@@ -436,6 +436,17 @@ pub enum ModoTransmissao {
     Janela,
 }
 
+/// Conferência do registro da central (cadeia de hash) para o relatório.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Lacre {
+    /// Eventos no registro da central (inclui os do próprio painel).
+    pub eventos: usize,
+    /// Último hash da cadeia: anotado na ata, prova depois que o registro é o mesmo.
+    pub hash: String,
+    /// A cadeia conferiu do primeiro ao último evento.
+    pub integro: bool,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct RegraPrograma {
     pub categoria: String,

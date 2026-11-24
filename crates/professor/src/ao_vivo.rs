@@ -32,6 +32,8 @@ pub struct AoVivo {
     respostas: Receiver<Resposta>,
     /// Regras mandadas aos agentes na avaliação em andamento.
     politica_enviada: Option<Value>,
+    /// Id da avaliação desta sala na central (fica depois de encerrar, para o relatório).
+    sessao_id: Option<String>,
 }
 
 impl AoVivo {
@@ -50,6 +52,7 @@ impl AoVivo {
             entrada,
             respostas,
             politica_enviada: None,
+            sessao_id: None,
         })
     }
 
@@ -60,6 +63,7 @@ impl AoVivo {
     /// Sala nova (turma escolhida): máquinas de verdade, nas posições delas.
     pub fn abrir(&mut self, sala: &mut Sala) {
         sala.ligar_ao_vivo();
+        self.sessao_id = None;
         self.assento_de.clear();
         self.no_lugar.clear();
         let mut maquinas = self.central.maquinas();
@@ -223,7 +227,7 @@ impl AoVivo {
         self.politica_enviada = Some(politica.clone());
         let lista: BTreeMap<String, String> =
             sala.turma.alunos.iter().map(|a| (a.matricula.clone(), a.nome.clone())).collect();
-        self.central
+        let sessao = self.central
             .iniciar_sessao(NovaSessao {
                 nome: sala.titulo.clone(),
                 turma: format!("{} · {}", sala.turma.sigla, sala.turma.disciplina),
@@ -231,8 +235,21 @@ impl AoVivo {
                 duracao_min: sala.duracao_min,
                 politica,
                 lista,
-            })
-            .map(|_| ())
+            })?;
+        self.sessao_id = Some(sessao.id);
+        Ok(())
+    }
+
+    /// Confere a cadeia de hash do registro desta avaliação e guarda o resultado na sala.
+    pub fn lacrar(&self, sala: &mut Sala) {
+        let Some(id) = &self.sessao_id else { return };
+        if let Ok(conferencia) = self.central.verificar_integridade(id) {
+            sala.lacre = Some(atalaia_core::Lacre {
+                eventos: conferencia.total,
+                hash: conferencia.hash_final,
+                integro: conferencia.integro,
+            });
+        }
     }
 
     /// Listas mudaram no meio da avaliação (sites, programas, bloqueio): manda as regras novas.

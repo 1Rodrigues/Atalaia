@@ -78,5 +78,9 @@ pub fn csv(sala: &Sala) -> String {
             e.titulo
         ));
     }
+    if let Some(lacre) = &sala.lacre {
+        let situacao = if lacre.integro { "conferido" } else { "NÃO CONFERE" };
+        s.push_str(&format!(";;;;;;Registro;{} eventos, {situacao}, último hash {}\n", lacre.eventos, lacre.hash));
+    }
     s
 }

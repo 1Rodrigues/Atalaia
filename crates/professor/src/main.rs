@@ -532,6 +532,9 @@ impl Estado {
             self.toast(2, "triangle-alert", "Erro ao encerrar nas máquinas", &erro);
         }
         let Some(sala) = &mut self.sala else { return };
+        if let Some(av) = &self.ao_vivo {
+            av.lacrar(sala);
+        }
         self.prox_registro += 1;
         let registro = historico::de_sala(sala, self.prox_registro, Local::now());
         self.historico.insert(0, registro);
@@ -1412,6 +1415,9 @@ fn main() -> Result<(), slint::PlatformError> {
     ligar!(on_historico_filtrar, |e, u, _i| { e.historico_ui(&u); });
     ligar!(on_historico_exportar, |e, _u, id| {
         if let Some(r) = e.historico.iter().find(|r| r.id == id as u32).cloned() {
+            if let (Some(av), Some(sala)) = (&e.ao_vivo, &mut e.sala) {
+                av.lacrar(sala);
+            }
             let nome = format!("{} {}", r.sigla, r.data.format("%Y-%m-%d"));
             // A avaliação desta sessão ainda tem os eventos: sai o relatório completo.
             let dados = match &e.sala {
@@ -1678,6 +1684,9 @@ fn main() -> Result<(), slint::PlatformError> {
     // ---- relatório
     ligar!(on_relatorio_agrupar, |_e, _u, _i| {});
     ligar!(on_exportar, |e, _u, formato| {
+        if let (Some(av), Some(sala)) = (&e.ao_vivo, &mut e.sala) {
+            av.lacrar(sala);
+        }
         let Some(sala) = &e.sala else { return };
         let nome = format!("{} {}", sala.turma.sigla, chrono::Local::now().format("%Y-%m-%d %Hh%M"));
         let r = if formato.as_str() == "CSV" {

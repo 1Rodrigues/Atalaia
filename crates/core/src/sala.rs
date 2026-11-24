@@ -104,6 +104,8 @@ pub struct Sala {
     pub transmissao: Option<ModoTransmissao>,
     /// Máquinas de verdade (central ligada): o simulador para e as máquinas começam desligadas.
     pub ao_vivo: bool,
+    /// Conferência do registro da central, preenchida antes de exportar.
+    pub lacre: Option<Lacre>,
     proximo_id: u64,
     rng: SmallRng,
     /// Alunos que ainda vão entrar, com o segundo em que entram.
@@ -182,6 +184,7 @@ impl Sala {
             detectar: Detectar::default(),
             transmissao: None,
             ao_vivo: false,
+            lacre: None,
             proximo_id: 1,
             rng,
             fila_entrada: Vec::new(),
