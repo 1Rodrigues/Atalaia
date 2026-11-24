@@ -221,4 +221,46 @@ mod testes {
         fs::remove_dir_all(&pasta).unwrap();
     }
 
+    fn codigo() -> pareamento::Codigo {
+        pareamento::Codigo { token: "t".into(), impressao_digital: "ab".into(), porta: 8443 }
+    }
+
+    fn lab3_pc12() -> Option<Local> {
+        Some(Local { laboratorio: "LAB3".into(), pc: 12 })
+    }
+
+    #[test]
+    fn lugar_das_opcoes() {
+        assert_eq!(Local::das_opcoes(None, None), Ok(None));
+        assert_eq!(Local::das_opcoes(Some(" LAB3 "), Some("12")), Ok(lab3_pc12()));
+        assert_eq!(Local::das_opcoes(Some("Lab de Redes"), Some("1")).unwrap().unwrap().laboratorio, "Lab de Redes");
+        for (lab, pc) in [(Some("LAB3"), None), (None, Some("12")), (Some(""), Some("1")), (Some("LAB3"), Some("0")),
+                          (Some("LAB3"), Some("1000")), (Some("LAB3"), Some("doze")), (Some("../x"), Some("1")),
+                          (Some(&*"L".repeat(33)), Some("1"))] {
+            assert!(Local::das_opcoes(lab, pc).is_err(), "deveria recusar {lab:?} {pc:?}");
+        }
+    }
+
+    #[test]
+    fn lugar_gravado_e_mantido_na_reconfiguracao() {
+        let primeira = montar_config(&Value::Null, &codigo(), None, lab3_pc12());
+        assert_eq!(primeira["local"], json!({"laboratorio": "LAB3", "pc": 12}));
+        // Reinstalação sem --laboratorio/--pc: mantém o lugar e a instalação.
+        let segunda = montar_config(&primeira, &codigo(), None, None);
+        assert_eq!(segunda["local"], primeira["local"]);
+        assert_eq!(segunda["instalacao"], primeira["instalacao"]);
+        // Com lugar novo, troca.
+        let terceira = montar_config(&segunda, &codigo(), None, Some(Local { laboratorio: "LAB1".into(), pc: 3 }));
+        assert_eq!(terceira["local"], json!({"laboratorio": "LAB1", "pc": 3}));
+        // Sem lugar nenhum: null, que vai assim no ola.
+        assert_eq!(montar_config(&Value::Null, &codigo(), None, None)["local"], Value::Null);
+    }
+
+    #[test]
+    fn lugar_estragado_no_arquivo_e_ignorado() {
+        for v in [json!(null), json!("LAB3"), json!({"laboratorio": "LAB3"}), json!({"laboratorio": "", "pc": 1}),
+                  json!({"laboratorio": "LAB3", "pc": 0}), json!({"laboratorio": "LAB3", "pc": -1})] {
+            assert_eq!(Local::de_valor(&v), None, "{v}");
+        }
+    }
 }
