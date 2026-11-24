@@ -15,6 +15,51 @@ use std::time::{Duration, Instant};
 /// "Máquina" dos eventos do próprio painel (início de sessão, pausa...).
 pub const MAQUINA_PAINEL: &str = "painel";
 
+// Limites contra agente adulterado (os mesmos do painel Python; ver docs/arquitetura.md).
+/// Eventos por segundo e rajada por máquina. O excedente não é confirmado: o agente honesto
+/// reenvia depois; o que inunda fica no teto.
+const EVENTOS_POR_SEGUNDO: f64 = 50.0;
+const RAJADA_EVENTOS: f64 = 500.0;
+/// No máximo um aviso de excesso por minuto.
+const INTERVALO_AVISO_EXCESSO: Duration = Duration::from_secs(60);
+/// Segundos entre duas identificações aceitas da mesma máquina.
+pub(crate) const INTERVALO_IDENTIFICACAO: Duration = Duration::from_secs(5);
+/// Hora de um evento aceita além do fim da sessão.
+const TOLERANCIA_FIM: f64 = 120.0;
+/// Até quando, depois do fim, aceitar a entrega atrasada (agente que ficou sem rede).
+const PRAZO_ENTREGA_POS_FIM: f64 = 30.0 * 60.0;
+/// Tamanho máximo de uma captura (JPEG).
+const LIMITE_CAPTURA: usize = 8 * 1024 * 1024;
+
+/// Balde de fichas: `taxa` por segundo, até `rajada` guardadas.
+pub(crate) struct Balde {
+    fichas: f64,
+    ultimo: Instant,
+}
+
+impl Balde {
+    fn novo() -> Balde {
+        Balde { fichas: RAJADA_EVENTOS, ultimo: Instant::now() }
+    }
+
+    fn tirar(&mut self) -> bool {
+        let agora = Instant::now();
+        self.fichas = (self.fichas + agora.duration_since(self.ultimo).as_secs_f64() * EVENTOS_POR_SEGUNDO).min(RAJADA_EVENTOS);
+        self.ultimo = agora;
+        if self.fichas >= 1.0 {
+            self.fichas -= 1.0;
+            true
+        } else {
+            false
+        }
+    }
+}
+
+/// Id de sessão gerado pela central: 32 caracteres hexadecimais.
+fn formato_sessao(id: &str) -> bool {
+    id.len() == 32 && id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
 type R<T> = Result<T, String>;
 
 pub struct Configuracao {
@@ -106,6 +151,9 @@ pub(crate) struct Maquina {
     pub alertas: u32,
     pub avisos: u32,
     pub ultimo_evento: Option<Evento>,
+    pub balde: Balde,
+    pub ultimo_aviso_excesso: Option<Instant>,
+    pub ultima_identificacao: Option<Instant>,
 }
 
 impl Maquina {
@@ -125,6 +173,9 @@ impl Maquina {
             alertas: 0,
             avisos: 0,
             ultimo_evento: None,
+            balde: Balde::novo(),
+            ultimo_aviso_excesso: None,
+            ultima_identificacao: None,
         }
     }
 
@@ -140,7 +191,8 @@ pub(crate) struct Nucleo {
     pub banco: Banco,
     pub maquinas: HashMap<String, Maquina>,
     pub sessao: Option<Sessao>,
-    pub pendentes: HashMap<String, Sender<Value>>,
+    /// Comandos à espera de resposta: id → (máquina que deve responder, quem espera).
+    pub pendentes: HashMap<String, (String, Sender<Value>)>,
     janelas: HashMap<String, Option<(f64, Option<f64>)>>,
     pub proxima_conexao: u64,
     avisar: Sender<Novidade>,
@@ -242,35 +294,78 @@ impl Nucleo {
         Some(gravado)
     }
 
-    /// (início, fim) da sessão do evento; `None` se a sessão é desconhecida.
+    /// (início, fim) da sessão do evento; `None` se a sessão é desconhecida. Só as sessões
+    /// encerradas de verdade ficam na memória: ids inventados não ocupam espaço, e os que nem
+    /// têm o formato certo nem vão ao banco.
     fn janela(&mut self, sessao_id: &str) -> Option<(f64, Option<f64>)> {
         if let Some(sessao) = self.sessao.as_ref().filter(|s| s.id == sessao_id) {
             return Some((sessao.inicio, None));
         }
-        if !self.janelas.contains_key(sessao_id) {
-            let janela = self.banco.sessao(sessao_id).ok().flatten().map(|s| (s.inicio, s.fim));
-            self.janelas.insert(sessao_id.to_string(), janela);
+        if let Some(janela) = self.janelas.get(sessao_id) {
+            return *janela;
         }
-        self.janelas[sessao_id]
+        if !formato_sessao(sessao_id) {
+            return None;
+        }
+        let sessao = self.banco.sessao(sessao_id).ok().flatten().filter(|s| s.fim.is_some())?;
+        let janela = Some((sessao.inicio, sessao.fim));
+        self.janelas.insert(sessao_id.to_string(), janela);
+        janela
     }
 
     /// Grava o lote vindo de um agente e devolve os ids a confirmar. Só vale o que aconteceu
     /// dentro da avaliação; o resto é confirmado (para sair da fila do agente) e descartado.
+    ///
+    /// Acima da taxa da máquina, o evento não é confirmado (volta depois). Depois do fim da
+    /// sessão, só vale a entrega atrasada de quem participou, dentro do prazo, e fica marcada.
     pub fn receber_eventos(&mut self, maquina_id: &str, lote: &[Value]) -> Vec<String> {
         let mut confirmados = Vec::new();
+        let mut excesso = 0;
         for evento in lote.iter().take(500) {
-            let Some(id) = evento["id"].as_str() else { continue };
-            confirmados.push(id.to_string());
-            let gravidade_valida = [INFO, AVISO, ALERTA].contains(&evento["gravidade"].as_str().unwrap_or(""));
-            let (Some(janela), Some(ts)) = (self.janela(evento["sessao_id"].as_str().unwrap_or("")), evento["ts"].as_f64())
-            else { continue };
-            let (inicio, fim) = janela;
-            if !gravidade_valida || ts < inicio - 5.0 || fim.is_some_and(|fim| ts > fim + 5.0) {
+            let Some(maquina) = self.maquinas.get_mut(maquina_id) else { break };
+            if !maquina.balde.tirar() {
+                excesso += 1;
                 continue;
             }
+            // Confirma mesmo o que descartar, para sair da fila do agente.
+            let Some(id) = evento["id"].as_str().filter(|id| (1..=64).contains(&id.len())) else { continue };
+            confirmados.push(id.to_string());
+            let valido = [INFO, AVISO, ALERTA].contains(&evento["gravidade"].as_str().unwrap_or(""))
+                && evento["tipo"].is_string()
+                && evento["descricao"].is_string()
+                && (evento["detalhes"].is_object() || evento["detalhes"].is_null());
+            let ts = evento["ts"].as_f64().filter(|t| t.is_finite());
+            let sessao_id = evento["sessao_id"].as_str().unwrap_or("");
+            let (true, Some(ts), Some((inicio, fim))) = (valido, ts, self.janela(sessao_id)) else { continue };
+            if ts < inicio - 5.0 || fim.is_some_and(|fim| ts > fim + TOLERANCIA_FIM) {
+                continue;    // só vale o que aconteceu dentro da avaliação (privacidade)
+            }
             let mut evento = evento.clone();
+            if let Some(fim) = fim {
+                // Sem isto, quem conhece o id da prova de ontem escreveria nela hoje.
+                if agora() > fim + PRAZO_ENTREGA_POS_FIM || !self.banco.participou(sessao_id, maquina_id) {
+                    continue;
+                }
+                if !evento["detalhes"].is_object() {
+                    evento["detalhes"] = json!({});
+                }
+                evento["detalhes"]["chegou_apos_fim"] = json!(true);
+            }
             evento["ts"] = json!(ts.min(agora() + 5.0));    // relógio adiantado não vai para o futuro
             self.gravar(&evento, maquina_id);
+        }
+        let avisar = excesso > 0
+            && self.maquinas.get_mut(maquina_id).is_some_and(|m| {
+                let pode = m.ultimo_aviso_excesso.is_none_or(|t| t.elapsed() >= INTERVALO_AVISO_EXCESSO);
+                if pode {
+                    m.ultimo_aviso_excesso = Some(Instant::now());
+                }
+                pode
+            });
+        if avisar {
+            self.registrar(maquina_id, "excesso_eventos", AVISO,
+                           &format!("Excesso de eventos: a máquina mandou mais de {EVENTOS_POR_SEGUNDO:.0} por segundo; \
+                                     o excedente ficou para depois"), json!({"excedente": excesso}));
         }
         confirmados
     }
@@ -365,6 +460,9 @@ impl Nucleo {
 
 pub(crate) struct Interno {
     pub nucleo: Mutex<Nucleo>,
+    /// Conexões que ainda não mandaram o `ola`, por endereço (antes do pareamento, qualquer um
+    /// da rede chega até aqui).
+    pub pendentes_ip: Mutex<HashMap<std::net::IpAddr, usize>>,
     pub token: String,
     pub parar: Arc<AtomicBool>,
     pub tls: Arc<rustls::ServerConfig>,
@@ -412,6 +510,7 @@ impl Central {
 
         let interno = Arc::new(Interno {
             nucleo: Mutex::new(nucleo),
+            pendentes_ip: Mutex::new(HashMap::new()),
             token: token.clone(),
             parar: Arc::new(AtomicBool::new(false)),
             tls: certificado.configuracao_tls()?,
@@ -592,7 +691,7 @@ impl Central {
             for (chave, valor) in extra.as_object().into_iter().flatten() {
                 pedido[chave] = valor.clone();
             }
-            nucleo.pendentes.insert(comando_id.clone(), resposta_tx);
+            nucleo.pendentes.insert(comando_id.clone(), (maquina_id.to_string(), resposta_tx));
             if !nucleo.enviar(maquina_id, pedido) {
                 nucleo.pendentes.remove(&comando_id);
                 return json!({"ok": false, "erro": "falha ao enviar o comando"});
@@ -639,19 +738,25 @@ impl Central {
         let resposta = self.comando(maquina_id, "captura", json!({"largura_max": 1600}), Duration::from_secs(15));
         let mut nucleo = self.nucleo();
         let Some(sessao_id) = nucleo.sessao.as_ref().map(|s| s.id.clone()) else { return Err("a avaliação acabou".into()) };
-        let imagem = resposta["imagem"].as_str().filter(|_| resposta["ok"] == true).and_then(|b| {
-            use base64::Engine;
-            base64::engine::general_purpose::STANDARD.decode(b).ok()
-        });
+        let imagem = resposta["imagem"]
+            .as_str()
+            .filter(|b| resposta["ok"] == true && b.len() <= LIMITE_CAPTURA * 4 / 3 + 4)
+            .and_then(|b| {
+                use base64::Engine;
+                base64::engine::general_purpose::STANDARD.decode(b).ok()
+            })
+            .filter(|i| i.starts_with(&[0xff, 0xd8, 0xff]) && i.len() <= LIMITE_CAPTURA);
         let Some(imagem) = imagem else {
-            let motivo = resposta["erro"].as_str().unwrap_or("resposta sem imagem").to_string();
+            let motivo = resposta["erro"].as_str().map(|e| e.chars().take(200).collect())
+                .unwrap_or_else(|| "resposta sem imagem JPEG válida".to_string());
             nucleo.registrar(maquina_id, "captura_tela", INFO,
                              &format!("Captura de tela pedida pelo professor falhou: {motivo}"), json!({}));
             return Err(motivo);
         };
         let pasta = self.pasta.join("capturas").join(&sessao_id);
         std::fs::create_dir_all(&pasta).map_err(|e| format!("pasta das capturas: {e}"))?;
-        let arquivo = pasta.join(format!("{maquina_id}-{}.jpg", (agora() * 1000.0) as u64));
+        // Nunca o id vindo do agente no nome do arquivo.
+        let arquivo = pasta.join(format!("{}.jpg", pareamento::aleatorio_hex(16)));
         std::fs::write(&arquivo, imagem).map_err(|e| format!("gravar a captura: {e}"))?;
         let captura = nucleo.banco.gravar_captura(&sessao_id, maquina_id, &arquivo.to_string_lossy())?;
         nucleo.registrar(maquina_id, "captura_tela", INFO, "Captura de tela feita a pedido do professor",

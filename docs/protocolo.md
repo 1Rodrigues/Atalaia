@@ -91,6 +91,9 @@ do `ola`, tamanho de mensagem, taxa de eventos e de identificações, tamanho de
 de entrega depois do fim. O agente honesto não chega perto de nenhum deles: o canal manda lotes
 de até 100 eventos e a identificação só sai quando o usuário logado muda.
 
+Os mesmos limites valem para a central em Rust (`crates/central`), testados contra um agente
+falso em `crates/central/tests/brechas.rs`.
+
 ## Sugestões para a interface (sem urgência)
 
 - Mostrar `resumo.fila` no cartão da máquina: fila grande = eventos retidos sem rede.

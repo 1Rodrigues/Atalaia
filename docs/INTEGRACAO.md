@@ -73,7 +73,7 @@ Tudo o que roda no Windows do aluno, nesta ordem.
 - [x] Painel ligado à central (`crates/professor/src/ao_vivo.rs`; `ATALAIA_SIMULADO=1` volta à demonstração): gravidades, eventos novos, máquina na planta pelo `local`, código de pareamento, ações do professor, regras reenviadas, botões conforme `recursos`, hash no relatório
 - [x] Branches `correcao/sites-permitidos` e `feature/documentacao-casos-de-uso` trazidas para esta
 - [x] Esqueleto da `agente/sessao`: API do contrato, mensagens do canal (`mensagens.rs`, usadas pelos dois lados) e modo simulado
-- [ ] Endurecer a central com os casos de `tests/test_brechas.py` que valem para ela: formato do `maquina_id`, nome do arquivo da captura, cache de sessões inventadas, resposta de outra máquina, rajada de eventos e de identificações, conexões por IP, `conexao_substituida` e `ip_mudou`, prazo de entrega depois do fim
+- [x] Endurecer a central com os casos de `tests/test_brechas.py` (`crates/central/tests/brechas.rs`, 13 casos) que valem para ela: formato do `maquina_id`, nome do arquivo da captura, cache de sessões inventadas, resposta de outra máquina, rajada de eventos e de identificações, conexões por IP, `conexao_substituida` e `ip_mudou`, prazo de entrega depois do fim
 - [ ] CSV do relatório neutraliza fórmulas vindas do aluno
 - [ ] Painel e app do aluno compilando no CI do Windows
 - [ ] App do aluno ligado à `atalaia-sessao` (desenvolvido com `ATALAIA_SESSAO_SIMULADA=1`; o mock fica para a demonstração)

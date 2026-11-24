@@ -40,8 +40,11 @@ CREATE TRIGGER IF NOT EXISTS eventos_sem_apagar BEFORE DELETE ON eventos
 BEGIN SELECT RAISE(ABORT, 'o registro de eventos nao pode ser apagado'); END;
 ";
 
-/// Colunas que o painel Python não tinha: (tabela, coluna, tipo).
-const COLUNAS_NOVAS: [(&str, &str, &str); 5] = [
+/// Colunas acrescentadas depois do primeiro esquema: (tabela, coluna, tipo). As do lacre têm o
+/// mesmo nome no painel Python.
+const COLUNAS_NOVAS: [(&str, &str, &str); 7] = [
+    ("sessoes", "hash_final", "TEXT"),
+    ("sessoes", "total_eventos", "INTEGER"),
     ("maquinas", "laboratorio", "TEXT"),
     ("maquinas", "pc", "INTEGER"),
     ("maquinas", "local_manual", "INTEGER DEFAULT 0"),
@@ -117,12 +120,23 @@ pub struct ResumoSessao {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Integridade {
+    /// A cadeia confere do primeiro ao último evento **e** passa pelo lacre do encerramento.
     pub integro: bool,
     pub total: usize,
     /// `seq` do primeiro evento que não confere.
     pub falha_em: Option<i64>,
     pub hash_final: String,
+    /// Hash gravado no encerramento (`None` com a avaliação aberta).
+    pub lacre: Option<String>,
+    /// O evento de número `total_eventos` ainda tem o hash do lacre. `false` = apagaram ou
+    /// trocaram eventos e refizeram a cadeia.
+    pub lacre_confere: Option<bool>,
+    /// Eventos que chegaram depois do encerramento (entrega atrasada de máquina sem rede).
+    pub apos_lacre: usize,
 }
+
+/// Tamanho máximo do texto de `detalhes`; acima disso fica só uma amostra.
+pub const LIMITE_DETALHES: usize = 4000;
 
 pub struct Banco {
     db: Connection,
@@ -282,12 +296,33 @@ impl Banco {
         Ok(sessao)
     }
 
+    /// Fecha a avaliação e grava o lacre (último hash e total de eventos), uma vez só.
     pub fn encerrar_sessao(&self, id: &str) -> R<f64> {
         let fim = agora();
         self.db
             .execute("UPDATE sessoes SET fim = ?2, pausada_em = NULL WHERE id = ?1 AND fim IS NULL", params![id, fim])
             .map_err(erro)?;
+        self.db
+            .execute(
+                "UPDATE sessoes SET \
+                 hash_final = COALESCE((SELECT hash FROM eventos WHERE sessao_id = ?1 ORDER BY seq DESC LIMIT 1), ?2), \
+                 total_eventos = (SELECT COUNT(*) FROM eventos WHERE sessao_id = ?1) \
+                 WHERE id = ?1 AND hash_final IS NULL",
+                params![id, cadeia::HASH_INICIAL],
+            )
+            .map_err(erro)?;
         Ok(fim)
+    }
+
+    /// A máquina esteve nesta avaliação (mandou evento ou foi identificada)?
+    pub fn participou(&self, sessao_id: &str, maquina_id: &str) -> bool {
+        self.db
+            .prepare(
+                "SELECT 1 FROM eventos WHERE sessao_id = ?1 AND maquina_id = ?2 \
+                 UNION SELECT 1 FROM participantes WHERE sessao_id = ?1 AND maquina_id = ?2 LIMIT 1",
+            )
+            .and_then(|mut c| c.exists([sessao_id, maquina_id]))
+            .unwrap_or(false)
     }
 
     pub fn atualizar_sessao(&self, sessao: &Sessao) -> R<()> {
@@ -348,7 +383,8 @@ impl Banco {
                 let (eventos, alertas, maquinas) = self
                     .db
                     .query_row(
-                        "SELECT COUNT(*), COALESCE(SUM(gravidade = 'alerta'), 0), COUNT(DISTINCT maquina_id) \
+                        "SELECT COUNT(*), COALESCE(SUM(gravidade = 'alerta'), 0), \
+                         COUNT(DISTINCT CASE WHEN maquina_id <> 'painel' THEN maquina_id END) \
                          FROM eventos WHERE sessao_id = ?1",
                         [&sessao.id],
                         |l| Ok((l.get::<_, i64>(0)? as u64, l.get::<_, i64>(1)? as u64, l.get::<_, i64>(2)? as u64)),
@@ -428,7 +464,14 @@ impl Banco {
             return Ok(None);
         }
         let sessao_id = evento["sessao_id"].as_str().unwrap_or_default().to_string();
-        let detalhes = if evento["detalhes"].is_object() { evento["detalhes"].clone() } else { json!({}) };
+        let mut detalhes = if evento["detalhes"].is_object() { evento["detalhes"].clone() } else { json!({}) };
+        let mut texto_detalhes = detalhes_como_python(&detalhes);
+        let tamanho = texto_detalhes.chars().count();
+        if tamanho > LIMITE_DETALHES {
+            // Cortar o JSON no meio estragaria a leitura: fica uma amostra marcada.
+            detalhes = json!({"truncado": true, "tamanho": tamanho, "amostra": cortar(&texto_detalhes, 500)});
+            texto_detalhes = detalhes_como_python(&detalhes);
+        }
         let mut registro = json!({
             "id": id,
             "sessao_id": sessao_id,
@@ -438,7 +481,7 @@ impl Banco {
             "tipo": cortar(evento["tipo"].as_str().unwrap_or("?"), 60),
             "gravidade": evento["gravidade"].as_str().unwrap_or("info"),
             "descricao": cortar(evento["descricao"].as_str().unwrap_or_default(), 500),
-            "detalhes": cortar(&detalhes_como_python(&detalhes), 4000),
+            "detalhes": texto_detalhes,
         });
         let anterior = self.hash_da_sessao(&sessao_id)?;
         let hash = cadeia::calcular_hash(&anterior, &registro);
@@ -518,8 +561,17 @@ impl Banco {
             .map_err(erro)
     }
 
-    /// Refaz todos os hashes da sessão e diz se o registro está intacto.
+    /// Refaz todos os hashes da sessão e diz se o registro está intacto. `Err` se a sessão não
+    /// existe.
     pub fn verificar_integridade(&self, sessao_id: &str) -> R<Integridade> {
+        let lacre: (Option<String>, Option<i64>) = self
+            .db
+            .query_row("SELECT hash_final, total_eventos FROM sessoes WHERE id = ?1", [sessao_id], |l| {
+                Ok((l.get(0)?, l.get(1)?))
+            })
+            .optional()
+            .map_err(erro)?
+            .ok_or_else(|| "avaliação não encontrada".to_string())?;
         let mut consulta = self
             .db
             .prepare(&format!("SELECT seq, {}, hash_anterior, hash FROM eventos WHERE sessao_id = ?1 ORDER BY seq",
@@ -545,8 +597,23 @@ impl Banco {
             .map_err(erro)?;
         let registros: Vec<Value> = linhas.iter().map(|(_, r)| r.clone()).collect();
         let resultado = cadeia::verificar(&registros);
+        let (lacre, lacre_confere, apos_lacre) = match lacre {
+            (Some(hash), total) => {
+                let total = total.unwrap_or(0).max(0) as usize;
+                let no_lacre = match total {
+                    0 => Some(cadeia::HASH_INICIAL.to_string()),
+                    n => registros.get(n - 1).and_then(|r| r["hash"].as_str().map(str::to_string)),
+                };
+                let confere = no_lacre.as_deref() == Some(hash.as_str());
+                (Some(hash), Some(confere), registros.len().saturating_sub(total))
+            }
+            (None, _) => (None, None, 0),
+        };
         Ok(Integridade {
-            integro: resultado.is_ok(),
+            integro: resultado.is_ok() && lacre_confere != Some(false),
+            lacre,
+            lacre_confere,
+            apos_lacre,
             total: linhas.len(),
             falha_em: resultado.err().map(|posicao| linhas[posicao].0),
             hash_final: registros

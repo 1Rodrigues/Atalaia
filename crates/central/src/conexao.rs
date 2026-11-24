@@ -5,8 +5,8 @@
 //! (sessão, comandos, `aluno`). Quando a fila some (a máquina caiu pela vigia, foi substituída
 //! por uma conexão nova ou esquecida), a thread fecha a linha e sai.
 
-use crate::central::{Interno, Maquina, Nucleo};
-use crate::{agora, pareamento, INFO, VERSAO_PROTOCOLO};
+use crate::central::{Interno, Maquina, Nucleo, INTERVALO_IDENTIFICACAO};
+use crate::{agora, pareamento, AVISO, INFO, VERSAO_PROTOCOLO};
 use serde_json::{json, Value};
 use std::io::ErrorKind;
 use std::net::{SocketAddr, TcpStream};
@@ -21,15 +21,80 @@ use tungstenite::{Message, WebSocket};
 
 type Linha = WebSocket<rustls::StreamOwned<rustls::ServerConnection, TcpStream>>;
 
-/// Até 12 MB por mensagem: cabe uma captura de tela em base64.
-const TAMANHO_MAXIMO: usize = 12 * 1024 * 1024;
+/// Até 4 MB por mensagem (uma captura em JPEG reduzido cabe com folga). Acima disso, só a
+/// conexão de quem mandou cai.
+const TAMANHO_MAXIMO: usize = 4 * 1024 * 1024;
+/// Conexões esperando o `ola`: no total e por endereço.
+const PENDENTES_TOTAL: usize = 64;
+const PENDENTES_POR_IP: usize = 8;
+/// Prazo para o `ola` (inclui o aperto de mão TLS).
+const PRAZO_OLA: Duration = Duration::from_secs(5);
+/// Tamanho máximo do `resumo` do sinal, serializado.
+const LIMITE_RESUMO: usize = 2048;
+
+/// Vaga de conexão pendente; libera ao sair (ou quando o `ola` confere).
+struct Vaga {
+    interno: Arc<Interno>,
+    ip: std::net::IpAddr,
+    ocupada: bool,
+}
+
+impl Vaga {
+    fn pedir(interno: &Arc<Interno>, ip: std::net::IpAddr) -> Option<Vaga> {
+        let mut pendentes = interno.pendentes_ip.lock().unwrap_or_else(|e| e.into_inner());
+        let total: usize = pendentes.values().sum();
+        if total >= PENDENTES_TOTAL || pendentes.get(&ip).copied().unwrap_or(0) >= PENDENTES_POR_IP {
+            return None;
+        }
+        *pendentes.entry(ip).or_default() += 1;
+        Some(Vaga { interno: interno.clone(), ip, ocupada: true })
+    }
+
+    fn liberar(&mut self) {
+        if std::mem::take(&mut self.ocupada) {
+            let mut pendentes = self.interno.pendentes_ip.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(n) = pendentes.get_mut(&self.ip) {
+                *n -= 1;
+                if *n == 0 {
+                    pendentes.remove(&self.ip);
+                }
+            }
+        }
+    }
+}
+
+impl Drop for Vaga {
+    fn drop(&mut self) {
+        self.liberar();
+    }
+}
+
+/// Id de máquina aceito: 8 a 64 letras, números, `_` ou `-` (o agente usa 32 hexadecimais).
+pub(crate) fn formato_maquina(id: &str) -> bool {
+    (8..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+/// Resumo do sinal: objeto pequeno, com `usuario` em texto curto.
+fn validar_resumo(resumo: &Value) -> Value {
+    if !resumo.is_object() || resumo.to_string().len() > LIMITE_RESUMO {
+        return json!({});
+    }
+    let mut limpo = resumo.clone();
+    if let Some(usuario) = limpo.get("usuario") {
+        let usuario: String = usuario.as_str().unwrap_or("").chars().take(60).collect();
+        limpo["usuario"] = if usuario.is_empty() { Value::Null } else { json!(usuario) };
+    }
+    limpo
+}
 
 // O erro da resposta HTTP (404) é grande, mas só aparece quando alguém erra o caminho.
 #[allow(clippy::result_large_err)]
 pub fn atender(interno: Arc<Interno>, tcp: TcpStream, origem: SocketAddr) {
+    // Antes da prova do segredo, qualquer um da rede chega aqui: limita quantos esperam.
+    let Some(mut vaga) = Vaga::pedir(&interno, origem.ip()) else { return };
     let _ = tcp.set_nonblocking(false);
     let _ = tcp.set_nodelay(true);
-    let _ = tcp.set_read_timeout(Some(Duration::from_secs(10)));
+    let _ = tcp.set_read_timeout(Some(PRAZO_OLA));
     let _ = tcp.set_write_timeout(Some(Duration::from_secs(5)));
     let Ok(tls) = rustls::ServerConnection::new(interno.tls.clone()) else { return };
     let fluxo = rustls::StreamOwned::new(tls, tcp);
@@ -48,6 +113,7 @@ pub fn atender(interno: Arc<Interno>, tcp: TcpStream, origem: SocketAddr) {
     let Ok(mut ws) = tungstenite::accept_hdr_with_config(fluxo, so_agente, Some(config)) else { return };
 
     let Some((maquina_id, conexao, saida)) = apertar_maos(&interno, &mut ws, origem) else { return };
+    vaga.liberar();
     let _ = ws.get_ref().sock.set_read_timeout(Some(Duration::from_millis(200)));
 
     loop {
@@ -115,7 +181,11 @@ fn apertar_maos(interno: &Interno, ws: &mut Linha, origem: SocketAddr)
     let desafio = pareamento::aleatorio_hex(16);
     ws.send(Message::Text(json!({"t": "desafio", "nonce": desafio, "v": VERSAO_PROTOCOLO}).to_string())).ok()?;
     let ola = ler_json(ws)?;
-    let maquina_id: String = ola["maquina_id"].as_str().unwrap_or("").chars().take(64).collect();
+    let maquina_id = ola["maquina_id"].as_str().unwrap_or("").to_string();
+    if !formato_maquina(&maquina_id) {
+        fechar(ws, CloseCode::Library(4400), "mensagem invalida");
+        return None;
+    }
     let assinatura_ok =
         pareamento::conferir(&interno.token, &format!("{desafio}|{maquina_id}"), ola["assinatura"].as_str().unwrap_or(""));
     if ola["t"] != "ola" || ola["v"].as_i64() != Some(VERSAO_PROTOCOLO) || maquina_id.is_empty()
@@ -147,6 +217,10 @@ fn apertar_maos(interno: &Interno, ws: &mut Linha, origem: SocketAddr)
         nucleo.proxima_conexao += 1;
         let maquina = nucleo.maquinas.entry(maquina_id.clone()).or_insert_with(|| Maquina::nova(salva.clone()));
         maquina.salva = salva;
+        // Mesmo id com a linha antiga de pé: pode ser o agente reiniciado, mas também alguém
+        // usando o segredo de outra máquina. Nunca em silêncio.
+        let substituida = maquina.conectada && maquina.saida.is_some();
+        let ip_anterior = maquina.ip.clone();
         maquina.ip = Some(origem.ip().to_string());
         maquina.saida = Some(entrada);     // a fila antiga cai aqui: a conexão anterior se encerra
         maquina.conexao = conexao;
@@ -156,7 +230,16 @@ fn apertar_maos(interno: &Interno, ws: &mut Linha, origem: SocketAddr)
         maquina.recursos = recursos;
         maquina.despedida = None;
         let fora = maquina.caiu_em.take().map(|caiu| agora() - caiu);
+        let ip_novo = origem.ip().to_string();
         let sessao = nucleo.sessao.clone();
+        if substituida {
+            nucleo.registrar(&maquina_id, "conexao_substituida", AVISO,
+                             &format!("Nova conexão com a identidade desta máquina derrubou a anterior (de {} para {ip_novo})",
+                                      ip_anterior.as_deref().unwrap_or("?")), json!({}));
+        } else if let Some(anterior) = ip_anterior.filter(|ip| sessao.is_some() && *ip != ip_novo) {
+            nucleo.registrar(&maquina_id, "ip_mudou", AVISO,
+                             &format!("A máquina voltou de outro endereço: {anterior} → {ip_novo}"), json!({}));
+        }
         if let Some(sessao) = &sessao {
             if !usuario.is_empty() {
                 let _ = nucleo.banco.identificar(&sessao.id, &maquina_id, None, None, Some(&usuario));
@@ -180,7 +263,7 @@ fn tratar(nucleo: &mut Nucleo, maquina_id: &str, dados: &Value) -> Option<Value>
     maquina.ultimo_sinal = Instant::now();
     match dados["t"].as_str()? {
         "sinal" => {
-            let resumo = if dados["resumo"].is_object() { dados["resumo"].clone() } else { json!({}) };
+            let resumo = validar_resumo(&dados["resumo"]);
             if resumo != maquina.resumo {
                 maquina.resumo = resumo;
                 nucleo.emitir_maquina(maquina_id);
@@ -193,13 +276,22 @@ fn tratar(nucleo: &mut Nucleo, maquina_id: &str, dados: &Value) -> Option<Value>
             Some(json!({"t": "recebido", "ids": ids}))
         }
         "resposta" => {
-            if let Some(quem_espera) = dados["id"].as_str().and_then(|id| nucleo.pendentes.remove(id)) {
-                let _ = quem_espera.send(dados.clone());
+            // Só vale a resposta da máquina a quem o comando foi mandado.
+            let id = dados["id"].as_str().unwrap_or("");
+            if nucleo.pendentes.get(id).is_some_and(|(dono, _)| dono == maquina_id) {
+                if let Some((_, quem_espera)) = nucleo.pendentes.remove(id) {
+                    let _ = quem_espera.send(dados.clone());
+                }
             }
             None
         }
         "identificacao" => {
             let sessao_id = nucleo.sessao.as_ref()?.id.clone();
+            // Em rajada, vale uma: a identificação gera evento e consulta o banco.
+            if maquina.ultima_identificacao.is_some_and(|t| t.elapsed() < INTERVALO_IDENTIFICACAO) {
+                return None;
+            }
+            maquina.ultima_identificacao = Some(Instant::now());
             let matricula: String = dados["matricula"].as_str().unwrap_or("").trim().chars().take(30).collect();
             let nome: String = dados["nome"].as_str().unwrap_or("").trim().chars().take(120).collect();
             let nome = nucleo.conferir_matricula(maquina_id, &matricula, &nome);
