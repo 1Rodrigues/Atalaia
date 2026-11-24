@@ -62,10 +62,11 @@ Tudo o que roda no Windows do aluno.
 
 ### Kellyson: central, painel do professor e app do aluno (`crates/`)
 
-- [ ] `crates/central`: porte de `atalaia/painel/central.py`, `banco.py`, `certificado.py`, `farol.py` e `comum/pareamento.py`
-  - [ ] TLS com certificado próprio, WebSocket, desafio HMAC, descoberta UDP
-  - [ ] SQLite com gatilhos que recusam `UPDATE`/`DELETE` e a cadeia de hash; "Conferir"
-  - [ ] comandos com resposta (`id`), sessões, política, `aluno` como resposta à `identificacao`
+- [x] `crates/central`: porte de `atalaia/painel/central.py`, `banco.py`, `certificado.py`, `farol.py` e `comum/pareamento.py`
+  - [x] TLS com certificado próprio, WebSocket, desafio HMAC, descoberta UDP
+  - [x] SQLite com gatilhos que recusam `UPDATE`/`DELETE` e a cadeia de hash; "Conferir" (falta o botão no painel)
+  - [x] comandos com resposta (`id`), sessões, pausa, mais tempo, política, `aluno` como resposta à `identificacao`
+  - [x] teste com o agente de verdade (`crates/central/tests/agente_real.rs`) e CI (`.github/workflows/central.yml`)
 - [ ] Painel: trocar o `Sala::passo()` simulado pela central (o modo demonstração continua por variável de ambiente)
   - [ ] gravidades: `info` → Info, `aviso` → Alerta, `alerta` → Crítico
   - [ ] eventos novos do agente aparecem com a descrição dele (IA local, VPN, relógio, agente caiu...)

@@ -1,0 +1,18 @@
+[package]
+name = "atalaia-central"
+version = "0.1.0"
+edition = "2021"
+description = "Central do Atalaia: recebe os agentes do laboratório e guarda o registro da avaliação"
+license = "MIT"
+
+[dependencies]
+base64 = "0.22"
+rcgen = "0.13"
+ring = "0.17"
+rusqlite = { version = "0.40", features = ["bundled"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde_json = "1"
+tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
+
+[dev-dependencies]
+tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }

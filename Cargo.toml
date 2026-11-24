@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/professor", "crates/aluno"]
+members = ["crates/core", "crates/central", "crates/professor", "crates/aluno"]
 # O agente tem o próprio Cargo.lock e é compilado à parte (alvo Windows).
 exclude = ["agente"]
 

@@ -1,0 +1,241 @@
+//! Uma conexão com um agente, do aperto de mão ao adeus. Roda numa thread própria.
+//!
+//! Desafio HMAC → `ola` → `bemvindo`; depois o agente manda `sinal`, `eventos`, `resposta`,
+//! `identificacao` e `despedida`, e a central manda o que estiver na fila de saída da máquina
+//! (sessão, comandos, `aluno`). Quando a fila some (a máquina caiu pela vigia, foi substituída
+//! por uma conexão nova ou esquecida), a thread fecha a linha e sai.
+
+use crate::central::{Interno, Maquina, Nucleo};
+use crate::{agora, pareamento, INFO, VERSAO_PROTOCOLO};
+use serde_json::{json, Value};
+use std::io::ErrorKind;
+use std::net::{SocketAddr, TcpStream};
+use std::sync::atomic::Ordering;
+use std::sync::mpsc::{self, TryRecvError};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tungstenite::handshake::server::{ErrorResponse, Request, Response};
+use tungstenite::protocol::frame::coding::CloseCode;
+use tungstenite::protocol::{CloseFrame, WebSocketConfig};
+use tungstenite::{Message, WebSocket};
+
+type Linha = WebSocket<rustls::StreamOwned<rustls::ServerConnection, TcpStream>>;
+
+/// Até 12 MB por mensagem: cabe uma captura de tela em base64.
+const TAMANHO_MAXIMO: usize = 12 * 1024 * 1024;
+
+// O erro da resposta HTTP (404) é grande, mas só aparece quando alguém erra o caminho.
+#[allow(clippy::result_large_err)]
+pub fn atender(interno: Arc<Interno>, tcp: TcpStream, origem: SocketAddr) {
+    let _ = tcp.set_nonblocking(false);
+    let _ = tcp.set_nodelay(true);
+    let _ = tcp.set_read_timeout(Some(Duration::from_secs(10)));
+    let _ = tcp.set_write_timeout(Some(Duration::from_secs(5)));
+    let Ok(tls) = rustls::ServerConnection::new(interno.tls.clone()) else { return };
+    let fluxo = rustls::StreamOwned::new(tls, tcp);
+    let so_agente = |pedido: &Request, resposta: Response| -> Result<Response, ErrorResponse> {
+        if pedido.uri().path() == "/agente" {
+            Ok(resposta)
+        } else {
+            Err(tungstenite::http::Response::builder().status(404).body(None).expect("resposta 404"))
+        }
+    };
+    let config = WebSocketConfig {
+        max_message_size: Some(TAMANHO_MAXIMO),
+        max_frame_size: Some(TAMANHO_MAXIMO),
+        ..WebSocketConfig::default()
+    };
+    let Ok(mut ws) = tungstenite::accept_hdr_with_config(fluxo, so_agente, Some(config)) else { return };
+
+    let Some((maquina_id, conexao, saida)) = apertar_maos(&interno, &mut ws, origem) else { return };
+    let _ = ws.get_ref().sock.set_read_timeout(Some(Duration::from_millis(200)));
+
+    loop {
+        if interno.parar.load(Ordering::Acquire) {
+            fechar(&mut ws, CloseCode::Away, "painel encerrado");
+            return;
+        }
+        // Fila de saída: o que a central quer dizer ao agente.
+        let mut caiu = false;
+        loop {
+            match saida.try_recv() {
+                Ok(mensagem) => {
+                    if ws.send(Message::Text(mensagem.to_string())).is_err() {
+                        caiu = true;
+                        break;
+                    }
+                }
+                Err(TryRecvError::Empty) => break,
+                // A central largou esta linha (vigia, conexão nova ou máquina esquecida).
+                Err(TryRecvError::Disconnected) => {
+                    fechar(&mut ws, CloseCode::Library(4409), "substituida");
+                    return;
+                }
+            }
+        }
+        if caiu {
+            break;
+        }
+        match ws.read() {
+            Ok(Message::Text(texto)) => {
+                let Ok(dados) = serde_json::from_str::<Value>(&texto) else { continue };
+                let resposta = tratar(&mut interno.nucleo(), &maquina_id, &dados);
+                if let Some(resposta) = resposta {
+                    if ws.send(Message::Text(resposta.to_string())).is_err() {
+                        break;
+                    }
+                }
+            }
+            Ok(Message::Close(_)) => break,
+            // Ping do agente (a resposta sai sozinha) ou outro quadro: também é sinal de vida.
+            Ok(_) => tocar(&interno, &maquina_id),
+            Err(tungstenite::Error::Io(e)) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
+                let _ = ws.flush();
+            }
+            Err(_) => break,
+        }
+    }
+
+    // A linha caiu. Só marca a queda se esta ainda é a conexão atual da máquina.
+    let mut nucleo = interno.nucleo();
+    let atual = nucleo.maquinas.get(&maquina_id).is_some_and(|m| m.conexao == conexao);
+    if atual {
+        let descricao = match nucleo.maquinas.get(&maquina_id).and_then(|m| m.despedida.clone()) {
+            Some(motivo) => format!("Agente avisou antes de sair: {motivo}"),
+            None => "Conexão caiu de repente (agente encerrado, máquina desligada ou rede cortada)".to_string(),
+        };
+        nucleo.marcar_desconectada(&maquina_id, &descricao);
+    }
+}
+
+/// Desafio, conferência da assinatura, cadastro e boas-vindas.
+/// Devolve o id da máquina, o número desta conexão e a fila de saída.
+fn apertar_maos(interno: &Interno, ws: &mut Linha, origem: SocketAddr)
+                -> Option<(String, u64, mpsc::Receiver<Value>)> {
+    let desafio = pareamento::aleatorio_hex(16);
+    ws.send(Message::Text(json!({"t": "desafio", "nonce": desafio, "v": VERSAO_PROTOCOLO}).to_string())).ok()?;
+    let ola = ler_json(ws)?;
+    let maquina_id: String = ola["maquina_id"].as_str().unwrap_or("").chars().take(64).collect();
+    let assinatura_ok =
+        pareamento::conferir(&interno.token, &format!("{desafio}|{maquina_id}"), ola["assinatura"].as_str().unwrap_or(""));
+    if ola["t"] != "ola" || ola["v"].as_i64() != Some(VERSAO_PROTOCOLO) || maquina_id.is_empty()
+        || maquina_id == crate::central::MAQUINA_PAINEL || !assinatura_ok
+    {
+        fechar(ws, CloseCode::Library(4401), "pareamento invalido");
+        return None;
+    }
+
+    let texto = |campo: &str, limite: usize| -> String { ola[campo].as_str().unwrap_or("").chars().take(limite).collect() };
+    let (hostname, so, versao) = (texto("hostname", 80), texto("so", 80), texto("versao", 20));
+    let hostname = if hostname.is_empty() { "?".to_string() } else { hostname };
+    let usuario = texto("usuario", 80);
+    let local = ola["local"]["laboratorio"].as_str().zip(ola["local"]["pc"].as_u64()).and_then(|(lab, pc)| {
+        let lab: String = lab.trim().chars().take(32).collect();
+        (!lab.is_empty() && (1..=9999).contains(&pc)).then_some((lab, pc as u32))
+    });
+    let recursos: Vec<String> = ola["recursos"]
+        .as_array()
+        .map(|lista| lista.iter().filter_map(|r| r.as_str()).map(|r| r.chars().take(40).collect()).take(40).collect())
+        .unwrap_or_default();
+
+    let (entrada, saida) = mpsc::channel();
+    let (conexao, sessao) = {
+        let mut nucleo = interno.nucleo();
+        nucleo.banco.registrar_maquina(&maquina_id, &hostname, &so, &versao, local.as_ref()).ok()?;
+        let salva = nucleo.banco.maquinas().ok()?.into_iter().find(|m| m.id == maquina_id)?;
+        let conexao = nucleo.proxima_conexao;
+        nucleo.proxima_conexao += 1;
+        let maquina = nucleo.maquinas.entry(maquina_id.clone()).or_insert_with(|| Maquina::nova(salva.clone()));
+        maquina.salva = salva;
+        maquina.ip = Some(origem.ip().to_string());
+        maquina.saida = Some(entrada);     // a fila antiga cai aqui: a conexão anterior se encerra
+        maquina.conexao = conexao;
+        maquina.conectada = true;
+        maquina.ultimo_sinal = Instant::now();
+        maquina.resumo = json!({"usuario": usuario});
+        maquina.recursos = recursos;
+        maquina.despedida = None;
+        let fora = maquina.caiu_em.take().map(|caiu| agora() - caiu);
+        let sessao = nucleo.sessao.clone();
+        if let Some(sessao) = &sessao {
+            if !usuario.is_empty() {
+                let _ = nucleo.banco.identificar(&sessao.id, &maquina_id, None, None, Some(&usuario));
+            }
+            if let Some(fora) = fora {
+                nucleo.registrar(&maquina_id, "reconectou", INFO,
+                                 &format!("Voltou a responder após {fora:.0} s fora do ar"), json!({"segundos": fora}));
+            }
+        }
+        nucleo.emitir_maquina(&maquina_id);
+        (conexao, sessao)
+    };
+    let bemvindo = json!({"t": "bemvindo", "hora": agora(), "sessao": sessao.map(|s| s.para_agente())});
+    ws.send(Message::Text(bemvindo.to_string())).ok()?;
+    Some((maquina_id, conexao, saida))
+}
+
+/// Trata uma mensagem do agente; devolve o que responder na hora, se houver.
+fn tratar(nucleo: &mut Nucleo, maquina_id: &str, dados: &Value) -> Option<Value> {
+    let maquina = nucleo.maquinas.get_mut(maquina_id)?;
+    maquina.ultimo_sinal = Instant::now();
+    match dados["t"].as_str()? {
+        "sinal" => {
+            let resumo = if dados["resumo"].is_object() { dados["resumo"].clone() } else { json!({}) };
+            if resumo != maquina.resumo {
+                maquina.resumo = resumo;
+                nucleo.emitir_maquina(maquina_id);
+            }
+            None
+        }
+        "eventos" => {
+            let lote = dados["lote"].as_array().cloned().unwrap_or_default();
+            let ids = nucleo.receber_eventos(maquina_id, &lote);
+            Some(json!({"t": "recebido", "ids": ids}))
+        }
+        "resposta" => {
+            if let Some(quem_espera) = dados["id"].as_str().and_then(|id| nucleo.pendentes.remove(id)) {
+                let _ = quem_espera.send(dados.clone());
+            }
+            None
+        }
+        "identificacao" => {
+            let sessao_id = nucleo.sessao.as_ref()?.id.clone();
+            let matricula: String = dados["matricula"].as_str().unwrap_or("").trim().chars().take(30).collect();
+            let nome: String = dados["nome"].as_str().unwrap_or("").trim().chars().take(120).collect();
+            let nome = nucleo.conferir_matricula(maquina_id, &matricula, &nome);
+            let _ = nucleo.banco.identificar(&sessao_id, maquina_id, Some(&matricula), Some(&nome), None);
+            let mostrar = |t: &str| if t.is_empty() { "—".to_string() } else { t.to_string() };
+            nucleo.registrar(maquina_id, "identificacao", INFO,
+                             &format!("Estudante identificou-se: {} (matrícula {})", mostrar(&nome), mostrar(&matricula)),
+                             json!({}));
+            nucleo.emitir_maquina(maquina_id);
+            Some(json!({"t": "aluno", "matricula": matricula, "nome": nome}))
+        }
+        "despedida" => {
+            maquina.despedida = Some(dados["motivo"].as_str().unwrap_or("").chars().take(200).collect());
+            None
+        }
+        _ => None,
+    }
+}
+
+fn tocar(interno: &Interno, maquina_id: &str) {
+    if let Some(maquina) = interno.nucleo().maquinas.get_mut(maquina_id) {
+        maquina.ultimo_sinal = Instant::now();
+    }
+}
+
+fn ler_json(ws: &mut Linha) -> Option<Value> {
+    loop {
+        match ws.read().ok()? {
+            Message::Text(texto) => return serde_json::from_str(&texto).ok(),
+            Message::Close(_) => return None,
+            _ => continue,
+        }
+    }
+}
+
+fn fechar(ws: &mut Linha, codigo: CloseCode, motivo: &str) {
+    let _ = ws.close(Some(CloseFrame { code: codigo, reason: motivo.to_string().into() }));
+    let _ = ws.flush();
+}

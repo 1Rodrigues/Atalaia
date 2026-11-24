@@ -69,6 +69,7 @@ Workspace Cargo com três crates e uma pasta de interface compartilhada:
 Atalaia/
 ├── crates/
 │   ├── core/        atalaia-core: modelos, SUAP simulado, estado da sala e simulador (sem UI)
+│   ├── central/     atalaia-central: recebe os agentes (TLS, WebSocket), sessões e registro com cadeia de hash
 │   ├── professor/   binário `atalaia` (painel do professor)
 │   └── aluno/       binário `atalaia-aluno` (app do aluno)
 ├── agente/          agente do estudante em Rust, para Windows 10/11 (serviços núcleo e vigia)
