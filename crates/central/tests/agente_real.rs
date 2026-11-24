@@ -63,7 +63,7 @@ fn avaliacao_completa_com_o_agente_de_verdade() {
     };
     let mut configurar = Command::new(&executavel);
     configurar.args(["configurar", "--codigo", &central.codigo_pareamento(), "--painel",
-                     &format!("127.0.0.1:{}", central.porta())]);
+                     &format!("127.0.0.1:{}", central.porta()), "--laboratorio", "LAB3", "--pc", "12"]);
     ambiente(&mut configurar);
     assert!(configurar.status().unwrap().success(), "configurar o agente");
     let mut nucleo = Command::new(&executavel);
@@ -74,6 +74,7 @@ fn avaliacao_completa_com_o_agente_de_verdade() {
     assert!(esperar(15, || central.maquinas().iter().any(|m| m.conectada)), "agente não conectou");
     let maquina = central.maquinas().remove(0);
     assert_eq!(maquina.situacao, Situacao::Normal);
+    assert_eq!(maquina.local, Some(("LAB3".to_string(), 12)), "lugar da instalação");
     assert!(maquina.versao.starts_with("0."), "versão {}", maquina.versao);
 
     // Avaliação com um "assistente de IA" na lista.
