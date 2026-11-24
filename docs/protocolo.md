@@ -144,6 +144,30 @@ estudante e confere o executável, como hoje. A conversa é JSON por linha no me
 | aluno → núcleo | `ciente`, `chamar`, `cancelar_chamado`, `terminei` | — |
 | aluno → núcleo | `nao_sou_eu` | — (vira evento `aviso` para o professor conferir) |
 
-Captura, lista de abas, fechar aba e janela em foco precisam rodar na sessão do aluno. Esse
-código Windows fica numa biblioteca do agente (`agente/sessao`, a criar) e o app do aluno só a
-chama; assim o que é Windows fica com quem cuida do agente, e o app cuida só da tela.
+Captura, lista de abas, fechar aba, janela em foco e a comparação de títulos (o que o auxiliar
+Win32 faz hoje) precisam rodar na sessão do aluno. Esse código fica na biblioteca
+`agente/sessao` (crate `atalaia-sessao`), que também cuida do canal nomeado. O app do aluno só
+mostra a tela e usa esta API:
+
+```rust
+pub fn conectar() -> Result<Sessao, String>;   // abre o canal e liga as tarefas de fundo
+impl Sessao {
+    pub fn proxima(&self) -> Option<ParaTela>; // sem bloquear; o app chama a cada quadro/tique
+    pub fn enviar(&self, acao: DoAluno);
+}
+pub enum ParaTela {
+    Sessao { estado: String, disciplina: String, turma: String, professor: String, inicio: f64, limite: Option<f64> },
+    Aluno { matricula: String, nome: String },
+    Mensagem { texto: String, de: String },
+    BloquearTela { bloquear: bool, texto: String },   // também usado na pausa
+    ChamadoAtendido,
+    SiteBloqueado { dominio: String },
+    Encerrar,                                         // o núcleo mandou o app fechar
+}
+pub enum DoAluno { Ciente, Chamar, CancelarChamado, Terminei, NaoSouEu }
+```
+
+Os comandos `captura`, `abas`, `fechar_aba` e o envio da janela em foco ficam por conta da
+biblioteca, em segundo plano: o app não precisa saber deles. Fora do Windows, `conectar()` aceita
+a variável `ATALAIA_SESSAO_SIMULADA=1` e devolve uma sessão que solta uma sequência de exemplo, para
+a tela ser desenvolvida no Linux.
