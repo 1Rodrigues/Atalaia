@@ -1,8 +1,8 @@
 [workspace]
 resolver = "2"
 members = ["crates/core", "crates/central", "crates/professor", "crates/aluno"]
-# O agente tem o próprio Cargo.lock e é compilado à parte (alvo Windows).
-exclude = ["agente"]
+# O agente e os experimentos de bench/ (banca, linguagens) têm o próprio Cargo.lock e são compilados à parte.
+exclude = ["agente", "bench"]
 
 [workspace.dependencies]
 slint = { version = "1.19.0", features = ["unstable-winit-030"] }
