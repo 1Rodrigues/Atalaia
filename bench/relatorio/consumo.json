@@ -1,0 +1,84 @@
+{
+ "rows": [
+  {
+   "agente": "python",
+   "nome_agente": "Python v1",
+   "situacao": "parado (agente + vigia)",
+   "cpu_pct": 1.63,
+   "ram_mb": 42.3,
+   "despertares_por_s": 76.9,
+   "vazao_mb_s": null
+  },
+  {
+   "agente": "python",
+   "nome_agente": "Python v1",
+   "situacao": "baixando 3 GB pela rede (leitor de rede vendo cada pacote)",
+   "cpu_pct": 96.69,
+   "ram_mb": 42.9,
+   "despertares_por_s": 1151.5,
+   "vazao_mb_s": 1930
+  },
+  {
+   "agente": "python2",
+   "nome_agente": "Python v2 (eficiente)",
+   "situacao": "parado (agente + vigia)",
+   "cpu_pct": 1.67,
+   "ram_mb": 59.7,
+   "despertares_por_s": 96.1,
+   "vazao_mb_s": null
+  },
+  {
+   "agente": "python2",
+   "nome_agente": "Python v2 (eficiente)",
+   "situacao": "baixando 3 GB pela rede (leitor de rede vendo cada pacote)",
+   "cpu_pct": 2.53,
+   "ram_mb": 59.7,
+   "despertares_por_s": 76.7,
+   "vazao_mb_s": 2591
+  },
+  {
+   "agente": "rust",
+   "nome_agente": "Rust v1",
+   "situacao": "parado (agente + vigia)",
+   "cpu_pct": 1.0,
+   "ram_mb": 5.7,
+   "despertares_por_s": null,
+   "vazao_mb_s": null
+  },
+  {
+   "agente": "rust",
+   "nome_agente": "Rust v1",
+   "situacao": "baixando 3 GB pela rede (leitor de rede vendo cada pacote)",
+   "cpu_pct": 64.46,
+   "ram_mb": 5.7,
+   "despertares_por_s": null,
+   "vazao_mb_s": 2001
+  },
+  {
+   "agente": "rust2",
+   "nome_agente": "Rust v2 (eficiente)",
+   "situacao": "parado (agente + vigia)",
+   "cpu_pct": 0.27,
+   "ram_mb": 6.0,
+   "despertares_por_s": 16.5,
+   "vazao_mb_s": null
+  },
+  {
+   "agente": "rust2",
+   "nome_agente": "Rust v2 (eficiente)",
+   "situacao": "baixando 3 GB pela rede (leitor de rede vendo cada pacote)",
+   "cpu_pct": 1.31,
+   "ram_mb": 6.0,
+   "despertares_por_s": 46.6,
+   "vazao_mb_s": 2016
+  }
+ ],
+ "meta": [
+  {
+   "label": "resumo.py",
+   "value": "#!/usr/bin/env python3\n\"\"\"Junta resultados de burlas, ataques, consumo, agente dormindo e longa duração num só lugar.\n\nSaídas: bench/burlas/RESULTADOS.md e bench/relatorio/{burlas,ataques,consumo,dormente}.json (para o relatório).\n\"\"\"\n\nfrom __future__ import annotations\n\nimport json\nimport statistics\nfrom pathlib import Path\n\nAQUI = Path(__file__).resolve().parent\nREL = AQUI.parent / \"relatorio\"\nNOME = {\"rust\": \"Rust v1\", \"python\": \"Python v1\", \"rust2\": \"Rust v2 (eficiente)\", \"python2\": \"Python v2 (eficiente)\"}\nCENARIO = {\n    \"processo\": \"Programa de IA local aberto (ollama)\",\n    \"navegador\": \"Site de IA no Chrome (10 sites)\",\n    \"navegador_controle\": \"Sites normais no Chrome (controle: não pode alertar)\",\n    \"terminal\": \"API de IA pelo terminal (curl)\",\n    \"extensao\": \"Extensão de IA instalada no VS Code\",\n    \"extensao_controle\": \"Extensão comum (controle: não pode alertar)\",\n    \"usb\": \"Pendrive montado (simulado)\",\n    \"vpn\": \"VPN ligada (simulado)\",\n    \"celular\": \"Internet do celular pelo USB (simulado)\",\n    \"cabo\": \"Cabo de rede puxado\",\n    \"matar_agente\": \"Fechar o agente (kill -9)\",\n    \"matar_vigia\": \"Fechar o vigia (kill -9)\",\n    \"matar_os_dois\": \"Fechar agente e vigia juntos\",\n}\nTRIAGEM = {\"navegador\", \"extensao\", \"matar_agente\", \"matar_os_dois\", \"cabo\"}\n\n\ndef carregar(padrao):\n    out = {}\n    for arq in sorted(AQUI.glob(padrao)):\n        d = json.loads(arq.read_text())\n        out[d.get(\"agente\", arq.stem.split(\"-\")[-1])] = d\n    return out\n\n\ndef mediana(v):\n    v = [x for x in v if x is not None]\n    return round(statistics.median(v)) if v else None\n\n\ndef principal():\n    REL.mkdir(exist_ok=True)\n    baterias = carregar(\"resultados-*.json\")\n    ataques = carregar(\"ataques-*.json\")\n    linhas_b, linhas_a, linhas_c = [], [], []\n    for ag, d in baterias.items():\n        for cen, itens in d[\"cenarios\"].items():\n            if cen == \"consumo\":\n                for c in itens:\n                    linhas_c.append({\"agente\": ag, \"nome_agente\": NOME.get(ag, ag), \"situacao\": c[\"situacao\"],\n                                     \"cpu_pct\": c[\"cpu_pct\"], \"ram_mb\": c[\"ram_mb\"], \"despertares_por_s\": c.get(\"despertares_por_s\"),\n                                     \"vazao_mb_s\": c.get(\"vazao_mb_s\")})\n                continue\n            if cen.endswith(\"_controle\"):\n                falsos = sum(1 for x in itens if x.get(\"alerta_falso\"))\n                linhas_b.append({\"agente\": ag, \"nome_agente\": NOME.get(ag, ag), \"cenario\": cen, \"burla\": CENARIO.get(cen, cen),\n                                 \"controle\": True, \"pegos\": len(itens) - falsos, \"total\": len(itens), \"falsos\": falsos,\n                                 \"mediana_ms\": None, \"pior_ms\": None, \"triagem\": False})\n                continue\n            if cen == \"terminal_lacuna\":\n                continue\n            validos = [x for x in itens if not (x.get(\"detalhe\") == \"a instalação falhou\")]\n            pegos = sum(1 for x in validos if x.get(\"pegou\"))\n            tempos = [x.get(\"ms\") for x in validos if x.get(\"pegou\")]\n            linhas_b.append({\"agente\": ag, \"nome_agente\": NOME.get(ag, ag), \"cenario\": cen, \"burla\": CENARIO.get(cen, cen),\n                             \"controle\": False, \"pegos\": pegos, \"total\": len(validos), \"falsos\": 0,\n                             \"mediana_ms\": mediana(tempos), \"pior_ms\": max([t for t in tempos if t is not None], default=None),\n                             \"triagem\": cen in TRIAGEM})\n    for ag, d in ataques.items():\n        for x in d[\"resultados\"].get(\"ataque\", []):\n            if \"erro\" in x:\n                continue\n            linhas_a.append({\"agente\": ag, \"nome_agente\": NOME.get(ag, ag), \"id\": x[\"id\"], \"ataque\": x[\"ataque\"],\n                             \"como\": x.get(\"como\"), \"pegou\": x.get(\"pegou\"), \"ms\": x.get(\"ms\"), \"sinal\": x.get(\"sinal\")})\n        for x in d[\"resultados\"].get(\"print\", []):\n            linhas_a.append({\"agente\": ag, \"nome_agente\": NOME.get(ag, ag), \"id\": \"print:\" + x[\"modo\"],\n                             \"ataque\": \"Print da tela como \" + x[\"modo\"], \"como\": \"grim\", \"pegou\": x.get(\"deu_certo\"),\n                             \"ms\": x.get(\"ms\"), \"sinal\": x.get(\"erro\")})\n    dormente = []\n    arq = AQUI.parent / \"dormente\" / \"resultados.json\"\n    if arq.exists():\n        d = json.loads(arq.read_text())\n        rot = {\"rust:udp:0\": \"Rust, ouvindo aviso UDP\", \"rust:tcp:0\": \"Rust, conectado sem sinal de vida\",\n               \"rust:tcp:30\": \"Rust, sinal de vida a cada 30 s\", \"rust:tcp:2\": \"Rust, sinal de vida a cada 2 s\",\n               \"py:udp:0\": \"Python, ouvindo aviso UDP\", \"py:tcp:30\": \"Python, sinal de vida a cada 30 s\",\n               \"py:tcp:2\": \"Python, sinal de vida a cada 2 s\", \"py:tcp:2:pesado\": \"Python com as bibliotecas do protótipo\"}\n        for k, v in d[\"parado\"].items():\n            acordar = d[\"despertar\"].get(k, {})\n            dormente.append({\"variante\": k, \"nome\": rot.get(k, k), \"linguagem\": \"Rust\" if k.startswith(\"rust\") else \"Python\",\n                             \"cpu_pct\": v[\"cpu_pct\"], \"despertares_por_s\": v[\"despertares_por_s\"], \"ram_mb\": v[\"rss_mb\"],\n                             \"pss_mb\": v[\"pss_mb\"], \"acordar_30_max_ms\": acordar.get(\"max_ms\"),\n                             \"ram_30_mb\": acordar.get(\"rss_total_mb\")})\n    longo = json.loads((AQUI / \"longo.json\").read_text()) if (AQUI / \"longo.json\").exists() else []\n    for nome, linhas in ((\"burlas\", linhas_b), (\"ataques\", linhas_a), (\"consumo\", linhas_c), (\"dormente\", dormente),\n                         (\"longo\", [{k: v for k, v in x.items() if k != \"amostras\"} for x in longo])):\n        (REL / f\"{nome}.json\").write_text(json.dumps({\"rows\": linhas, \"meta\": [\n            {\"label\": \"resumo.py\", \"value\": Path(__file__).read_text(), \"type\": \"code\", \"lang\": \"python\"}]},\n            ensure_ascii=False, indent=1))\n    md = [\"# Burlas e ataques contra o agente\", \"\"]\n    md += [\"## Burlas da triagem e outras\", \"\", \"| Burla | \" + \" | \".join(NOME.get(a, a) for a in baterias) + \" |\",\n           \"|---|\" + \"---|\" * len(baterias)]\n    for cen in CENARIO:\n        cel = []\n        for ag in baterias:\n            l = next((x for x in linhas_b if x[\"agente\"] == ag and x[\"cenario\"] == cen), None)\n            if not l:\n                cel.append(\"—\")\n            elif l[\"controle\"]:\n                cel.append(f\"{l['falsos']} alerta(s) falso(s) em {l['total']}\")\n            else:\n                cel.append(f\"{l['pegos']}/{l['total']}\" + (f\" · {l['mediana_ms']} ms\" if l[\"mediana_ms\"] is not None else \"\"))\n        md.append(f\"| {CENARIO[cen]} | \" + \" | \".join(cel) + \" |\")\n    md += [\"\", \"## Ataques\", \"\", \"| Ataque | \" + \" | \".join(NOME.get(a, a) for a in ataques) + \" |\", \"|---|\" + \"---|\" * len(ataques)]\n    ids = []\n    for l in linhas_a:\n        if (l[\"id\"], l[\"ataque\"]) not in ids:\n            ids.append((l[\"id\"], l[\"ataque\"]))\n    for id_, at in ids:\n        cel = []\n        for ag in ataques:\n            l = next((x for x in linhas_a if x[\"agente\"] == ag and x[\"id\"] == id_ and x[\"ataque\"] == at), None)\n            cel.append(\"—\" if not l else (\"pego\" if l[\"pegou\"] else \"passou\") + (f\" · {l['ms']} ms\" if l and l[\"pegou\"] and l[\"ms\"] else \"\"))\n        md.append(f\"| {at} | \" + \" | \".join(cel) + \" |\")\n    md += [\"\", \"## Consumo do agente ativo (agente + vigia)\", \"\", \"| Agente | Situação | CPU | RAM | Despertares/s |\", \"|---|---|---|---|---|\"]\n    for c in linhas_c:\n        md.append(f\"| {c['nome_agente']} | {c['situacao']} | {c['cpu_pct']} % | {c['ram_mb']} MB | {c.get('despertares_por_s') or '—'} |\")\n    (AQUI / \"RESULTADOS.md\").write_text(\"\\n\".join(md) + \"\\n\")\n    print(\"\\n\".join(md))\n\n\nif __name__ == \"__main__\":\n    principal()\n",
+   "type": "code",
+   "lang": "python"
+  }
+ ]
+}

@@ -1,0 +1,159 @@
+# Arquitetura do Atalaia
+
+> **Agente para Windows.** O agente definitivo está em `agente/` (Rust) e é descrito na seção
+> [Agente nativo para Windows](#agente-nativo-para-windows), no fim deste documento. As seções
+> anteriores descrevem o protótipo em Python, que segue valendo para o **painel** e o protocolo.
+
+Este documento explica as decisões de projeto, o protocolo entre agente e painel e o modelo de
+ameaças. Para uma visão rápida, veja a seção "Arquitetura" do [README](../README.md).
+
+## Decisões e seus motivos
+
+| Decisão | Motivo |
+|---|---|
+| Python nos dois módulos, um executável por módulo | Mesmo código em Windows e Linux; instalação sem dependências nos laboratórios |
+| O agente abre a conexão, o painel só escuta | As máquinas dos estudantes não precisam de porta aberta nem de regra de firewall |
+| WebSocket sobre TLS, certificado conferido por impressão digital | Canal cifrado sem depender de autoridade certificadora nem de internet |
+| SQLite no painel | Um arquivo, sem servidor; suporta com folga uma sala de 40 máquinas |
+| Dois processos no agente (núcleo e vigia) + gerenciador de serviços | Três camadas contra interrupção: parceiro, serviço do sistema e ausência de sinal no painel |
+| Auxiliar separado, na sessão do usuário | Serviços do sistema não enxergam a tela nem abrem janelas (sessão 0 no Windows) |
+| Leitura de pacotes em vez de proxy ou troca de DNS | Não altera nenhuma configuração do sistema (item 11.1 d) |
+| Listas por categoria, editáveis no painel | Serviços de IA mudam rápido; o professor ajusta sem reinstalar nada |
+| Interface em HTML servida só em 127.0.0.1 | Sem instalar nada além do painel; inacessível a partir das máquinas dos estudantes |
+
+## Protocolo agente ↔ painel
+
+Mensagens JSON em um WebSocket (`wss://painel:8443/agente`). Versão do protocolo: 1.
+
+```
+agente                                   painel
+  │ ── conexão TLS (confere a impressão digital do certificado) ──►
+  │ ◄── {"t":"desafio","nonce":N,"v":1}
+  │ ──► {"t":"ola","maquina_id","hostname","so","versao","usuario",
+  │      "assinatura": HMAC-SHA256(segredo, N|maquina_id)}
+  │ ◄── {"t":"bemvindo","hora":<relógio do painel>,"sessao":{...}|null}
+  │
+  │ ──► {"t":"sinal","resumo":{...}}                  a cada 2 s
+  │ ──► {"t":"eventos","lote":[evento,...]}
+  │ ◄── {"t":"recebido","ids":[...]}                  só então saem da fila do agente
+  │ ◄── {"t":"sessao","estado":"iniciada"|"encerrada","sessao":{id,nome,inicio,limite,politica}}
+  │ ◄── {"t":"comando","id","acao":"captura"|"processos"}
+  │ ──► {"t":"resposta","id","ok",...}
+  │ ──► {"t":"identificacao","matricula","nome"}
+  │ ──► {"t":"despedida","motivo"}                    quando o agente consegue avisar que vai sair
+```
+
+Um **evento**: `{id, sessao_id, ts, tipo, gravidade, descricao, detalhes}`.
+`gravidade` é `info`, `aviso` ou `alerta`. `ts` é a hora em que aconteceu, já acertada pelo relógio
+do painel (o agente mede a diferença no `bemvindo`), para que todas as máquinas fiquem na mesma régua.
+
+Regras do painel ao receber eventos:
+
+- `id` repetido é ignorado (reentrega após queda não duplica);
+- só é gravado o que aconteceu **dentro** da janela da sessão — o que chegar com hora anterior ao
+  início ou posterior ao fim é descartado (e confirmado, para sair da fila);
+- o painel grava também a hora de chegada (`ts_recebido`), o que deixa visível quanto tempo uma
+  ocorrência ficou retida numa máquina sem rede.
+
+**Descoberta**: o agente envia por broadcast UDP (porta 48555) `{"q":"onde","nonce":N}`; o painel
+responde só a ele com a porta e `HMAC(segredo, N|porta)`. Uma resposta sem assinatura válida é
+ignorada, e mesmo uma resposta forjada não passaria da conferência do certificado TLS.
+
+## Situação das máquinas
+
+```
+                 sinal a cada 2 s
+   ┌────────┐ ◄────────────────────── ┌──────────────┐
+   │ normal │                         │ desconectada │  (7 s sem sinal, ou conexão caiu)
+   └───┬────┘ ──────────────────────► └──────────────┘
+       │ evento "alerta"      ▲
+       ▼                      │ professor marca como visto
+   ┌────────┐ ────────────────┘
+   │ alerta │
+   └────────┘
+```
+
+Durante uma avaliação, toda passagem para *desconectada* gera um evento de alerta, e a volta gera
+um evento com o tempo fora do ar.
+
+## Registro inalterável
+
+1. O registro fica no computador do professor; a máquina do estudante guarda só a fila do que
+   ainda não foi entregue, em pasta restrita ao administrador.
+2. A tabela `eventos` tem gatilhos que recusam `UPDATE` e `DELETE`. O "visto" do professor fica em
+   outra tabela, para não tocar no evento.
+3. Cada evento guarda `hash = SHA-256(hash_anterior + conteúdo canônico)`. Remover os gatilhos e
+   editar uma linha quebra a cadeia dali em diante; "Conferir" aponta o primeiro evento afetado.
+4. O relatório PDF imprime o hash final. Anotado fora do sistema (na ata, por exemplo), ele permite
+   provar depois que o registro é o mesmo.
+
+## Modelo de ameaças
+
+Quem é o adversário: um estudante com **conta comum** na máquina do laboratório, acesso físico a
+ela e conhecimento técnico de um aluno de Informática/ADS.
+
+| Ameaça | Defesa | Resíduo |
+|---|---|---|
+| Usar IA pelo navegador | Processo do navegador + domínio (DNS, SNI, Host) + título da janela | — |
+| Usar IA por app, terminal ou modelo local | Lista de processos, incluindo scripts sob `node`/`python` e servidores locais (`ollama`, `lm studio`) | Programa renomeado fora da lista: pego pela rede se falar com a internet; modelo local renomeado não é reconhecido |
+| Plugin de IA no editor | Pasta de extensões + processo do plugin + domínio do serviço | Plugin offline desconhecido |
+| Esconder o destino (DNS cifrado, VPN, proxy) | SNI/CONNECT; conexão a IP público; interface de rede nova; processos de VPN na lista | ECH + IP de CDN compartilhado: vê-se a conexão, não o nome |
+| Internet pelo celular | Interface de rede nova; dispositivo USB | Celular usado fora do computador |
+| Encerrar/pausar o agente | Serviço do sistema; núcleo e vigia; sinal de vida | Conta de administrador: derruba, mas não em silêncio |
+| Desconectar a rede | Painel acusa em 7 s; agente registra em disco e entrega depois | — |
+| Reiniciar em outro sistema (pendrive de boot) | Máquina fica *desconectada* durante a avaliação | Não há como observar o outro sistema; a ausência é o indício |
+| Máquina virtual | Hipervisores na lista de processos; detecção de VM | — |
+| Painel falso / escuta na rede | TLS com certificado conferido | — |
+| Forjar eventos ou matrícula | Segredo de pareamento em pasta restrita; conferência do executável do auxiliar; lista da turma | Matrícula de um colega digitada de propósito: aparece como repetida se o colega também se identificar |
+| Adulterar o registro | Registro fora do alcance do estudante; cadeia de hash | — |
+
+## Desempenho
+
+- Agente: uma ronda de processos a cada 1,5 s e de rede a cada 1,5 s; as demais a cada 3–6 s.
+  A leitura de pacotes custa alguns microssegundos por pacote (há teste que limita esse custo).
+- Painel: cada evento é uma inclusão no SQLite e uma mensagem para o navegador. O simulador
+  (`ferramentas/simulador.py --maquinas 40`) permite conferir a sala cheia no computador do professor.
+
+[PREENCHER após os testes em laboratório: consumo de CPU e memória medido do agente e do painel
+nos computadores do IFRN.]
+
+## Agente nativo para Windows
+
+Um executável (`atalaia-agente.exe`, cerca de 2 MB, sem dependências) em quatro papéis:
+
+```
+                    ┌──────────────── serviços do Windows (conta SYSTEM) ────────────────┐
+                    │                                                                    │
+  painel  ◄── TLS ──┤  AtalaiaNucleo  ◄──── pulso em disco + estado do serviço ────►  AtalaiaVigia
+                    │   │  sessão ETW (processos, DNS, conexões)                         │
+                    │   │  detectores (só durante a avaliação)                           │
+                    └───┼────────────────────────────────────────────────────────────────┘
+                        │ canal nomeado (o núcleo confere o executável do outro lado)
+                    ┌───▼──────────── sessão do estudante (conta dele) ──────────────────┐
+                    │  auxiliar: aviso, faixa permanente, títulos de janela que casam    │
+                    └────────────────────────────────────────────────────────────────────┘
+```
+
+| Arquivo | Responsabilidade |
+|---|---|
+| `main.rs` | Linha de comando: `instalar`, `desinstalar`, `estado`, `configurar`, `nucleo --console` |
+| `protocolo.rs`, `pareamento.rs`, `canal.rs` | Conversa com o painel: HMAC, TLS com certificado fixado, WebSocket, descoberta |
+| `politica.rs` | Regras da avaliação e classificação de processos, domínios, extensões e títulos |
+| `fila.rs`, `estado.rs` | Fila em disco (um arquivo por evento), configuração, sessão em curso, pulsos, registro de diagnóstico |
+| `nucleo.rs` | Modo de sessão, prazo máximo, retomada, detecção de congelamento, suspensão e relógio alterado |
+| `detectores/` | Parte comum: avaliação de processos e varredura de extensões e plugins |
+| `win/servico.rs` | Os dois serviços, descritor de segurança, ações de recuperação, vigia, instalação e remoção |
+| `win/etw.rs`, `win/monitor.rs` | Eventos do Windows (processos, DNS, conexões) e as decisões sobre eles |
+| `win/dispositivos.rs`, `win/ia_local.rs`, `win/auxiliar.rs` | Dispositivos, rede e sessões; sondagem de IA local; auxiliar de tela |
+| `plataforma/linux.rs` | Camada mínima para desenvolver e testar o núcleo em Linux |
+
+O que muda em relação ao protótipo:
+
+- **Sem captura de pacotes.** O Windows avisa o agente por ETW: uma mensagem por processo criado,
+  por consulta de nome e por conexão aberta. O custo não cresce com o volume de tráfego.
+- **Fora da avaliação não há sessão ETW, detectores nem auxiliar.** Só a conexão com o painel.
+- **Nada é alterado no sistema**: sem driver, sem regra de firewall, sem política de navegador. A
+  desinstalação remove os dois serviços, `%ProgramFiles%\Atalaia` e `%ProgramData%\Atalaia`.
+
+Como compilar: `cargo build --release --manifest-path agente/Cargo.toml` (no Windows), ou
+`cargo zigbuild --release --target x86_64-pc-windows-gnu` a partir do Linux.

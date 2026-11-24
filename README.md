@@ -2,8 +2,8 @@
 
 Painel do professor e aplicativo do aluno para acompanhar os computadores do laboratório durante avaliações práticas. Proposta para o **I Desafio NADIC** (IFRN – Campus Pau dos Ferros, Edital 01/2026).
 
-> **Protótipo de interface com dados simulados.**
-> Esta é uma prova de conceito visual. Não há monitoramento real, rede, integração com o SUAP, captura de tela, bloqueio de sites nem encerramento de processos. Toda ação altera apenas o estado em memória e exibe uma notificação; turmas, alunos e eventos são fictícios. O único arquivo gravado são as preferências das configurações (`%APPDATA%\Atalaia\preferencias.ini` no Windows, `~/.config/atalaia/` nos demais).
+> **Integração em andamento.**
+> A interface ainda roda com dados simulados. O agente real para Windows está em `agente/` (Rust) e o painel que hoje conversa com ele é o protótipo em Python (`atalaia/painel`), mantido só como referência até a central ser portada para o app do professor. O plano e a divisão de tarefas estão em [`docs/INTEGRACAO.md`](docs/INTEGRACAO.md).
 
 ## O que tem
 
@@ -71,6 +71,8 @@ Atalaia/
 │   ├── core/        atalaia-core: modelos, SUAP simulado, estado da sala e simulador (sem UI)
 │   ├── professor/   binário `atalaia` (painel do professor)
 │   └── aluno/       binário `atalaia-aluno` (app do aluno)
+├── agente/          agente do estudante em Rust, para Windows 10/11 (serviços núcleo e vigia)
+├── atalaia/         protótipo em Python: o painel (central) é referência para o porte
 ├── ui/              Slint compartilhado: theme.slint, marca.slint, components.slint, icons.slint, fonts/
 └── docs/
     ├── PLANO.md     especificação do protótipo
