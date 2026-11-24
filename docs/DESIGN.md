@@ -138,7 +138,10 @@ dos Institutos Federais.
 - **Busca com cara de campo:** `CampoBusca` tem 36 px, borda fina (verde no foco), lupa de
   traço e, vazio, mostra o atalho em teclas; com texto, vira um X para limpar.
 - **Aceitar entrada bagunçada:** a matrícula pode vir com espaços, pontos ou traços; os domínios
-  são normalizados; a busca ignora acentos e maiúsculas.
+  são normalizados (um link vira o domínio, e o caminho sai com aviso, porque o agente só vê o
+  nome do site); a busca ignora acentos e maiúsculas.
+- **Recusar com motivo, sem apagar:** o que não é nome de site (espaço, sem ponto, IP, acento)
+  fica no campo com borda vermelha e o motivo logo abaixo. O motivo some quando se volta a digitar.
 - **Responsivo sem cortar:** a janela vai de 960 × 600 (meia tela de 1920 ou um notebook de
   1366 × 768) a telas grandes. Nada se sobrepõe nem fica fora de alcance; o que não cabe rola.
   - **Largura:** abaixo de 1100 px as barras laterais afinam; abaixo de 1180 px o resumo

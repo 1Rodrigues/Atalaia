@@ -605,16 +605,21 @@ impl Estado {
         let s = ui.global::<Sessao>();
         match tipo {
             "sites" => {
-                let dominios: Vec<String> = importar::dominios(&texto).iter().map(|d| normalizar_dominio(d)).filter(|d| !d.is_empty()).collect();
+                let lidos: Vec<Result<importar::Site, &str>> = importar::dominios(&texto).iter().map(|d| importar::site(d)).collect();
+                let recusados = lidos.iter().filter(|s| s.is_err()).count();
                 let Some(sala) = &mut self.sala else { return };
                 let mut novos = 0;
-                for d in dominios {
-                    if !sala.sites_permitidos.contains(&d) {
-                        sala.sites_permitidos.push(d);
+                for s in lidos.into_iter().flatten() {
+                    if importar::ja_coberto(&s.dominio, &sala.sites_permitidos).is_none() {
+                        sala.sites_permitidos.push(s.dominio);
                         novos += 1;
                     }
                 }
                 self.resultado_importacao(novos, "site", "sites", &nome);
+                if recusados > 0 {
+                    self.info("info", &format!("{} fora da lista", plural(recusados, "linha ficou", "linhas ficaram")),
+                        "Não pareciam endereço de site (espaço, sem ponto, IP ou acento)");
+                }
             }
             "programas" => {
                 let novos = importar::programas(&texto).into_iter().filter(|r| self.adicionar_regra(r.clone())).count();
@@ -883,12 +888,6 @@ fn escolher_arquivo(titulo: &str, so_json: bool) -> Option<(String, String)> {
     let texto = String::from_utf8(bytes.clone()).unwrap_or_else(|_| bytes.iter().map(|&b| b as char).collect());
     let nome = caminho.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     Some((nome, texto.trim_start_matches('\u{feff}').to_string()))
-}
-
-fn normalizar_dominio(texto: &str) -> String {
-    let t = texto.trim().to_lowercase();
-    let t = t.strip_prefix("https://").or_else(|| t.strip_prefix("http://")).unwrap_or(&t);
-    t.trim_start_matches("www.").trim_end_matches('/').to_string()
 }
 
 fn main() -> Result<(), slint::PlatformError> {
@@ -1393,17 +1392,35 @@ fn main() -> Result<(), slint::PlatformError> {
 
     // ---- sites permitidos
     ligar!(on_adicionar_site, |e, _u, texto| {
-        let dominio = normalizar_dominio(&texto);
+        let site = match importar::site(&texto) {
+            Ok(site) => site,
+            Err(motivo) => {
+                e.info("info", "Não é um endereço de site", motivo);
+                return;
+            }
+        };
+        let dominio = site.dominio;
         if let Some(sala) = &mut e.sala {
-            if dominio.is_empty() {
-            } else if sala.sites_permitidos.contains(&dominio) {
-                e.info("info", "Esse site já está na lista", &dominio);
+            if let Some(cobre) = importar::ja_coberto(&dominio, &sala.sites_permitidos) {
+                let corpo = if cobre == dominio { dominio.clone() } else { format!("{dominio} já entra por {cobre}") };
+                e.info("info", "Esse site já está liberado", &corpo);
             } else {
                 sala.sites_permitidos.push(dominio.clone());
-                e.info("globe", "Site permitido", &dominio);
+                match site.descartado {
+                    // O agente vê só o nome do site: o caminho não teria efeito.
+                    Some(caminho) => e.info("globe", &format!("{dominio} liberado"), &format!("O caminho {caminho} não conta")),
+                    None => e.info("globe", "Site permitido", &dominio),
+                }
             }
         }
     });
+    {
+        // Confere o texto antes de adicionar, para o modal mostrar o motivo e manter o que foi digitado.
+        s.on_conferir_site(|texto| match importar::site(&texto) {
+            Ok(_) => SharedString::new(),
+            Err(motivo) => motivo.into(),
+        });
+    }
     ligar!(on_remover_site, |e, _u, dominio| {
         if let Some(sala) = &mut e.sala {
             if let Some(pos) = sala.sites_permitidos.iter().position(|d| d.as_str() == dominio.as_str()) {
