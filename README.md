@@ -20,11 +20,24 @@ instalacao/     scripts de instalação para Windows e Linux (em teste)
 empacotamento/  geração de executáveis com PyInstaller
 bench/          experimentos: linguagens, interfaces, consumo e tentativas de burla
 bench/banca/    banca simulada: reproduz a triagem contra o agente instalado
-docs/           arquitetura, protocolo, decisões, tentativas de burla, instalação e privacidade
+docs/           casos de uso, diagramas, arquitetura, protocolo, decisões, burlas, instalação e privacidade
 planejamento/   perguntas e material para as reuniões com os professores
 apresentacao/   rascunho da apresentação
 referencias/    edital do desafio
 ```
+
+## Documentação
+
+| Para quem | Documento |
+|---|---|
+| Quem instala | [`docs/instalacao.md`](docs/instalacao.md) |
+| Quem quer entender o sistema | [`docs/casos-de-uso.md`](docs/casos-de-uso.md), [`docs/casos-de-uso-expandidos.md`](docs/casos-de-uso-expandidos.md) |
+| Quem mexe no código | [`docs/arquitetura.md`](docs/arquitetura.md), [`docs/diagrama-de-classes.md`](docs/diagrama-de-classes.md), [`docs/diagramas-de-sequencia.md`](docs/diagramas-de-sequencia.md), [`docs/protocolo.md`](docs/protocolo.md), [`docs/decisoes.md`](docs/decisoes.md) |
+| Quem avalia privacidade e segurança | [`docs/privacidade.md`](docs/privacidade.md), [`docs/burlas.md`](docs/burlas.md), [`docs/relatorio-brechas.md`](docs/relatorio-brechas.md) |
+| Estudantes | [`docs/aviso-aos-estudantes.md`](docs/aviso-aos-estudantes.md) |
+| Resultados dos testes | [`docs/relatorio-agente.md`](docs/relatorio-agente.md), [`docs/relatorio-sites-permitidos.md`](docs/relatorio-sites-permitidos.md), [`bench/banca/RESULTADOS.md`](bench/banca/RESULTADOS.md) |
+
+Os diagramas estão em Mermaid e aparecem desenhados na própria página do GitHub.
 
 ## Rodando o protótipo
 
