@@ -33,7 +33,10 @@ merge foi feito com `--allow-unrelated-histories`, e o mesmo vai valer para leva
   página "Este site é bloqueado pelo Atalaia".
 - **Lugar da máquina:** escolhido na instalação (laboratório e número do PC), com a planta de
   referência. A central usa esse lugar, e o professor pode mover.
-- **SUAP real** no lugar do simulado.
+- **SUAP continua simulado** por enquanto. O real fica para quando tivermos uma conta de professor para testar.
+- **Pausa:** congela o cronômetro e cobre a tela dos alunos com "Avaliação pausada", para ninguém
+  seguir fazendo a prova com o tempo parado. Os detectores continuam ligados, para a pausa não
+  virar uma brecha. Retomar libera as telas.
 - **Privacidade:** a janela em foco e as abas passam a ser coletadas durante a prova. O aviso ao
   aluno e o `privacidade.md` precisam dizer isso.
 
@@ -44,7 +47,7 @@ merge foi feito com `--allow-unrelated-histories`, e o mesmo vai valer para leva
 Tudo o que roda no Windows do aluno.
 
 - [ ] `ola` com `local` e `recursos`; `instalar --laboratorio LAB3 --pc 12` grava o lugar na configuração
-- [ ] Sessão `pausada`/`retomada` e `limite` atualizado ("mais tempo")
+- [ ] Sessão `pausada`/`retomada` (a pausa cobre a tela, os detectores seguem ligados) e `limite` atualizado ("mais tempo")
 - [ ] Repassar ao app do aluno: `sessao`, `aluno`, `mensagem`, `bloquear_tela`, `chamado_atendido`, `site_bloqueado`
 - [ ] Receber do app do aluno e virar evento: `ciente`, `chamar`, `cancelar_chamado`, `terminei`, `nao_sou_eu`
 - [ ] Abrir o `atalaia-aluno.exe` no lugar do auxiliar Win32, conferindo o executável como hoje
@@ -72,7 +75,7 @@ Tudo o que roda no Windows do aluno.
   - [ ] relatório com o hash final
 - [ ] App do aluno como cliente do canal nomeado (o mock fica para a demonstração)
 - [ ] Instalador: tela de laboratório e PC com a planta, que chama `atalaia-agente instalar`
-- [ ] SUAP real: login do professor, turmas do dia e alunos
+- [ ] SUAP real: login do professor, turmas do dia e alunos (**adiado**; segue simulado)
 - [ ] Aviso ao aluno e `docs/privacidade.md` com a janela em foco, as abas e a captura
 
 ## Ordem
@@ -121,16 +124,12 @@ Regras:
   (`.github/workflows/banca.yml`); o resultado vai para a branch `banca/resultados`.
 - **Compilar o agente:** `cargo build --release --manifest-path agente/Cargo.toml`. Ele fica fora do
   workspace da interface (`exclude` no `Cargo.toml` da raiz) e tem o próprio `Cargo.lock`.
-- **PR #3** (`feature/sites-permitidos`): já está dentro desta branch. Pode ser fechado com um
-  comentário apontando para cá.
+- **PR #3** (`feature/sites-permitidos`): fechado em 24/11; o conteúdo está nesta branch.
 - **No fim:** PR `feature/prototipo-interface` → `develop`, depois `release/0.3.0` → `main` e tag `v0.3.0`.
 
 ## Em aberto
 
-- **SUAP:** precisamos de uma conta de professor para testar o login e as turmas, e de confirmar
-  qual autenticação a API aceita hoje.
+- **SUAP real:** adiado. Falta uma conta de professor para testar o login e as turmas.
 - **Planta na instalação:** sem servidor, o instalador mostra os laboratórios de fábrica. Mostrar
   os lugares já ocupados só dá se o painel estiver ligado na rede (descoberta UDP).
-- **Pausa:** combinado que os detectores continuam ligados. Se a pausa tiver de bloquear as telas,
-  decidir junto.
 - **Programas em lista de permitidos** como padrão (combinado antes): ainda falta no agente.
