@@ -57,6 +57,7 @@ pub fn aplicar(ctx: &Rc<Ctx>, nome: &str) {
         "atendido" => ctx.executar("atendido"),
         "terminou" => ctx.terminar(),
         "site-bloqueado" => ctx.executar("site"),
+        "pagina-bloqueio" => ctx.executar("pagina-bloqueio"),
         "mensagem" => ctx.executar("mensagem"),
         "bloqueada" | "transmissao-cheia" | "transmissao-janela" | "encerrada" => ctx.executar(nome),
         "demo" => ctx.alternar_demo(),

@@ -1072,6 +1072,13 @@ fn main() -> Result<(), slint::PlatformError> {
         }
         e.editor_ui(&u);
     });
+    ligar!(on_alternar_basico, |e, _u, i| {
+        let Some(sala) = &mut e.sala else { return };
+        let Some(b) = sala.sites_basicos.get_mut(i as usize) else { return };
+        b.ligado = !b.ligado;
+        let (nome, ligado) = (b.nome.clone(), b.ligado);
+        e.info("globe", if ligado { "Liberado de novo" } else { "Deixou de ser liberado" }, &nome);
+    });
     ligar!(on_ed_formato, |e, u, u_| {
         if let Some((_, l)) = &mut e.editando {
             l.mudar_formato(if u_ { Formato::U } else { Formato::Fileiras });

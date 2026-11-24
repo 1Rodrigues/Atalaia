@@ -31,6 +31,7 @@ export component ListaDemo inherits VerticalLayout {
     callback acionar(string);
     spacing: 2px;
     ItemDemo { icone: Icons.globe; texto: "Site bloqueado"; clicado => { root.acionar("site"); } }
+    ItemDemo { icone: Icons.ban; texto: "Página de site bloqueado"; clicado => { root.acionar("pagina-bloqueio"); } }
     ItemDemo { icone: Icons.message-square; texto: "Mensagem do professor"; clicado => { root.acionar("mensagem"); } }
     ItemDemo { icone: Icons.hand; texto: "Professor atende o chamado"; clicado => { root.acionar("atendido"); } }
     ItemDemo { icone: Icons.lock; texto: "Tela bloqueada"; clicado => { root.acionar("bloqueada"); } }

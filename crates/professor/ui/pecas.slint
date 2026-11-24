@@ -185,6 +185,32 @@ export component EscolhaTrilho inherits Rectangle {
     foco := Foco { raio: root.border-radius; ativar => { root.clicked(); } }
 }
 
+/// Diz que tipo de lista é: de permitidos (só o que está nela abre) ou de bloqueados (tudo
+/// abre, menos o que está nela). Fica no topo das janelas de sites e de programas.
+export component ModoLista inherits Rectangle {
+    in property <bool> permitidos;
+    in property <string> texto;
+    accessible-role: text;
+    accessible-label: (root.permitidos ? "Lista de permitidos. " : "Lista de bloqueados. ") + root.texto;
+    border-radius: Theme.r-card;
+    background: Theme.dark ? #2c2d32 : #ffffff;
+    HorizontalLayout {
+        padding: 12px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: start;
+            padding-top: 1px;
+            Icon { source: root.permitidos ? Icons.shield-check : Icons.ban; width: 16px; height: 16px; tint: Theme.fg; }
+        }
+        VerticalLayout {
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text { text: root.permitidos ? "Lista de permitidos" : "Lista de bloqueados"; color: Theme.fg; font-size: Theme.fs-body; font-weight: 650; }
+            Text { text: root.texto; color: Theme.fg-2; font-size: Theme.fs-small; wrap: word-wrap; }
+        }
+    }
+}
+
 /// Estado vazio: ícone, frase e uma linha que explica.
 export component Vazio inherits VerticalLayout {
     in property <image> icon;

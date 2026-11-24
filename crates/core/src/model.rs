@@ -306,6 +306,14 @@ impl Tela {
     }
 }
 
+/// Um grupo de sites básicos (login, certificados…) que o navegador precisa para funcionar.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SiteBasico {
+    pub nome: String,
+    pub dominios: Vec<String>,
+    pub ligado: bool,
+}
+
 /// Uma aba aberta no navegador do aluno (endereço e título, nunca o conteúdo da página).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Aba {

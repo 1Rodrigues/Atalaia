@@ -1,0 +1,197 @@
+<!doctype html>
+<!--
+  Página que o navegador do aluno mostra no lugar de um site fora da lista durante a avaliação.
+  Um arquivo só, sem nada da internet (fontes, imagens e ícones embutidos): o laboratório pode
+  estar sem acesso. É a mesma página de `PaginaBloqueio` (crates/aluno/ui/estados.slint): se uma
+  mudar, a outra muda junto.
+
+  Parâmetros na URL (todos opcionais):
+    site        endereço que o aluno tentou abrir      ?site=chatgpt.com
+    disciplina  nome da avaliação ou da disciplina     &disciplina=Programação Orientada a Objetos
+    sigla       sigla da turma, na linha de baixo      &sigla=POO
+    inicio      hora em que a avaliação começou        &inicio=07:02
+-->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Bloqueado pelo Atalaia</title>
+<style>
+  :root {
+    --bg: #e8eaec;
+    --surface-2: #f5f6f8;
+    --surface-3: #eceef1;
+    --fg: #1d1d1b;
+    --fg-2: #5a5e66;
+    --fg-3: #676b73;
+    --accent: #258535;
+    --accent-hover: #207530;
+    --danger: #cd191e;
+    --verde-ifrn: #2f9e41;
+    --vermelho-ifrn: #cd191e;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d0e10;
+      --surface-2: #1d1e22;
+      --surface-3: #25262b;
+      --fg: #f3f4f6;
+      --fg-2: #a4a7ae;
+      --fg-3: #8b8f97;
+      --danger: #e5383d;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: "Open Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+    display: flex;
+    flex-direction: column;
+  }
+  /* Faixa institucional no topo: verde, ponto vermelho, verde. */
+  .faixa { display: flex; height: 5px; }
+  .faixa span { flex: 1; background: var(--verde-ifrn); }
+  .faixa span.ponto { flex: 0 0 18%; background: var(--vermelho-ifrn); }
+
+  main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 40px 24px 96px;
+    text-align: center;
+    animation: entra 300ms cubic-bezier(.25, 1, .5, 1) both;
+  }
+  @keyframes entra { from { opacity: 0; transform: translateY(8px); } }
+  @media (prefers-reduced-motion: reduce) { main { animation: none; } }
+
+  .icone {
+    width: 88px; height: 88px; border-radius: 50%;
+    background: var(--surface-2);
+    display: grid; place-items: center;
+    margin-bottom: 26px;
+  }
+  .icone svg { width: 38px; height: 38px; fill: var(--fg); }
+
+  h1 {
+    margin: 0;
+    font-size: 30px;
+    font-weight: 700;
+    letter-spacing: -0.8px;
+    line-height: 1.2;
+  }
+  .site {
+    display: inline-flex; align-items: center; gap: 8px;
+    margin-top: 14px;
+    height: 32px; padding: 0 14px 0 12px;
+    border-radius: 10px;
+    background: var(--surface-2);
+    font-size: 14px; font-weight: 600;
+    max-width: 100%;
+  }
+  .site span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .site::before {
+    content: ""; flex: 0 0 7px; height: 7px; border-radius: 50%;
+    background: var(--danger);
+  }
+  p { margin: 0; max-width: 520px; }
+  .explica { margin-top: 18px; font-size: 16px; color: var(--fg-2); line-height: 1.45; }
+  .registro { margin-top: 6px; font-size: 14px; color: var(--fg-3); }
+
+  .acoes { display: flex; gap: 10px; margin-top: 28px; flex-wrap: wrap; justify-content: center; }
+  button {
+    display: inline-flex; align-items: center; gap: 8px;
+    height: 36px; padding: 0 16px;
+    border: 0; border-radius: 10px;
+    font: inherit; font-size: 14px; font-weight: 600;
+    cursor: pointer;
+    transition: background 120ms ease-out, transform 120ms ease-out;
+  }
+  button:active { transform: scale(0.97); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button svg { width: 16px; height: 16px; fill: currentColor; }
+  .principal { background: var(--accent); color: #fff; }
+  .principal:hover { background: var(--accent-hover); }
+  .secundario { background: var(--surface-3); color: var(--fg); }
+  .secundario:hover { filter: brightness(0.96); }
+  .dica { margin-top: 14px; font-size: 13px; color: var(--fg-3); min-height: 18px; }
+
+  footer {
+    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+    height: 32px; padding: 0 15px 0 14px;
+    border-radius: 12px; background: var(--surface-2);
+    display: flex; align-items: center; gap: 8px;
+    font-size: 13px; color: var(--fg-2); white-space: nowrap;
+  }
+  footer b { color: var(--fg); font-weight: 650; }
+  footer .ponto { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+</style>
+</head>
+<body>
+  <div class="faixa" aria-hidden="true"><span></span><span class="ponto"></span><span></span></div>
+
+  <main>
+    <div class="icone" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M12 22C17.5228 22 22 17.5228 22 12C22 9.50853 21.0889 7.22987 19.5816 5.47906L5.47905 19.5816C7.22987 21.0889 9.50853 22 12 22Z"/><path d="M12 2C6.47715 2 2 6.47715 2 12C2 14.4915 2.91114 16.7701 4.41839 18.5209L18.5209 4.41839C16.7701 2.91114 14.4915 2 12 2Z"/></svg>
+    </div>
+
+    <h1>Este site é bloqueado pelo Atalaia</h1>
+    <div class="site" title="Endereço que você tentou abrir"><span id="site">este site</span></div>
+
+    <p class="explica">Durante a avaliação<span id="de-disciplina"></span>, só abrem os sites liberados pelo professor.</p>
+    <p class="registro">A tentativa fica registrada para o professor.</p>
+
+    <div class="acoes">
+      <button class="principal" id="voltar" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.16485 11.6296L14.7953 5.1999C15.2091 4.79869 16 5.04189 16 5.5703L16 18.4297C16 18.9581 15.2091 19.2013 14.7953 18.8001L8.16485 12.3704C7.94505 12.1573 7.94505 11.8427 8.16485 11.6296Z"/></svg>
+        Voltar
+      </button>
+      <button class="secundario" id="chamar" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 10C14.2091 10 16 8.20914 16 6C16 3.79086 14.2091 2 12 2C9.79086 2 8 3.79086 8 6C8 8.20914 9.79086 10 12 10Z"/><path d="M2.72778 5.81803C2.62732 5.41619 2.22012 5.17186 1.81828 5.27233C1.41643 5.37279 1.17211 5.77999 1.27257 6.18184L1.65454 7.7097C2.3593 10.5287 4.49604 12.7495 7.25018 13.5787L7.25018 18.0519C7.25015 18.9504 7.25012 19.6996 7.33009 20.2944C7.41449 20.9222 7.60016 21.489 8.05563 21.9445C8.5111 22.3999 9.0779 22.5856 9.7057 22.67C10.3005 22.75 11.0497 22.75 11.9482 22.7499H12.0522C12.9507 22.75 13.6999 22.75 14.2947 22.67C14.9225 22.5856 15.4892 22.3999 15.9447 21.9445C16.4002 21.489 16.5859 20.9222 16.6703 20.2944C16.7502 19.6996 16.7502 18.9504 16.7502 18.052L16.7502 13.859C17.7313 14.1514 18.4808 15.0039 18.6058 16.067L19.2553 21.5876C19.3037 21.9989 19.6764 22.2932 20.0878 22.2448C20.4992 22.1964 20.7934 21.8237 20.745 21.4123L20.0956 15.8918C19.8512 13.815 18.0912 12.2499 16.0002 12.2499H8.0847C5.64125 11.6764 3.71957 9.78517 3.10975 7.3459L2.72778 5.81803Z"/></svg>
+        Chamar professor
+      </button>
+    </div>
+    <p class="dica" id="dica" role="status" aria-live="polite"></p>
+  </main>
+
+  <footer id="sessao" hidden>
+    <span class="ponto" aria-hidden="true"></span>
+    <span>Monitorado · <b id="sigla"></b><span id="desde"></span></span>
+  </footer>
+
+<script>
+  // Lê os parâmetros com textContent (nunca innerHTML): o endereço vem de fora.
+  const q = new URLSearchParams(location.search);
+  const site = (q.get("site") || "").trim().slice(0, 120);
+  const disciplina = (q.get("disciplina") || "").trim().slice(0, 120);
+  const sigla = (q.get("sigla") || "").trim().slice(0, 20);
+  const inicio = (q.get("inicio") || "").trim().slice(0, 5);
+
+  if (site) {
+    document.getElementById("site").textContent = site;
+    document.title = site + " · Bloqueado pelo Atalaia";
+  }
+  if (disciplina) document.getElementById("de-disciplina").textContent = " de " + disciplina;
+  if (sigla) {
+    document.getElementById("sigla").textContent = sigla;
+    if (inicio) document.getElementById("desde").textContent = " desde " + inicio;
+    document.getElementById("sessao").hidden = false;
+  }
+
+  const dica = document.getElementById("dica");
+  document.getElementById("voltar").addEventListener("click", () => {
+    if (history.length > 1) history.back();
+    else dica.textContent = "Feche esta aba e volte ao que estava fazendo.";
+  });
+  // Na página do navegador não dá para falar com o professor: quem chama é a pílula do Atalaia.
+  document.getElementById("chamar").addEventListener("click", () => {
+    dica.textContent = "Use “Chamar professor” na pílula do Atalaia, no canto da tela.";
+  });
+</script>
+</body>
+</html>

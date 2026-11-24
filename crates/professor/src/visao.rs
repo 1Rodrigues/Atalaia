@@ -9,7 +9,7 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::janela;
 use crate::{
-    AbaData, App, CapturaData, DemoData, EventoData, FaltaData, LabData, LugarData, PendenciaData, PresetData, ProcessoData,
+    AbaData, App, BasicoData, CapturaData, DemoData, EventoData, FaltaData, LabData, LugarData, PendenciaData, PresetData, ProcessoData,
     ProgramaData, ResumoData, SeatData, Sessao, ToastData, TurmaData, VisitaData,
 };
 
@@ -23,6 +23,7 @@ pub struct Modelos {
     pub det_eventos: Rc<VecModel<EventoData>>,
     pub det_processos: Rc<VecModel<ProcessoData>>,
     pub det_abas: Rc<VecModel<AbaData>>,
+    pub basicos: Rc<VecModel<BasicoData>>,
     pub det_sites: Rc<VecModel<VisitaData>>,
     pub programas: Rc<VecModel<ProgramaData>>,
     pub relatorio: Rc<VecModel<ResumoData>>,
@@ -44,6 +45,7 @@ impl Modelos {
             det_eventos: Rc::default(),
             det_processos: Rc::default(),
             det_abas: Rc::default(),
+            basicos: Rc::default(),
             det_sites: Rc::default(),
             programas: Rc::default(),
             relatorio: Rc::default(),
@@ -62,6 +64,7 @@ impl Modelos {
         s.set_detalhe_eventos(m.det_eventos.clone().into());
         s.set_detalhe_processos(m.det_processos.clone().into());
         s.set_detalhe_abas(m.det_abas.clone().into());
+        s.set_sites_basicos(m.basicos.clone().into());
         s.set_detalhe_sites(m.det_sites.clone().into());
         s.set_programas(m.programas.clone().into());
         s.set_relatorio(m.relatorio.clone().into());
@@ -580,6 +583,15 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
     }
     s.set_alvo_unico(
         v.msg_unico.and_then(|a| sala.aluno_do_assento(a)).map(|al| al.nome_curto()).unwrap_or_default().into(),
+    );
+
+    // ---- sites básicos (quatro grupos: barato refazer)
+    sincronizar(
+        &m.basicos,
+        sala.sites_basicos
+            .iter()
+            .map(|b| BasicoData { nome: b.nome.as_str().into(), dominios: b.dominios.join(" · ").into(), ligado: b.ligado })
+            .collect(),
     );
 
     // ---- sites (só refaz quando a lista muda, para não recriar os chips a cada segundo)

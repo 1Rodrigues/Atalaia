@@ -95,6 +95,8 @@ pub struct Sala {
     pub decorrido_seg: u64,
     pub duracao_min: u32,
     pub sites_permitidos: Vec<String>,
+    /// Sempre liberados, à parte da lista do professor (o navegador e o login precisam deles).
+    pub sites_basicos: Vec<SiteBasico>,
     pub programas: Vec<RegraPrograma>,
     pub bloqueio_ativo: bool,
     /// Detecções ligadas; uma desligada não gera ocorrência.
@@ -172,6 +174,7 @@ impl Sala {
             decorrido_seg: 0,
             duracao_min,
             sites_permitidos: suap::sites_permitidos_padrao(),
+            sites_basicos: suap::sites_basicos(),
             programas: suap::programas_bloqueados_padrao(),
             bloqueio_ativo: true,
             detectar: Detectar::default(),

@@ -53,6 +53,8 @@ pub enum Modo {
     TransmissaoCheia,
     TransmissaoJanela,
     Encerrada,
+    /// O navegador mostrando a página do Atalaia no lugar de um site fora da lista.
+    PaginaBloqueio,
 }
 
 impl Modo {
@@ -64,6 +66,7 @@ impl Modo {
             Modo::TransmissaoCheia => "transmissao-cheia",
             Modo::TransmissaoJanela => "transmissao-janela",
             Modo::Encerrada => "encerrada",
+            Modo::PaginaBloqueio => "pagina-bloqueio",
         }
     }
 
@@ -390,6 +393,11 @@ impl Ctx {
                 if acao == "site" { self.site_bloqueado() } else { self.mensagem() }
             }
             "bloqueada" => self.mudar_modo(Modo::Bloqueada),
+            "pagina-bloqueio" => {
+                let site = std::env::var("ATALAIA_SITE").unwrap_or_else(|_| SITE_BLOQUEADO.into());
+                self.app().set_site(abreviar_meio(site.trim(), MAX_SITE).into());
+                self.mudar_modo(Modo::PaginaBloqueio);
+            }
             "transmissao-cheia" => self.mudar_modo(Modo::TransmissaoCheia),
             "transmissao-janela" => self.mudar_modo(Modo::TransmissaoJanela),
             "atendido" => {
@@ -424,7 +432,7 @@ impl Ctx {
     fn fechar(self: &Rc<Self>) {
         match self.modo.get() {
             Modo::Entrada | Modo::Encerrada => janela::fechar(self.app().window()),
-            Modo::TransmissaoJanela => self.mudar_modo(Modo::Pilula),
+            Modo::TransmissaoJanela | Modo::PaginaBloqueio => self.mudar_modo(Modo::Pilula),
             Modo::Pilula | Modo::Bloqueada | Modo::TransmissaoCheia => {}
         }
     }
@@ -511,6 +519,10 @@ fn main() -> Result<(), slint::PlatformError> {
     app.on_chamar({
         let ctx = ctx.clone();
         move || ctx.alternar_chamado()
+    });
+    app.on_sair_bloqueio({
+        let ctx = ctx.clone();
+        move || ctx.mudar_modo(Modo::Pilula)
     });
     app.on_terminar({
         let ctx = ctx.clone();

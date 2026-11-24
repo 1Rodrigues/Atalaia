@@ -64,6 +64,7 @@ pub fn aplicar(ctx: &Rc<Ctx>, troca_de_modo: bool) {
         Modo::Entrada => (LogicalSize::new(420.0, 560.0), true, Ancora::Centro),
         Modo::Encerrada => (LogicalSize::new(420.0, 520.0), true, Ancora::Centro),
         Modo::TransmissaoJanela => (LogicalSize::new(960.0, 600.0), false, Ancora::Centro),
+        Modo::PaginaBloqueio => (LogicalSize::new(900.0, 600.0), false, Ancora::Centro),
         _ => {
             let conteudo = if ctx.demo.get() {
                 ALTURA_PILULA + 8.0 + app.get_demo_altura()

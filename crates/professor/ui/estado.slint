@@ -137,6 +137,13 @@ export struct ProcessoData {
     protegido: bool,
 }
 
+/// Um grupo de sites básicos, sempre liberados (cada um pode ser desligado).
+export struct BasicoData {
+    nome: string,
+    dominios: string,
+    ligado: bool,
+}
+
 /// Uma aba aberta no navegador do aluno.
 export struct AbaData {
     dominio: string,
@@ -419,6 +426,8 @@ export global Sessao {
 
     // ---- sites permitidos
     in property <[string]> sites;
+    in property <[BasicoData]> sites-basicos;
+    callback alternar-basico(int);
     in property <int> total-sites;
     in property <[PresetData]> presets;
     in property <int> programas-ativos;

@@ -1,6 +1,6 @@
 //! SUAP simulado: professor, turmas de hoje e alunos fictícios.
 
-use crate::model::{Aluno, RegraPrograma, Turma};
+use crate::model::{Aluno, RegraPrograma, SiteBasico, Turma};
 
 pub const PROFESSOR: &str = "Ricardo Andrade";
 pub const LABORATORIO: &str = "Laboratório 03";
@@ -166,6 +166,23 @@ pub fn sites_permitidos_padrao() -> Vec<String> {
         .into_iter()
         .map(String::from)
         .collect()
+}
+
+/// Sites que o navegador e o login precisam para funcionar: ficam liberados à parte da lista
+/// do professor (cada grupo pode ser desligado). Endereços exatos, não o domínio inteiro: liberar
+/// "google.com" liberaria também "gemini.google.com". Sites de IA continuam bloqueados.
+pub fn sites_basicos() -> Vec<SiteBasico> {
+    let g = |nome: &str, dominios: &[&str]| SiteBasico {
+        nome: nome.into(),
+        dominios: dominios.iter().map(|d| d.to_string()).collect(),
+        ligado: true,
+    };
+    vec![
+        g("Google e login do Google", &["www.google.com", "accounts.google.com", "www.gstatic.com", "fonts.googleapis.com"]),
+        g("Login da Microsoft", &["login.microsoftonline.com", "login.live.com"]),
+        g("Certificados de segurança", &["ocsp.digicert.com", "ocsp.pki.goog", "crl.pki.goog"]),
+        g("Conexão e hora do Windows", &["www.msftconnecttest.com", "time.windows.com"]),
+    ]
 }
 
 /// Sugestões rápidas no modal de sites permitidos.

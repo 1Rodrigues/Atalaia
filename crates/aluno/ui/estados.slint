@@ -1,4 +1,5 @@
-// Estados de tela inteira: tela bloqueada e avaliação encerrada.
+// Estados de tela inteira: tela bloqueada e avaliação encerrada. E a página que o navegador
+// mostra no lugar de um site fora da lista ("Este site é bloqueado pelo Atalaia").
 
 import { Theme, Icons, Icon, Button } from "components.slint";
 import { LinhaSessao, Relogio } from "comum.slint";
@@ -60,6 +61,114 @@ export component Bloqueada inherits Rectangle {
         y: root.height - self.height - 36px;
         width: linha.preferred-width;
         height: 34px;
+        border-radius: 12px;
+        background: Theme.surface-2;
+        opacity: root.t;
+        linha := LinhaSessao {
+            padding-left: 14px;
+            padding-right: 15px;
+            sigla: root.sigla;
+            segundos: root.segundos;
+        }
+    }
+}
+
+/// Página no lugar de um site fora da lista. A mesma página existe em HTML
+/// (`crates/aluno/web/bloqueado.html`), para o navegador de verdade; as duas mudam juntas.
+export component PaginaBloqueio inherits Rectangle {
+    in property <string> site;
+    in property <string> disciplina;
+    in property <string> sigla;
+    in property <int> segundos;
+    in property <bool> chamado;
+    callback voltar();
+    callback chamar();
+    private property <float> t: 0;
+    animate t { duration: 300ms; easing: ease-out-quart; }
+    init => { t = 1; }
+    background: Theme.bg;
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 0;
+        opacity: root.t;
+        y: (1 - root.t) * 8px;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 88px;
+                height: 88px;
+                border-radius: 44px;
+                background: Theme.surface-2;
+                Icon { source: Icons.ban; tint: Theme.fg; width: 38px; height: 38px; }
+            }
+        }
+        Rectangle { height: 26px; }
+        Text {
+            text: "Este site é bloqueado pelo Atalaia";
+            color: Theme.fg;
+            font-family: Theme.font-display;
+            font-size: 30px;
+            font-weight: 660;
+            letter-spacing: -0.8px;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        Rectangle { height: 14px; }
+        // O endereço que tentou abrir, com o ponto vermelho: fora da lista.
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                height: 32px;
+                border-radius: 10px;
+                background: Theme.surface-2;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 14px;
+                    spacing: 8px;
+                    VerticalLayout { alignment: center; Rectangle { width: 7px; height: 7px; border-radius: 3.5px; background: Theme.danger; } }
+                    Text { text: root.site; color: Theme.fg; font-size: 14px; font-weight: 600; vertical-alignment: center; }
+                }
+            }
+        }
+        Rectangle { height: 18px; }
+        HorizontalLayout {
+            alignment: center;
+            Text {
+                max-width: 520px;
+                text: "Durante a avaliação de " + root.disciplina + ", só abrem os sites liberados pelo professor.";
+                color: Theme.fg-2;
+                font-size: 16px;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+        Rectangle { height: 6px; }
+        Text {
+            text: "A tentativa fica registrada para o professor.";
+            color: Theme.fg-3;
+            font-size: 14px;
+            horizontal-alignment: center;
+        }
+        Rectangle { height: 28px; }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 10px;
+            Button { text: "Voltar"; kind: "primary"; icon: Icons.chevron-left; has-icon: true; clicked => { root.voltar(); } }
+            Button {
+                text: root.chamado ? "Professor chamado" : "Chamar professor";
+                icon: Icons.hand;
+                has-icon: true;
+                clicked => { root.chamar(); }
+            }
+        }
+    }
+
+    Rectangle {
+        x: (root.width - self.width) / 2;
+        y: root.height - self.height - 24px;
+        width: linha.preferred-width;
+        height: 32px;
         border-radius: 12px;
         background: Theme.surface-2;
         opacity: root.t;

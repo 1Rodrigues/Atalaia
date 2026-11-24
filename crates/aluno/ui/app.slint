@@ -6,7 +6,7 @@ import { Theme, Icons, TitleBar } from "components.slint";
 import { LinhaSessao } from "comum.slint";
 import { Entrada } from "entrada.slint";
 import { Pilula } from "pilula.slint";
-import { Bloqueada, Encerrada } from "estados.slint";
+import { Bloqueada, Encerrada, PaginaBloqueio } from "estados.slint";
 import { TelaProfessor, TransmissaoCheia, ChipTransmissao, AlcasRedimensionar } from "transmissao.slint";
 import { PopoverDemo, SobreposicaoDemo } from "demo.slint";
 
@@ -67,6 +67,8 @@ export component App inherits Window {
     callback pilula-hover(bool);
     callback mensagem-ok();
     callback chamar();
+    /// Sai da página de site bloqueado (volta ao que o aluno estava fazendo).
+    callback sair-bloqueio();
     callback terminar();
     callback cancelar-termino();
     callback confirmar-termino();
@@ -82,7 +84,7 @@ export component App inherits Window {
         if tela == "entrada" && passo == 0 { entrada.focar-campo(); } else { fs.focus(); }
     }
 
-    private property <bool> com-moldura: tela == "entrada" || tela == "encerrada" || tela == "transmissao-janela";
+    private property <bool> com-moldura: tela == "entrada" || tela == "encerrada" || tela == "transmissao-janela" || tela == "pagina-bloqueio";
 
     title: "Atalaia";
     no-frame: true;
@@ -156,6 +158,26 @@ export component App inherits Window {
                 }
             }
 
+            // O navegador do aluno com a página do Atalaia no lugar do site.
+            if root.tela == "pagina-bloqueio": VerticalLayout {
+                TitleBar {
+                    title: root.site + " · Bloqueado pelo Atalaia";
+                    drag => { root.arrastar(); }
+                    minimize => { root.minimizar(); }
+                    maximize => { root.maximizar(); }
+                    close => { root.sair-bloqueio(); }
+                }
+                PaginaBloqueio {
+                    site: root.site;
+                    disciplina: root.disciplina;
+                    sigla: root.sigla;
+                    segundos: root.segundos;
+                    chamado: root.chamado;
+                    voltar => { root.sair-bloqueio(); }
+                    chamar => { root.chamar(); }
+                }
+            }
+
             if root.tela == "transmissao-janela": VerticalLayout {
                 TitleBar {
                     title: "Transmissão do professor";
@@ -188,7 +210,7 @@ export component App inherits Window {
                     }
                 }
             }
-            if root.tela == "transmissao-janela" && !root.maximizada: AlcasRedimensionar {
+            if (root.tela == "transmissao-janela" || root.tela == "pagina-bloqueio") && !root.maximizada: AlcasRedimensionar {
                 redimensionar(d) => { root.redimensionar(d); }
             }
         }
