@@ -102,6 +102,8 @@ pub struct Sala {
     /// Detecções ligadas; uma desligada não gera ocorrência.
     pub detectar: Detectar,
     pub transmissao: Option<ModoTransmissao>,
+    /// Máquinas de verdade (central ligada): o simulador para e as máquinas começam desligadas.
+    pub ao_vivo: bool,
     proximo_id: u64,
     rng: SmallRng,
     /// Alunos que ainda vão entrar, com o segundo em que entram.
@@ -179,6 +181,7 @@ impl Sala {
             bloqueio_ativo: true,
             detectar: Detectar::default(),
             transmissao: None,
+            ao_vivo: false,
             proximo_id: 1,
             rng,
             fila_entrada: Vec::new(),
@@ -197,7 +200,11 @@ impl Sala {
         }
         self.turma.laboratorio = lab.nome.clone();
         self.assentos = lab.assentos();
-        self.maquinas = maquinas_novas(self.assentos.len(), &mut self.rng);
+        self.maquinas = if self.ao_vivo {
+            vec![maquina_vazia(); self.assentos.len()]
+        } else {
+            maquinas_novas(self.assentos.len(), &mut self.rng)
+        };
         self.lugares = vec![None; self.assentos.len()];
         self.lab = lab;
     }
@@ -524,6 +531,40 @@ impl Sala {
         }
     }
 
+    // ---------- ao vivo: o que vem das máquinas de verdade ----------
+
+    /// Passa a mostrar as máquinas de verdade: sem simulação, todas desligadas até o agente falar.
+    pub fn ligar_ao_vivo(&mut self) {
+        self.ao_vivo = true;
+        self.fila_entrada.clear();
+        self.maquinas = vec![maquina_vazia(); self.assentos.len()];
+    }
+
+    /// Evento que veio de fora (da central), com a hora em que aconteceu. Devolve o id.
+    pub fn registrar_externo(&mut self, assento: Option<usize>, tipo: TipoEvento, severidade: Severidade, titulo: &str,
+                             detalhe: &str, hora: DateTime<Local>) -> u64 {
+        let id = self.registrar(assento, tipo, severidade, titulo, detalhe);
+        if let Some(evento) = self.eventos.last_mut().filter(|e| e.id == id) {
+            evento.hora = hora;
+        }
+        id
+    }
+
+    /// Aluno da turma com esta matrícula; quem não está na lista entra nela.
+    pub fn aluno_por_matricula(&mut self, matricula: &str, nome: &str) -> usize {
+        if let Some(i) = self.turma.alunos.iter().position(|a| a.matricula == matricula) {
+            return i;
+        }
+        let matiz = matricula.bytes().fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32)) % 360;
+        self.turma.alunos.push(Aluno {
+            matricula: matricula.to_string(),
+            nome: if nome.trim().is_empty() { matricula.to_string() } else { nome.trim().to_string() },
+            curso: self.turma.curso.clone(),
+            matiz: matiz as u16,
+        });
+        self.turma.alunos.len() - 1
+    }
+
     /// Dispara uma burla do painel de demonstração. Sem `assento`, escolhe um aluno ao acaso.
     pub fn demo(&mut self, tipo: Demo, assento: Option<usize>) -> Option<u64> {
         let alvo = assento.or_else(|| self.aluno_aleatorio())?;
@@ -541,6 +582,9 @@ impl Sala {
         let antes = self.proximo_id;
         if self.fase == FaseSessao::EmAndamento {
             self.decorrido_seg += 1;
+        }
+        if self.ao_vivo {
+            return Vec::new();
         }
         if matches!(self.fase, FaseSessao::EmAndamento | FaseSessao::Pausada) {
             self.tique += 1;
@@ -900,6 +944,25 @@ mod testes {
         let antes = sala.eventos.len();
         assert!(sala.demo(Demo::SiteIa, None).is_some());
         assert_eq!(sala.eventos.len(), antes + 1);
+    }
+}
+
+/// Máquina desligada e sem ninguém: o ponto de partida ao vivo.
+fn maquina_vazia() -> Maquina {
+    Maquina {
+        aluno: None,
+        online: false,
+        entrou_em: None,
+        atrasado: false,
+        processos: Vec::new(),
+        abas: Vec::new(),
+        tela: Tela::Desligada,
+        pendente: None,
+        ocorrencias: 0,
+        bloqueada: false,
+        recebendo_transmissao: false,
+        chamou_em: None,
+        entregou_em: None,
     }
 }
 

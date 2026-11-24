@@ -67,11 +67,14 @@ Tudo o que roda no Windows do aluno.
   - [x] SQLite com gatilhos que recusam `UPDATE`/`DELETE` e a cadeia de hash; "Conferir" (falta o botão no painel)
   - [x] comandos com resposta (`id`), sessões, pausa, mais tempo, política, `aluno` como resposta à `identificacao`
   - [x] teste com o agente de verdade (`crates/central/tests/agente_real.rs`) e CI (`.github/workflows/central.yml`)
-- [ ] Painel: trocar o `Sala::passo()` simulado pela central (o modo demonstração continua por variável de ambiente)
-  - [ ] gravidades: `info` → Info, `aviso` → Alerta, `alerta` → Crítico
-  - [ ] eventos novos do agente aparecem com a descrição dele (IA local, VPN, relógio, agente caiu...)
-  - [ ] máquina na planta pelo `local`; sem `local`, fica "sem lugar" até o professor encaixar
-  - [ ] tela com o código de pareamento para a instalação
+- [x] Painel: trocar o `Sala::passo()` simulado pela central (`crates/professor/src/ao_vivo.rs`; `ATALAIA_SIMULADO=1` volta à demonstração)
+  - [x] gravidades: `info` → Info, `aviso` → Alerta, `alerta` → Crítico
+  - [x] eventos novos do agente aparecem com a descrição dele (IA local, VPN, relógio, agente caiu...)
+  - [x] máquina na planta pelo `local`; sem `local` (ou de outro laboratório), ocupa o primeiro assento livre
+  - [ ] professor mover a máquina para outro assento (`Central::mover` já existe; falta na tela)
+  - [x] código de pareamento para a instalação (Configurações → Conta → Laboratório → Salvar)
+  - [x] ações ligadas à central: iniciar, pausar, retomar, mais tempo, encerrar, visto, chamado atendido, mensagem, bloquear telas, encerrar processo, captura; regras reenviadas quando as listas mudam
+  - [ ] mostrar a imagem da captura nos detalhes (hoje salva o arquivo e oferece "Abrir")
   - [ ] esconder o botão do que não estiver em `recursos`; tirar transmissão e colagem
   - [ ] relatório com o hash final
 - [ ] App do aluno como cliente do canal nomeado (o mock fica para a demonstração)

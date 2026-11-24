@@ -443,6 +443,7 @@ dependencies = [
 name = "atalaia"
 version = "0.1.0"
 dependencies = [
+ "atalaia-central",
  "atalaia-core",
  "chrono",
  "rfd",

@@ -162,6 +162,9 @@ pub enum TipoEvento {
     ChamadoAtendido,
     /// O aluno avisou que terminou a avaliação.
     Entrega,
+    /// Ocorrência do agente sem tipo próprio na interface (IA local, VPN, relógio...), pelo
+    /// código que ele usa (`ia_local`, `interface_rede`...).
+    Outro(String),
 }
 
 impl TipoEvento {
@@ -188,6 +191,7 @@ impl TipoEvento {
             AlertaVisto => "Revisão",
             Chamado | ChamadoAtendido => "Chamado",
             Entrega => "Entrega",
+            Outro(codigo) => rotulo_do_agente(codigo),
         }
     }
 
@@ -222,6 +226,7 @@ impl TipoEvento {
             Chamado => "hand",
             ChamadoAtendido => "check",
             Entrega => "circle-check",
+            Outro(codigo) => icone_do_agente(codigo),
         }
     }
 
@@ -237,7 +242,48 @@ impl TipoEvento {
                 | Desconexao
                 | Usb
                 | MaquinaVirtual
-        )
+        ) || matches!(self, Outro(codigo) if suspeito_do_agente(codigo))
+    }
+}
+
+/// Ocorrências do agente que contam como suspeitas.
+fn suspeito_do_agente(codigo: &str) -> bool {
+    matches!(codigo, "ia_local" | "janela_ia" | "dns_cifrado" | "interface_rede" | "troca_usuario" | "sessao_remota"
+        | "relogio_alterado" | "maquina_suspensa" | "programa_portatil" | "auxiliar_ausente" | "auxiliar_falso"
+        | "painel_falso" | "site_nao_permitido" | "internet")
+}
+
+fn rotulo_do_agente(codigo: &str) -> &'static str {
+    match codigo {
+        "ia_local" => "IA local",
+        "janela_ia" => "Janela de IA",
+        "dns_cifrado" => "DNS cifrado",
+        "internet" | "site_nao_permitido" => "Site fora da lista",
+        "interface_rede" | "interface_rede_caiu" | "rede_caiu" | "rede_voltou" => "Rede",
+        "troca_usuario" | "sessao_remota" | "usuario_saiu" | "usuario_voltou" => "Sessão do Windows",
+        "relogio_alterado" => "Relógio",
+        "maquina_suspensa" => "Suspensão",
+        "programa_portatil" => "Programa portátil",
+        "auxiliar_ausente" | "auxiliar_falso" | "detector_indisponivel" => "Agente",
+        "painel_inacessivel" | "painel_reencontrado" | "painel_falso" => "Conexão com o painel",
+        "matricula_desconhecida" | "matricula_repetida" => "Identificação",
+        "extensao_removida" => "Extensão de IDE",
+        "aba_fechada" => "Aba fechada",
+        _ => "Ocorrência",
+    }
+}
+
+fn icone_do_agente(codigo: &str) -> &'static str {
+    match codigo {
+        "ia_local" => "cpu",
+        "janela_ia" => "app-window",
+        "dns_cifrado" | "internet" | "site_nao_permitido" | "aba_fechada" => "globe",
+        "interface_rede" | "rede_voltou" | "painel_reencontrado" => "wifi",
+        "interface_rede_caiu" | "rede_caiu" | "painel_inacessivel" => "wifi-off",
+        "relogio_alterado" | "maquina_suspensa" => "clock-plus",
+        "matricula_desconhecida" | "matricula_repetida" | "troca_usuario" | "sessao_remota" => "log-out",
+        "extensao_removida" => "puzzle",
+        _ => "shield-alert",
     }
 }
 

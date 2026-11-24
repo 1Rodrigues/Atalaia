@@ -3,6 +3,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod ao_vivo;
 mod cenas;
 mod config;
 #[path = "../../../ui/janela.rs"]
@@ -94,6 +95,8 @@ pub struct Estado {
     outras: Vec<Turma>,
     /// Entrou sem o SUAP: sem turmas do dia, só turmas criadas à mão.
     modo_manual: bool,
+    /// Central ligada: máquinas de verdade. `None` = demonstração com a sala simulada.
+    ao_vivo: Option<ao_vivo::AoVivo>,
 }
 
 impl Estado {
@@ -209,6 +212,14 @@ impl Estado {
     fn texto_config(&self, it: &config::Item) -> String {
         match it.id {
             "professor" => self.professor_nome.clone(),
+            "agentes" => match &self.ao_vivo {
+                Some(av) => {
+                    let conectadas = av.central.maquinas().iter().filter(|m| m.conectada).count();
+                    let endereco = av.central.endereco_local().unwrap_or_else(|| "este computador".into());
+                    format!("{} · {endereco}:{}", plural(conectadas, "conectada", "conectadas"), av.central.porta())
+                }
+                None => "Demonstração".into(),
+            },
             "suap" if self.modo_manual => "Sem SUAP".into(),
             "sincronizar" if self.modo_manual => "Entrar com o SUAP".into(),
             _ => config::texto_info(it),
@@ -218,6 +229,7 @@ impl Estado {
     fn dica_config(&self, it: &config::Item) -> String {
         match it.id {
             "sincronizar" if self.modo_manual => "Sem o SUAP, as turmas não vêm sozinhas.".into(),
+            "pareamento" if self.ao_vivo.is_none() => "Só com a central ligada (fora da demonstração).".into(),
             _ => it.dica.into(),
         }
     }
@@ -282,9 +294,48 @@ impl Estado {
         if a >= sala.maquinas.len() {
             return;
         }
+        if let Some(av) = &self.ao_vivo
+            && let Some(id) = av.maquina_do_assento(a)
+        {
+            let _ = av.central.marcar_vistos(&id);
+        }
         if let Some(severidade) = sala.marcar_visto(a) {
             let nome = sala.aluno_do_assento(a).map(|x| x.nome_curto()).unwrap_or_default();
             self.feito("check", "Marcado como visto", &nome, Desfazer::Visto { assento: a, severidade });
+        }
+    }
+
+    /// Com a central ligada: respostas dos comandos e regras que mudaram no meio da avaliação.
+    fn ao_vivo_tique(&mut self) {
+        let Some(av) = &mut self.ao_vivo else { return };
+        let respostas = av.respostas();
+        if let Some(sala) = &self.sala {
+            av.sincronizar_regras(sala);
+        }
+        for resposta in respostas {
+            let Some(sala) = &mut self.sala else { return };
+            match resposta {
+                ao_vivo::Resposta::Processos { assento, resultado: Ok(lista) } => sala.maquinas[assento].processos = lista,
+                ao_vivo::Resposta::Abas { assento, resultado: Ok(abas) } => sala.maquinas[assento].abas = abas,
+                ao_vivo::Resposta::Processos { resultado: Err(_), .. } | ao_vivo::Resposta::Abas { resultado: Err(_), .. } => {}
+                ao_vivo::Resposta::Captura { assento, resultado: Ok(arquivo) } => {
+                    sala.capturar_tela(assento);
+                    let pc = sala.assentos[assento].pc.clone();
+                    let id = self.toast_com_acao(0, "camera", "Captura salva", &pc, "Abrir");
+                    self.abrir.push((id, arquivo));
+                }
+                ao_vivo::Resposta::Captura { resultado: Err(erro), .. } => {
+                    self.toast(1, "camera", "A captura não foi feita", &erro);
+                }
+                ao_vivo::Resposta::Encerrar { assento, pid, nome, resultado: Ok(()) } => {
+                    sala.encerrar_processo(assento, pid);
+                    let pc = sala.assentos[assento].pc.clone();
+                    self.info("circle-x", &format!("{nome} encerrado"), &pc);
+                }
+                ao_vivo::Resposta::Encerrar { nome, resultado: Err(erro), .. } => {
+                    self.toast(1, "circle-x", &format!("{nome} não foi encerrado"), &erro);
+                }
+            }
         }
     }
 
@@ -455,6 +506,12 @@ impl Estado {
 
     fn iniciar_avaliacao(&mut self, ui: &App) {
         if let Some(sala) = &mut self.sala {
+            if let Some(av) = &mut self.ao_vivo
+                && let Err(erro) = av.iniciar(sala, &self.professor_nome)
+            {
+                self.toast(2, "triangle-alert", "A avaliação não começou", &erro);
+                return;
+            }
             sala.iniciar();
             ui.global::<Sessao>().set_modal(0);
             self.retorno = None;
@@ -469,6 +526,12 @@ impl Estado {
             return;
         }
         sala.encerrar();
+        if let Some(av) = &self.ao_vivo
+            && let Err(erro) = av.central.encerrar_sessao()
+        {
+            self.toast(2, "triangle-alert", "Erro ao encerrar nas máquinas", &erro);
+        }
+        let Some(sala) = &mut self.sala else { return };
         self.prox_registro += 1;
         let registro = historico::de_sala(sala, self.prox_registro, Local::now());
         self.historico.insert(0, registro);
@@ -516,6 +579,11 @@ impl Estado {
     fn atender(&mut self, a: usize) {
         let Some(sala) = &mut self.sala else { return };
         if sala.atender(a) {
+            if let Some(av) = &self.ao_vivo
+                && let Some(id) = av.maquina_do_assento(a)
+            {
+                av.central.chamado_atendido(&id);
+            }
             let nome = sala.aluno_do_assento(a).map(|x| x.nome_curto()).unwrap_or_default();
             self.info("hand", "Chamado atendido", &format!("{nome} vê que você está a caminho"));
         }
@@ -539,6 +607,9 @@ impl Estado {
             .unwrap_or_else(|| lab::padrao().remove(0));
         let mut sala = Sala::nova_em(turma, lab);
         sala.bloqueio_ativo = self.prefs.liga("bloqueio");
+        if let Some(av) = &mut self.ao_vivo {
+            av.abrir(&mut sala);
+        }
         let titulo = sala.titulo.clone();
         self.sala = Some(sala);
         self.v = Visao::nova();
@@ -644,6 +715,34 @@ impl Estado {
     }
 
     /// Opções e laboratórios num JSON, para levar a outro computador.
+    /// Grava o código de pareamento e o comando de instalação num arquivo de texto (para levar
+    /// num pendrive aos PCs do laboratório).
+    fn salvar_pareamento(&mut self) {
+        let Some(av) = &self.ao_vivo else {
+            self.info("info", "Painel em demonstração", "Sem a central ligada, não há código de pareamento");
+            return;
+        };
+        let codigo = av.central.codigo_pareamento();
+        let endereco = av.central.endereco_local().unwrap_or_else(|| "<IP deste computador>".into());
+        let lab = self.sala.as_ref().map(|s| s.lab.prefixo.clone()).unwrap_or_else(|| "LAB1".into());
+        let texto = format!(
+            "Código de pareamento do Atalaia\r\n\r\n{codigo}\r\n\r\n\
+             Em cada computador do laboratório, num terminal de administrador:\r\n\r\n\
+             atalaia-agente instalar --codigo {codigo} --laboratorio {lab} --pc <número do PC>\r\n\r\n\
+             O agente acha o painel sozinho na rede. Se não achar, acrescente --painel {endereco}:{porta}\r\n",
+            porta = av.central.porta()
+        );
+        let Some(caminho) = rfd::FileDialog::new()
+            .set_title("Salvar código de pareamento")
+            .set_file_name("atalaia-pareamento.txt")
+            .add_filter("Texto", &["txt"])
+            .save_file()
+        else {
+            return;
+        };
+        self.exportado(std::fs::write(&caminho, texto).map(|()| caminho));
+    }
+
     fn exportar_config(&mut self) {
         let prefs: serde_json::Map<String, serde_json::Value> = self.prefs.alteradas().into_iter().map(|(k, v)| (k.to_string(), v.into())).collect();
         let labs: Vec<serde_json::Value> = self
@@ -765,6 +864,9 @@ impl Estado {
         let Some(sala) = &mut self.sala else { return };
         let marcados = sala.lugares_marcados;
         sala.trocar_laboratorio(lab);
+        if let Some(av) = &mut self.ao_vivo {
+            av.abrir(sala);
+        }
         self.v.lugar_aluno = None;
         if marcados {
             sala.distribuir(Distribuicao::Alfabetica);
@@ -808,6 +910,10 @@ impl Estado {
     pub fn abrir_detalhes(&mut self, ui: &App, assento: usize, aba: i32) {
         let ocupado = self.sala.as_ref().is_some_and(|s| assento < s.maquinas.len() && s.maquinas[assento].aluno.is_some());
         if ocupado {
+            if let Some(av) = &self.ao_vivo {
+                av.pedir_processos(assento);
+                av.pedir_abas(assento);
+            }
             self.v.detalhe = Some(assento);
             let s = ui.global::<Sessao>();
             s.set_detalhe_captura_sel(0);
@@ -936,10 +1042,21 @@ fn main() -> Result<(), slint::PlatformError> {
         editando: None,
         outras: Vec::new(),
         modo_manual: false,
+        ao_vivo: None,
     }));
     {
         let mut e = estado.borrow_mut();
         e.aplicar_prefs(&ui);
+        // Máquinas de verdade, a não ser nas cenas de captura ou com ATALAIA_SIMULADO=1.
+        let simulado = std::env::var_os("ATALAIA_CENA").is_some() || std::env::var("ATALAIA_SIMULADO").is_ok_and(|v| v == "1");
+        if !simulado {
+            match ao_vivo::AoVivo::ligar() {
+                Ok(av) => e.ao_vivo = Some(av),
+                Err(erro) => {
+                    e.toast(1, "wifi-off", "Sem conexão com os agentes", &format!("{erro}. O painel segue em demonstração."));
+                }
+            }
+        }
     }
 
     // ---- janela sem moldura
@@ -1249,12 +1366,24 @@ fn main() -> Result<(), slint::PlatformError> {
     ligar!(on_iniciar, |e, u| { e.pedir_inicio(&u); });
     ligar!(on_pausar, |e, _u| {
         if let Some(sala) = &mut e.sala {
+            if let Some(av) = &e.ao_vivo
+                && let Err(erro) = av.central.pausar()
+            {
+                e.toast(2, "triangle-alert", "Não deu para pausar", &erro);
+                return;
+            }
             sala.pausar();
             e.info("pause", "Avaliação pausada", "O cronômetro parou; o monitoramento continua");
         }
     });
     ligar!(on_retomar, |e, _u| {
         if let Some(sala) = &mut e.sala {
+            if let Some(av) = &e.ao_vivo
+                && let Err(erro) = av.central.retomar()
+            {
+                e.toast(2, "triangle-alert", "Não deu para retomar", &erro);
+                return;
+            }
             sala.retomar();
             e.info("play", "Avaliação retomada", "");
         }
@@ -1263,6 +1392,9 @@ fn main() -> Result<(), slint::PlatformError> {
     ligar!(on_mais_tempo, |e, _u| {
         if let Some(sala) = &mut e.sala {
             let min = e.prefs.get("tempo_extra");
+            if let Some(av) = &e.ao_vivo {
+                let _ = av.central.mais_tempo(min as u32);
+            }
             sala.adicionar_tempo(min as u32);
             e.info("clock-plus", &format!("+{min} minutos"), "Tempo de avaliação estendido");
         }
@@ -1354,7 +1486,11 @@ fn main() -> Result<(), slint::PlatformError> {
     ligar!(on_encerrar_processo, |e, _u, pid| {
         if let (Some(sala), Some(a)) = (&mut e.sala, e.v.detalhe) {
             let nome = sala.maquinas[a].processos.iter().find(|p| p.pid == pid as u32).map(|p| p.nome.clone());
-            if let Some(nome) = nome {
+            if let (Some(nome), Some(av)) = (nome.clone(), &e.ao_vivo) {
+                av.pedir_encerrar(a, pid as u32, nome.clone());
+                let pc = sala.assentos[a].pc.clone();
+                e.info("circle-x", &format!("Encerrando {nome}…"), &pc);
+            } else if let Some(nome) = nome {
                 sala.encerrar_processo(a, pid as u32);
                 let pc = sala.assentos[a].pc.clone();
                 e.info("circle-x", &format!("{nome} encerrado"), &pc);
@@ -1365,6 +1501,12 @@ fn main() -> Result<(), slint::PlatformError> {
         if let (Some(sala), Some(a)) = (&mut e.sala, e.v.detalhe) {
             // Sob demanda e só durante a avaliação (edital, 3.3 b).
             if !e.prefs.liga("captura") || !matches!(sala.fase, FaseSessao::EmAndamento | FaseSessao::Pausada) {
+                return;
+            }
+            if let Some(av) = &e.ao_vivo {
+                av.pedir_captura(a);
+                let pc = sala.assentos[a].pc.clone();
+                e.info("camera", "Pedindo a captura…", &pc);
                 return;
             }
             sala.capturar_tela(a);
@@ -1388,6 +1530,9 @@ fn main() -> Result<(), slint::PlatformError> {
     ligar!(on_alternar_bloqueio_detalhe, |e, _u| {
         if let (Some(sala), Some(a)) = (&mut e.sala, e.v.detalhe) {
             let bloquear = !sala.maquinas[a].bloqueada;
+            if let Some(av) = &e.ao_vivo {
+                av.central.bloquear_telas(&av.alvos(&[a]), bloquear, "");
+            }
             sala.bloquear_telas(&[a], bloquear);
             let nome = sala.aluno_do_assento(a).map(|x| x.nome_curto()).unwrap_or_default();
             if bloquear {
@@ -1498,6 +1643,9 @@ fn main() -> Result<(), slint::PlatformError> {
             } else if lista.is_empty() {
                 e.info("info", "Nenhum aluno para receber a mensagem", "Selecione alunos na grade ou aguarde as entradas");
             } else {
+                if let Some(av) = &e.ao_vivo {
+                    av.central.enviar_mensagem(&av.alvos(&lista), &texto, &e.professor_nome);
+                }
                 sala.enviar_mensagem(&lista, &texto);
                 s.set_modal(if e.v.msg_unico.take().is_some() { 1 } else { 0 });
                 s.set_msg_texto("".into());
@@ -1512,6 +1660,9 @@ fn main() -> Result<(), slint::PlatformError> {
             if lista.is_empty() {
                 e.info("info", "Nenhum aluno para bloquear", "Selecione alunos na grade ou aguarde as entradas");
             } else {
+                if let Some(av) = &e.ao_vivo {
+                    av.central.bloquear_telas(&av.alvos(&lista), bloquear, "");
+                }
                 sala.bloquear_telas(&lista, bloquear);
                 s.set_modal(0);
                 let quantos = plural(lista.len(), "aluno", "alunos");
@@ -1601,6 +1752,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 e.sair(&u);
             }
             "exportar_config" => e.exportar_config(),
+            "pareamento" => e.salvar_pareamento(),
             "importar_config" => e.importar(&u, "config"),
             "restaurar" => {
                 let antes = e.prefs.clone();
@@ -1665,8 +1817,13 @@ fn main() -> Result<(), slint::PlatformError> {
                     e.espera_suap = Some(n - 1);
                 }
             }
-            let Some(sala) = &mut e.sala else { return };
-            let ids = sala.passo();
+            e.ao_vivo_tique();
+            let campos = &mut *e;
+            let Some(sala) = &mut campos.sala else { return };
+            let mut ids = sala.passo();
+            if let Some(av) = &mut campos.ao_vivo {
+                ids.extend(av.recolher(sala));
+            }
             let esgotou = sala.fase == FaseSessao::EmAndamento && sala.restante_seg() <= 0;
             // Sem conexão: a sala segue, o painel só guarda os eventos até ela voltar.
             if let Some((seg, resta, guardados)) = &mut e.queda {

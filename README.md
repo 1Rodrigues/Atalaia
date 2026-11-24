@@ -3,7 +3,7 @@
 Painel do professor e aplicativo do aluno para acompanhar os computadores do laboratório durante avaliações práticas. Proposta para o **I Desafio NADIC** (IFRN – Campus Pau dos Ferros, Edital 01/2026).
 
 > **Integração em andamento.**
-> A interface ainda roda com dados simulados. O agente real para Windows está em `agente/` (Rust) e o painel que hoje conversa com ele é o protótipo em Python (`atalaia/painel`), mantido só como referência até a central ser portada para o app do professor. O plano e a divisão de tarefas estão em [`docs/INTEGRACAO.md`](docs/INTEGRACAO.md).
+> O painel do professor já liga a central (`crates/central`) ao abrir e mostra as máquinas de verdade: os agentes de `agente/` (Rust, Windows) se conectam a ele pela rede. O app do aluno e o SUAP ainda são simulados. Para ver o painel com a sala simulada, use `ATALAIA_SIMULADO=1`. O protótipo em Python (`atalaia/painel`) fica só como referência. O plano e a divisão de tarefas estão em [`docs/INTEGRACAO.md`](docs/INTEGRACAO.md).
 
 ## O que tem
 
@@ -152,6 +152,8 @@ Os executáveis ficam em `target/release/`: `atalaia.exe` e `atalaia-aluno.exe` 
 | --- | --- |
 | `ATALAIA_CENA` | Abre o app direto em uma tela específica. As cenas estão listadas em `crates/professor/src/cenas.rs` e `crates/aluno/src/cena.rs`. |
 | `ATALAIA_TEMA` | Força o tema: `claro` ou `escuro`. Sem ela, segue o sistema. |
+| `ATALAIA_SIMULADO` | Com `1`, o painel não liga a central e mostra a sala simulada (demonstração). |
+| `ATALAIA_DADOS` | Pasta da central (banco, certificado, capturas). Sem ela: `%LOCALAPPDATA%\Atalaia\painel` ou `~/.local/share/atalaia-painel`. |
 
 ```sh
 ATALAIA_TEMA=claro cargo run -p atalaia

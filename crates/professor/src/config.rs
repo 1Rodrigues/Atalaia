@@ -149,6 +149,8 @@ pub const ITENS: &[Item] = &[
     info("professor", 5, "Conta", "Professor", ""),
     info("campus", 5, "Conta", "Campus", "Pau dos Ferros"),
     acao("sair", 5, "Conta", "Sair da conta", "Com uma avaliação em andamento, encerre antes.", "Sair", false, "logout desconectar trocar conta"),
+    info("agentes", 5, "Laboratório", "Agentes", ""),
+    acao("pareamento", 5, "Laboratório", "Código de pareamento", "Salva o código e o comando para instalar o agente em cada PC.", "Salvar", false, "parear instalar agente codigo laboratorio"),
     info("suap", 5, "SUAP", "Conexão", "Conectado"),
     acao("sincronizar", 5, "SUAP", "Turmas de hoje", "Busca de novo as turmas e os alunos no SUAP.", "Sincronizar", false, "atualizar turmas suap"),
     // ---- atalhos

@@ -1,0 +1,551 @@
+//! Painel ligado à central: as máquinas de verdade no lugar do simulador.
+//!
+//! A `Sala` continua sendo o modelo da tela. Esta camada traduz o que a central manda
+//! (máquinas, eventos, sessão) para a sala e repassa à central as ações do professor. Comandos
+//! que esperam o agente (processos, captura...) rodam numa thread, e a resposta volta pela fila
+//! `respostas`, recolhida no temporizador do painel.
+
+use atalaia_central::{Central, Configuracao, MaquinaPublica, NovaSessao, Novidade};
+use atalaia_core::{Aba, Processo, Sala, Severidade, Tela, TipoEvento};
+use chrono::{Local, TimeZone};
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::Arc;
+
+/// Resposta de um comando que rodou fora da thread da interface.
+pub enum Resposta {
+    Processos { assento: usize, resultado: Result<Vec<Processo>, String> },
+    Abas { assento: usize, resultado: Result<Vec<Aba>, String> },
+    Captura { assento: usize, resultado: Result<PathBuf, String> },
+    Encerrar { assento: usize, pid: u32, nome: String, resultado: Result<(), String> },
+}
+
+pub struct AoVivo {
+    pub central: Arc<Central>,
+    /// Máquina → assento na planta.
+    assento_de: HashMap<String, usize>,
+    /// Máquinas que estão no lugar da instalação (as outras ocupam o primeiro assento livre).
+    no_lugar: HashSet<String>,
+    entrada: Sender<Resposta>,
+    respostas: Receiver<Resposta>,
+    /// Regras mandadas aos agentes na avaliação em andamento.
+    politica_enviada: Option<Value>,
+}
+
+impl AoVivo {
+    /// Liga a central. `Err` com o motivo (porta ocupada, por exemplo): o painel segue simulado.
+    pub fn ligar() -> Result<AoVivo, String> {
+        AoVivo::com(Configuracao::default())
+    }
+
+    pub fn com(configuracao: Configuracao) -> Result<AoVivo, String> {
+        let central = Central::iniciar(configuracao)?;
+        let (entrada, respostas) = mpsc::channel();
+        Ok(AoVivo {
+            central: Arc::new(central),
+            assento_de: HashMap::new(),
+            no_lugar: HashSet::new(),
+            entrada,
+            respostas,
+            politica_enviada: None,
+        })
+    }
+
+    pub fn maquina_do_assento(&self, assento: usize) -> Option<String> {
+        self.assento_de.iter().find(|(_, a)| **a == assento).map(|(id, _)| id.clone())
+    }
+
+    /// Sala nova (turma escolhida): máquinas de verdade, nas posições delas.
+    pub fn abrir(&mut self, sala: &mut Sala) {
+        sala.ligar_ao_vivo();
+        self.assento_de.clear();
+        self.no_lugar.clear();
+        let mut maquinas = self.central.maquinas();
+        // Primeiro as que têm lugar, para as outras não ocuparem o assento delas.
+        maquinas.sort_by_key(|m| m.local.is_none());
+        for maquina in maquinas {
+            self.atualizar_maquina(sala, &maquina);
+        }
+    }
+
+    /// Aplica as novidades da central e devolve os ids dos eventos novos da sala (para os avisos).
+    pub fn recolher(&mut self, sala: &mut Sala) -> Vec<u64> {
+        let mut novos = Vec::new();
+        for novidade in self.central.novidades() {
+            match novidade {
+                Novidade::Maquina(maquina) => self.atualizar_maquina(sala, &maquina),
+                Novidade::Evento(evento) => novos.extend(self.aplicar_evento(sala, &evento)),
+                Novidade::Sessao(None) => {
+                    // Prazo máximo atingido com a avaliação aberta: a central encerrou sozinha.
+                    if matches!(sala.fase, atalaia_core::FaseSessao::EmAndamento | atalaia_core::FaseSessao::Pausada) {
+                        sala.encerrar();
+                    }
+                }
+                Novidade::Sessao(Some(_)) => {}
+                Novidade::Esquecida(id) => {
+                    if let Some(a) = self.assento_de.remove(&id) {
+                        sala.maquinas[a].online = false;
+                        sala.maquinas[a].tela = Tela::Desligada;
+                    }
+                }
+            }
+        }
+        novos
+    }
+
+    pub fn respostas(&self) -> Vec<Resposta> {
+        self.respostas.try_iter().collect()
+    }
+
+    // ------------------------------------------------------------------ máquinas
+
+    /// Assento da máquina: o da instalação, se for deste laboratório e estiver livre; senão o
+    /// primeiro assento sem máquina.
+    fn posicionar(&mut self, sala: &Sala, maquina: &MaquinaPublica) -> Option<usize> {
+        if let Some(&a) = self.assento_de.get(&maquina.id) {
+            return Some(a);
+        }
+        let ocupado = |a: usize, mapa: &HashMap<String, usize>| mapa.values().any(|&x| x == a);
+        let do_lab = maquina.local.as_ref().and_then(|(lab, pc)| {
+            let mesmo = lab.eq_ignore_ascii_case(&sala.lab.prefixo) || lab.eq_ignore_ascii_case(&sala.lab.nome);
+            let id = (*pc as usize).checked_sub(1)?;
+            mesmo.then(|| sala.assentos.iter().position(|s| s.id == id)).flatten()
+        });
+        if let Some(a) = do_lab {
+            // Uma máquina sem lugar que estava ali cede o assento.
+            if let Some(intrusa) = self.assento_de.iter().find(|(id, x)| **x == a && !self.no_lugar.contains(*id)).map(|(id, _)| id.clone()) {
+                self.assento_de.remove(&intrusa);
+            }
+            if !ocupado(a, &self.assento_de) {
+                self.assento_de.insert(maquina.id.clone(), a);
+                self.no_lugar.insert(maquina.id.clone());
+                return Some(a);
+            }
+        }
+        let livre = (0..sala.assentos.len()).find(|&a| !ocupado(a, &self.assento_de))?;
+        self.assento_de.insert(maquina.id.clone(), livre);
+        Some(livre)
+    }
+
+    fn atualizar_maquina(&mut self, sala: &mut Sala, maquina: &MaquinaPublica) {
+        let Some(a) = self.posicionar(sala, maquina) else { return };
+        // Quem está na máquina: identificação da sessão ou, antes dela, o login do Windows.
+        let participante = maquina.participante.clone().unwrap_or_default();
+        let matricula = participante.matricula.or(participante.usuario_so).filter(|m| !m.is_empty());
+        let em_sessao = matches!(sala.fase, atalaia_core::FaseSessao::EmAndamento | atalaia_core::FaseSessao::Pausada);
+        if let (true, Some(matricula)) = (em_sessao, matricula) {
+            let aluno = sala.aluno_por_matricula(&matricula, participante.nome.as_deref().unwrap_or(""));
+            let m = &mut sala.maquinas[a];
+            if m.aluno != Some(aluno) {
+                m.aluno = Some(aluno);
+                m.entrou_em.get_or_insert_with(Local::now);
+                m.atrasado = sala.decorrido_seg > 600;
+            }
+        }
+        let m = &mut sala.maquinas[a];
+        m.online = maquina.conectada;
+        m.tela = if !maquina.conectada {
+            Tela::Desligada
+        } else {
+            tela_de(maquina.janela.as_ref())
+        };
+    }
+
+    // ------------------------------------------------------------------ eventos
+
+    fn aplicar_evento(&mut self, sala: &mut Sala, evento: &atalaia_central::Evento) -> Option<u64> {
+        // O painel já registra o que o professor faz (iniciar, pausar, mensagem...).
+        if evento.maquina_id == "painel"
+            || matches!(evento.tipo.as_str(), "captura_tela" | "processos_consultados" | "chamado_atendido"
+                | "monitoramento_iniciado" | "monitoramento_encerrado")
+        {
+            return None;
+        }
+        let assento = self.assento_de.get(&evento.maquina_id).copied();
+        let severidade = match evento.gravidade.as_str() {
+            "alerta" => Severidade::Critico,
+            "aviso" => Severidade::Alerta,
+            _ => Severidade::Info,
+        };
+        let d = &evento.detalhes;
+        let texto = |campo: &str| d[campo].as_str().unwrap_or_default().to_string();
+        let tipo = match evento.tipo.as_str() {
+            "processo_bloqueado" => TipoEvento::ProgramaBloqueado(texto("programa")),
+            "site_bloqueado" => TipoEvento::SiteBloqueado(texto("dominio")),
+            "plugin_ia_ativo" => TipoEvento::ExtensaoIde(texto("plugin")),
+            "extensao_ia" => TipoEvento::ExtensaoIde(if texto("nome").is_empty() { texto("extensao") } else { texto("nome") }),
+            "armazenamento" | "usb" => TipoEvento::Usb,
+            "maquina_virtual" => TipoEvento::MaquinaVirtual,
+            "desconectada" => TipoEvento::Desconexao,
+            "reconectou" => TipoEvento::Reconexao,
+            "agente_caiu" | "agente_suspenso" | "vigia_caiu" | "agente_parando" | "agente_interrompido" => {
+                TipoEvento::AgenteEncerrado
+            }
+            "agente_retomado" => TipoEvento::AgenteRestaurado,
+            "processo_encerrado" => TipoEvento::ProcessoEncerrado(texto("programa")),
+            "chamado" => TipoEvento::Chamado,
+            "entrega" => TipoEvento::Entrega,
+            "identificacao" => {
+                if sala.decorrido_seg > 600 { TipoEvento::EntradaAtrasada } else { TipoEvento::Entrada }
+            }
+            outro => TipoEvento::Outro(outro.to_string()),
+        };
+        if let Some(a) = assento {
+            let m = &mut sala.maquinas[a];
+            match evento.tipo.as_str() {
+                "chamado" => m.chamou_em = Some(Local::now()),
+                "chamado_cancelado" => m.chamou_em = None,
+                "entrega" => {
+                    m.entregou_em = Some(Local::now());
+                    m.chamou_em = None;
+                }
+                _ => {}
+            }
+        }
+        let quem = assento.and_then(|a| sala.aluno_do_assento(a).map(|x| x.nome_curto()));
+        let onde = assento.map(|a| sala.assentos[a].pc.clone());
+        let detalhe: Vec<String> = [quem, onde, resumo_detalhes(d)].into_iter().flatten().filter(|t| !t.is_empty()).collect();
+        let hora = Local.timestamp_opt(evento.ts as i64, 0).single().unwrap_or_else(Local::now);
+        Some(sala.registrar_externo(assento, tipo, severidade, &evento.descricao, &detalhe.join(" · "), hora))
+    }
+
+    // ------------------------------------------------------------------ ações do professor
+
+    /// Começa a avaliação na central com as regras e a lista da sala.
+    pub fn iniciar(&mut self, sala: &Sala, professor: &str) -> Result<(), String> {
+        // Uma avaliação que ficou aberta (o painel fechou no meio) é encerrada antes.
+        if self.central.sessao().is_some() {
+            self.central.encerrar_sessao()?;
+        }
+        let politica = politica_da_sala(sala);
+        self.politica_enviada = Some(politica.clone());
+        let lista: BTreeMap<String, String> =
+            sala.turma.alunos.iter().map(|a| (a.matricula.clone(), a.nome.clone())).collect();
+        self.central
+            .iniciar_sessao(NovaSessao {
+                nome: sala.titulo.clone(),
+                turma: format!("{} · {}", sala.turma.sigla, sala.turma.disciplina),
+                professor: professor.to_string(),
+                duracao_min: sala.duracao_min,
+                politica,
+                lista,
+            })
+            .map(|_| ())
+    }
+
+    /// Listas mudaram no meio da avaliação (sites, programas, bloqueio): manda as regras novas.
+    pub fn sincronizar_regras(&mut self, sala: &Sala) {
+        if self.central.sessao().is_none() {
+            self.politica_enviada = None;
+            return;
+        }
+        let politica = politica_da_sala(sala);
+        if self.politica_enviada.as_ref() != Some(&politica) && self.central.atualizar_politica(&politica).is_ok() {
+            self.politica_enviada = Some(politica);
+        }
+    }
+
+    pub fn alvos(&self, assentos: &[usize]) -> Vec<String> {
+        assentos.iter().filter_map(|&a| self.maquina_do_assento(a)).collect()
+    }
+
+    /// Pede a lista de programas abertos; a resposta chega em `respostas`.
+    pub fn pedir_processos(&self, assento: usize) {
+        let Some(id) = self.maquina_do_assento(assento) else { return };
+        self.em_segundo_plano(move |central| {
+            let resposta = central.listar_processos(&id);
+            let resultado = if resposta["ok"] == true {
+                Ok(resposta["processos"].as_array().into_iter().flatten().filter_map(processo_de).collect())
+            } else {
+                Err(erro_de(&resposta))
+            };
+            Resposta::Processos { assento, resultado }
+        });
+    }
+
+    pub fn pedir_abas(&self, assento: usize) {
+        let Some(id) = self.maquina_do_assento(assento) else { return };
+        if !self.sabe(&id, "abas") {
+            return;
+        }
+        self.em_segundo_plano(move |central| {
+            let resposta = central.abas(&id);
+            let resultado = if resposta["ok"] == true {
+                Ok(resposta["navegadores"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .flat_map(|n| n["abas"].as_array().cloned().unwrap_or_default())
+                    .map(|aba| Aba {
+                        dominio: aba["dominio"].as_str().unwrap_or_default().to_string(),
+                        titulo: aba["titulo"].as_str().unwrap_or_default().to_string(),
+                        bloqueada: false,
+                        ativa: aba["ativa"] == true,
+                    })
+                    .collect())
+            } else {
+                Err(erro_de(&resposta))
+            };
+            Resposta::Abas { assento, resultado }
+        });
+    }
+
+    pub fn pedir_captura(&self, assento: usize) {
+        let Some(id) = self.maquina_do_assento(assento) else { return };
+        self.em_segundo_plano(move |central| Resposta::Captura { assento, resultado: central.capturar_tela(&id) });
+    }
+
+    pub fn pedir_encerrar(&self, assento: usize, pid: u32, nome: String) {
+        let Some(id) = self.maquina_do_assento(assento) else { return };
+        self.em_segundo_plano(move |central| {
+            let resposta = central.encerrar_processo(&id, pid);
+            let resultado = if resposta["ok"] == true { Ok(()) } else { Err(erro_de(&resposta)) };
+            Resposta::Encerrar { assento, pid, nome, resultado }
+        });
+    }
+
+    /// O agente desta máquina sabe fazer `recurso`?
+    pub fn sabe(&self, maquina_id: &str, recurso: &str) -> bool {
+        self.central.maquinas().iter().any(|m| m.id == maquina_id && m.recursos.iter().any(|r| r == recurso))
+    }
+
+    fn em_segundo_plano(&self, tarefa: impl FnOnce(&Central) -> Resposta + Send + 'static) {
+        let central = self.central.clone();
+        let entrada = self.entrada.clone();
+        std::thread::spawn(move || {
+            let _ = entrada.send(tarefa(&central));
+        });
+    }
+}
+
+/// Regras da avaliação a partir das listas da sala.
+///
+/// Parte do padrão do agente (listas completas de IA, mensagens, máquinas virtuais...), soma os
+/// programas que o professor ligou e tira os que ele desligou. Os navegadores não entram como
+/// proibidos: quem controla os sites é a lista de permitidos.
+pub fn politica_da_sala(sala: &Sala) -> Value {
+    let mut politica = atalaia_central::politica::padrao();
+    politica["processos"]["navegador"] = json!([]);
+    for regra in &sala.programas {
+        let executavel = regra.executavel.trim().to_lowercase();
+        let nome = executavel.trim_end_matches(".exe").to_string();
+        let extensao = !regra.executavel.to_lowercase().ends_with(".exe") && executavel.contains('.');
+        if extensao {
+            if regra.ativo {
+                politica["extensoes"][&executavel] = json!(regra.nome);
+            } else if let Some(mapa) = politica["extensoes"].as_object_mut() {
+                mapa.remove(&executavel);
+            }
+            continue;
+        }
+        let categoria = match regra.categoria.as_str() {
+            "Inteligência artificial" | "Editores com IA" => "ia",
+            "Mensagens" => "mensagem",
+            "Acesso remoto" => "remoto",
+            "Máquinas virtuais" => "vm",
+            _ => "outros",
+        };
+        if regra.ativo {
+            let lista = politica["processos"][categoria].as_array_mut();
+            match lista {
+                Some(lista) if !lista.iter().any(|p| p == &json!(nome)) => lista.push(json!(nome)),
+                Some(_) => {}
+                None => politica["processos"][categoria] = json!([nome]),
+            }
+        } else {
+            // Desligado: sai de todas as categorias (inclusive "whatsapp*" e afins).
+            for lista in politica["processos"].as_object_mut().into_iter().flat_map(|m| m.values_mut()) {
+                if let Some(lista) = lista.as_array_mut() {
+                    lista.retain(|p| {
+                        let p = p.as_str().unwrap_or_default();
+                        p != nome && !(p.ends_with('*') && nome.starts_with(p.trim_end_matches('*')))
+                    });
+                }
+            }
+        }
+    }
+    let mut liberados: Vec<String> = vec!["ifrn.edu.br".into()];
+    liberados.extend(sala.sites_permitidos.iter().cloned());
+    for basico in sala.sites_basicos.iter().filter(|b| b.ligado) {
+        liberados.extend(basico.dominios.iter().cloned());
+    }
+    politica["dominios_liberados"] = json!(liberados);
+    politica["internet"] = json!("permitidos");
+    politica["encerrar_processos"] = json!(sala.bloqueio_ativo);
+    politica["fechar_abas"] = json!(sala.bloqueio_ativo);
+    politica["detectar_usb"] = json!(sala.detectar.usb);
+    politica["detectar_vm"] = json!(sala.detectar.maquina_virtual);
+    politica["detectar_extensoes"] = json!(sala.detectar.extensao_ide);
+    atalaia_central::politica::normalizar(&politica)
+}
+
+/// O que aparece no cartão: o programa em primeiro plano, pelo nome e pelo título da janela.
+fn tela_de(janela: Option<&(String, String)>) -> Tela {
+    let Some((programa, titulo)) = janela else { return Tela::Outra { titulo: String::new() } };
+    let p = programa.to_lowercase();
+    let p = p.trim_end_matches(".exe");
+    if ["code", "idea64", "idea", "pycharm64", "eclipse", "netbeans64", "devenv", "codeblocks", "sublime_text"].contains(&p) {
+        // "Main.java - projeto - Visual Studio Code": fica o arquivo.
+        let arquivo = titulo.split(" - ").next().unwrap_or(titulo).trim_start_matches('●').trim().to_string();
+        return Tela::Ide { arquivo };
+    }
+    if ["cmd", "powershell", "pwsh", "windowsterminal", "conhost"].contains(&p) {
+        return Tela::Terminal;
+    }
+    if ["chrome", "msedge", "firefox", "opera", "brave"].contains(&p) {
+        let pagina = titulo
+            .rsplit_once(" - ")
+            .map(|(pagina, _navegador)| pagina)
+            .unwrap_or(titulo)
+            .to_string();
+        return Tela::Navegador { dominio: pagina, bloqueado: false };
+    }
+    Tela::Outra { titulo: if titulo.is_empty() { programa.clone() } else { titulo.clone() } }
+}
+
+fn processo_de(p: &Value) -> Option<Processo> {
+    let nome = p["nome"].as_str()?.to_string();
+    Some(Processo {
+        pid: p["pid"].as_u64()? as u32,
+        descricao: nome.trim_end_matches(".exe").trim_end_matches(".EXE").to_string(),
+        nome,
+        memoria_mb: p["memoria_mb"].as_u64().unwrap_or(0) as u32,
+        suspeito: false,
+    })
+}
+
+fn erro_de(resposta: &Value) -> String {
+    resposta["erro"].as_str().unwrap_or("o agente não respondeu").to_string()
+}
+
+/// Os valores mais úteis dos detalhes, na ordem em que interessam ao professor.
+fn resumo_detalhes(detalhes: &Value) -> Option<String> {
+    let campos = ["programa", "dominio", "plugin", "extensao", "editor", "palavra", "unidade", "rotulo", "classe",
+                  "servidor", "porta", "modelo", "hipervisor", "caminho"];
+    let partes: Vec<String> = campos
+        .iter()
+        .filter_map(|c| match &detalhes[*c] {
+            Value::String(s) if !s.is_empty() => Some(s.clone()),
+            Value::Number(n) => Some(n.to_string()),
+            _ => None,
+        })
+        .take(3)
+        .collect();
+    (!partes.is_empty()).then(|| partes.join(" · "))
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn politica_sem_navegador_e_com_os_sites_da_sala() {
+        let turma = atalaia_core::suap::turmas_de_hoje().remove(0);
+        let mut sala = Sala::nova(turma);
+        sala.programas.iter_mut().find(|r| r.executavel == "Discord.exe").unwrap().ativo = false;
+        let p = politica_da_sala(&sala);
+        assert_eq!(p["processos"]["navegador"], json!([]));
+        assert_eq!(p["internet"], "permitidos");
+        let liberados = p["dominios_liberados"].as_array().unwrap();
+        assert!(liberados.iter().any(|d| d == "accounts.google.com"));
+        assert!(!p["processos"]["mensagem"].as_array().unwrap().iter().any(|x| x.as_str().unwrap().starts_with("discord")));
+        assert!(p["processos"]["ia"].as_array().unwrap().iter().any(|x| x == "chatgpt"));
+        assert_eq!(p["extensoes"]["github.copilot"], "GitHub Copilot");
+    }
+
+    /// O agente de verdade, instalado no PC 3 deste laboratório, aparece no assento certo, entra
+    /// na avaliação e o programa proibido vira ocorrência crítica na sala do painel.
+    #[test]
+    #[cfg_attr(not(unix), ignore)]
+    fn agente_de_verdade_na_sala_do_painel() {
+        use std::process::{Command, Stdio};
+        use std::time::{Duration, Instant};
+        let raiz = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../agente/target");
+        let Some(agente) = ["release", "debug"].iter().map(|p| raiz.join(p).join("atalaia-agente")).find(|c| c.exists())
+        else {
+            eprintln!("agente não compilado: teste pulado");
+            return;
+        };
+        let pasta = std::env::temp_dir().join(format!("atalaia-painel-teste-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&pasta);
+        let mut av = AoVivo::com(Configuracao { pasta: pasta.join("painel"), porta_agentes: 0, porta_descoberta: None }).unwrap();
+        let turma = atalaia_core::suap::turmas_de_hoje().remove(0);
+        let mut sala = Sala::nova(turma);
+        let prefixo = sala.lab.prefixo.clone();
+        let comando = |args: &[&str]| {
+            let mut c = Command::new(&agente);
+            c.args(args).env("ATALAIA_DADOS", pasta.join("agente")).env("HOME", pasta.join("casa"))
+                .stdout(Stdio::null()).stderr(Stdio::null());
+            c
+        };
+        let painel = format!("127.0.0.1:{}", av.central.porta());
+        let codigo = av.central.codigo_pareamento();
+        assert!(comando(&["configurar", "--codigo", &codigo, "--painel", &painel, "--laboratorio", &prefixo, "--pc", "3"])
+            .status().unwrap().success());
+        let mut processo = comando(&["nucleo", "--console"]).spawn().unwrap();
+        let esperar = |segundos: u64, av: &mut AoVivo, sala: &mut Sala, ids: &mut Vec<u64>, cond: &dyn Fn(&Sala) -> bool| {
+            let limite = Instant::now() + Duration::from_secs(segundos);
+            while Instant::now() < limite {
+                ids.extend(av.recolher(sala));
+                if cond(sala) {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            false
+        };
+        let mut ids = Vec::new();
+        av.abrir(&mut sala);
+        assert!(esperar(15, &mut av, &mut sala, &mut ids, &|s| s.maquinas[2].online), "máquina não apareceu no PC 3");
+        assert!(sala.maquinas.iter().enumerate().all(|(i, m)| i == 2 || !m.online));
+
+        sala.programas.push(atalaia_core::RegraPrograma {
+            categoria: "Inteligência artificial".into(), nome: "IA de teste".into(), executavel: "ia-de-teste.exe".into(), ativo: true,
+        });
+        av.iniciar(&sala, "Prof").unwrap();
+        sala.iniciar();
+        assert!(esperar(10, &mut av, &mut sala, &mut ids, &|s| s.maquinas[2].aluno.is_some()), "aluno não identificado");
+
+        let falso = pasta.join("ia-de-teste");
+        std::fs::copy("/bin/sleep", &falso).unwrap();
+        let mut programa = Command::new(&falso).arg("20").spawn().unwrap();
+        let achou = esperar(15, &mut av, &mut sala, &mut ids, &|s| {
+            s.eventos.iter().any(|e| matches!(&e.tipo, TipoEvento::ProgramaBloqueado(_)) && e.assento == Some(2))
+        });
+        let _ = programa.kill();
+        let _ = programa.wait();
+        assert!(achou, "programa proibido não chegou à sala");
+        assert_eq!(sala.status(2), atalaia_core::Status::Critico);
+        assert!(ids.iter().any(|id| sala.evento(*id).is_some_and(|e| e.severidade == Severidade::Critico)));
+
+        av.pedir_processos(2);
+        let limite = Instant::now() + Duration::from_secs(15);
+        let mut lista = None;
+        while lista.is_none() && Instant::now() < limite {
+            for resposta in av.respostas() {
+                if let Resposta::Processos { assento: 2, resultado } = resposta {
+                    lista = Some(resultado);
+                }
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert!(lista.expect("sem resposta de processos").is_ok());
+
+        let _ = processo.kill();
+        let _ = processo.wait();
+        assert!(esperar(12, &mut av, &mut sala, &mut ids, &|s| !s.maquinas[2].online), "queda não chegou à sala");
+        assert_eq!(sala.status(2), atalaia_core::Status::Desconectada);
+        av.central.parar();
+        let _ = std::fs::remove_dir_all(&pasta);
+    }
+
+    #[test]
+    fn tela_pelo_programa_em_foco() {
+        let ide = tela_de(Some(&("Code.exe".into(), "● Main.java - poo - Visual Studio Code".into())));
+        assert_eq!(ide, Tela::Ide { arquivo: "Main.java".into() });
+        let site = tela_de(Some(&("chrome.exe".into(), "ChatGPT - Google Chrome".into())));
+        assert_eq!(site, Tela::Navegador { dominio: "ChatGPT".into(), bloqueado: false });
+    }
+}
