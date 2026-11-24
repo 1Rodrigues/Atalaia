@@ -72,3 +72,78 @@ serve para filtros e relatórios.
 - Se quiser expor os complementos de fábrica ao professor, o agente já aceita as chaves atuais da
   política; chaves novas precisariam passar por `normalizar_politica`, que hoje descarta o que não
   conhece.
+
+## Extensões da integração (v1 + recursos)
+
+Combinado em 24/11/2026 para ligar a interface Slint ao agente. **O aperto de mão continua na
+versão 1**: tudo abaixo é acréscimo. Um lado que não conhece um campo ou comando o ignora (ou
+responde `comando desconhecido`), então o painel Python e os testes atuais continuam valendo
+enquanto a central em Rust não fica pronta.
+
+Quem muda este contrato avisa o outro antes, no grupo, e muda este arquivo no mesmo commit.
+
+### `ola` ganha dois campos
+
+```json
+{"t": "ola", ...,
+ "local": {"laboratorio": "LAB3", "pc": 12},
+ "recursos": ["mensagem", "bloquear_tela", "captura", "encerrar", "abas", "fechar_aba", "janela", "pausa"]}
+```
+
+- `local`: lugar escolhido na instalação (`null` se não foi informado). A central usa para pôr a
+  máquina na planta; o professor ainda pode mover.
+- `recursos`: o que este agente sabe fazer. A interface esconde o botão do que não estiver aqui.
+
+### Painel → agente
+
+| Mensagem | Campos | O que o agente faz |
+|---|---|---|
+| `sessao` (já existe) | `estado`: `iniciada`, `pausada`, `retomada`, `encerrada`; `sessao.limite` atualizado | "Mais tempo" reenvia `iniciada` com o novo `limite`. `pausada` não desliga os detectores: só congela o cronômetro e avisa o aluno |
+| `aluno` | `matricula, nome` | Resposta da central à `identificacao`: o nome que o app do aluno mostra em "Você é Fulano?". `nome` vazio = matrícula fora da turma |
+| `comando` `mensagem` | `texto, de` | Mostra a mensagem no app do aluno. Responde `{ok}` quando foi exibida |
+| `comando` `bloquear_tela` | `bloquear: bool, texto` | Cobre a tela do aluno (ou libera). `{ok}` |
+| `comando` `chamado_atendido` | — | Tira o "Chamando" do app do aluno. `{ok}` |
+| `comando` `captura` | `largura_max` (padrão 1600) | Responde `{ok, formato: "jpeg", largura, altura, imagem: <base64>}`. Só durante a sessão |
+| `comando` `encerrar` | `pid` | Encerra o programa do usuário. `{ok}` ou `{ok: false, erro}`. Gera `processo_encerrado` com `motivo: "professor"` |
+| `comando` `abas` | — | `{ok, navegadores: [{programa, pid, abas: [{titulo, ativa, dominio}]}]}`. `dominio` só vem na aba ativa (barra de endereço); nas outras é `null` |
+| `comando` `fechar_aba` | `pid, titulo` | Fecha a aba por UI Automation. `{ok}` ou `{ok: false, erro}` |
+
+### Agente → painel
+
+| O quê | Formato | Observação |
+|---|---|---|
+| Janela em foco | `sinal.resumo.janela = {programa, titulo}` | A cada sinal (2 s), só durante a sessão. Não vira evento, para não encher o registro |
+| Chamado | evento `chamado`, `info` | Aluno apertou "Chamar professor" |
+| Chamado cancelado | evento `chamado_cancelado`, `info` | |
+| Entrega | evento `entrega`, `info` | Aluno confirmou "Terminei" |
+| Aba fechada | evento `aba_fechada`, `alerta` | `dominio, programa, pid, motivo` (`politica` ou `professor`). Com `pagina_bloqueio`, o agente abre `bloqueado.html` no lugar |
+| Ciente | evento `aviso_aceito`, `info` | O aluno leu o aviso de monitoramento |
+
+### Política: chaves novas
+
+| Chave | Tipo | Padrão | Uso |
+|---|---|---|---|
+| `fechar_abas` | bool | `true` | Site bloqueado ou fora da lista: registrar **e** fechar a aba |
+| `pagina_bloqueio` | bool | `true` | Depois de fechar, abrir a página "Este site é bloqueado pelo Atalaia" |
+| `detectar_usb`, `detectar_vm`, `detectar_extensoes` | bool | `true` | Os interruptores de "Detecções" das configurações |
+
+O painel Python descarta chaves que não conhece (`normalizar_politica`); a central em Rust as
+repassa.
+
+### Canal entre o núcleo e o app do aluno
+
+O app do aluno (`atalaia-aluno.exe`, Slint) passa a ser o auxiliar: o núcleo o abre na sessão do
+estudante e confere o executável, como hoje. A conversa é JSON por linha no mesmo canal nomeado.
+
+| Direção | `t` | Campos |
+|---|---|---|
+| núcleo → aluno | `sessao` | `estado, disciplina, turma, professor, inicio, limite` |
+| núcleo → aluno | `aluno` | `matricula, nome` |
+| núcleo → aluno | `mensagem`, `bloquear_tela`, `chamado_atendido` | iguais aos comandos acima |
+| núcleo → aluno | `site_bloqueado` | `dominio` (a pílula fica âmbar) |
+| aluno → núcleo | `ciente`, `chamar`, `cancelar_chamado`, `terminei` | — |
+| aluno → núcleo | `nao_sou_eu` | — (vira evento `aviso` para o professor conferir) |
+
+Captura, lista de abas, fechar aba e janela em foco precisam rodar na sessão do aluno. Esse
+código Windows fica numa biblioteca do agente (`agente/sessao`, a criar) e o app do aluno só a
+chama; assim o que é Windows fica com quem cuida do agente, e o app cuida só da tela.
