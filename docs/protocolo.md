@@ -193,6 +193,10 @@ pub enum ParaTela {
 pub enum DoAluno { Ciente, Chamar, CancelarChamado, Terminei, NaoSouEu }
 ```
 
+No canal, `sessao.estado` pode ser `iniciada`, `pausada` ou `encerrada` (o agente traduz o campo
+`pausada` da central). O formato de cada linha está em `agente/sessao/src/mensagens.rs`, usado
+pelo núcleo e pelo app; `DoAluno::evento` diz o evento que cada ação do aluno vira.
+
 Os comandos `captura`, `abas`, `fechar_aba` e o envio da janela em foco ficam por conta da
 biblioteca, em segundo plano: o app não precisa saber deles. Fora do Windows, `conectar()` aceita
 a variável `ATALAIA_SESSAO_SIMULADA=1` e devolve uma sessão que solta uma sequência de exemplo, para

@@ -42,59 +42,56 @@ merge foi feito com `--allow-unrelated-histories`, e o mesmo vai valer para leva
 
 ## Quem faz o quê
 
-### Rodrigues: agente (`agente/`)
+Revisado em 24/11 à noite. O painel Python (`atalaia/painel`) foi substituído pela central em
+Rust e fica só como referência: o endurecimento feito nele (`tests/test_brechas.py`) vira a
+lista de casos da central.
 
-Tudo o que roda no Windows do aluno.
+### Rodrigues: agente (`agente/`) e privacidade
+
+Tudo o que roda no Windows do aluno, nesta ordem.
 
 - [x] `ola` com `local` e `recursos`; `instalar --laboratorio LAB3 --pc 12` grava o lugar na configuração
-- [ ] Pausa pelo campo `sessao.pausada` (o `estado` continua `iniciada`; a pausa cobre a tela e os detectores seguem ligados) e `limite` atualizado ("mais tempo")
-- [ ] Repassar ao app do aluno: `sessao`, `aluno`, `mensagem`, `bloquear_tela`, `chamado_atendido`, `site_bloqueado`
-- [ ] Receber do app do aluno e virar evento: `ciente`, `chamar`, `cancelar_chamado`, `terminei`, `nao_sou_eu`
-- [ ] Abrir o `atalaia-aluno.exe` no lugar do auxiliar Win32, conferindo o executável como hoje
-- [ ] Biblioteca `agente/sessao` (roda na sessão do aluno), chamada pelo app do aluno:
-  - [ ] captura de tela em JPEG
-  - [ ] janela em foco (`programa`, `titulo`)
-  - [ ] abas dos navegadores por UI Automation (Chrome, Edge, Firefox)
-  - [ ] fechar aba por título e abrir `bloqueado.html` no lugar
-- [ ] Comandos `encerrar` (por pid), `abas`, `fechar_aba`, `captura`
+- [ ] Pausa pelo campo `sessao.pausada` (o `estado` continua `iniciada`; a pausa cobre a tela e os detectores seguem ligados) e `limite` atualizado ("mais tempo"); recurso `pausa`
+- [ ] Comandos `encerrar` (por pid) e `processos` com `memoria_mb`; recurso `encerrar`
 - [ ] Política: `fechar_abas`, `pagina_bloqueio`, `detectar_usb`, `detectar_vm`, `detectar_extensoes`
-- [ ] Banca: casos novos (aba fechada, captura, encerrar, pausa)
+- [ ] Lado Windows da `agente/sessao` (`src/windows.rs`; a API, as mensagens e o modo simulado já estão lá):
+  - [ ] canal nomeado com o núcleo, conferindo o executável como o auxiliar atual
+  - [ ] comparação de títulos (o que `win/auxiliar.rs` faz hoje) e janela em foco (`sinal.resumo.janela`); recurso `janela`
+  - [ ] captura de tela em JPEG; recurso `captura`
+  - [ ] abas dos navegadores por UI Automation (Chrome, Edge, Firefox) e fechar aba por título, abrindo `bloqueado.html` no lugar; recursos `abas` e `fechar_aba`
+- [ ] Núcleo abre o `atalaia-aluno.exe` no lugar do auxiliar Win32; repassa `sessao`, `aluno`, `mensagem`, `bloquear_tela`, `chamado_atendido`, `site_bloqueado`; transforma em evento o que vem do app (`DoAluno::evento`); recursos `mensagem` e `bloquear_tela`
+- [ ] `docs/privacidade.md` e `docs/aviso-aos-estudantes.md`: janela em foco, abas e captura sob demanda durante a avaliação (o texto do aviso vai também para o app do aluno)
+- [ ] Banca: casos novos (pausa, encerrar, captura, aba fechada) e os que já reprovavam (T1c, C1, R1, R2, R5)
 
-### Kellyson: central, painel do professor e app do aluno (`crates/`)
+### Kellyson: central, painel do professor, app do aluno e instalador (`crates/`)
 
 - [x] `crates/central`: porte de `atalaia/painel/central.py`, `banco.py`, `certificado.py`, `farol.py` e `comum/pareamento.py`
   - [x] TLS com certificado próprio, WebSocket, desafio HMAC, descoberta UDP
-  - [x] SQLite com gatilhos que recusam `UPDATE`/`DELETE` e a cadeia de hash; "Conferir" (falta o botão no painel)
+  - [x] SQLite com gatilhos que recusam `UPDATE`/`DELETE` e a cadeia de hash
   - [x] comandos com resposta (`id`), sessões, pausa, mais tempo, política, `aluno` como resposta à `identificacao`
   - [x] teste com o agente de verdade (`crates/central/tests/agente_real.rs`) e CI (`.github/workflows/central.yml`)
-- [x] Painel: trocar o `Sala::passo()` simulado pela central (`crates/professor/src/ao_vivo.rs`; `ATALAIA_SIMULADO=1` volta à demonstração)
-  - [x] gravidades: `info` → Info, `aviso` → Alerta, `alerta` → Crítico
-  - [x] eventos novos do agente aparecem com a descrição dele (IA local, VPN, relógio, agente caiu...)
-  - [x] máquina na planta pelo `local`; sem `local` (ou de outro laboratório), ocupa o primeiro assento livre
-  - [ ] professor mover a máquina para outro assento (`Central::mover` já existe; falta na tela)
-  - [x] código de pareamento para a instalação (Configurações → Conta → Laboratório → Salvar)
-  - [x] ações ligadas à central: iniciar, pausar, retomar, mais tempo, encerrar, visto, chamado atendido, mensagem, bloquear telas, encerrar processo, captura; regras reenviadas quando as listas mudam
-  - [ ] mostrar a imagem da captura nos detalhes (hoje salva o arquivo e oferece "Abrir")
-  - [x] esconder o botão do que não estiver em `recursos` (mensagem, bloquear, encerrar, captura); tirar transmissão e colagem
-  - [x] relatório com o hash final (PDF e CSV)
-- [ ] App do aluno como cliente do canal nomeado (o mock fica para a demonstração)
+- [x] Painel ligado à central (`crates/professor/src/ao_vivo.rs`; `ATALAIA_SIMULADO=1` volta à demonstração): gravidades, eventos novos, máquina na planta pelo `local`, código de pareamento, ações do professor, regras reenviadas, botões conforme `recursos`, hash no relatório
+- [x] Branches `correcao/sites-permitidos` e `feature/documentacao-casos-de-uso` trazidas para esta
+- [x] Esqueleto da `agente/sessao`: API do contrato, mensagens do canal (`mensagens.rs`, usadas pelos dois lados) e modo simulado
+- [ ] Endurecer a central com os casos de `tests/test_brechas.py` que valem para ela: formato do `maquina_id`, nome do arquivo da captura, cache de sessões inventadas, resposta de outra máquina, rajada de eventos e de identificações, conexões por IP, `conexao_substituida` e `ip_mudou`, prazo de entrega depois do fim
+- [ ] CSV do relatório neutraliza fórmulas vindas do aluno
+- [ ] Painel e app do aluno compilando no CI do Windows
+- [ ] App do aluno ligado à `atalaia-sessao` (desenvolvido com `ATALAIA_SESSAO_SIMULADA=1`; o mock fica para a demonstração)
 - [ ] Instalador: tela de laboratório e PC com a planta, que chama `atalaia-agente instalar`
-- [ ] SUAP real: login do professor, turmas do dia e alunos (**adiado**; segue simulado)
-- [ ] Aviso ao aluno e `docs/privacidade.md` com a janela em foco, as abas e a captura
+- [ ] Painel: mover a máquina de assento, imagem da captura nos detalhes, botão "Conferir registro"
+- [ ] SUAP real (**adiado**; segue simulado)
 
 ## Ordem
 
-| Quando | O quê |
-|---|---|
-| 24/11 | Merge do agente, contrato no `protocolo.md`, este plano |
-| 25–27/11 | Os dois em paralelo, cada um nas suas pastas, seguindo o contrato |
-| 27/11 | Primeira conversa de ponta a ponta: agente numa VM Windows falando com a central em Rust |
-| 28/11 | Testes no laboratório ou em VMs na mesma rede; correções |
-| 29/11 | `release/0.3.0` → `main`, tag `v0.3.0`, `main` de volta para a `develop` |
-| 30/11 | Entrega |
-
-Enquanto a central em Rust não fica pronta, o agente pode ser testado contra o painel Python. As
-extensões são acréscimos, e ele ignora o que não conhece.
+| Quando | Rodrigues | Kellyson |
+|---|---|---|
+| 25/11 | Pausa, `encerrar`, política nova | Endurecer a central, CSV, CI do Windows |
+| 26/11 | Canal nomeado, janela em foco, captura | App do aluno pela `atalaia-sessao`, instalador |
+| 27/11 | Abas, fechar aba, núcleo abrindo o app do aluno | Mover máquina, captura nos detalhes, "Conferir" |
+| 27/11 (fim do dia) | **Juntos:** agente como serviço numa VM Windows falando com o painel na mesma rede | |
+| 28/11 | Privacidade e aviso, banca | Correções do teste na VM |
+| 29/11 | **Juntos:** `release/0.3.0` → `main`, tag `v0.3.0`, `main` de volta para a `develop` | |
+| 30/11 | Entrega | |
 
 ## Git e GitHub
 

@@ -1,0 +1,94 @@
+//! Parte do agente que roda na sessão do estudante (crate `atalaia-sessao`).
+//!
+//! O app do aluno (`crates/aluno`, Slint) só mostra a tela: tudo o que é Windows e tudo o que
+//! fala com o núcleo do agente fica aqui. O app chama [`conectar`] uma vez, recolhe o que mostrar
+//! com [`Sessao::proxima`] e manda o que o aluno fez com [`Sessao::enviar`].
+//!
+//! Por baixo, esta biblioteca:
+//! - conversa com o núcleo pelo canal nomeado (JSON por linha, formato em [`mensagens`]);
+//! - em segundo plano, responde aos comandos que precisam da sessão do aluno (captura, abas,
+//!   fechar aba), manda a janela em foco e compara os títulos com a lista de palavras — o que o
+//!   auxiliar Win32 (`agente/src/win/auxiliar.rs`) faz hoje.
+//!
+//! O contrato está em `docs/protocolo.md`, seção "Canal entre o núcleo e o app do aluno".
+//!
+//! Divisão: a API, as mensagens e o modo simulado são do Kellyson; o lado Windows
+//! (`windows.rs`) é do Rodrigues.
+
+pub mod mensagens;
+mod simulada;
+#[cfg(windows)]
+mod windows;
+
+use std::sync::mpsc::{Receiver, Sender};
+
+/// O que o app do aluno mostra. Vem do núcleo do agente.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ParaTela {
+    /// Avaliação em andamento, pausada ou encerrada. `estado`: `iniciada`, `pausada` ou
+    /// `encerrada`. Horas em segundos desde 1970; `limite` é o prazo máximo.
+    Sessao { estado: String, disciplina: String, turma: String, professor: String, inicio: f64, limite: Option<f64> },
+    /// Quem a central acha que está na máquina (login do Windows conferido com a lista da turma).
+    /// `nome` vazio: matrícula fora da lista.
+    Aluno { matricula: String, nome: String },
+    Mensagem { texto: String, de: String },
+    /// Cobre a tela (ou libera). Também usado na pausa.
+    BloquearTela { bloquear: bool, texto: String },
+    ChamadoAtendido,
+    /// O agente fechou a aba de um site fora da lista: a pílula fica âmbar.
+    SiteBloqueado { dominio: String },
+    /// O núcleo mandou o app fechar (fim da avaliação nesta máquina, desinstalação).
+    Encerrar,
+}
+
+/// O que o aluno fez no app. Vai para o núcleo, que transforma em evento.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DoAluno {
+    /// Leu o aviso de monitoramento ("Estou ciente").
+    Ciente,
+    Chamar,
+    CancelarChamado,
+    /// "Terminei": o aluno avisa que acabou a avaliação.
+    Terminei,
+    /// "Não sou eu": a máquina está com o nome de outra pessoa.
+    NaoSouEu,
+}
+
+/// Ligação do app com o núcleo do agente.
+pub struct Sessao {
+    para_tela: Receiver<ParaTela>,
+    do_aluno: Sender<DoAluno>,
+}
+
+impl Sessao {
+    pub(crate) fn nova(para_tela: Receiver<ParaTela>, do_aluno: Sender<DoAluno>) -> Sessao {
+        Sessao { para_tela, do_aluno }
+    }
+
+    /// Próxima novidade para a tela, sem bloquear. O app chama a cada tique.
+    pub fn proxima(&self) -> Option<ParaTela> {
+        self.para_tela.try_recv().ok()
+    }
+
+    pub fn enviar(&self, acao: DoAluno) {
+        let _ = self.do_aluno.send(acao);
+    }
+}
+
+/// Abre o canal com o núcleo e liga as tarefas de fundo.
+///
+/// Com `ATALAIA_SESSAO_SIMULADA=1`, devolve uma sessão de exemplo que solta uma sequência de
+/// novidades (para desenvolver a tela no Linux). Fora do Windows, sem a variável, é erro.
+pub fn conectar() -> Result<Sessao, String> {
+    if std::env::var("ATALAIA_SESSAO_SIMULADA").is_ok_and(|v| v == "1") {
+        return Ok(simulada::conectar());
+    }
+    #[cfg(windows)]
+    {
+        windows::conectar()
+    }
+    #[cfg(not(windows))]
+    {
+        Err("o canal com o agente só existe no Windows (use ATALAIA_SESSAO_SIMULADA=1)".into())
+    }
+}

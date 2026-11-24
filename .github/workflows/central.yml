@@ -30,3 +30,5 @@ jobs:
         run: cargo build --manifest-path agente/Cargo.toml
       - name: testes da central
         run: cargo test -p atalaia-central
+      - name: biblioteca da sessão do aluno
+        run: cargo test --manifest-path agente/sessao/Cargo.toml
