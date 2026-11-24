@@ -7,104 +7,80 @@ detalhadas dos casos principais, com fluxo principal, alternativos e exceções,
 
 ## Atores
 
+O Atalaia tem dois subsistemas: o **painel do professor** e o **agente** em cada máquina do
+laboratório. Na UML, um ator é sempre algo **fora** do sistema que está sendo descrito. Por isso o
+agente só aparece como ator no diagrama do painel, e o painel só aparece como ator no diagrama do
+agente, os dois com o estereótipo «sistema».
+
 | Ator | Tipo | Quem é | O que espera do sistema |
 |---|---|---|---|
-| **Professor** | Principal | Quem aplica a avaliação prática, no computador do professor | Saber na hora quando algo fora do combinado acontece numa máquina e ter um registro confiável depois |
-| **Estudante** | Principal (passivo) | Quem faz a avaliação, com conta comum na máquina do laboratório | Saber que está sendo monitorado, o que é coletado e quando o monitoramento termina |
-| **Administrador de TI** | Principal | Técnico do laboratório, com conta de administrador | Instalar e remover o agente e o painel sem alterar a configuração das máquinas |
-| **Coordenação** | Secundário | Coordenação do curso, banca de revisão de nota ou comissão disciplinar | Conferir que o registro de uma avaliação não foi alterado depois |
-| **Agente** | Sistema | O serviço `AtalaiaNucleo` (e o `AtalaiaVigia`) em cada máquina | Recebe as regras, observa a máquina durante a avaliação e entrega as ocorrências |
-| **Relógio** | Sistema | O tempo, no painel e no agente | Dispara a detecção de silêncio (7 s), o prazo máximo da sessão e a entrega atrasada |
+| **Professor** | Humano, principal | Quem aplica a avaliação prática, no computador do professor | Saber na hora quando algo fora do combinado acontece numa máquina e ter um registro confiável depois |
+| **Estudante** | Humano, principal | Quem faz a avaliação, com conta comum na máquina do laboratório | Saber que está sendo monitorado, o que é coletado e quando o monitoramento termina |
+| **Administrador de TI** | Humano, principal | Técnico do laboratório, com conta de administrador | Instalar e remover o agente e o painel sem alterar a configuração das máquinas |
+| **Coordenação** | Humano, secundário | Coordenação do curso, banca de revisão de nota ou comissão disciplinar | Conferir que o registro de uma avaliação não foi alterado depois |
+| **Relógio** | Tempo | A passagem do tempo, no painel e no agente | Dispara a detecção de silêncio (7 s), a ronda do vigia e o prazo máximo da sessão |
+| **Agente** | «sistema», só no diagrama do painel | O serviço `AtalaiaNucleo` (ou o `AtalaiaVigia`) de cada máquina | Recebe as regras e os comandos e entrega as ocorrências |
+| **Painel** | «sistema», só no diagrama do agente | O painel do professor, na rede do laboratório | Recebe as ocorrências que ficaram retidas na máquina |
 
-O **Agente** aparece como ator porque, do ponto de vista do painel, ele é quem inicia a maior
-parte das interações (conexão, sinais, eventos). Do ponto de vista do estudante, ele é parte do
-sistema.
+## Diagramas de casos de uso
 
-## Diagrama de casos de uso
+Os diagramas seguem a notação da UML 2:
 
-O Mermaid não tem diagrama de casos de uso próprio. O desenho abaixo segue a notação da UML:
-atores fora da fronteira do sistema, casos de uso em elipses, `«include»` (sempre acontece) e
-`«extend»` (acontece só em certas condições) em setas tracejadas.
+| Elemento | Desenho |
+|---|---|
+| Ator humano ou tempo | Boneco, fora da fronteira |
+| Ator que é outro sistema | Retângulo com «sistema», fora da fronteira |
+| Caso de uso | Elipse dentro da fronteira do subsistema, que tem o nome dele no topo |
+| Associação (o ator participa do caso de uso) | Linha contínua, sem seta |
+| «include» (o caso base **sempre** executa o incluído) | Tracejado com seta aberta, do caso base para o incluído |
+| «extend» (a extensão **só** acontece em certa condição) | Tracejado com seta aberta, da extensão para o caso base |
 
-```mermaid
-flowchart LR
-    prof(["👤 Professor"])
-    est(["👤 Estudante"])
-    adm(["👤 Administrador de TI"])
-    coord(["👤 Coordenação"])
-    rel(["⏱ Relógio"])
+Um diagrama só com todos os 22 casos teria linhas cruzadas. Por isso há um diagrama por
+subsistema e momento de uso. Um caso de uso pode aparecer em mais de um diagrama (o UC04, por
+exemplo): é o mesmo caso visto de outro contexto. Os desenhos são gerados por
+[`diagramas/casos_de_uso.py`](diagramas/casos_de_uso.py), que guarda a posição de cada elemento;
+para mudar um diagrama, edite o script e rode `python docs/diagramas/casos_de_uso.py`.
 
-    subgraph atalaia["Sistema Atalaia"]
-        direction TB
-        uc01(["UC01 Instalar o painel"])
-        uc02(["UC02 Parear e instalar o agente"])
-        uc03(["UC03 Descobrir o painel na rede"])
-        uc04(["UC04 Ajustar as regras"])
-        uc05(["UC05 Iniciar a avaliação"])
-        uc06(["UC06 Ser avisado e identificar-se"])
-        uc07(["UC07 Detectar ocorrência"])
-        uc08(["UC08 Encerrar programa não autorizado"])
-        uc09(["UC09 Acompanhar a sala em tempo real"])
-        uc10(["UC10 Inspecionar uma máquina"])
-        uc11(["UC11 Capturar a tela"])
-        uc12(["UC12 Listar programas abertos"])
-        uc13(["UC13 Identificar estudante ou renomear máquina"])
-        uc14(["UC14 Detectar interrupção do agente"])
-        uc15(["UC15 Detectar máquina desconectada"])
-        uc16(["UC16 Entregar ocorrências retidas"])
-        uc17(["UC17 Encerrar a avaliação e lacrar o registro"])
-        uc18(["UC18 Gerar relatório"])
-        uc19(["UC19 Conferir a integridade do registro"])
-        uc20(["UC20 Remover máquina da sala"])
-        uc21(["UC21 Desinstalar o agente"])
-        uc22(["UC22 Importar a lista da turma"])
-    end
+### 1. Preparação e manutenção da sala
 
-    adm --- uc01
-    adm --- uc02
-    adm --- uc21
-    prof --- uc04
-    prof --- uc05
-    prof --- uc09
-    prof --- uc10
-    prof --- uc13
-    prof --- uc17
-    prof --- uc18
-    prof --- uc19
-    prof --- uc20
-    est --- uc06
-    coord --- uc19
-    rel --- uc15
-    rel --- uc17
+![Diagrama de casos de uso: preparação e manutenção da sala](imagens/casos-de-uso-1-preparacao.svg)
 
-    uc02 -. «include» .-> uc03
-    uc05 -. «include» .-> uc06
-    uc22 -. «extend» .-> uc05
-    uc04 -. «extend» .-> uc05
-    uc08 -. «extend» .-> uc07
-    uc09 -. «include» .-> uc07
-    uc09 -. «include» .-> uc14
-    uc09 -. «include» .-> uc15
-    uc11 -. «extend» .-> uc10
-    uc12 -. «extend» .-> uc10
-    uc15 -. «include» .-> uc16
-    uc17 -. «include» .-> uc18
-```
+- **UC02 inclui UC03.** Toda instalação do agente procura o painel na rede e confere a resposta
+  assinada. Quem instala não faz esse passo à mão: por isso o UC03 não tem ator.
+- O Professor ajusta as regras (UC04) antes da avaliação e tira da sala as máquinas que não
+  existem mais (UC20).
 
-Leitura das relações:
+### 2. Painel do professor durante a avaliação
 
-- **UC05 inclui UC06**: toda avaliação iniciada abre o aviso na máquina do estudante. A
-  identificação em si depende da regra `pedir_matricula` e do agente (o agente Rust usa o login
-  do Windows).
-- **UC22 e UC04 estendem UC05**: importar a lista da turma e mexer nas listas de bloqueio são
-  opcionais ao iniciar.
-- **UC08 estende UC07**: o encerramento automático só acontece com o "Bloqueio ativo" ligado e
-  só para programas da lista.
-- **UC11 e UC12 estendem UC10**: a captura depende da regra `permitir_captura` e de o agente
-  oferecer o recurso (o agente Rust não oferece).
-- **UC15 inclui UC16**: quando a máquina volta, o que ficou retido na fila é entregue com a hora
-  original.
-- **UC17 inclui UC18**: ao encerrar, a tela mostra o lacre e leva aos relatórios.
+![Diagrama de casos de uso: painel do professor durante a avaliação](imagens/casos-de-uso-2-avaliacao.svg)
+
+- **UC22 e UC04 estendem UC05.** Importar a lista da turma e mexer nas listas de bloqueio são
+  opcionais ao iniciar. O ponto de extensão é a janela "Iniciar avaliação".
+- **UC11 e UC12 estendem UC10.** Só acontecem quando o professor pede, na janela da máquina. A
+  captura ainda depende da regra `permitir_captura` e de o agente oferecer o recurso.
+- O **Agente** participa dos casos em que o painel depende dele: responder aos comandos (UC11,
+  UC12) e entregar as ocorrências (UC16).
+- O **Relógio** dispara o UC15: 7 s sem sinal deixam a máquina como desconectada.
+
+### 3. Agente na máquina do estudante
+
+![Diagrama de casos de uso: agente na máquina do estudante](imagens/casos-de-uso-3-agente.svg)
+
+- O **Estudante** participa do UC06 (vê o aviso e é identificado pelo login) e do UC07: é o que
+  ele faz na máquina que gera a ocorrência.
+- **UC08 estende UC07.** O encerramento só acontece com o "Bloqueio ativo" ligado, para programa
+  da lista aberto durante a avaliação.
+- O **Relógio** dispara o UC14: a ronda do núcleo e a do vigia percebem parada, congelamento,
+  suspensão e relógio alterado.
+- O **Painel** recebe as ocorrências que ficaram na fila em disco (UC16).
+
+### 4. Encerramento e registro
+
+![Diagrama de casos de uso: encerramento e registro](imagens/casos-de-uso-4-registro.svg)
+
+- O **Relógio** também encerra a avaliação (UC17) quando o prazo máximo chega.
+- A **Coordenação** só confere o registro (UC19), comparando o hash final com o lacre anotado
+  na ata.
 
 ## Lista dos casos de uso
 
@@ -112,26 +88,26 @@ Leitura das relações:
 |---|---|---|---|---|
 | UC01 | Instalar o painel | Administrador | Instala o painel no computador do professor e libera 8443/TCP e 48555/UDP no firewall | `instalacao/*/instalar-painel.*` |
 | UC02 | Parear e instalar o agente | Administrador | Copia o código `ATL1-...` do painel e instala os dois serviços em cada máquina | `agente/src/win/servico.rs` (`instalar`), `agente/src/estado.rs` (`configurar`) |
-| UC03 | Descobrir o painel na rede | Agente | Pergunta por broadcast UDP onde está o painel e confere a resposta assinada | `agente/src/canal.rs` (`descobrir_painel`), `atalaia/painel/farol.py` |
+| UC03 | Descobrir o painel na rede | — (incluído no UC02) | Pergunta por broadcast UDP onde está o painel e confere a resposta assinada | `agente/src/canal.rs` (`descobrir_painel`), `atalaia/painel/farol.py` |
 | UC04 | Ajustar as regras | Professor | Edita programas, sites, extensões e palavras de título. Durante a avaliação, vale na hora | `Central.atualizar_politica`, `app.js` (`janelaRegras`) |
 | UC05 | Iniciar a avaliação | Professor | Define nome, turma, duração e regras; os agentes ligam os detectores | `Central.iniciar_sessao`, `Nucleo::aplicar_sessao` |
 | UC06 | Ser avisado e identificar-se | Estudante | Vê o aviso e a faixa de monitoramento; a matrícula chega ao painel | `agente/src/win/auxiliar.rs`, `Central._conferir_matricula` |
-| UC07 | Detectar ocorrência | Agente | Programa, site, extensão de IA, janela, IA local, dispositivo, rede, VM, troca de usuário | `agente/src/win/monitor.rs`, `detectores/`, `win/dispositivos.rs`, `win/ia_local.rs` |
-| UC08 | Encerrar programa não autorizado | Agente | Com "Bloqueio ativo", encerra o programa da lista e registra `processo_encerrado` | `agente/src/win/processo.rs` (`encerrar`) |
+| UC07 | Detectar ocorrência | Estudante | Programa, site, extensão de IA, janela, IA local, dispositivo, rede, VM, troca de usuário | `agente/src/win/monitor.rs`, `detectores/`, `win/dispositivos.rs`, `win/ia_local.rs` |
+| UC08 | Encerrar programa não autorizado | — (estende o UC07) | Com "Bloqueio ativo", encerra o programa da lista e registra `processo_encerrado` | `agente/src/win/processo.rs` (`encerrar`) |
 | UC09 | Acompanhar a sala em tempo real | Professor | Vê cada máquina como normal, alerta ou desconectada, com balão e som a cada alerta | `Central.difundir`, `app.js` (`desenharSala`) |
 | UC10 | Inspecionar uma máquina | Professor | Abre o histórico da máquina e marca os alertas como vistos | `Central.marcar_vistos`, `app.js` (`desenharJanelaMaquina`) |
-| UC11 | Capturar a tela | Professor | Pede uma captura de uma máquina, só durante a avaliação | `Central.capturar_tela` |
-| UC12 | Listar programas abertos | Professor | Pede a lista de programas do usuário de uma máquina | `Central.listar_processos` |
+| UC11 | Capturar a tela | Professor (estende o UC10) | Pede uma captura de uma máquina, só durante a avaliação | `Central.capturar_tela` |
+| UC12 | Listar programas abertos | Professor (estende o UC10) | Pede a lista de programas do usuário de uma máquina | `Central.listar_processos` |
 | UC13 | Identificar estudante ou renomear máquina | Professor | Associa matrícula e nome à máquina, ou dá um apelido ("Bancada 3") | `Central.identificar`, `Banco.apelidar` |
-| UC14 | Detectar interrupção do agente | Agente (vigia) | Parada, congelamento, suspensão, relógio alterado ou retomada viram alerta | `agente/src/nucleo.rs` (`ronda`, `conferir_retomada`), `win/servico.rs` |
+| UC14 | Detectar interrupção do agente | Relógio | Parada, congelamento, suspensão, relógio alterado ou retomada viram alerta | `agente/src/nucleo.rs` (`ronda`, `conferir_retomada`), `win/servico.rs` |
 | UC15 | Detectar máquina desconectada | Relógio | 7 s sem sinal, ou conexão caída, deixam a máquina como desconectada | `Central._ronda`, `Central._marcar_desconectada` |
-| UC16 | Entregar ocorrências retidas | Agente | Eventos ficam em disco até o painel confirmar; voltam com a hora original | `agente/src/fila.rs`, `Central._gravar_lote` |
+| UC16 | Entregar ocorrências retidas | Agente (no painel) ou Painel (no agente) | Eventos ficam em disco até o painel confirmar; voltam com a hora original | `agente/src/fila.rs`, `Central._gravar_lote` |
 | UC17 | Encerrar a avaliação e lacrar o registro | Professor ou Relógio | Grava o fim, calcula o lacre (hash final + total) e avisa os agentes | `Central.encerrar_sessao`, `Banco.lacre` |
 | UC18 | Gerar relatório | Professor | PDF ou CSV da sessão inteira ou de uma máquina | `atalaia/painel/relatorio.py` |
 | UC19 | Conferir a integridade do registro | Professor, Coordenação | Refaz a cadeia de hash e compara com o lacre | `Banco.verificar_integridade`, `atalaia/comum/cadeia.py` |
 | UC20 | Remover máquina da sala | Professor | Tira da sala uma máquina desconectada | `Central.esquecer` |
 | UC21 | Desinstalar o agente | Administrador | Remove os dois serviços e as pastas do Atalaia | `agente/src/win/servico.rs` (`desinstalar`) |
-| UC22 | Importar a lista da turma | Professor | Cola ou importa o CSV do SUAP (`matrícula;nome`) | `servidor.ler_lista_turma` |
+| UC22 | Importar a lista da turma | Professor (estende o UC05) | Cola ou importa o CSV do SUAP (`matrícula;nome`) | `servidor.ler_lista_turma` |
 
 ## Rastreabilidade com o edital
 

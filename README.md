@@ -37,7 +37,7 @@ referencias/    edital do desafio
 | Estudantes | [`docs/aviso-aos-estudantes.md`](docs/aviso-aos-estudantes.md) |
 | Resultados dos testes | [`docs/relatorio-agente.md`](docs/relatorio-agente.md), [`docs/relatorio-sites-permitidos.md`](docs/relatorio-sites-permitidos.md), [`bench/banca/RESULTADOS.md`](bench/banca/RESULTADOS.md) |
 
-Os diagramas estão em Mermaid e aparecem desenhados na própria página do GitHub.
+Os diagramas de classes, sequência e estados estão em Mermaid; os de casos de uso, em SVG gerado por `docs/diagramas/casos_de_uso.py`. Todos aparecem desenhados na própria página do GitHub.
 
 ## Rodando o protótipo
 

@@ -27,7 +27,7 @@ Sumário:
 | | |
 |---|---|
 | **Ator principal** | Administrador de TI |
-| **Atores secundários** | Agente, painel |
+| **Atores secundários** | — (o agente e o painel são partes do próprio sistema) |
 | **Interessados** | Professor (quer todas as máquinas na sala); estudante (quer que nada além do agente seja alterado na máquina) |
 | **Pré-condições** | Painel instalado (UC01) e aberto. Conta de administrador na máquina do laboratório |
 | **Gatilho** | Preparação do laboratório, antes da primeira avaliação |
@@ -76,7 +76,7 @@ Sumário:
 | | |
 |---|---|
 | **Ator principal** | Professor |
-| **Atores secundários** | Agente, estudante |
+| **Atores secundários** | Agente «sistema»; estudante (recebe o aviso) |
 | **Pré-condições** | Painel aberto, nenhuma avaliação em andamento |
 | **Gatilho** | O professor clica em **Iniciar avaliação** |
 | **Requisitos** | 3.2 a, 3.2 b, 3.3 c, 3.3 g; item 11.1 a |
@@ -127,7 +127,7 @@ Sumário:
 | | |
 |---|---|
 | **Ator principal** | Estudante |
-| **Atores secundários** | Agente (auxiliar), professor |
+| **Atores secundários** | Professor (vê a identificação) |
 | **Pré-condições** | Avaliação iniciada (UC05) e estudante logado |
 | **Gatilho** | O agente recebe a sessão |
 | **Requisitos** | 3.3 f; item 11.3 |
@@ -164,8 +164,8 @@ Sumário:
 
 | | |
 |---|---|
-| **Ator principal** | Agente |
-| **Atores secundários** | Professor (recebe o alerta), estudante (causa a ocorrência) |
+| **Ator principal** | Estudante (o que ele faz na máquina gera a ocorrência) |
+| **Atores secundários** | Painel «sistema» (recebe o evento), professor (vê o alerta) |
 | **Pré-condições** | Avaliação em andamento nesta máquina |
 | **Gatilho** | Um processo é criado, um nome é consultado, uma conexão é aberta, um dispositivo aparece, uma janela muda de título, ou chega a hora de uma ronda periódica |
 | **Requisitos** | 3.2 a, 3.2 b, 3.3 a, 3.3 c, 3.3 d |
@@ -223,7 +223,7 @@ Sumário:
 | | |
 |---|---|
 | **Ator principal** | Professor |
-| **Atores secundários** | Agente |
+| **Atores secundários** | Agente «sistema» |
 | **Pré-condições** | Avaliação em andamento, regra `permitir_captura` ligada, máquina conectada |
 | **Gatilho** | O professor clica em **Capturar tela** na janela da máquina |
 | **Requisitos** | 3.3 b; item 11.1 b |
@@ -258,8 +258,8 @@ Sumário:
 
 | | |
 |---|---|
-| **Ator principal** | Agente (núcleo e vigia) |
-| **Atores secundários** | Professor, estudante (tenta a interrupção), sistema operacional (gerenciador de serviços) |
+| **Ator principal** | Relógio (ronda do núcleo e do vigia) |
+| **Atores secundários** | Painel «sistema», gerenciador de serviços do Windows «sistema»; quem tenta a interrupção |
 | **Pré-condições** | Avaliação em andamento |
 | **Gatilho** | O núcleo ou o vigia para, congela ou perde tempo |
 | **Requisitos** | 3.2 c |
@@ -299,7 +299,7 @@ Sumário:
 | | |
 |---|---|
 | **Ator principal** | Relógio (ronda do painel) |
-| **Atores secundários** | Agente, professor |
+| **Atores secundários** | Agente «sistema», professor |
 | **Pré-condições** | Máquina conectada |
 | **Gatilho** | 7 s sem nenhuma mensagem do agente, ou a conexão cai |
 | **Requisitos** | 3.2 c, 3.2 e |
@@ -339,7 +339,7 @@ Sumário:
 | | |
 |---|---|
 | **Ator principal** | Professor |
-| **Atores secundários** | Relógio (encerramento automático), agente |
+| **Atores secundários** | Relógio (encerramento automático), agente «sistema» |
 | **Pré-condições** | Avaliação em andamento |
 | **Gatilho** | O professor clica em **Encerrar avaliação**, ou o prazo máximo é atingido |
 | **Requisitos** | 3.2 e, 3.2 f, 3.3 g |
