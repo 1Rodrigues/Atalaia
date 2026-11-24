@@ -193,7 +193,7 @@ pub fn presets_de_sites() -> Vec<(String, String)> {
         ("Java", "docs.oracle.com"),
         ("Python", "docs.python.org"),
         ("MDN", "developer.mozilla.org"),
-        ("PostgreSQL", "postgresql.org/docs"),
+        ("PostgreSQL", "postgresql.org"),
         ("C++", "cppreference.com"),
     ]
     .into_iter()

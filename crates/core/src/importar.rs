@@ -56,6 +56,88 @@ pub fn dominios(texto: &str) -> Vec<String> {
     linhas(texto).into_iter().flatten().filter(|c| c.contains('.')).collect()
 }
 
+/// Um site da lista de permitidos, já reduzido ao domínio.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Site {
+    /// O domínio que vai para a lista (minúsculo, sem `www.`, sem porta).
+    pub dominio: String,
+    /// Caminho, consulta ou âncora que vieram junto e foram tirados (ex.: `/docs`).
+    /// O agente vê só o nome do site (DNS e SNI), nunca a página: um caminho não teria efeito.
+    pub descartado: Option<String>,
+}
+
+/// Lê o que o professor digitou ou colou como site permitido.
+///
+/// Aceita domínio puro (`ifrn.edu.br`), link (`https://www.w3schools.com/python`), curinga
+/// (`*.ifrn.edu.br`, igual a `ifrn.edu.br`: subdomínios já entram) e porta (`site.com:8080`).
+/// Recusa, com uma explicação curta, o que não é nome de site: texto com espaço, sem ponto,
+/// com acento, número IP, `localhost`.
+pub fn site(texto: &str) -> Result<Site, &'static str> {
+    let t = texto.trim().trim_matches(['"', '\'']).trim().to_lowercase();
+    if t.is_empty() {
+        return Err("Digite o endereço de um site, como exemplo.com.br.");
+    }
+    if t.chars().any(char::is_whitespace) {
+        return Err("Um endereço de site não tem espaços. Exemplo: docs.python.org.");
+    }
+    // Esquema (https://, http://...) e usuário (usuario@) não fazem parte do nome.
+    let t = t.split_once("://").map_or(t.as_str(), |(_, resto)| resto);
+    let (hospedeiro, resto) = match t.find(['/', '?', '#']) {
+        Some(i) => t.split_at(i),
+        None => (t, ""),
+    };
+    let hospedeiro = hospedeiro.rsplit('@').next().unwrap_or(hospedeiro);
+    let hospedeiro = match hospedeiro.rsplit_once(':') {
+        Some((nome, porta)) if !porta.is_empty() && porta.chars().all(|c| c.is_ascii_digit()) => nome,
+        Some(_) => return Err("Isso não parece um endereço de site. Exemplo: docs.python.org."),
+        None => hospedeiro,
+    };
+    let mut nome = hospedeiro.trim_end_matches('.');
+    nome = nome.strip_prefix("*.").unwrap_or(nome);
+    if let Some(sem_www) = nome.strip_prefix("www.") {
+        if sem_www.contains('.') {
+            nome = sem_www;
+        }
+    }
+    if nome.is_empty() {
+        return Err("Digite o endereço de um site, como exemplo.com.br.");
+    }
+    if !nome.is_ascii() {
+        return Err("Use o endereço sem acentos. Domínios com acento precisam da forma xn--.");
+    }
+    if nome.split('.').all(|parte| !parte.is_empty() && parte.chars().all(|c| c.is_ascii_digit())) {
+        return Err("Use o nome do site, não o número IP: o agente confere o nome.");
+    }
+    if !nome.contains('.') {
+        return Err("Falta o final do endereço, como .com, .org ou .edu.br.");
+    }
+    let partes: Vec<&str> = nome.split('.').collect();
+    let parte_valida = |p: &&str| {
+        !p.is_empty()
+            && p.len() <= 63
+            && !p.starts_with('-')
+            && !p.ends_with('-')
+            && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+    };
+    if nome.len() > 253 || !partes.iter().all(parte_valida) {
+        return Err("Isso não parece um endereço de site. Use só letras, números, hífen e pontos.");
+    }
+    let final_ = partes[partes.len() - 1];
+    if !(final_.starts_with("xn--") || (final_.len() >= 2 && final_.chars().all(|c| c.is_ascii_alphabetic()))) {
+        return Err("O final do endereço não existe. Confira o .com, .org ou .br.");
+    }
+    let descartado = Some(resto.trim_end_matches('/')).filter(|r| !r.is_empty()).map(str::to_string);
+    Ok(Site { dominio: nome.to_string(), descartado })
+}
+
+/// O domínio da lista que já cobre `dominio` (ele mesmo ou um domínio acima dele).
+pub fn ja_coberto<'a>(dominio: &str, lista: &'a [String]) -> Option<&'a str> {
+    lista
+        .iter()
+        .find(|d| dominio == d.as_str() || dominio.strip_suffix(d.as_str()).is_some_and(|antes| antes.ends_with('.')))
+        .map(String::as_str)
+}
+
 /// Uma regra a partir do que o professor digitou: um executável ("Notion" vira "Notion.exe")
 /// ou o identificador de uma extensão do VS Code ("github.copilot", ou o link do Marketplace).
 pub fn programa(texto: &str, extensao: bool) -> Option<RegraPrograma> {
@@ -167,6 +249,48 @@ mod testes {
     fn sites_de_csv_e_json() {
         assert_eq!(dominios("site\nsuap.ifrn.edu.br\ndocs.python.org"), vec!["suap.ifrn.edu.br", "docs.python.org"]);
         assert_eq!(dominios(r#"{"sites": ["a.com", {"url": "b.org"}]}"#), vec!["a.com", "b.org"]);
+    }
+
+    fn so_dominio(texto: &str) -> String {
+        site(texto).unwrap().dominio
+    }
+
+    #[test]
+    fn site_reduzido_ao_dominio() {
+        assert_eq!(so_dominio("suap.ifrn.edu.br"), "suap.ifrn.edu.br");
+        assert_eq!(so_dominio("  Docs.Python.org  "), "docs.python.org");
+        assert_eq!(so_dominio("https://www.w3schools.com/python"), "w3schools.com");
+        assert_eq!(so_dominio("http://usuario@site.com.br:8080/a?b=1#c"), "site.com.br");
+        assert_eq!(so_dominio("*.ifrn.edu.br"), "ifrn.edu.br");
+        assert_eq!(so_dominio("ifrn.edu.br."), "ifrn.edu.br");
+        assert_eq!(so_dominio("www.com"), "www.com");
+        assert_eq!(so_dominio("xn--maana-pta.com"), "xn--maana-pta.com");
+    }
+
+    #[test]
+    fn caminho_tirado_fica_registrado() {
+        let s = site("postgresql.org/docs/").unwrap();
+        assert_eq!((s.dominio.as_str(), s.descartado.as_deref()), ("postgresql.org", Some("/docs")));
+        assert_eq!(site("https://docs.python.org/").unwrap().descartado, None);
+        assert_eq!(site("docs.python.org").unwrap().descartado, None);
+    }
+
+    #[test]
+    fn o_que_nao_e_site_e_recusado() {
+        for texto in ["", "   ", "nao e dominio", "localhost", "chatgpt", "192.168.0.10", "10.0.0.1:80",
+                      "manhã.com", "-site.com", "site-.com", "site..com", "site.c", "site.123", "site.com:abc",
+                      "https://", "a_b.com", "*."] {
+            assert!(site(texto).is_err(), "deveria recusar {texto:?}");
+        }
+    }
+
+    #[test]
+    fn subdominio_de_site_da_lista_ja_esta_coberto() {
+        let lista = vec!["ifrn.edu.br".to_string(), "python.org".to_string()];
+        assert_eq!(ja_coberto("suap.ifrn.edu.br", &lista), Some("ifrn.edu.br"));
+        assert_eq!(ja_coberto("python.org", &lista), Some("python.org"));
+        assert_eq!(ja_coberto("cpython.org", &lista), None);
+        assert_eq!(ja_coberto("edu.br", &lista), None);
     }
 
     #[test]

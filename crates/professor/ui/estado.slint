@@ -439,6 +439,8 @@ export global Sessao {
     in property <[PresetData]> presets;
     in property <int> programas-ativos;
     callback adicionar-site(string);
+    /// Motivo da recusa, ou vazio se o texto é um endereço de site.
+    pure callback conferir-site(string) -> string;
     callback remover-site(string);
 
     // ---- programas bloqueados

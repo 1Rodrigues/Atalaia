@@ -694,6 +694,17 @@ component ModalSites inherits Modal {
     title: "Sites permitidos";
     close => { Sessao.fechar-modal(); }
 
+    // Motivo da última recusa; some quando o professor volta a digitar.
+    property <string> erro-site;
+    changed open => { erro-site = ""; }
+    function adicionar-site(texto: string) {
+        erro-site = Sessao.conferir-site(texto);
+        if erro-site == "" {
+            Sessao.adicionar-site(texto);
+            campo.text = "";
+        }
+    }
+
     // Janela estreita: a coluna sobe para cima do conteúdo (rola sozinha) e o conteúdo fica embaixo.
     Rectangle {
         vertical-stretch: 1;
@@ -758,13 +769,27 @@ component ModalSites inherits Modal {
                         placeholder: "exemplo.com.br";
                         icon: Icons.globe;
                         has-icon: true;
-                        accepted(t) => { Sessao.adicionar-site(t); self.text = ""; }
+                        invalid: erro-site != "";
+                        edited => { erro-site = ""; }
+                        accepted(t) => { adicionar-site(t); }
                     }
                     if campo.text != "": Button {
                         text: "Adicionar";
                         kind: "primary";
                         height: 36px;
-                        clicked => { Sessao.adicionar-site(campo.text); campo.text = ""; }
+                        clicked => { adicionar-site(campo.text); }
+                    }
+                }
+                if erro-site != "": HorizontalLayout {
+                    padding-right: 12px;
+                    spacing: 8px;
+                    VerticalLayout { alignment: start; padding-top: 5px; Rectangle { width: 6px; height: 6px; border-radius: 3px; background: Theme.danger; } }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: erro-site;
+                        color: Theme.fg;
+                        font-size: Theme.fs-small;
+                        wrap: word-wrap;
                     }
                 }
                 // A lista do professor e, embaixo, os básicos que o navegador precisa.
