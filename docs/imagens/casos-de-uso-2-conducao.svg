@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="600" viewBox="0 0 960 600">
+<title>Atalaia: painel do professor, condução da avaliação</title>
+<rect width="960" height="600" fill="#fff"/>
+<rect x="190" y="20" width="620" height="560" fill="none" stroke="#222" stroke-width="1.6"/>
+<text x="500.0" y="42.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" text-anchor="middle" fill="#222">Atalaia: painel do professor, condução da avaliação</text>
+<line x1="105.0" y1="300.0" x2="316.0" y2="151.1" stroke="#222" stroke-width="1.4"/>
+<line x1="105.0" y1="300.0" x2="273.5" y2="260.4" stroke="#222" stroke-width="1.4"/>
+<line x1="105.0" y1="300.0" x2="273.5" y2="339.6" stroke="#222" stroke-width="1.4"/>
+<line x1="105.0" y1="300.0" x2="316.0" y2="448.9" stroke="#222" stroke-width="1.4"/>
+<line x1="880.0" y1="480.0" x2="468.0" y2="480.0" stroke="#222" stroke-width="1.4"/>
+<line x1="568.3" y1="96.5" x2="461.7" y2="108.5" stroke="#222" stroke-width="1.4" stroke-dasharray="7 5"/>
+<polyline points="472.0,112.2 461.7,108.5 471.0,102.7" fill="none" stroke="#222" stroke-width="1.4"/>
+<text x="513.4" y="92.2" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" text-anchor="middle" fill="#222" font-style="italic">«extend»</text>
+<line x1="580.1" y1="166.2" x2="449.9" y2="138.8" stroke="#222" stroke-width="1.4" stroke-dasharray="7 5"/>
+<polyline points="458.6,145.6 449.9,138.8 460.6,136.2" fill="none" stroke="#222" stroke-width="1.4"/>
+<text x="518.5" y="139.7" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" text-anchor="middle" fill="#222" font-style="italic">«extend»</text>
+<ellipse cx="360" cy="120" rx="108" ry="34" fill="#f4f6fb" stroke="#222" stroke-width="1.4"/>
+<text x="360.0" y="116.5" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="middle" fill="#555">UC05</text>
+<text x="360.0" y="131.5" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" text-anchor="middle" fill="#222">Iniciar a avaliação</text>
+<ellipse cx="360" cy="240" rx="108" ry="34" fill="#f4f6fb" stroke="#222" stroke-width="1.4"/>
+<text x="360.0" y="229.0" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="middle" fill="#555">UC23</text>
+<text x="360.0" y="244.0" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" text-anchor="middle" fill="#222">Pausar e retomar a</text>
+<text x="360.0" y="259.0" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" text-anchor="middle" fill="#222">avaliação</text>
+<ellipse cx="360" cy="360" rx="108" ry="34" fill="#f4f6fb" stroke="#222" stroke-width="1.4"/>
+<text x="360.0" y="356.5" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="middle" fill="#555">UC24</text>
+<text x="360.0" y="371.5" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" text-anchor="middle" fill="#222">Dar mais tempo</text>
+<ellipse cx="360" cy="480" rx="108" ry="34" fill="#f4f6fb" stroke="#222" stroke-width="1.4"/>
+<text x="360.0" y="476.5" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="middle" fill="#555">UC17</text>
+<text x="360.0" y="491.5" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" text-anchor="middle" fill="#222">Encerrar a avaliação</text>
+<ellipse cx="670" cy="85" rx="108" ry="34" fill="#f4f6fb" stroke="#222" stroke-width="1.4"/>
+<text x="670.0" y="74.0" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="middle" fill="#555">UC22</text>
+<text x="670.0" y="89.0" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" text-anchor="middle" fill="#222">Importar a lista da</text>
+<text x="670.0" y="104.0" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" text-anchor="middle" fill="#222">turma</text>
+<ellipse cx="670" cy="185" rx="108" ry="34" fill="#f4f6fb" stroke="#222" stroke-width="1.4"/>
+<text x="670.0" y="181.5" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="middle" fill="#555">UC04</text>
+<text x="670.0" y="196.5" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" text-anchor="middle" fill="#222">Ajustar as regras</text>
+<circle cx="85" cy="274" r="10" fill="#fff" stroke="#222" stroke-width="1.6"/>
+<line x1="85" y1="284" x2="85" y2="314" stroke="#222" stroke-width="1.6"/>
+<line x1="67" y1="294" x2="103" y2="294" stroke="#222" stroke-width="1.6"/>
+<line x1="85" y1="314" x2="71" y2="336" stroke="#222" stroke-width="1.6"/>
+<line x1="85" y1="314" x2="99" y2="336" stroke="#222" stroke-width="1.6"/>
+<text x="85.0" y="354.0" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" text-anchor="middle" fill="#222">Professor</text>
+<circle cx="900" cy="454" r="10" fill="#fff" stroke="#222" stroke-width="1.6"/>
+<line x1="900" y1="464" x2="900" y2="494" stroke="#222" stroke-width="1.6"/>
+<line x1="882" y1="474" x2="918" y2="474" stroke="#222" stroke-width="1.6"/>
+<line x1="900" y1="494" x2="886" y2="516" stroke="#222" stroke-width="1.6"/>
+<line x1="900" y1="494" x2="914" y2="516" stroke="#222" stroke-width="1.6"/>
+<text x="900.0" y="534.0" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" text-anchor="middle" fill="#222">Relógio</text>
+</svg>
