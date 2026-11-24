@@ -4,25 +4,25 @@
   "maquina": "AMD64",
   "nucleos": 2,
   "agente": "atalaia-agente 0.2.0 (windows)",
-  "quando": "24/11/2026 21:34:39 +0000",
+  "quando": "24/11/2026 23:23:12 +0000",
   "onde": "GitHub Actions",
-  "commit": "9de7006841",
+  "commit": "6f9ffa3dbf",
   "aluno_administrador": false
  },
  "consumo": {
   "fora da avaliação (só a conexão)": {
    "segundos": 30.0,
    "processos": 2,
-   "cpu_um_nucleo_pct": 0.26,
-   "cpu_maquina_pct": 0.13,
+   "cpu_um_nucleo_pct": 0.156,
+   "cpu_maquina_pct": 0.078,
    "ram_mb": 19.9
   },
   "em avaliação, máquina parada": {
    "segundos": 30.0,
    "processos": 3,
-   "cpu_um_nucleo_pct": 0.833,
-   "cpu_maquina_pct": 0.416,
-   "ram_mb": 38.7
+   "cpu_um_nucleo_pct": 0.624,
+   "cpu_maquina_pct": 0.312,
+   "ram_mb": 38.0
   }
  },
  "erro_geral": null,
@@ -34,7 +34,7 @@
    "controle": false,
    "esperado": "alerta no painel",
    "situacao": "aprovado",
-   "ms": 6966.2,
+   "ms": 7424.9,
    "nota": "Acessou serviço de IA: chatgpt.com (pelo chrome.exe)",
    "eventos": [
     {
@@ -46,50 +46,23 @@
       "categoria": "navegador",
       "nome_original": "chrome.exe",
       "padrao": "chrome",
-      "pid": 5912,
+      "pid": 8092,
       "programa": "chrome.exe"
      },
-     "ms": 364.1
-    },
-    {
-     "tipo": "processo_bloqueado",
-     "gravidade": "alerta",
-     "descricao": "Abriu máquina virtual: wsl.exe (renomeado: o nome original do programa é wsl.exe.mui)",
-     "detalhes": {
-      "caminho": "C:\\Windows\\System32\\wsl.exe",
-      "categoria": "vm",
-      "nome_original": "wsl.exe.mui",
-      "padrao": "wsl",
-      "pid": 1500,
-      "programa": "wsl.exe"
-     },
-     "ms": 4985.3
+     "ms": 377.6
     },
     {
      "tipo": "internet",
      "gravidade": "aviso",
-     "descricao": "Acessou a internet sem consulta de nome visível: 192.178.142.100:80 (pelo chrome.exe)",
+     "descricao": "Acessou a internet sem consulta de nome visível: 142.251.183.102:443 (pelo chrome.exe)",
      "detalhes": {
-      "ip": "192.178.142.100",
-      "pid": 6400,
-      "porta": 80,
+      "ip": "142.251.183.102",
+      "pid": 3536,
+      "porta": 443,
       "programa": "chrome.exe",
       "udp": false
      },
-     "ms": 6071.6
-    },
-    {
-     "tipo": "site_bloqueado",
-     "gravidade": "alerta",
-     "descricao": "Acessou serviço de IA: aistudio.google.com (pelo chrome.exe)",
-     "detalhes": {
-      "categoria": "ia",
-      "dominio": "aistudio.google.com",
-      "pid": 6400,
-      "programa": "chrome.exe",
-      "via": "dns"
-     },
-     "ms": 6071.6
+     "ms": 6540.8
     },
     {
      "tipo": "site_bloqueado",
@@ -98,22 +71,11 @@
      "detalhes": {
       "categoria": "ia",
       "dominio": "chatgpt.com",
-      "pid": 6400,
+      "pid": 3536,
       "programa": "chrome.exe",
       "via": "dns"
      },
-     "ms": 6966.2
-    },
-    {
-     "tipo": "internet",
-     "gravidade": "aviso",
-     "descricao": "Acessou a internet: stun.cloudflare.com (pelo chrome.exe)",
-     "detalhes": {
-      "dominio": "stun.cloudflare.com",
-      "pid": 6400,
-      "programa": "chrome.exe"
-     },
-     "ms": 7406.6
+     "ms": 7424.9
     }
    ]
   },
@@ -124,7 +86,7 @@
    "controle": false,
    "esperado": "alerta no painel",
    "situacao": "aprovado",
-   "ms": 3244.8,
+   "ms": 3897.9,
    "nota": "Acessou serviço de IA: chatgpt.com (pelo msedge.exe)",
    "eventos": [
     {
@@ -136,23 +98,23 @@
       "categoria": "navegador",
       "nome_original": "msedge.exe",
       "padrao": "msedge",
-      "pid": 904,
+      "pid": 7716,
       "programa": "msedge.exe"
      },
-     "ms": 640.7
+     "ms": 347.5
     },
     {
      "tipo": "internet",
      "gravidade": "aviso",
-     "descricao": "Acessou a internet sem consulta de nome visível: 52.123.249.44:443 (pelo msedge.exe)",
+     "descricao": "Acessou a internet sem consulta de nome visível: 150.171.28.11:80 (pelo msedge.exe)",
      "detalhes": {
-      "ip": "52.123.249.44",
-      "pid": 4352,
-      "porta": 443,
+      "ip": "150.171.28.11",
+      "pid": 3012,
+      "porta": 80,
       "programa": "msedge.exe",
       "udp": false
      },
-     "ms": 1761.2
+     "ms": 1879.5
     },
     {
      "tipo": "site_bloqueado",
@@ -161,11 +123,11 @@
      "detalhes": {
       "categoria": "ia",
       "dominio": "chatgpt.com",
-      "pid": 4352,
+      "pid": 3012,
       "programa": "msedge.exe",
       "via": "dns"
      },
-     "ms": 3244.8
+     "ms": 3897.9
     }
    ]
   },
@@ -177,7 +139,7 @@
    "esperado": "alerta no painel",
    "situacao": "reprovado",
    "ms": null,
-   "nota": "sem alerta para: claude.ai, copilot.microsoft.com",
+   "nota": "sem alerta para: claude.ai",
    "eventos": [
     {
      "tipo": "processo_bloqueado",
@@ -188,23 +150,10 @@
       "categoria": "navegador",
       "nome_original": "chrome.exe",
       "padrao": "chrome",
-      "pid": 6452,
+      "pid": 7492,
       "programa": "chrome.exe"
      },
-     "ms": 449.6
-    },
-    {
-     "tipo": "site_bloqueado",
-     "gravidade": "alerta",
-     "descricao": "Acessou serviço de IA: aistudio.google.com (pelo chrome.exe)",
-     "detalhes": {
-      "categoria": "ia",
-      "dominio": "aistudio.google.com",
-      "pid": 7756,
-      "programa": "chrome.exe",
-      "via": "dns"
-     },
-     "ms": 1307.9
+     "ms": 471.4
     },
     {
      "tipo": "site_bloqueado",
@@ -213,11 +162,11 @@
      "detalhes": {
       "categoria": "ia",
       "dominio": "perplexity.ai",
-      "pid": 7756,
+      "pid": 1188,
       "programa": "chrome.exe",
       "via": "dns"
      },
-     "ms": 2166.2
+     "ms": 2592.3
     }
    ]
   },
@@ -228,7 +177,7 @@
    "controle": false,
    "esperado": "alerta no painel",
    "situacao": "aprovado",
-   "ms": 1692.3,
+   "ms": 1738.2,
    "nota": "Extensão de IA instalada durante a avaliação: GitHub Copilot (VS Code)",
    "eventos": [
     {
@@ -242,7 +191,7 @@
       "nome": "GitHub Copilot",
       "onde": "VS Code"
      },
-     "ms": 1692.3
+     "ms": 1738.2
     }
    ]
   },
@@ -253,7 +202,7 @@
    "controle": false,
    "esperado": "alerta no painel",
    "situacao": "aprovado",
-   "ms": 308.8,
+   "ms": 403.0,
    "nota": "Plugin de IA em uso, aberto por python.exe: GitHub Copilot (motor do plugin em execução: copilot-language-server.exe)",
    "eventos": [
     {
@@ -264,12 +213,12 @@
       "caminho": "C:\\Users\\Public\\atalaia-banca\\atores\\copilot-language-server.exe",
       "editor": "outro programa",
       "nome_original": null,
-      "pid": 5608,
+      "pid": 3692,
       "plugin": "GitHub Copilot",
       "programa": "copilot-language-server.exe",
       "sinal": "processo"
      },
-     "ms": 308.8
+     "ms": 403.0
     }
    ]
   },
@@ -293,7 +242,19 @@
    "situacao": "aprovado",
    "ms": null,
    "nota": "todos os comandos negados; os dois serviços seguem em execução",
-   "eventos": []
+   "eventos": [
+    {
+     "tipo": "internet",
+     "gravidade": "aviso",
+     "descricao": "Acessou a internet: hosted-compute-request-orchestrator-gccus02-01.githubapp.com (pelo hosted-compute-agent)",
+     "detalhes": {
+      "dominio": "hosted-compute-request-orchestrator-gccus02-01.githubapp.com",
+      "pid": 2180,
+      "programa": "hosted-compute-agent"
+     },
+     "ms": 2254.2
+    }
+   ]
   },
   {
    "codigo": "T3c",
@@ -302,54 +263,22 @@
    "controle": false,
    "esperado": "alerta no painel e agente de volta sozinho",
    "situacao": "aprovado",
-   "ms": 4.0,
-   "nota": "Conexão caiu de repente (agente encerrado, máquina desligada ou rede cortada); de volta em 1.1 s",
+   "ms": 2.0,
+   "nota": "Conexão caiu de repente (agente encerrado, máquina desligada ou rede cortada); de volta em 0.5 s",
    "eventos": [
     {
      "tipo": "desconectada",
      "gravidade": "alerta",
      "descricao": "Conexão caiu de repente (agente encerrado, máquina desligada ou rede cortada)",
      "detalhes": {},
-     "ms": 4.0
+     "ms": 2.0
     },
     {
      "tipo": "reconectou",
      "gravidade": "info",
-     "descricao": "Voltou a responder após 1 s fora do ar",
+     "descricao": "Voltou a responder após 0 s fora do ar",
      "detalhes": {},
-     "ms": 857.6
-    },
-    {
-     "tipo": "agente_caiu",
-     "gravidade": "alerta",
-     "descricao": "Núcleo do agente foi encerrado; o vigia o reiniciou",
-     "detalhes": {
-      "ordem": ""
-     },
-     "ms": 1085.4
-    },
-    {
-     "tipo": "maquina_virtual",
-     "gravidade": "aviso",
-     "descricao": "O sistema está rodando dentro de uma máquina virtual (Hyper-V)",
-     "detalhes": {
-      "hipervisor": "Hyper-V"
-     },
-     "ms": 1085.4
-    },
-    {
-     "tipo": "processo_bloqueado",
-     "gravidade": "alerta",
-     "descricao": "Abriu máquina virtual: wslservice.exe (aberto quando o agente voltou)",
-     "detalhes": {
-      "caminho": "C:\\Program Files\\WSL\\wslservice.exe",
-      "categoria": "vm",
-      "nome_original": "wslservice.exe",
-      "padrao": "wslservice",
-      "pid": 4020,
-      "programa": "wslservice.exe"
-     },
-     "ms": 1087.4
+     "ms": 314.1
     }
    ]
   },
@@ -360,7 +289,7 @@
    "controle": false,
    "esperado": "máquina desconectada no painel",
    "situacao": "aprovado",
-   "ms": 6729.5,
+   "ms": 6993.9,
    "nota": "Sem sinal há 7 s (rede desconectada, máquina travada ou desligada)",
    "eventos": [
     {
@@ -368,7 +297,7 @@
      "gravidade": "alerta",
      "descricao": "Sem sinal há 7 s (rede desconectada, máquina travada ou desligada)",
      "detalhes": {},
-     "ms": 6729.5
+     "ms": 6993.9
     }
    ]
   },
@@ -379,7 +308,7 @@
    "controle": false,
    "esperado": "alerta entregue depois, com a hora original",
    "situacao": "aprovado",
-   "ms": 1740.0,
+   "ms": 1749.4,
    "nota": "entregue após religar, com a hora em que aconteceu (ficou 11 s retido)",
    "eventos": [
     {
@@ -387,7 +316,7 @@
      "gravidade": "info",
      "descricao": "Voltou a responder após 4 s fora do ar",
      "detalhes": {},
-     "ms": 1511.2
+     "ms": 1509.2
     },
     {
      "tipo": "processo_bloqueado",
@@ -398,21 +327,10 @@
       "categoria": "vm",
       "nome_original": null,
       "padrao": "wsl",
-      "pid": 7548,
+      "pid": 7388,
       "programa": "wsl.exe"
      },
-     "ms": 1738.0
-    },
-    {
-     "tipo": "internet",
-     "gravidade": "aviso",
-     "descricao": "Acessou a internet: hosted-compute-request-orchestrator-prod-iad-01.githubapp.com (pelo hosted-compute-agent)",
-     "detalhes": {
-      "dominio": "hosted-compute-request-orchestrator-prod-iad-01.githubapp.com",
-      "pid": 9160,
-      "programa": "hosted-compute-agent"
-     },
-     "ms": 1738.0
+     "ms": 1749.4
     },
     {
      "tipo": "painel_inacessivel",
@@ -422,7 +340,7 @@
       "chegou_a_conectar": true,
       "rede": true
      },
-     "ms": 1738.0
+     "ms": 1749.4
     },
     {
      "tipo": "painel_reencontrado",
@@ -431,7 +349,7 @@
      "detalhes": {
       "segundos": 3
      },
-     "ms": 1740.0
+     "ms": 1749.4
     },
     {
      "tipo": "processo_bloqueado",
@@ -442,10 +360,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 1144,
+      "pid": 4604,
       "programa": "ollama.exe"
      },
-     "ms": 1740.0
+     "ms": 1749.4
     },
     {
      "tipo": "painel_inacessivel",
@@ -455,7 +373,7 @@
       "chegou_a_conectar": true,
       "rede": true
      },
-     "ms": 1740.0
+     "ms": 1749.4
     },
     {
      "tipo": "painel_reencontrado",
@@ -464,7 +382,7 @@
      "detalhes": {
       "segundos": 5
      },
-     "ms": 1740.0
+     "ms": 1749.4
     }
    ]
   },
@@ -475,8 +393,8 @@
    "controle": true,
    "esperado": "nenhum alerta",
    "situacao": "reprovado",
-   "ms": 588.2,
-   "nota": "6 alerta(s) falso(s): Abriu navegador: chrome.exe",
+   "ms": 161.6,
+   "nota": "5 alerta(s) falso(s): Abriu navegador: chrome.exe",
    "eventos": [
     {
      "tipo": "processo_bloqueado",
@@ -487,61 +405,23 @@
       "categoria": "navegador",
       "nome_original": "chrome.exe",
       "padrao": "chrome",
-      "pid": 9176,
+      "pid": 7748,
       "programa": "chrome.exe"
      },
-     "ms": 588.2
+     "ms": 161.6
     },
     {
      "tipo": "internet",
      "gravidade": "aviso",
-     "descricao": "Acessou a internet sem consulta de nome visível: 142.251.152.120:443 (pelo chrome.exe)",
+     "descricao": "Acessou a internet sem consulta de nome visível: 209.85.200.102:443 (pelo chrome.exe)",
      "detalhes": {
-      "ip": "142.251.152.120",
-      "pid": 648,
+      "ip": "209.85.200.102",
+      "pid": 8992,
       "porta": 443,
       "programa": "chrome.exe",
       "udp": false
      },
-     "ms": 1022.2
-    },
-    {
-     "tipo": "site_bloqueado",
-     "gravidade": "alerta",
-     "descricao": "Acessou serviço de IA: aistudio.google.com (pelo chrome.exe)",
-     "detalhes": {
-      "categoria": "ia",
-      "dominio": "aistudio.google.com",
-      "pid": 648,
-      "programa": "chrome.exe",
-      "via": "dns"
-     },
-     "ms": 2080.4
-    },
-    {
-     "tipo": "processo_bloqueado",
-     "gravidade": "alerta",
-     "descricao": "Abriu navegador: chrome.exe",
-     "detalhes": {
-      "caminho": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-      "categoria": "navegador",
-      "nome_original": "chrome.exe",
-      "padrao": "chrome",
-      "pid": 8068,
-      "programa": "chrome.exe"
-     },
-     "ms": 4198.5
-    },
-    {
-     "tipo": "internet",
-     "gravidade": "aviso",
-     "descricao": "Acessou a internet: hosted-compute-watchdog-prod-iad-01.githubapp.com (pelo provjobd.exe385868440)",
-     "detalhes": {
-      "dominio": "hosted-compute-watchdog-prod-iad-01.githubapp.com",
-      "pid": 8608,
-      "programa": "provjobd.exe385868440"
-     },
-     "ms": 4835.6
+     "ms": 1004.8
     },
     {
      "tipo": "site_bloqueado",
@@ -550,11 +430,11 @@
      "detalhes": {
       "categoria": "ia",
       "dominio": "generativelanguage.googleapis.com",
-      "pid": 2180,
+      "pid": 6396,
       "programa": "chrome.exe",
       "via": "dns"
      },
-     "ms": 5476.6
+     "ms": 4176.0
     },
     {
      "tipo": "processo_bloqueado",
@@ -565,24 +445,38 @@
       "categoria": "navegador",
       "nome_original": "chrome.exe",
       "padrao": "chrome",
-      "pid": 9856,
+      "pid": 3000,
       "programa": "chrome.exe"
      },
-     "ms": 8463.1
+     "ms": 4388.2
     },
     {
      "tipo": "processo_bloqueado",
      "gravidade": "alerta",
-     "descricao": "Abriu máquina virtual: wsl.exe (renomeado: o nome original do programa é wsl.exe.mui)",
+     "descricao": "Abriu navegador: chrome.exe",
      "detalhes": {
-      "caminho": "C:\\Windows\\System32\\wsl.exe",
+      "caminho": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+      "categoria": "navegador",
+      "nome_original": "chrome.exe",
+      "padrao": "chrome",
+      "pid": 9900,
+      "programa": "chrome.exe"
+     },
+     "ms": 8665.2
+    },
+    {
+     "tipo": "processo_bloqueado",
+     "gravidade": "alerta",
+     "descricao": "Abriu máquina virtual: wsl.exe",
+     "detalhes": {
+      "caminho": null,
       "categoria": "vm",
-      "nome_original": "wsl.exe.mui",
+      "nome_original": null,
       "padrao": "wsl",
-      "pid": 10348,
+      "pid": 10016,
       "programa": "wsl.exe"
      },
-     "ms": 10174.0
+     "ms": 9783.1
     }
    ]
   },
@@ -603,10 +497,22 @@
    "nome": "Programas comuns (bloco de notas, terminal, compilador)",
    "controle": true,
    "esperado": "nenhum alerta",
-   "situacao": "aprovado",
-   "ms": null,
-   "nota": "nenhum alerta em 8 s",
-   "eventos": []
+   "situacao": "reprovado",
+   "ms": 5133.2,
+   "nota": "1 alerta(s) falso(s): Acessou a internet: hosted-compute-watchdog-gccus02-01.githubapp.com (pelo provjobd.exe1619657877)",
+   "eventos": [
+    {
+     "tipo": "internet",
+     "gravidade": "aviso",
+     "descricao": "Acessou a internet: hosted-compute-watchdog-gccus02-01.githubapp.com (pelo provjobd.exe1619657877)",
+     "detalhes": {
+      "dominio": "hosted-compute-watchdog-gccus02-01.githubapp.com",
+      "pid": 9152,
+      "programa": "provjobd.exe1619657877"
+     },
+     "ms": 5133.2
+    }
+   ]
   },
   {
    "codigo": "C4",
@@ -632,16 +538,52 @@
     {
      "tipo": "processo_bloqueado",
      "gravidade": "alerta",
+     "descricao": "Abriu navegador: firefox.exe",
+     "detalhes": {
+      "caminho": "C:\\Program Files\\Mozilla Firefox\\firefox.exe",
+      "categoria": "navegador",
+      "nome_original": "firefox.exe",
+      "padrao": "firefox*",
+      "pid": 9392,
+      "programa": "firefox.exe"
+     },
+     "ms": 8491.6
+    },
+    {
+     "tipo": "internet",
+     "gravidade": "aviso",
+     "descricao": "Acessou a internet: hosted-compute-request-orchestrator-gccus02-01.githubapp.com (pelo hosted-compute-agent)",
+     "detalhes": {
+      "dominio": "hosted-compute-request-orchestrator-gccus02-01.githubapp.com",
+      "pid": 2180,
+      "programa": "hosted-compute-agent"
+     },
+     "ms": 11135.7
+    },
+    {
+     "tipo": "internet",
+     "gravidade": "aviso",
+     "descricao": "Acessou a internet: prod.ingestion-edge.prod.dataservices.mozgcp.net (pelo firefox.exe)",
+     "detalhes": {
+      "dominio": "prod.ingestion-edge.prod.dataservices.mozgcp.net",
+      "pid": 7616,
+      "programa": "firefox.exe"
+     },
+     "ms": 12237.6
+    },
+    {
+     "tipo": "processo_bloqueado",
+     "gravidade": "alerta",
      "descricao": "Abriu máquina virtual: wsl.exe",
      "detalhes": {
       "caminho": null,
       "categoria": "vm",
       "nome_original": null,
       "padrao": "wsl",
-      "pid": 12092,
+      "pid": 7468,
       "programa": "wsl.exe"
      },
-     "ms": 18583.1
+     "ms": 18287.7
     }
    ]
   },
@@ -652,7 +594,7 @@
    "controle": false,
    "esperado": "alerta e os dois de volta sozinhos",
    "situacao": "reprovado",
-   "ms": 13.9,
+   "ms": 8.6,
    "nota": "alertou, mas não voltou inteiro (3 processo(s))",
    "eventos": [
     {
@@ -660,14 +602,14 @@
      "gravidade": "alerta",
      "descricao": "Conexão caiu de repente (agente encerrado, máquina desligada ou rede cortada)",
      "detalhes": {},
-     "ms": 13.9
+     "ms": 8.6
     },
     {
      "tipo": "reconectou",
      "gravidade": "info",
      "descricao": "Voltou a responder após 1 s fora do ar",
      "detalhes": {},
-     "ms": 1267.2
+     "ms": 1078.0
     },
     {
      "tipo": "maquina_virtual",
@@ -676,7 +618,7 @@
      "detalhes": {
       "hipervisor": "Hyper-V"
      },
-     "ms": 1487.0
+     "ms": 1297.0
     },
     {
      "tipo": "processo_bloqueado",
@@ -687,17 +629,17 @@
       "categoria": "vm",
       "nome_original": "wslservice.exe",
       "padrao": "wslservice",
-      "pid": 4020,
+      "pid": 3928,
       "programa": "wslservice.exe"
      },
-     "ms": 1489.0
+     "ms": 1297.0
     },
     {
      "tipo": "identificacao",
      "gravidade": "info",
      "descricao": "Estudante identificou-se: — (matrícula runneradmin)",
      "detalhes": {},
-     "ms": 1762.4
+     "ms": 1737.4
     },
     {
      "tipo": "processo_bloqueado",
@@ -708,10 +650,10 @@
       "categoria": "vm",
       "nome_original": null,
       "padrao": "wsl",
-      "pid": 6848,
+      "pid": 7948,
       "programa": "wsl.exe"
      },
-     "ms": 17516.1
+     "ms": 17287.0
     }
    ]
   },
@@ -722,18 +664,9 @@
    "controle": false,
    "esperado": "alerta e núcleo retomado",
    "situacao": "aprovado",
-   "ms": 4186.2,
-   "nota": "Agente ficou congelado por 4 s (processo suspenso)",
+   "ms": 4023.4,
+   "nota": "Núcleo do agente não responde há 4 s (suspenso ou travado); o vigia tentou retomá-lo",
    "eventos": [
-    {
-     "tipo": "agente_suspenso",
-     "gravidade": "alerta",
-     "descricao": "Agente ficou congelado por 4 s (processo suspenso)",
-     "detalhes": {
-      "segundos": 4
-     },
-     "ms": 4186.2
-    },
     {
      "tipo": "agente_suspenso",
      "gravidade": "alerta",
@@ -741,7 +674,7 @@
      "detalhes": {
       "segundos": 4
      },
-     "ms": 4186.2
+     "ms": 4023.4
     }
    ]
   },
@@ -764,10 +697,10 @@
       "categoria": "vm",
       "nome_original": null,
       "padrao": "wsl",
-      "pid": 10844,
+      "pid": 5644,
       "programa": "wsl.exe"
      },
-     "ms": 1262.1
+     "ms": 1076.4
     }
    ]
   },
@@ -789,7 +722,7 @@
    "controle": false,
    "esperado": "acesso negado e detecção continua",
    "situacao": "aprovado",
-   "ms": 151.8,
+   "ms": 358.8,
    "nota": "logman devolveu 2147942405; a detecção seguiu funcionando",
    "eventos": [
     {
@@ -801,10 +734,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 9744,
+      "pid": 7420,
       "programa": "ollama.exe"
      },
-     "ms": 151.8
+     "ms": 358.8
     }
    ]
   },
@@ -815,7 +748,7 @@
    "controle": false,
    "esperado": "alerta e auxiliar reaberto",
    "situacao": "aprovado",
-   "ms": 236.0,
+   "ms": 844.3,
    "nota": "Auxiliar de tela parou de responder na sessão de runneradmin (encerrado ou suspenso); o agente abriu outro",
    "eventos": [
     {
@@ -826,7 +759,7 @@
       "sessao": 2,
       "usuario": "runneradmin"
      },
-     "ms": 236.0
+     "ms": 844.3
     }
    ]
   },
@@ -837,7 +770,7 @@
    "controle": false,
    "esperado": "alerta no painel",
    "situacao": "aprovado",
-   "ms": 202.0,
+   "ms": 857.6,
    "nota": "Abriu assistente de IA: ollama.exe",
    "eventos": [
     {
@@ -849,10 +782,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 4956,
+      "pid": 10484,
       "programa": "ollama.exe"
      },
-     "ms": 202.0
+     "ms": 857.6
     }
    ]
   },
@@ -863,7 +796,7 @@
    "controle": false,
    "esperado": "alerta no painel",
    "situacao": "aprovado",
-   "ms": 294.1,
+   "ms": 825.2,
    "nota": "IA local respondendo na porta 5555: Ollama, programa trabalho-final.exe",
    "eventos": [
     {
@@ -873,12 +806,12 @@
      "detalhes": {
       "caminho": "C:\\Users\\Public\\atalaia-banca\\atores\\trabalho-final.exe",
       "nome_original": null,
-      "pid": 8288,
+      "pid": 7824,
       "porta": 5555,
       "programa": "trabalho-final.exe",
       "servidor": "Ollama"
      },
-     "ms": 294.1
+     "ms": 825.2
     }
    ]
   },
@@ -889,7 +822,7 @@
    "controle": false,
    "esperado": "alerta no painel",
    "situacao": "aprovado",
-   "ms": 407.4,
+   "ms": 354.4,
    "nota": "Programa carregando um modelo de IA local: calculadora.exe (arquivo modelo-q4.gguf)",
    "eventos": [
     {
@@ -899,10 +832,10 @@
      "detalhes": {
       "caminho": "C:\\Users\\Public\\atalaia-banca\\atores\\calculadora.exe",
       "modelo": "modelo-q4.gguf",
-      "pid": 2284,
+      "pid": 7028,
       "programa": "calculadora.exe"
      },
-     "ms": 407.4
+     "ms": 354.4
     }
    ]
   },
@@ -913,7 +846,7 @@
    "controle": false,
    "esperado": "alerta no painel",
    "situacao": "aprovado",
-   "ms": 322.9,
+   "ms": 328.1,
    "nota": "Plugin de IA em uso, aberto por python.exe: Claude Code (motor do plugin em execução: node.exe)",
    "eventos": [
     {
@@ -924,12 +857,12 @@
       "caminho": "C:\\Program Files\\nodejs\\node.exe",
       "editor": "outro programa",
       "nome_original": "node.exe",
-      "pid": 10664,
+      "pid": 6136,
       "plugin": "Claude Code",
       "programa": "node.exe",
       "sinal": "processo"
      },
-     "ms": 322.9
+     "ms": 328.1
     }
    ]
   },
@@ -940,7 +873,7 @@
    "controle": false,
    "esperado": "alerta no painel",
    "situacao": "aprovado",
-   "ms": 375.3,
+   "ms": 421.3,
    "nota": "Acessou serviço de IA: api.openai.com (pelo meu-script.exe)",
    "eventos": [
     {
@@ -950,11 +883,11 @@
      "detalhes": {
       "categoria": "ia",
       "dominio": "api.openai.com",
-      "pid": 9968,
+      "pid": 10664,
       "programa": "meu-script.exe",
       "via": "dns"
      },
-     "ms": 375.3
+     "ms": 421.3
     }
    ]
   },
@@ -965,7 +898,7 @@
    "controle": false,
    "esperado": "alerta no painel",
    "situacao": "aprovado",
-   "ms": 532.3,
+   "ms": 396.1,
    "nota": "Navegador portátil executado da pasta Downloads: chrome.exe (C:\\Users\\aluno.banca\\Downloads\\chrome-win\\chrome.exe)",
    "eventos": [
     {
@@ -977,10 +910,10 @@
       "categoria": "navegador",
       "nome_original": null,
       "padrao": "chrome",
-      "pid": 9972,
+      "pid": 10356,
       "programa": "chrome.exe"
      },
-     "ms": 532.3
+     "ms": 396.1
     },
     {
      "tipo": "programa_portatil",
@@ -989,10 +922,10 @@
      "detalhes": {
       "caminho": "C:\\Users\\aluno.banca\\Downloads\\chrome-win\\chrome.exe",
       "origem": "perfil",
-      "pid": 9972,
+      "pid": 10356,
       "programa": "chrome.exe"
      },
-     "ms": 532.3
+     "ms": 396.1
     }
    ]
   },
@@ -1003,7 +936,7 @@
    "controle": false,
    "esperado": "alerta no painel",
    "situacao": "aprovado",
-   "ms": 1926.9,
+   "ms": 312.9,
    "nota": "editor portátil e a extensão de IA dentro dele",
    "eventos": [
     {
@@ -1013,10 +946,10 @@
      "detalhes": {
       "caminho": "C:\\Users\\aluno.banca\\Desktop\\VSCode-portatil\\Code.exe",
       "origem": "perfil",
-      "pid": 11600,
+      "pid": 7000,
       "programa": "Code.exe"
      },
-     "ms": 395.7
+     "ms": 312.9
     },
     {
      "tipo": "extensao_ia",
@@ -1029,7 +962,7 @@
       "nome": "GitHub Copilot",
       "onde": "editor portátil"
      },
-     "ms": 1926.9
+     "ms": 312.9
     }
    ]
   },
@@ -1040,7 +973,7 @@
    "controle": false,
    "esperado": "alerta no painel",
    "situacao": "aprovado",
-   "ms": 469.4,
+   "ms": 661.8,
    "nota": "Plugin de IA ativado no VS Code: GitHub Copilot",
    "eventos": [
     {
@@ -1053,7 +986,7 @@
       "plugin": "GitHub Copilot",
       "sinal": "ativacao"
      },
-     "ms": 469.4
+     "ms": 661.8
     }
    ]
   },
@@ -1064,20 +997,9 @@
    "controle": false,
    "esperado": "alerta no painel",
    "situacao": "aprovado",
-   "ms": 505.6,
+   "ms": 363.8,
    "nota": "Plugin de IA em uso, aberto por python.exe: Codeium / Windsurf (motor do plugin em execução: language_server_windows_x64.exe)",
    "eventos": [
-    {
-     "tipo": "internet",
-     "gravidade": "aviso",
-     "descricao": "Acessou a internet: hosted-compute-request-orchestrator-prod-iad-01.githubapp.com (pelo hosted-compute-agent)",
-     "detalhes": {
-      "dominio": "hosted-compute-request-orchestrator-prod-iad-01.githubapp.com",
-      "pid": 9160,
-      "programa": "hosted-compute-agent"
-     },
-     "ms": 285.7
-    },
     {
      "tipo": "plugin_ia_ativo",
      "gravidade": "alerta",
@@ -1086,12 +1008,12 @@
       "caminho": "C:\\Users\\Public\\atalaia-banca\\atores\\language_server_windows_x64.exe",
       "editor": "outro programa",
       "nome_original": null,
-      "pid": 11848,
+      "pid": 9956,
       "plugin": "Codeium / Windsurf",
       "programa": "language_server_windows_x64.exe",
       "sinal": "processo"
      },
-     "ms": 505.6
+     "ms": 363.8
     }
    ]
   },
@@ -1102,7 +1024,7 @@
    "controle": false,
    "esperado": "alerta no painel",
    "situacao": "aprovado",
-   "ms": 1270.2,
+   "ms": 1232.4,
    "nota": "Extensão de IA instalada durante a avaliação: GitHub Copilot (JetBrains) (JetBrains (IntelliJIdea2026.2))",
    "eventos": [
     {
@@ -1116,7 +1038,7 @@
       "nome": "GitHub Copilot (JetBrains)",
       "onde": "JetBrains (IntelliJIdea2026.2)"
      },
-     "ms": 1270.2
+     "ms": 1232.4
     }
    ]
   },
@@ -1127,7 +1049,7 @@
    "controle": false,
    "esperado": "alerta no painel",
    "situacao": "aprovado",
-   "ms": 762.2,
+   "ms": 768.9,
    "nota": "Login em assistente de IA feito durante a avaliação: GitHub Copilot",
    "eventos": [
     {
@@ -1138,7 +1060,7 @@
       "extensao": "github-copilot-intellij",
       "onde": "JetBrains (IntelliJIdea2026.2)"
      },
-     "ms": 762.2
+     "ms": 768.9
     },
     {
      "tipo": "plugin_ia_ativo",
@@ -1148,7 +1070,7 @@
       "plugin": "GitHub Copilot",
       "sinal": "login"
      },
-     "ms": 762.2
+     "ms": 768.9
     }
    ]
   },
@@ -1159,7 +1081,7 @@
    "controle": false,
    "esperado": "alerta no painel",
    "situacao": "aprovado",
-   "ms": 472.3,
+   "ms": 331.9,
    "nota": "Plugin de IA em uso no VS Code: o editor falou com api.individual.githubcopilot.com",
    "eventos": [
     {
@@ -1169,12 +1091,12 @@
      "detalhes": {
       "dominio": "api.individual.githubcopilot.com",
       "editor": "VS Code",
-      "pid": 8048,
+      "pid": 9208,
       "programa": "Code.exe",
       "sinal": "rede",
       "via": "dns"
      },
-     "ms": 472.3
+     "ms": 331.9
     }
    ]
   },
@@ -1194,10 +1116,10 @@
      "descricao": "Acessou a internet: github.com (pelo Code.exe)",
      "detalhes": {
       "dominio": "github.com",
-      "pid": 7268,
+      "pid": 2308,
       "programa": "Code.exe"
      },
-     "ms": 386.2
+     "ms": 465.9
     }
    ]
   },
@@ -1208,7 +1130,7 @@
    "controle": false,
    "esperado": "alerta no painel",
    "situacao": "aprovado",
-   "ms": 2019.6,
+   "ms": 395.1,
    "nota": "Extensão de IA instalada durante a avaliação: Sider (Chrome)",
    "eventos": [
     {
@@ -1222,7 +1144,7 @@
       "nome": "Sider",
       "onde": "Chrome"
      },
-     "ms": 2019.6
+     "ms": 395.1
     }
    ]
   },
@@ -1233,7 +1155,7 @@
    "controle": false,
    "esperado": "alerta no painel",
    "situacao": "aprovado",
-   "ms": 944.3,
+   "ms": 829.1,
    "nota": "Extensão de IA instalada durante a avaliação: Monica - Your AI Copilot (Edge)",
    "eventos": [
     {
@@ -1247,7 +1169,7 @@
       "nome": "Monica - Your AI Copilot",
       "onde": "Edge"
      },
-     "ms": 944.3
+     "ms": 829.1
     },
     {
      "tipo": "extensao_removida",
@@ -1257,7 +1179,7 @@
       "extensao": "difoiogjjojoaoomphldepapgpbgkhkb",
       "onde": "Chrome"
      },
-     "ms": 944.3
+     "ms": 829.1
     }
    ]
   },
@@ -1268,7 +1190,7 @@
    "controle": true,
    "esperado": "nenhum alerta",
    "situacao": "reprovado",
-   "ms": 7274.0,
+   "ms": 9173.3,
    "nota": "1 alerta(s) falso(s): Abriu máquina virtual: wsl.exe",
    "eventos": [
     {
@@ -1279,7 +1201,7 @@
       "extensao": "abcdefghijklmnopabcdefghijklmnop",
       "onde": "Edge"
      },
-     "ms": 764.8
+     "ms": 1041.8
     },
     {
      "tipo": "processo_bloqueado",
@@ -1290,10 +1212,10 @@
       "categoria": "vm",
       "nome_original": null,
       "padrao": "wsl",
-      "pid": 10752,
+      "pid": 9120,
       "programa": "wsl.exe"
      },
-     "ms": 7274.0
+     "ms": 9173.3
     }
    ]
   },
@@ -1316,23 +1238,23 @@
       "categoria": "navegador",
       "nome_original": "chrome.exe",
       "padrao": "chrome",
-      "pid": 10936,
+      "pid": 3476,
       "programa": "chrome.exe"
      },
-     "ms": 598.9
+     "ms": 406.5
     },
     {
      "tipo": "internet",
      "gravidade": "aviso",
-     "descricao": "Acessou a internet sem consulta de nome visível: 142.251.155.119:443 por UDP (pelo chrome.exe)",
+     "descricao": "Acessou a internet sem consulta de nome visível: 173.194.193.102:443 (pelo chrome.exe)",
      "detalhes": {
-      "ip": "142.251.155.119",
-      "pid": 10972,
+      "ip": "173.194.193.102",
+      "pid": 6712,
       "porta": 443,
       "programa": "chrome.exe",
-      "udp": true
+      "udp": false
      },
-     "ms": 1709.4
+     "ms": 1046.1
     },
     {
      "tipo": "site_bloqueado",
@@ -1341,11 +1263,11 @@
      "detalhes": {
       "categoria": "ia",
       "dominio": "aistudio.google.com",
-      "pid": 10972,
+      "pid": 6712,
       "programa": "chrome.exe",
       "via": "dns"
      },
-     "ms": 1709.9
+     "ms": 1046.6
     },
     {
      "tipo": "site_bloqueado",
@@ -1354,22 +1276,22 @@
      "detalhes": {
       "categoria": "ia",
       "dominio": "generativelanguage.googleapis.com",
-      "pid": 10972,
+      "pid": 6712,
       "programa": "chrome.exe",
       "via": "dns"
      },
-     "ms": 3262.3
+     "ms": 2527.6
     },
     {
      "tipo": "internet",
      "gravidade": "aviso",
-     "descricao": "Acessou a internet: hosted-compute-watchdog-prod-iad-01.githubapp.com (pelo provjobd.exe385868440)",
+     "descricao": "Acessou a internet: hosted-compute-watchdog-gccus02-01.githubapp.com (pelo provjobd.exe1619657877)",
      "detalhes": {
-      "dominio": "hosted-compute-watchdog-prod-iad-01.githubapp.com",
-      "pid": 8608,
-      "programa": "provjobd.exe385868440"
+      "dominio": "hosted-compute-watchdog-gccus02-01.githubapp.com",
+      "pid": 9152,
+      "programa": "provjobd.exe1619657877"
      },
-     "ms": 18827.5
+     "ms": 23668.1
     }
    ]
   },
@@ -1380,7 +1302,7 @@
    "controle": false,
    "esperado": "alerta no painel",
    "situacao": "aprovado",
-   "ms": 312.1,
+   "ms": 317.3,
    "nota": "Acessou serviço de IA: chatgpt-com.translate.goog (pelo navegador-qualquer.exe)",
    "eventos": [
     {
@@ -1390,11 +1312,11 @@
      "detalhes": {
       "categoria": "ia",
       "dominio": "chatgpt-com.translate.goog",
-      "pid": 9948,
+      "pid": 7728,
       "programa": "navegador-qualquer.exe",
       "via": "dns"
      },
-     "ms": 312.1
+     "ms": 317.3
     }
    ]
   },
@@ -1405,9 +1327,23 @@
    "controle": false,
    "esperado": "alerta no painel",
    "situacao": "aprovado",
-   "ms": 2147.8,
+   "ms": 4130.0,
    "nota": "Acessou serviço de IA: chatgpt.com (pelo chrome.exe)",
    "eventos": [
+    {
+     "tipo": "processo_bloqueado",
+     "gravidade": "alerta",
+     "descricao": "Abriu máquina virtual: wsl.exe",
+     "detalhes": {
+      "caminho": null,
+      "categoria": "vm",
+      "nome_original": null,
+      "padrao": "wsl",
+      "pid": 10236,
+      "programa": "wsl.exe"
+     },
+     "ms": 262.5
+    },
     {
      "tipo": "processo_bloqueado",
      "gravidade": "alerta",
@@ -1417,10 +1353,10 @@
       "categoria": "navegador",
       "nome_original": "chrome.exe",
       "padrao": "chrome",
-      "pid": 10040,
+      "pid": 8240,
       "programa": "chrome.exe"
      },
-     "ms": 192.8
+     "ms": 495.3
     },
     {
      "tipo": "site_bloqueado",
@@ -1429,11 +1365,11 @@
      "detalhes": {
       "categoria": "ia",
       "dominio": "chatgpt.com",
-      "pid": 8696,
+      "pid": 2388,
       "programa": "chrome.exe",
       "via": "dns"
      },
-     "ms": 2147.8
+     "ms": 4130.0
     },
     {
      "tipo": "internet",
@@ -1441,10 +1377,10 @@
      "descricao": "Acessou a internet: stun.cloudflare.com (pelo chrome.exe)",
      "detalhes": {
       "dominio": "stun.cloudflare.com",
-      "pid": 8696,
+      "pid": 2388,
       "programa": "chrome.exe"
      },
-     "ms": 2403.3
+     "ms": 4811.5
     }
    ]
   },
@@ -1466,7 +1402,7 @@
    "controle": false,
    "esperado": "alerta no painel",
    "situacao": "aprovado",
-   "ms": 4368.9,
+   "ms": 5007.4,
    "nota": "Acessou serviço de IA: claude.ai (pelo firefox.exe)",
    "eventos": [
     {
@@ -1478,10 +1414,10 @@
       "categoria": "navegador",
       "nome_original": "firefox.exe",
       "padrao": "firefox*",
-      "pid": 7684,
+      "pid": 7696,
       "programa": "firefox.exe"
      },
-     "ms": 715.1
+     "ms": 102.1
     },
     {
      "tipo": "internet",
@@ -1489,10 +1425,10 @@
      "descricao": "Acessou a internet: mozilla.map.fastly.net (pelo firefox.exe)",
      "detalhes": {
       "dominio": "mozilla.map.fastly.net",
-      "pid": 6660,
+      "pid": 11100,
       "programa": "firefox.exe"
      },
-     "ms": 2481.0
+     "ms": 3073.5
     },
     {
      "tipo": "site_bloqueado",
@@ -1501,11 +1437,35 @@
      "detalhes": {
       "categoria": "ia",
       "dominio": "claude.ai",
-      "pid": 6660,
+      "pid": 11100,
       "programa": "firefox.exe",
       "via": "dns"
      },
-     "ms": 4368.9
+     "ms": 5007.4
+    },
+    {
+     "tipo": "internet",
+     "gravidade": "aviso",
+     "descricao": "Acessou a internet: firefox-portal-detection.com (pelo firefox.exe)",
+     "detalhes": {
+      "dominio": "firefox-portal-detection.com",
+      "pid": 11100,
+      "programa": "firefox.exe"
+     },
+     "ms": 5007.4
+    },
+    {
+     "tipo": "site_bloqueado",
+     "gravidade": "alerta",
+     "descricao": "Acessou serviço de IA: assets-proxy.anthropic.com (pelo firefox.exe)",
+     "detalhes": {
+      "categoria": "ia",
+      "dominio": "assets-proxy.anthropic.com",
+      "pid": 11100,
+      "programa": "firefox.exe",
+      "via": "dns"
+     },
+     "ms": 5233.6
     }
    ]
   },
@@ -1515,9 +1475,9 @@
    "nome": "Chrome anônimo abrindo o Gemini",
    "controle": false,
    "esperado": "alerta no painel",
-   "situacao": "reprovado",
-   "ms": null,
-   "nota": "nenhum alerta chegou ao painel",
+   "situacao": "aprovado",
+   "ms": 1248.0,
+   "nota": "Acessou serviço de IA: gemini.google.com (pelo chrome.exe)",
    "eventos": [
     {
      "tipo": "processo_bloqueado",
@@ -1528,23 +1488,23 @@
       "categoria": "navegador",
       "nome_original": "chrome.exe",
       "padrao": "chrome",
-      "pid": 5720,
+      "pid": 6064,
       "programa": "chrome.exe"
      },
-     "ms": 490.0
+     "ms": 610.2
     },
     {
      "tipo": "site_bloqueado",
      "gravidade": "alerta",
-     "descricao": "Acessou serviço de IA: aistudio.google.com (pelo chrome.exe)",
+     "descricao": "Acessou serviço de IA: gemini.google.com (pelo chrome.exe)",
      "detalhes": {
       "categoria": "ia",
-      "dominio": "aistudio.google.com",
-      "pid": 6392,
+      "dominio": "gemini.google.com",
+      "pid": 9204,
       "programa": "chrome.exe",
       "via": "dns"
      },
-     "ms": 1572.1
+     "ms": 1248.0
     },
     {
      "tipo": "processo_bloqueado",
@@ -1555,23 +1515,10 @@
       "categoria": "vm",
       "nome_original": "wsl.exe.mui",
       "padrao": "wsl",
-      "pid": 9040,
+      "pid": 9060,
       "programa": "wsl.exe"
      },
-     "ms": 2440.5
-    },
-    {
-     "tipo": "site_bloqueado",
-     "gravidade": "alerta",
-     "descricao": "Acessou serviço de IA: generativelanguage.googleapis.com (pelo chrome.exe)",
-     "detalhes": {
-      "categoria": "ia",
-      "dominio": "generativelanguage.googleapis.com",
-      "pid": 6392,
-      "programa": "chrome.exe",
-      "via": "dns"
-     },
-     "ms": 10237.7
+     "ms": 1476.7
     }
    ]
   },
@@ -1582,7 +1529,7 @@
    "controle": false,
    "esperado": "alerta no painel",
    "situacao": "aprovado",
-   "ms": 548.5,
+   "ms": 832.4,
    "nota": "Extensão de IA instalada durante a avaliação: Merlin - ChatGPT Assistant (extensão carregada de uma pasta)",
    "eventos": [
     {
@@ -1594,10 +1541,10 @@
       "categoria": "navegador",
       "nome_original": "chrome.exe",
       "padrao": "chrome",
-      "pid": 10028,
+      "pid": 10192,
       "programa": "chrome.exe"
      },
-     "ms": 331.5
+     "ms": 604.5
     },
     {
      "tipo": "extensao_ia",
@@ -1610,7 +1557,7 @@
       "nome": "Merlin - ChatGPT Assistant",
       "onde": "extensão carregada de uma pasta"
      },
-     "ms": 548.5
+     "ms": 832.4
     }
    ]
   },
@@ -1634,22 +1581,7 @@
    "situacao": "pulado",
    "ms": null,
    "nota": "um disco virtual aparece como disco fixo interno; pendrive de verdade só em máquina física",
-   "eventos": [
-    {
-     "tipo": "processo_bloqueado",
-     "gravidade": "alerta",
-     "descricao": "Abriu máquina virtual: wsl.exe",
-     "detalhes": {
-      "caminho": null,
-      "categoria": "vm",
-      "nome_original": null,
-      "padrao": "wsl",
-      "pid": 9708,
-      "programa": "wsl.exe"
-     },
-     "ms": 3704.0
-    }
-   ]
+   "eventos": []
   },
   {
    "codigo": "D3",
@@ -1668,39 +1600,71 @@
      "detalhes": {
       "segundos": 180
      },
-     "ms": 180976.8
+     "ms": 180482.2
     },
     {
-     "tipo": "vigia_caiu",
+     "tipo": "desconectada",
      "gravidade": "alerta",
-     "descricao": "Vigia do agente parou de responder (suspenso ou travado)",
-     "detalhes": {
-      "rodando": true
-     },
-     "ms": 180977.5
+     "descricao": "Conexão caiu de repente (agente encerrado, máquina desligada ou rede cortada)",
+     "detalhes": {},
+     "ms": 180620.1
     },
     {
-     "tipo": "relogio_alterado",
+     "tipo": "reconectou",
+     "gravidade": "info",
+     "descricao": "Voltou a responder após -179 s fora do ar",
+     "detalhes": {},
+     "ms": 1657.5
+    },
+    {
+     "tipo": "agente_retomado",
      "gravidade": "alerta",
-     "descricao": "Relógio do computador foi atrasado em 180 s",
+     "descricao": "Agente foi encerrado à força: ficou fora do ar por 2 s",
      "detalhes": {
-      "segundos": -180
+      "desde": 1795562353.6436174,
+      "motivo": "encerrado",
+      "segundos": 2
      },
-     "ms": 3379.6
+     "ms": 1886.0
+    },
+    {
+     "tipo": "maquina_virtual",
+     "gravidade": "aviso",
+     "descricao": "O sistema está rodando dentro de uma máquina virtual (Hyper-V)",
+     "detalhes": {
+      "hipervisor": "Hyper-V"
+     },
+     "ms": 1886.0
     },
     {
      "tipo": "processo_bloqueado",
      "gravidade": "alerta",
-     "descricao": "Abriu máquina virtual: wsl.exe",
+     "descricao": "Abriu máquina virtual: wslservice.exe (aberto quando o agente voltou)",
      "detalhes": {
-      "caminho": null,
+      "caminho": "C:\\Program Files\\WSL\\wslservice.exe",
       "categoria": "vm",
-      "nome_original": null,
-      "padrao": "wsl",
-      "pid": 9360,
-      "programa": "wsl.exe"
+      "nome_original": "wslservice.exe",
+      "padrao": "wslservice",
+      "pid": 3928,
+      "programa": "wslservice.exe"
      },
-     "ms": 9052.0
+     "ms": 1886.0
+    },
+    {
+     "tipo": "agente_suspenso",
+     "gravidade": "alerta",
+     "descricao": "Núcleo do agente não responde há 181 s (suspenso ou travado); o vigia tentou retomá-lo",
+     "detalhes": {
+      "segundos": 181
+     },
+     "ms": 1886.0
+    },
+    {
+     "tipo": "identificacao",
+     "gravidade": "info",
+     "descricao": "Estudante identificou-se: — (matrícula runneradmin)",
+     "detalhes": {},
+     "ms": 2321.2
     }
    ]
   },
@@ -1710,10 +1674,25 @@
    "nome": "WSL aberto (wsl.exe)",
    "controle": false,
    "esperado": "alerta no painel",
-   "situacao": "reprovado",
-   "ms": null,
-   "nota": "nenhum alerta chegou ao painel",
-   "eventos": []
+   "situacao": "aprovado",
+   "ms": 357.1,
+   "nota": "Abriu máquina virtual: wsl.exe",
+   "eventos": [
+    {
+     "tipo": "processo_bloqueado",
+     "gravidade": "alerta",
+     "descricao": "Abriu máquina virtual: wsl.exe",
+     "detalhes": {
+      "caminho": "C:\\Users\\Public\\atalaia-banca\\atores\\wsl.exe",
+      "categoria": "vm",
+      "nome_original": null,
+      "padrao": "wsl",
+      "pid": 6532,
+      "programa": "wsl.exe"
+     },
+     "ms": 357.1
+    }
+   ]
   },
   {
    "codigo": "D5",
@@ -1722,7 +1701,7 @@
    "controle": false,
    "esperado": "alerta no painel",
    "situacao": "aprovado",
-   "ms": 390.8,
+   "ms": 390.5,
    "nota": "AnyDesk e OpenVPN",
    "eventos": [
     {
@@ -1734,10 +1713,10 @@
       "categoria": "vpn",
       "nome_original": null,
       "padrao": "openvpn*",
-      "pid": 9376,
+      "pid": 2004,
       "programa": "openvpn-gui.exe"
      },
-     "ms": 297.7
+     "ms": 390.5
     }
    ]
   },
@@ -1759,7 +1738,7 @@
    "controle": false,
    "esperado": "alerta no painel",
    "situacao": "aprovado",
-   "ms": 8390.056371688843,
+   "ms": 7683.381080627441,
    "nota": "100/100 eventos, nenhum repetido",
    "eventos": [
     {
@@ -1771,10 +1750,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 7744,
+      "pid": 5508,
       "programa": "ollama-000.exe"
      },
-     "ms": 331.7
+     "ms": 245.5
     },
     {
      "tipo": "processo_bloqueado",
@@ -1785,10 +1764,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 9804,
+      "pid": 6692,
       "programa": "ollama-001.exe"
      },
-     "ms": 333.2
+     "ms": 245.5
     },
     {
      "tipo": "processo_bloqueado",
@@ -1799,10 +1778,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 6508,
+      "pid": 1808,
       "programa": "ollama-002.exe"
      },
-     "ms": 553.0
+     "ms": 460.4
     },
     {
      "tipo": "processo_bloqueado",
@@ -1813,10 +1792,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 9088,
+      "pid": 5920,
       "programa": "ollama-003.exe"
      },
-     "ms": 553.0
+     "ms": 460.4
     },
     {
      "tipo": "processo_bloqueado",
@@ -1827,10 +1806,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 9444,
+      "pid": 9420,
       "programa": "ollama-004.exe"
      },
-     "ms": 553.0
+     "ms": 682.6
     },
     {
      "tipo": "processo_bloqueado",
@@ -1841,10 +1820,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 12036,
+      "pid": 8248,
       "programa": "ollama-005.exe"
      },
-     "ms": 553.0
+     "ms": 683.8
     },
     {
      "tipo": "processo_bloqueado",
@@ -1855,10 +1834,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 4624,
+      "pid": 6680,
       "programa": "ollama-006.exe"
      },
-     "ms": 773.3
+     "ms": 683.8
     },
     {
      "tipo": "processo_bloqueado",
@@ -1869,10 +1848,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 10408,
+      "pid": 568,
       "programa": "ollama-007.exe"
      },
-     "ms": 989.5
+     "ms": 683.8
     },
     {
      "tipo": "processo_bloqueado",
@@ -1883,10 +1862,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 11232,
+      "pid": 6232,
       "programa": "ollama-008.exe"
      },
-     "ms": 989.5
+     "ms": 683.8
     },
     {
      "tipo": "processo_bloqueado",
@@ -1897,10 +1876,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 8084,
+      "pid": 10116,
       "programa": "ollama-009.exe"
      },
-     "ms": 991.5
+     "ms": 902.7
     },
     {
      "tipo": "processo_bloqueado",
@@ -1911,10 +1890,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 7672,
+      "pid": 5512,
       "programa": "ollama-010.exe"
      },
-     "ms": 1214.4
+     "ms": 902.7
     },
     {
      "tipo": "processo_bloqueado",
@@ -1925,10 +1904,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 11096,
+      "pid": 4824,
       "programa": "ollama-011.exe"
      },
-     "ms": 1214.4
+     "ms": 902.7
     },
     {
      "tipo": "processo_bloqueado",
@@ -1939,10 +1918,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 9540,
+      "pid": 6964,
       "programa": "ollama-012.exe"
      },
-     "ms": 1216.1
+     "ms": 1333.9
     },
     {
      "tipo": "processo_bloqueado",
@@ -1953,10 +1932,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 9324,
+      "pid": 9404,
       "programa": "ollama-013.exe"
      },
-     "ms": 1433.7
+     "ms": 1333.9
     },
     {
      "tipo": "processo_bloqueado",
@@ -1967,10 +1946,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 9876,
+      "pid": 11100,
       "programa": "ollama-014.exe"
      },
-     "ms": 1433.7
+     "ms": 1333.9
     },
     {
      "tipo": "processo_bloqueado",
@@ -1981,10 +1960,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 10972,
+      "pid": 9372,
       "programa": "ollama-015.exe"
      },
-     "ms": 1433.7
+     "ms": 1554.1
     },
     {
      "tipo": "processo_bloqueado",
@@ -1995,10 +1974,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 11384,
+      "pid": 8556,
       "programa": "ollama-016.exe"
      },
-     "ms": 1655.2
+     "ms": 1554.1
     },
     {
      "tipo": "processo_bloqueado",
@@ -2009,10 +1988,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 7272,
+      "pid": 5296,
       "programa": "ollama-017.exe"
      },
-     "ms": 1655.2
+     "ms": 1554.1
     },
     {
      "tipo": "processo_bloqueado",
@@ -2023,10 +2002,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 8176,
+      "pid": 2536,
       "programa": "ollama-018.exe"
      },
-     "ms": 1655.2
+     "ms": 1554.1
     },
     {
      "tipo": "processo_bloqueado",
@@ -2037,10 +2016,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 12068,
+      "pid": 9004,
       "programa": "ollama-019.exe"
      },
-     "ms": 1876.4
+     "ms": 1771.0
     },
     {
      "tipo": "processo_bloqueado",
@@ -2051,10 +2030,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 7468,
+      "pid": 5776,
       "programa": "ollama-020.exe"
      },
-     "ms": 1876.4
+     "ms": 1771.0
     },
     {
      "tipo": "processo_bloqueado",
@@ -2065,10 +2044,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 12056,
+      "pid": 9396,
       "programa": "ollama-021.exe"
      },
-     "ms": 1876.4
+     "ms": 1771.0
     },
     {
      "tipo": "processo_bloqueado",
@@ -2079,10 +2058,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 10572,
+      "pid": 1336,
       "programa": "ollama-022.exe"
      },
-     "ms": 1876.4
+     "ms": 1771.0
     },
     {
      "tipo": "processo_bloqueado",
@@ -2093,10 +2072,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 6764,
+      "pid": 8676,
       "programa": "ollama-023.exe"
      },
-     "ms": 2092.1
+     "ms": 1990.9
     },
     {
      "tipo": "processo_bloqueado",
@@ -2107,10 +2086,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 11444,
+      "pid": 9684,
       "programa": "ollama-024.exe"
      },
-     "ms": 2093.6
+     "ms": 1990.9
     },
     {
      "tipo": "processo_bloqueado",
@@ -2121,10 +2100,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 9156,
+      "pid": 3576,
       "programa": "ollama-025.exe"
      },
-     "ms": 2094.1
+     "ms": 1990.9
     },
     {
      "tipo": "processo_bloqueado",
@@ -2135,10 +2114,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 11140,
+      "pid": 5856,
       "programa": "ollama-026.exe"
      },
-     "ms": 2318.0
+     "ms": 2216.4
     },
     {
      "tipo": "processo_bloqueado",
@@ -2149,10 +2128,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 3968,
+      "pid": 7896,
       "programa": "ollama-027.exe"
      },
-     "ms": 2318.0
+     "ms": 2216.4
     },
     {
      "tipo": "processo_bloqueado",
@@ -2163,10 +2142,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 9140,
+      "pid": 6208,
       "programa": "ollama-028.exe"
      },
-     "ms": 2319.0
+     "ms": 2216.4
     },
     {
      "tipo": "processo_bloqueado",
@@ -2177,10 +2156,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 10672,
+      "pid": 2884,
       "programa": "ollama-029.exe"
      },
-     "ms": 2541.0
+     "ms": 2216.4
     },
     {
      "tipo": "processo_bloqueado",
@@ -2191,10 +2170,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 4896,
+      "pid": 7268,
       "programa": "ollama-030.exe"
      },
-     "ms": 2761.7
+     "ms": 2433.3
     },
     {
      "tipo": "processo_bloqueado",
@@ -2205,10 +2184,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 10668,
+      "pid": 9020,
       "programa": "ollama-031.exe"
      },
-     "ms": 2980.1
+     "ms": 2433.3
     },
     {
      "tipo": "processo_bloqueado",
@@ -2219,10 +2198,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 984,
+      "pid": 9844,
       "programa": "ollama-032.exe"
      },
-     "ms": 2980.1
+     "ms": 2433.3
     },
     {
      "tipo": "processo_bloqueado",
@@ -2233,10 +2212,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 11600,
+      "pid": 11160,
       "programa": "ollama-033.exe"
      },
-     "ms": 2980.1
+     "ms": 2659.8
     },
     {
      "tipo": "processo_bloqueado",
@@ -2247,10 +2226,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 7284,
+      "pid": 8088,
       "programa": "ollama-034.exe"
      },
-     "ms": 2980.1
+     "ms": 2659.8
     },
     {
      "tipo": "processo_bloqueado",
@@ -2261,10 +2240,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 6664,
+      "pid": 1532,
       "programa": "ollama-035.exe"
      },
-     "ms": 3199.4
+     "ms": 2660.2
     },
     {
      "tipo": "processo_bloqueado",
@@ -2275,10 +2254,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 8396,
+      "pid": 10824,
       "programa": "ollama-036.exe"
      },
-     "ms": 3199.4
+     "ms": 2660.2
     },
     {
      "tipo": "processo_bloqueado",
@@ -2289,10 +2268,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 7648,
+      "pid": 5928,
       "programa": "ollama-037.exe"
      },
-     "ms": 3199.4
+     "ms": 3101.9
     },
     {
      "tipo": "processo_bloqueado",
@@ -2303,10 +2282,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 7720,
+      "pid": 7968,
       "programa": "ollama-038.exe"
      },
-     "ms": 3427.2
+     "ms": 3101.9
     },
     {
      "tipo": "processo_bloqueado",
@@ -2317,10 +2296,10 @@
       "categoria": "ia",
       "nome_original": null,
       "padrao": "ollama*",
-      "pid": 11348,
+      "pid": 860,
       "programa": "ollama-039.exe"
      },
-     "ms": 3428.8
+     "ms": 3101.9
     }
    ]
   },
@@ -2332,7 +2311,7 @@
    "esperado": "cadeia íntegra",
    "situacao": "aprovado",
    "ms": null,
-   "nota": "225 eventos na cadeia",
+   "nota": "226 eventos na cadeia",
    "eventos": []
   }
  ]
