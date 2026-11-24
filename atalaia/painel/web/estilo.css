@@ -188,3 +188,7 @@ input[type=checkbox] + label { line-height: 15px; }
   .dupla, .tripla { grid-template-columns: 1fr; }
   .faixa-sessao b { display: none; }
 }
+
+/* Ação em andamento: cursor de espera em toda a tela (o botão mostra "Aguarde..."). */
+body.esperando, body.esperando * { cursor: progress !important; }
+.aviso-encerrar { color: #a01109; font-weight: bold; }

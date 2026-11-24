@@ -25,7 +25,8 @@ PORTA_AUXILIAR = 48556    # conversa local entre o núcleo e o auxiliar de tela
 INTERVALO_SINAL = 2.0     # de quanto em quanto tempo o agente diz "estou vivo"
 LIMITE_SEM_SINAL = 7.0    # silêncio maior que isso = máquina desconectada
 INTERVALO_FAROL = 2.0     # de quanto em quanto tempo o painel se anuncia
-TOLERANCIA_FIM = 120.0    # folga aceita para eventos que chegam após o fim
+TOLERANCIA_FIM = 120.0    # folga aceita na HORA de um evento além do fim da sessão
+PRAZO_ENTREGA_POS_FIM = 30 * 60.0   # até quando, após o fim, aceitar a ENTREGA (agente sem rede)
 
 # --- Gravidade de um evento ---------------------------------------------
 # info   → anotação de contexto (ex.: "fechou o navegador")

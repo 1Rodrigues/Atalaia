@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="420" viewBox="0 0 880 420">
+<title>Atalaia: encerramento e registro</title>
+<rect width="880" height="420" fill="#fff"/>
+<rect x="190" y="20" width="500" height="380" fill="none" stroke="#222" stroke-width="1.6"/>
+<text x="440.0" y="42.0" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" text-anchor="middle" fill="#222">Atalaia: encerramento e registro</text>
+<line x1="105.0" y1="138.0" x2="324.8" y2="109.8" stroke="#222" stroke-width="1.4"/>
+<line x1="105.0" y1="138.0" x2="348.8" y2="186.8" stroke="#222" stroke-width="1.4"/>
+<line x1="105.0" y1="138.0" x2="384.7" y2="290.0" stroke="#222" stroke-width="1.4"/>
+<line x1="105.0" y1="318.0" x2="322.0" y2="319.3" stroke="#222" stroke-width="1.4"/>
+<line x1="765.0" y1="83.0" x2="564.1" y2="90.4" stroke="#222" stroke-width="1.4"/>
+<ellipse cx="440" cy="95" rx="125" ry="38" fill="#f4f6fb" stroke="#222" stroke-width="1.4"/>
+<text x="440.0" y="84.0" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="middle" fill="#555">UC17</text>
+<text x="440.0" y="99.0" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" text-anchor="middle" fill="#222">Encerrar a avaliação e</text>
+<text x="440.0" y="114.0" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" text-anchor="middle" fill="#222">lacrar o registro</text>
+<ellipse cx="440" cy="205" rx="108" ry="34" fill="#f4f6fb" stroke="#222" stroke-width="1.4"/>
+<text x="440.0" y="201.5" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="middle" fill="#555">UC18</text>
+<text x="440.0" y="216.5" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" text-anchor="middle" fill="#222">Gerar relatório</text>
+<ellipse cx="440" cy="320" rx="118" ry="34" fill="#f4f6fb" stroke="#222" stroke-width="1.4"/>
+<text x="440.0" y="309.0" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="middle" fill="#555">UC19</text>
+<text x="440.0" y="324.0" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" text-anchor="middle" fill="#222">Conferir a integridade</text>
+<text x="440.0" y="339.0" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" text-anchor="middle" fill="#222">do registro</text>
+<circle cx="85" cy="112" r="10" fill="#fff" stroke="#222" stroke-width="1.6"/>
+<line x1="85" y1="122" x2="85" y2="152" stroke="#222" stroke-width="1.6"/>
+<line x1="67" y1="132" x2="103" y2="132" stroke="#222" stroke-width="1.6"/>
+<line x1="85" y1="152" x2="71" y2="174" stroke="#222" stroke-width="1.6"/>
+<line x1="85" y1="152" x2="99" y2="174" stroke="#222" stroke-width="1.6"/>
+<text x="85.0" y="192.0" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" text-anchor="middle" fill="#222">Professor</text>
+<circle cx="85" cy="292" r="10" fill="#fff" stroke="#222" stroke-width="1.6"/>
+<line x1="85" y1="302" x2="85" y2="332" stroke="#222" stroke-width="1.6"/>
+<line x1="67" y1="312" x2="103" y2="312" stroke="#222" stroke-width="1.6"/>
+<line x1="85" y1="332" x2="71" y2="354" stroke="#222" stroke-width="1.6"/>
+<line x1="85" y1="332" x2="99" y2="354" stroke="#222" stroke-width="1.6"/>
+<text x="85.0" y="372.0" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" text-anchor="middle" fill="#222">Coordenação</text>
+<circle cx="785" cy="57" r="10" fill="#fff" stroke="#222" stroke-width="1.6"/>
+<line x1="785" y1="67" x2="785" y2="97" stroke="#222" stroke-width="1.6"/>
+<line x1="767" y1="77" x2="803" y2="77" stroke="#222" stroke-width="1.6"/>
+<line x1="785" y1="97" x2="771" y2="119" stroke="#222" stroke-width="1.6"/>
+<line x1="785" y1="97" x2="799" y2="119" stroke="#222" stroke-width="1.6"/>
+<text x="785.0" y="137.0" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" text-anchor="middle" fill="#222">Relógio</text>
+</svg>

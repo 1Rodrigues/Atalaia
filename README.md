@@ -63,55 +63,62 @@ Além do edital: transmissão da tela do professor, mensagens e bloqueio de tela
 
 ## Arquitetura
 
-Workspace Cargo com três crates e uma pasta de interface compartilhada:
+Workspace Cargo com quatro crates, o agente à parte e uma pasta de interface compartilhada:
 
 ```
 Atalaia/
 ├── crates/
-│   ├── core/        atalaia-core: modelos, SUAP simulado, estado da sala e simulador (sem UI)
+│   ├── core/        atalaia-core: modelos, estado da sala, SUAP simulado e simulador da demonstração (sem UI)
 │   ├── central/     atalaia-central: recebe os agentes (TLS, WebSocket), sessões e registro com cadeia de hash
-│   ├── professor/   binário `atalaia` (painel do professor)
+│   ├── professor/   binário `atalaia` (painel do professor, com a central dentro)
 │   └── aluno/       binário `atalaia-aluno` (app do aluno)
 ├── agente/          agente do estudante em Rust, para Windows 10/11 (serviços núcleo e vigia)
-├── atalaia/         protótipo em Python: o painel (central) é referência para o porte
 ├── ui/              Slint compartilhado: theme.slint, marca.slint, components.slint, icons.slint, fonts/
-└── docs/
-    ├── PLANO.md     especificação do protótipo
-    └── DESIGN.md    regras de design e UX
+├── atalaia/         protótipo em Python: o painel antigo, só como referência
+├── tests/           testes do protótipo em Python e do agente contra ele
+├── instalacao/      scripts de instalação para Windows e Linux
+├── bench/           experimentos e a banca simulada (bench/banca), que roda no Windows do GitHub Actions
+├── docs/            casos de uso, diagramas, arquitetura, protocolo, integração, privacidade e design
+├── ferramentas/, empacotamento/, planejamento/, apresentacao/, referencias/
 ```
 
-O estado fica em `atalaia_core::Sala`. Um temporizador chama `Sala::passo()` a cada segundo, que gera os eventos fictícios; as ações do professor chamam métodos de `Sala` que só alteram a memória.
-
-Na versão real, o simulador e os dados fictícios seriam substituídos por um agente em cada máquina e pela API do SUAP, sem mudar a interface:
+O estado da tela fica em `atalaia_core::Sala`. Ao vivo, a camada `crates/professor/src/ao_vivo.rs` põe nela o que a central recebe dos agentes e repassa à central as ações do professor; na demonstração (`ATALAIA_SIMULADO=1`), `Sala::passo()` gera eventos fictícios a cada segundo.
 
 ```mermaid
 flowchart LR
-    subgraph Hoje["Hoje (protótipo)"]
-        direction TB
-        SIM["Sala::passo()<br/>simulador de eventos"]
-        MOCK["suap.rs<br/>turmas e alunos fictícios"]
-    end
-
-    subgraph Real["Versão real (planejada)"]
-        direction TB
-        AG["Agente do aluno<br/>processos, sites, captura"]
-        SUAP["API do SUAP<br/>turmas, alunos, fotos"]
-    end
-
-    SALA["atalaia_core::Sala<br/>estado da sessão"]
+    AG["Agente (Windows)<br/>processos, sites, dispositivos"]
+    CEN["atalaia-central<br/>TLS, sessões, registro"]
+    VIVO["ao_vivo.rs"]
+    SALA["atalaia_core::Sala<br/>estado da tela"]
     PROF["Painel do professor<br/>(Slint)"]
     ALUNO["App do aluno<br/>(Slint)"]
+    SIM["Sala::passo()<br/>demonstração"]
+    SUAP["suap.rs<br/>turmas simuladas"]
 
-    SIM --> SALA
-    MOCK --> SALA
-    AG <-. "rede local" .-> SALA
+    AG <-- "rede local" --> CEN
+    CEN <--> VIVO
+    VIVO --> SALA
+    SIM -.-> SALA
     SUAP -.-> SALA
     SALA --> PROF
-    PROF -- "ações" --> SALA
-    AG -.- ALUNO
+    PROF -- "ações" --> VIVO
+    AG -. "canal nomeado (em andamento)" .- ALUNO
 ```
 
-Linhas cheias: o que existe hoje. Linhas tracejadas: o que a versão real conectaria.
+Linhas cheias: o que já funciona. Tracejadas: demonstração, simulado ou em andamento.
+
+## Documentação
+
+| Para quem | Documento |
+|---|---|
+| Quem instala | [`docs/instalacao.md`](docs/instalacao.md) |
+| Quem quer entender o sistema | [`docs/casos-de-uso.md`](docs/casos-de-uso.md), [`docs/casos-de-uso-expandidos.md`](docs/casos-de-uso-expandidos.md) |
+| Quem mexe no código | [`docs/INTEGRACAO.md`](docs/INTEGRACAO.md), [`docs/arquitetura.md`](docs/arquitetura.md), [`docs/diagrama-de-classes.md`](docs/diagrama-de-classes.md), [`docs/diagramas-de-sequencia.md`](docs/diagramas-de-sequencia.md), [`docs/protocolo.md`](docs/protocolo.md), [`docs/decisoes.md`](docs/decisoes.md) |
+| Quem avalia privacidade e segurança | [`docs/privacidade.md`](docs/privacidade.md), [`docs/burlas.md`](docs/burlas.md), [`docs/relatorio-brechas.md`](docs/relatorio-brechas.md) |
+| Estudantes | [`docs/aviso-aos-estudantes.md`](docs/aviso-aos-estudantes.md) |
+| Resultados dos testes | [`docs/relatorio-agente.md`](docs/relatorio-agente.md), [`docs/relatorio-sites-permitidos.md`](docs/relatorio-sites-permitidos.md), [`bench/banca/RESULTADOS.md`](bench/banca/RESULTADOS.md) |
+
+Os diagramas de classes, sequência e estados estão em Mermaid; os de casos de uso, em SVG gerado por `docs/diagramas/casos_de_uso.py`.
 
 ## Tecnologias
 
