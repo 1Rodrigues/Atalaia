@@ -1,0 +1,41 @@
+name: interface
+
+# Painel do professor, app do aluno e agente compilados no Windows, com os testes da interface.
+# Os executáveis ficam como artefato da execução: é o pacote para testar numa VM ou no laboratório.
+on:
+  push:
+    branches: [develop, "feature/**"]
+    paths: ["crates/**", "ui/**", "agente/**", "Cargo.toml", "Cargo.lock", ".github/workflows/interface.yml"]
+  pull_request:
+    paths: ["crates/**", "ui/**", "agente/**", "Cargo.toml", "Cargo.lock", ".github/workflows/interface.yml"]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            agente -> target
+      - name: testes do núcleo e do painel
+        run: cargo test -p atalaia-core -p atalaia
+      - name: painel e app do aluno
+        run: cargo build --release -p atalaia -p atalaia-aluno
+      - name: agente
+        run: cargo build --release --manifest-path agente/Cargo.toml
+      - name: pacote
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force pacote | Out-Null
+          Copy-Item target/release/atalaia.exe, target/release/atalaia-aluno.exe, agente/target/release/atalaia-agente.exe pacote/
+          Copy-Item crates/aluno/web/bloqueado.html pacote/
+          git rev-parse --short HEAD | Out-File pacote/commit.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: atalaia-windows-${{ github.sha }}
+          path: pacote/
+          retention-days: 14
