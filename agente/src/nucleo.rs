@@ -2,6 +2,7 @@
 //! andamento, liga os detectores. Fora de uma avaliação nada é observado: só a conexão fica de pé.
 
 use crate::canal::{Canal, Ouvinte};
+use crate::detectores::processos::InfoProcesso;
 use crate::detectores::{Contexto, Detector, Emissor};
 use crate::estado::{self, Config};
 use crate::fila::Fila;
@@ -122,8 +123,8 @@ impl Nucleo {
     fn iniciar(&self, sessao: &Value, retomada: bool, pausada_desde: Option<f64>) -> Ativa {
         let id = sessao["id"].as_str().unwrap_or("").to_string();
         estado::gravar_sessao(sessao, self.desvio(), pausada_desde);
-        let emissor = Emissor::novo(self.fila.clone(), &id, self.desvio.clone());
         let politica = Arc::new(RwLock::new(Arc::new(Politica::do_painel(&sessao["politica"]))));
+        let emissor = Emissor::novo(self.fila.clone(), &id, self.desvio.clone()).com_politica(politica.clone());
         let parar = Arc::new(AtomicBool::new(false));
         if !retomada {
             emissor.emitir("monitoramento_iniciado", INFO,
@@ -291,6 +292,47 @@ impl Nucleo {
     }
 }
 
+impl Nucleo {
+    /// Comando `encerrar` do professor: só um programa do estudante logado.
+    fn encerrar_programa(&self, pedido: &Value) -> Value {
+        let falha = |erro: &str| json!({"ok": false, "erro": erro});
+        let Some(pid) = pedido["pid"].as_u64().and_then(|p| u32::try_from(p).ok()).filter(|p| *p > 0) else {
+            return falha("pid inválido");
+        };
+        let Some(programa) = plataforma::info_processo(pid) else {
+            return falha("programa não encontrado (já foi fechado?)");
+        };
+        let proprio = std::env::current_exe().ok();
+        if let Err(erro) = pode_encerrar(&programa, plataforma::usuario_logado().as_deref(), proprio.as_deref()) {
+            return falha(erro);
+        }
+        if !plataforma::encerrar_processo(pid) {
+            return falha("o sistema não deixou encerrar o programa");
+        }
+        estado::registrar(&format!("programa {} (pid {pid}) encerrado a pedido do professor", programa.nome));
+        self.emitir("processo_encerrado", INFO, &format!("Programa encerrado pelo professor: {}", programa.nome),
+                    json!({"programa": programa.nome, "pid": pid, "motivo": "professor"}));
+        json!({"ok": true})
+    }
+}
+
+/// O professor só encerra programa do estudante: nada do sistema, de outra conta ou do agente.
+fn pode_encerrar(p: &InfoProcesso, logado: Option<&str>, proprio: Option<&std::path::Path>) -> Result<(), &'static str> {
+    let do_agente = p.pid == std::process::id()
+        || proprio.zip(p.caminho.as_deref()).is_some_and(|(eu, caminho)| std::path::Path::new(caminho) == eu);
+    if do_agente {
+        return Err("o Atalaia não pode ser encerrado pelo painel");
+    }
+    if p.de_sistema {
+        return Err("programa do sistema: só programas do estudante podem ser encerrados");
+    }
+    let sem_dominio = |u: &str| u.rsplit('\\').next().unwrap_or(u).to_lowercase();
+    match (p.usuario.as_deref(), logado) {
+        (Some(dono), Some(logado)) if sem_dominio(dono) == sem_dominio(logado) => Ok(()),
+        _ => Err("o programa não é do estudante logado"),
+    }
+}
+
 /// Desde quando a sessão está pausada depois de receber `sessao`. A central manda
 /// `pausada: true` com o `estado` ainda `iniciada`; um painel que não conhece o campo nunca pausa.
 /// Uma pausa já em curso mantém o início, para o prazo não andar de novo a cada reenvio.
@@ -325,9 +367,11 @@ impl Ouvinte for Nucleo {
             Some("processos") => {
                 let lista: Vec<Value> = plataforma::listar_processos().into_iter()
                     .filter(|p| !p.de_sistema)
-                    .map(|p| json!({"pid": p.pid, "nome": p.nome, "usuario": Value::Null})).collect();
+                    .map(|p| json!({"pid": p.pid, "nome": p.nome, "usuario": p.usuario,
+                                    "memoria_mb": plataforma::memoria_mb(p.pid)})).collect();
                 json!({"ok": true, "processos": lista})
             }
+            Some("encerrar") => self.encerrar_programa(pedido),
             Some("captura") => json!({"ok": false, "erro": "captura de tela não é feita por este agente (ver docs/protocolo.md)"}),
             _ => json!({"ok": false, "erro": "comando desconhecido"}),
         }
@@ -400,5 +444,26 @@ mod testes {
         let desde = pausa_apos(desde, &retomada, agora);
         assert!(agora <= estado::prazo_efetivo(2200.0, desde, agora));
         assert!(agora + 101.0 > estado::prazo_efetivo(2200.0, desde, agora + 101.0));
+    }
+
+    fn programa(pid: u32, usuario: Option<&str>, de_sistema: bool, caminho: Option<&str>) -> InfoProcesso {
+        InfoProcesso { pid, nome: "x".into(), usuario: usuario.map(str::to_string), de_sistema,
+                       caminho: caminho.map(str::to_string), ..Default::default() }
+    }
+
+    #[test]
+    fn professor_so_encerra_programa_do_estudante() {
+        let eu = std::path::Path::new(r"C:\Program Files\Atalaia\atalaia-agente.exe");
+        assert!(pode_encerrar(&programa(4242, Some("20231234"), false, None), Some("20231234"), Some(eu)).is_ok());
+        // Nome com domínio e caixa diferente é a mesma conta.
+        assert!(pode_encerrar(&programa(4242, Some("ALUNO"), false, None), Some(r"IFRN\aluno"), Some(eu)).is_ok());
+        assert!(pode_encerrar(&programa(4242, Some("outro"), false, None), Some("20231234"), Some(eu)).is_err());
+        assert!(pode_encerrar(&programa(4242, None, false, None), Some("20231234"), Some(eu)).is_err());
+        assert!(pode_encerrar(&programa(4242, Some("20231234"), false, None), None, Some(eu)).is_err());
+        assert!(pode_encerrar(&programa(4, Some("SYSTEM"), true, None), Some("SYSTEM"), Some(eu)).is_err());
+        // O auxiliar roda com a conta do estudante, mas é o próprio agente.
+        let auxiliar = programa(4243, Some("20231234"), false, Some(r"C:\Program Files\Atalaia\atalaia-agente.exe"));
+        assert!(pode_encerrar(&auxiliar, Some("20231234"), Some(eu)).is_err());
+        assert!(pode_encerrar(&programa(std::process::id(), Some("20231234"), false, None), Some("20231234"), None).is_err());
     }
 }

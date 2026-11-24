@@ -39,6 +39,18 @@ pub struct Politica {
     pub extensoes: Vec<(String, String)>,
     pub palavras_janela: Vec<String>,
     pub encerrar_processos: bool,
+    /// Site bloqueado ou fora da lista: além de registrar, fechar a aba (feito na sessão do aluno,
+    /// pela `atalaia-sessao`; até lá a chave só é lida).
+    #[allow(dead_code)]
+    pub fechar_abas: bool,
+    /// Depois de fechar a aba, abrir a página "Este site é bloqueado pelo Atalaia".
+    #[allow(dead_code)]
+    pub pagina_bloqueio: bool,
+    /// Interruptores de "Detecções" das configurações do professor. Desligado, o assunto não
+    /// vira evento (o detector segue rodando, para não dar falso "novo" se for religado).
+    pub detectar_usb: bool,
+    pub detectar_vm: bool,
+    pub detectar_extensoes: bool,
 }
 
 // ------------------------------------------------------------------ padrões do painel
@@ -293,6 +305,22 @@ impl Politica {
             extensoes,
             palavras_janela: palavras,
             encerrar_processos: valor["encerrar_processos"].as_bool().unwrap_or(false),
+            fechar_abas: valor["fechar_abas"].as_bool().unwrap_or(true),
+            pagina_bloqueio: valor["pagina_bloqueio"].as_bool().unwrap_or(true),
+            detectar_usb: valor["detectar_usb"].as_bool().unwrap_or(true),
+            detectar_vm: valor["detectar_vm"].as_bool().unwrap_or(true),
+            detectar_extensoes: valor["detectar_extensoes"].as_bool().unwrap_or(true),
+        }
+    }
+
+    /// Diz se um evento deve ser registrado, conforme os interruptores de "Detecções".
+    pub fn permite(&self, tipo: &str, detalhes: &Value) -> bool {
+        match tipo {
+            "armazenamento" | "armazenamento_removido" | "usb" | "usb_removido" => self.detectar_usb,
+            "maquina_virtual" => self.detectar_vm,
+            "processo_bloqueado" if detalhes["categoria"] == "vm" => self.detectar_vm,
+            "extensao_ia" | "extensao_removida" | "plugin_ia_ativo" => self.detectar_extensoes,
+            _ => true,
         }
     }
 
@@ -722,5 +750,36 @@ mod testes {
         assert!(!ip_publico(&"192.168.1.1".parse().unwrap()));
         assert!(!ip_publico(&"::ffff:10.0.0.1".parse().unwrap()));
         assert!(!ip_publico(&"fe80::1".parse().unwrap()));
+    }
+
+    #[test]
+    fn politica_mandada_pela_interface() {
+        // A interface deixa a categoria "navegador" vazia: quem controla é a lista de sites.
+        let p = Politica::do_painel(&json!({
+            "processos": {"ia": ["ollama*"], "navegador": [], "vm": ["virtualbox*"]},
+            "internet": "permitidos", "dominios_liberados": ["ifrn.edu.br", "docs.python.org"],
+            "encerrar_processos": true, "fechar_abas": true, "detectar_usb": false, "detectar_vm": false,
+            "detectar_extensoes": true}));
+        assert!(p.classificar_processo("chrome.exe", None, None, &[]).is_none());
+        assert_eq!(p.classificar_processo("ollama.exe", None, None, &[]).unwrap().0, "ia");
+        assert!(p.encerrar_processos && p.fechar_abas && p.pagina_bloqueio);
+        assert!(!p.permite("usb", &json!({})) && !p.permite("armazenamento", &json!({})));
+        assert!(!p.permite("maquina_virtual", &json!({})));
+        assert!(!p.permite("processo_bloqueado", &json!({"categoria": "vm"})));
+        assert!(p.permite("processo_bloqueado", &json!({"categoria": "ia"})));
+        assert!(p.permite("plugin_ia_ativo", &json!({})) && p.permite("interface_rede", &json!({})));
+    }
+
+    #[test]
+    fn chaves_novas_ausentes_ficam_ligadas() {
+        // Painel Python descarta as chaves que não conhece: tudo continua como antes.
+        let p = padrao();
+        assert!(p.fechar_abas && p.pagina_bloqueio && p.detectar_usb && p.detectar_vm && p.detectar_extensoes);
+        assert!(!p.encerrar_processos);
+        for tipo in ["usb", "maquina_virtual", "extensao_ia", "plugin_ia_ativo"] {
+            assert!(p.permite(tipo, &json!({})), "{tipo}");
+        }
+        let desligado = Politica::do_painel(&json!({"detectar_extensoes": false}));
+        assert!(!desligado.permite("extensao_ia", &json!({})) && !desligado.permite("plugin_ia_ativo", &json!({})));
     }
 }

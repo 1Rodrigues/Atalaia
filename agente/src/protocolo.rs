@@ -11,7 +11,7 @@ pub const INTERVALO_SINAL_MS: u64 = 2000;
 /// O que este agente sabe fazer além do protocolo v1, anunciado no `ola` (`recursos`).
 /// A interface esconde o botão do que não estiver aqui. Cada recurso entra nesta lista no
 /// mesmo commit que o implementa (ver `docs/protocolo.md`, "Extensões da integração").
-const RECURSOS: &[&str] = &["pausa"];
+const RECURSOS: &[&str] = &["pausa", "encerrar"];
 
 pub fn recursos() -> Vec<&'static str> {
     RECURSOS.to_vec()

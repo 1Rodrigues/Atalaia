@@ -76,6 +76,19 @@ pub fn conferir_parceiro(papel: &str, emissor: Option<&Emissor>) {
     servico::conferir_parceiro(papel, emissor);
 }
 
+pub fn info_processo(pid: u32) -> Option<InfoProcesso> {
+    let (_, pai, nome) = processo::retrato().into_iter().find(|(p, _, _)| *p == pid)?;
+    processo::info(pid, Some(&nome), pai)
+}
+
+pub fn memoria_mb(pid: u32) -> Option<u64> {
+    processo::memoria_mb(pid)
+}
+
+pub fn encerrar_processo(pid: u32) -> bool {
+    processo::encerrar(pid)
+}
+
 pub fn listar_processos() -> Vec<InfoProcesso> {
     processo::retrato().into_iter().filter_map(|(pid, pai, nome)| processo::info(pid, Some(&nome), pai)).collect()
 }

@@ -20,11 +20,23 @@ pub struct Emissor {
     sessao_id: Arc<str>,
     desvio: Arc<AtomicU64>,
     recentes: Arc<Mutex<HashMap<String, Instant>>>,
+    /// Política da sessão: o que os interruptores de "Detecções" desligam não é registrado.
+    politica: Option<Arc<RwLock<Arc<Politica>>>>,
 }
 
 impl Emissor {
     pub fn novo(fila: Arc<Fila>, sessao_id: &str, desvio: Arc<AtomicU64>) -> Emissor {
-        Emissor { fila, sessao_id: sessao_id.into(), desvio, recentes: Arc::new(Mutex::new(HashMap::new())) }
+        Emissor { fila, sessao_id: sessao_id.into(), desvio, recentes: Arc::new(Mutex::new(HashMap::new())), politica: None }
+    }
+
+    /// Passa a respeitar os interruptores de "Detecções" da política (que pode mudar na sessão).
+    pub fn com_politica(mut self, politica: Arc<RwLock<Arc<Politica>>>) -> Emissor {
+        self.politica = Some(politica);
+        self
+    }
+
+    fn permite(&self, tipo: &str, detalhes: &Value) -> bool {
+        self.politica.as_ref().map_or(true, |p| p.read().unwrap().permite(tipo, detalhes))
     }
 
     /// Hora acertada pelo relógio do painel (todas as máquinas na mesma régua).
@@ -37,6 +49,9 @@ impl Emissor {
     }
 
     pub fn emitir_em(&self, ts: f64, tipo: &str, gravidade: &str, descricao: &str, detalhes: Value) {
+        if !self.permite(tipo, &detalhes) {
+            return;
+        }
         self.fila.adicionar(&novo_evento(&self.sessao_id, ts, tipo, gravidade, descricao, detalhes));
     }
 
@@ -44,6 +59,9 @@ impl Emissor {
     /// navegador abre dez processos ou repete a mesma consulta). Devolve se emitiu.
     pub fn emitir_espacado(&self, chave: &str, intervalo: Duration, tipo: &str, gravidade: &str,
                            descricao: &str, detalhes: Value) -> bool {
+        if !self.permite(tipo, &detalhes) {
+            return false;
+        }
         {
             let mut recentes = self.recentes.lock().unwrap();
             if let Some(quando) = recentes.get(chave) {

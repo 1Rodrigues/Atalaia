@@ -192,7 +192,7 @@ impl Monitor {
         self.pastas_do_programa(&p);
         if pegou && politica.encerrar_processos && !p.de_sistema && !no_inicio && processo::encerrar(pid) {
             self.contexto.emissor.emitir("processo_encerrado", INFO,
-                &format!("Programa não autorizado encerrado pelo agente: {}", p.nome), json!({"programa": p.nome, "pid": pid}));
+                &format!("Programa não autorizado encerrado pelo agente: {}", p.nome), json!({"programa": p.nome, "pid": pid, "motivo": "politica"}));
         }
         // No instante da criação a linha de comando ainda pode não estar disponível.
         !p.cmdline.is_empty() || p.caminho.is_none()

@@ -183,14 +183,14 @@ Um executável (`atalaia-agente.exe`, cerca de 2 MB, sem dependências) em quatr
 |---|---|
 | `main.rs` | Linha de comando: `instalar`, `desinstalar`, `estado`, `configurar`, `nucleo --console`. `instalar` e `configurar` aceitam `--laboratorio LAB3 --pc 12`: o lugar fica no `config.json`, vai no `ola` (`local`) e é mantido numa reinstalação sem essas opções |
 | `protocolo.rs`, `pareamento.rs`, `canal.rs` | Conversa com o painel: HMAC, TLS com certificado fixado, WebSocket, descoberta. `protocolo::recursos()` é a lista anunciada no `ola` (`recursos`); cada recurso entra nela no commit que o implementa. O vigia, quando conecta no lugar do núcleo, manda o mesmo `local` e `recursos: []` |
-| `politica.rs` | Regras da avaliação e classificação de processos, domínios, extensões e títulos |
+| `politica.rs` | Regras da avaliação e classificação de processos, domínios, extensões e títulos. Lê as chaves novas da interface (`fechar_abas`, `pagina_bloqueio`, `detectar_usb`, `detectar_vm`, `detectar_extensoes`; ausentes valem `true`). `Politica::permite` diz que eventos os interruptores de "Detecções" desligam: o `Emissor` da sessão confere antes de registrar, e o detector continua rodando para não acusar como novo o que já estava lá se o professor religar |
 | `fila.rs`, `estado.rs` | Fila em disco (um arquivo por evento), configuração, sessão em curso (com o início da pausa, para ela sobreviver a um reinício), pulsos, registro de diagnóstico |
-| `nucleo.rs` | Modo de sessão, prazo máximo, retomada, detecção de congelamento, suspensão e relógio alterado. Pausa pelo campo `sessao.pausada` (o `estado` continua `iniciada`): os detectores seguem ligados e o prazo não corre, até 2 h de pausa (`estado::TETO_PAUSA`), para a coleta não ficar ligada se a central sumir com a prova pausada. O `limite` novo ("mais tempo", retomada) vale na hora |
+| `nucleo.rs` | Modo de sessão, prazo máximo, retomada, detecção de congelamento, suspensão e relógio alterado. Pausa pelo campo `sessao.pausada` (o `estado` continua `iniciada`): os detectores seguem ligados e o prazo não corre, até 2 h de pausa (`estado::TETO_PAUSA`), para a coleta não ficar ligada se a central sumir com a prova pausada. O `limite` novo ("mais tempo", retomada) vale na hora. Comandos `processos` (com `usuario` e `memoria_mb`) e `encerrar`: só programa da conta logada, nunca do sistema nem o próprio agente (inclusive o auxiliar); gera `processo_encerrado` com `motivo: "professor"` |
 | `detectores/` | Parte comum: avaliação de processos e varredura de extensões e plugins |
 | `win/servico.rs` | Os dois serviços, descritor de segurança, ações de recuperação, vigia, instalação e remoção |
 | `win/etw.rs`, `win/monitor.rs` | Eventos do Windows (processos, DNS, conexões) e as decisões sobre eles |
 | `win/dispositivos.rs`, `win/ia_local.rs`, `win/auxiliar.rs` | Dispositivos, rede e sessões; sondagem de IA local; auxiliar de tela |
-| `plataforma/linux.rs` | Camada mínima para desenvolver e testar o núcleo em Linux |
+| `plataforma/linux.rs` | Camada mínima para desenvolver e testar o núcleo em Linux. Dono e memória pelo `/proc`; `encerrar` e "bloqueio ativo" (`encerrar_processos`) pelo `kill` |
 
 O que muda em relação ao protótipo:
 
