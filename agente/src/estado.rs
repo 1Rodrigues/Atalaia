@@ -166,20 +166,37 @@ pub fn registrar(mensagem: &str) {
 // --- Bilhete da sessão -------------------------------------------------------------------
 
 /// Sessão em curso gravada no disco: (sessão, desvio do relógio). Bilhete vencido é apagado.
-pub fn ler_sessao() -> Option<(Value, f64)> {
+/// Quanto de pausa, no máximo, empurra o prazo. Se a central sumir com a avaliação pausada, a
+/// coleta não pode ficar ligada para sempre: passado o teto, o prazo volta a correr.
+pub const TETO_PAUSA: f64 = 2.0 * 3600.0;
+
+/// Prazo que vale agora, na régua do painel. Pausada, a avaliação não gasta tempo: o prazo anda
+/// junto com o relógio (até `TETO_PAUSA`), como a central faz ao retomar.
+pub fn prazo_efetivo(limite: f64, pausada_desde: Option<f64>, agora: f64) -> f64 {
+    match pausada_desde {
+        Some(desde) => limite + (agora - desde).clamp(0.0, TETO_PAUSA),
+        None => limite,
+    }
+}
+
+/// Sessão gravada: o que a central mandou, o desvio do relógio e desde quando está pausada.
+pub fn ler_sessao() -> Option<(Value, f64, Option<f64>)> {
     let texto = fs::read_to_string(pasta().join("sessao.json")).ok()?;
     let v: Value = serde_json::from_str(&texto).ok()?;
     let limite = v["sessao"]["limite"].as_f64()?;
     let desvio = v["desvio"].as_f64().unwrap_or(0.0);
-    if relogio() + desvio > limite {
+    let pausada_desde = v["pausada_desde"].as_f64();
+    let agora = relogio() + desvio;
+    if agora > prazo_efetivo(limite, pausada_desde, agora) {
         limpar_sessao();
         return None;
     }
-    Some((v["sessao"].clone(), desvio))
+    Some((v["sessao"].clone(), desvio, pausada_desde))
 }
 
-pub fn gravar_sessao(sessao: &Value, desvio: f64) {
-    let _ = gravar_atomico(&pasta().join("sessao.json"), json!({"sessao": sessao, "desvio": desvio}).to_string().as_bytes());
+pub fn gravar_sessao(sessao: &Value, desvio: f64, pausada_desde: Option<f64>) {
+    let dados = json!({"sessao": sessao, "desvio": desvio, "pausada_desde": pausada_desde});
+    let _ = gravar_atomico(&pasta().join("sessao.json"), dados.to_string().as_bytes());
 }
 
 pub fn limpar_sessao() {
@@ -262,5 +279,23 @@ mod testes {
                   json!({"laboratorio": "LAB3", "pc": 0}), json!({"laboratorio": "LAB3", "pc": -1})] {
             assert_eq!(Local::de_valor(&v), None, "{v}");
         }
+    }
+
+    #[test]
+    fn prazo_congela_na_pausa() {
+        // Sem pausa (ou painel que não manda o campo), o prazo é o limite.
+        assert_eq!(prazo_efetivo(1000.0, None, 5000.0), 1000.0);
+        // Pausada 10 min antes do limite e há 30 min: o limite já passou, mas o prazo não.
+        let desde = 400.0;
+        let agora = desde + 1800.0;
+        assert!(agora > 1000.0);
+        assert_eq!(prazo_efetivo(1000.0, Some(desde), agora), 1000.0 + 1800.0);
+        assert!(agora < prazo_efetivo(1000.0, Some(desde), agora));
+        // Relógio voltando para antes da pausa não encurta o prazo.
+        assert_eq!(prazo_efetivo(1000.0, Some(desde), desde - 50.0), 1000.0);
+        // Passado o teto, o prazo volta a correr e a trava de privacidade dispara.
+        let muito_depois = desde + TETO_PAUSA + 3600.0;
+        assert_eq!(prazo_efetivo(1000.0, Some(desde), muito_depois), 1000.0 + TETO_PAUSA);
+        assert!(muito_depois > prazo_efetivo(1000.0, Some(desde), muito_depois));
     }
 }

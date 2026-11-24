@@ -51,7 +51,7 @@ lista de casos da central.
 Tudo o que roda no Windows do aluno, nesta ordem.
 
 - [x] `ola` com `local` e `recursos`; `instalar --laboratorio LAB3 --pc 12` grava o lugar na configuração
-- [ ] Pausa pelo campo `sessao.pausada` (o `estado` continua `iniciada`; a pausa cobre a tela e os detectores seguem ligados) e `limite` atualizado ("mais tempo"); recurso `pausa`
+- [x] Pausa pelo campo `sessao.pausada` (o `estado` continua `iniciada`; a pausa cobre a tela e os detectores seguem ligados) e `limite` atualizado ("mais tempo"); recurso `pausa`
 - [ ] Comandos `encerrar` (por pid) e `processos` com `memoria_mb`; recurso `encerrar`
 - [ ] Política: `fechar_abas`, `pagina_bloqueio`, `detectar_usb`, `detectar_vm`, `detectar_extensoes`
 - [ ] Lado Windows da `agente/sessao` (`src/windows.rs`; a API, as mensagens e o modo simulado já estão lá):

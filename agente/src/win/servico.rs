@@ -234,7 +234,7 @@ impl Ouvinte for Socorro {
 }
 
 fn emissor_do_vigia(fila: &Arc<Fila>) -> Option<Emissor> {
-    let (sessao, desvio) = estado::ler_sessao()?;
+    let (sessao, desvio, _) = estado::ler_sessao()?;
     Some(Emissor::novo(fila.clone(), sessao["id"].as_str()?, Arc::new(AtomicU64::new(desvio.to_bits()))))
 }
 

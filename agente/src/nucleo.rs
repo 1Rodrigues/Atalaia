@@ -18,6 +18,9 @@ pub const VERSAO: &str = env!("CARGO_PKG_VERSION");
 struct Ativa {
     id: String,
     limite: f64,
+    /// Desde quando (na régua do painel) a avaliação está pausada. Pausada, o prazo não corre
+    /// e os detectores seguem ligados.
+    pausada_desde: Option<f64>,
     bruta: Value,
     politica: Arc<RwLock<Arc<Politica>>>,
     emissor: Emissor,
@@ -52,6 +55,11 @@ impl Nucleo {
         f64::from_bits(self.desvio.load(Ordering::Relaxed))
     }
 
+    /// Hora de agora na régua do painel.
+    fn agora(&self) -> f64 {
+        relogio() + self.desvio()
+    }
+
     fn emissor(&self) -> Option<Emissor> {
         self.sessao.lock().unwrap().as_ref().map(|s| s.emissor.clone())
     }
@@ -84,26 +92,36 @@ impl Nucleo {
                 }
                 if let Some(ativa) = atual.as_mut() {
                     if ativa.id == id {
-                        // Mesma sessão: as regras podem ter mudado.
-                        if ativa.bruta["politica"] != nova["politica"] || ativa.bruta["limite"] != nova["limite"] {
-                            ativa.bruta = nova.clone();
+                        // Mesma sessão: as regras, o prazo ou a pausa podem ter mudado.
+                        if ativa.bruta != *nova {
+                            let pausa = pausa_apos(ativa.pausada_desde, nova, self.agora());
+                            match (ativa.pausada_desde.is_some(), pausa.is_some()) {
+                                (false, true) => estado::registrar(&format!("sessão {id} pausada pelo professor")),
+                                (true, false) => estado::registrar(&format!("sessão {id} retomada pelo professor")),
+                                _ => {}
+                            }
+                            if ativa.bruta["politica"] != nova["politica"] {
+                                *ativa.politica.write().unwrap() = Arc::new(Politica::do_painel(&nova["politica"]));
+                            }
+                            ativa.pausada_desde = pausa;
                             ativa.limite = nova["limite"].as_f64().unwrap_or(ativa.limite);
-                            *ativa.politica.write().unwrap() = Arc::new(Politica::do_painel(&nova["politica"]));
-                            estado::gravar_sessao(nova, self.desvio());
+                            ativa.bruta = nova.clone();
+                            estado::gravar_sessao(nova, self.desvio(), pausa);
                         }
                         return;
                     }
                     Self::encerrar(atual.take());
                 }
-                *atual = Some(self.iniciar(nova, false));
+                let pausa = pausa_apos(None, nova, self.agora());
+                *atual = Some(self.iniciar(nova, false, pausa));
             }
             None => Self::encerrar(atual.take()),
         }
     }
 
-    fn iniciar(&self, sessao: &Value, retomada: bool) -> Ativa {
+    fn iniciar(&self, sessao: &Value, retomada: bool, pausada_desde: Option<f64>) -> Ativa {
         let id = sessao["id"].as_str().unwrap_or("").to_string();
-        estado::gravar_sessao(sessao, self.desvio());
+        estado::gravar_sessao(sessao, self.desvio(), pausada_desde);
         let emissor = Emissor::novo(self.fila.clone(), &id, self.desvio.clone());
         let politica = Arc::new(RwLock::new(Arc::new(Politica::do_painel(&sessao["politica"]))));
         let parar = Arc::new(AtomicBool::new(false));
@@ -126,7 +144,7 @@ impl Nucleo {
                     json!({"detector": detector.nome()})),
             }
         }
-        Ativa { id, limite: sessao["limite"].as_f64().unwrap_or(f64::MAX), bruta: sessao.clone(), politica, emissor,
+        Ativa { id, limite: sessao["limite"].as_f64().unwrap_or(f64::MAX), pausada_desde, bruta: sessao.clone(), politica, emissor,
                 detectores: ligados, parar, usuario_informado: None }
     }
 
@@ -142,10 +160,11 @@ impl Nucleo {
 
     /// Ao ligar: havia avaliação em curso? Então o agente esteve fora — por quanto tempo e por quê.
     fn conferir_retomada(&self) {
-        let Some((sessao, desvio)) = estado::ler_sessao() else { return };
+        let Some((sessao, desvio, pausada_desde)) = estado::ler_sessao() else { return };
         self.desvio.store(desvio.to_bits(), Ordering::Relaxed);
         let pulso = estado::ler_pulso("nucleo");
-        let ativa = self.iniciar(&sessao, true);
+        let pausa = pausa_apos(pausada_desde, &sessao, self.agora());
+        let ativa = self.iniciar(&sessao, true, pausa);
         if let Some(pulso) = pulso {
             let parado = relogio() - pulso["ts"].as_f64().unwrap_or_else(relogio);
             if parado > 1.5 {
@@ -202,7 +221,7 @@ impl Nucleo {
                     &format!("Relógio do computador foi {} em {} s", if salto > 0.0 { "adiantado" } else { "atrasado" }, salto.abs().round() as i64),
                     json!({"segundos": salto.round() as i64}));
                 if let Some(ativa) = self.sessao.lock().unwrap().as_ref() {
-                    estado::gravar_sessao(&ativa.bruta, corrigido);
+                    estado::gravar_sessao(&ativa.bruta, corrigido, ativa.pausada_desde);
                 }
             }
 
@@ -228,8 +247,10 @@ impl Nucleo {
     fn conferir_prazo_e_usuario(&self) {
         let mut atual = self.sessao.lock().unwrap();
         let Some(ativa) = atual.as_mut() else { return };
-        if relogio() + self.desvio() > ativa.limite {
+        let agora = self.agora();
+        if agora > estado::prazo_efetivo(ativa.limite, ativa.pausada_desde, agora) {
             // Fusível de privacidade: sem painel para encerrar, o agente para sozinho no prazo.
+            // Pausada, a avaliação não gasta tempo (até `estado::TETO_PAUSA`).
             Self::encerrar(atual.take());
             return;
         }
@@ -268,6 +289,13 @@ impl Nucleo {
         }
         Ok(())
     }
+}
+
+/// Desde quando a sessão está pausada depois de receber `sessao`. A central manda
+/// `pausada: true` com o `estado` ainda `iniciada`; um painel que não conhece o campo nunca pausa.
+/// Uma pausa já em curso mantém o início, para o prazo não andar de novo a cada reenvio.
+fn pausa_apos(anterior: Option<f64>, sessao: &Value, agora: f64) -> Option<f64> {
+    if sessao["pausada"].as_bool() == Some(true) { Some(anterior.unwrap_or(agora)) } else { None }
 }
 
 impl Ouvinte for Nucleo {
@@ -341,5 +369,36 @@ impl Ouvinte for Nucleo {
 
     fn despedida(&self) -> String {
         self.motivo_parada.lock().unwrap().clone()
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn pausa_pelo_campo_da_central() {
+        let pausada = json!({"id": "s1", "limite": 1000.0, "pausada": true});
+        let rodando = json!({"id": "s1", "limite": 1600.0, "pausada": false});
+        let antiga = json!({"id": "s1", "limite": 1000.0});          // painel Python
+        assert_eq!(pausa_apos(None, &pausada, 900.0), Some(900.0));
+        // Reenvio da sessão pausada (reconexão, regras novas) não reinicia a contagem.
+        assert_eq!(pausa_apos(Some(900.0), &pausada, 1200.0), Some(900.0));
+        assert_eq!(pausa_apos(Some(900.0), &rodando, 1500.0), None);
+        assert_eq!(pausa_apos(None, &antiga, 900.0), None);
+        assert_eq!(pausa_apos(Some(900.0), &antiga, 900.0), None);
+    }
+
+    #[test]
+    fn pausa_que_atravessa_o_limite_nao_encerra() {
+        // Faltavam 100 s; a pausa durou 20 min. Na retomada, a central soma a pausa ao limite.
+        let sessao = json!({"id": "s1", "limite": 1000.0, "pausada": true});
+        let desde = pausa_apos(None, &sessao, 900.0);
+        let agora = 900.0 + 1200.0;
+        assert!(agora <= estado::prazo_efetivo(1000.0, desde, agora));
+        let retomada = json!({"id": "s1", "limite": 1000.0 + 1200.0, "pausada": false});
+        let desde = pausa_apos(desde, &retomada, agora);
+        assert!(agora <= estado::prazo_efetivo(2200.0, desde, agora));
+        assert!(agora + 101.0 > estado::prazo_efetivo(2200.0, desde, agora + 101.0));
     }
 }
