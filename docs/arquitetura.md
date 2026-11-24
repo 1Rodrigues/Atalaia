@@ -1,11 +1,22 @@
 # Arquitetura do Atalaia
 
-> **Agente para Windows.** O agente definitivo está em `agente/` (Rust) e é descrito na seção
-> [Agente nativo para Windows](#agente-nativo-para-windows), no fim deste documento. As seções
-> anteriores descrevem o protótipo em Python, que segue valendo para o **painel** e o protocolo.
+> **Integração (v0.3.0).** O painel do professor é o app Slint (`crates/professor`), com a
+> central em Rust embutida (`crates/central`), porte do painel Python. O agente definitivo está em
+> `agente/` (Rust) e é descrito na seção [Agente nativo para Windows](#agente-nativo-para-windows),
+> no fim deste documento. As seções do meio descrevem o protótipo em Python (`atalaia/`), que fica
+> como referência do protocolo e das regras que a central herdou.
 
 Este documento explica as decisões de projeto, o protocolo entre agente e painel e o modelo de
 ameaças. Para uma visão rápida, veja a seção "Arquitetura" do [README](../README.md).
+
+Modelos UML do sistema atual:
+
+| Documento | Conteúdo |
+|---|---|
+| [`casos-de-uso.md`](casos-de-uso.md) | Atores, seis diagramas de casos de uso (UML 2), situação de cada caso e rastreabilidade com o edital |
+| [`casos-de-uso-expandidos.md`](casos-de-uso-expandidos.md) | Fluxos principal, alternativos e de exceção dos casos centrais |
+| [`diagrama-de-classes.md`](diagrama-de-classes.md) | Componentes, classes da central, ligação do painel, tipos do agente e modelo de dados |
+| [`diagramas-de-sequencia.md`](diagramas-de-sequencia.md) | Pareamento, ciclo da avaliação, pausa, comandos, canal com o app do aluno, queda de rede, vigia e estados |
 
 ## Decisões e seus motivos
 
