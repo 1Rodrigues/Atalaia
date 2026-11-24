@@ -335,7 +335,8 @@ impl Ouvinte for Nucleo {
 
     fn apresentacao(&self) -> Value {
         json!({"hostname": plataforma::nome_do_computador(), "so": plataforma::descricao_do_sistema(),
-               "versao": VERSAO, "usuario": plataforma::usuario_logado()})
+               "versao": VERSAO, "usuario": plataforma::usuario_logado(),
+               "local": self.cfg.local_valor(), "recursos": crate::protocolo::recursos()})
     }
 
     fn despedida(&self) -> String {

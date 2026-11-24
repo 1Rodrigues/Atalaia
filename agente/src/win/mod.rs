@@ -16,7 +16,7 @@ pub fn comando(nome: &str, argumentos: &[String]) -> Result<(), String> {
     match nome {
         "instalar" => {
             let codigo = crate::opcao(argumentos, "--codigo").ok_or("faltou --codigo ATL1-...")?;
-            servico::instalar(&codigo, crate::opcao(argumentos, "--painel").as_deref())
+            servico::instalar(&codigo, crate::opcao(argumentos, "--painel").as_deref(), crate::local_das_opcoes(argumentos)?)
         }
         "desinstalar" => servico::desinstalar(),
         "servico-nucleo" => servico::rodar_como_servico(servico::NUCLEO),

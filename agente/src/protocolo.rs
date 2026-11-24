@@ -8,6 +8,15 @@ pub const PORTA_DESCOBERTA: u16 = 48555;
 /// De quanto em quanto tempo o agente diz "estou vivo".
 pub const INTERVALO_SINAL_MS: u64 = 2000;
 
+/// O que este agente sabe fazer além do protocolo v1, anunciado no `ola` (`recursos`).
+/// A interface esconde o botão do que não estiver aqui. Cada recurso entra nesta lista no
+/// mesmo commit que o implementa (ver `docs/protocolo.md`, "Extensões da integração").
+const RECURSOS: &[&str] = &[];
+
+pub fn recursos() -> Vec<&'static str> {
+    RECURSOS.to_vec()
+}
+
 pub const INFO: &str = "info";
 pub const AVISO: &str = "aviso";
 pub const ALERTA: &str = "alerta";

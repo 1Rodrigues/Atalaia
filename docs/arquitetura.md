@@ -136,8 +136,8 @@ Um executável (`atalaia-agente.exe`, cerca de 2 MB, sem dependências) em quatr
 
 | Arquivo | Responsabilidade |
 |---|---|
-| `main.rs` | Linha de comando: `instalar`, `desinstalar`, `estado`, `configurar`, `nucleo --console` |
-| `protocolo.rs`, `pareamento.rs`, `canal.rs` | Conversa com o painel: HMAC, TLS com certificado fixado, WebSocket, descoberta |
+| `main.rs` | Linha de comando: `instalar`, `desinstalar`, `estado`, `configurar`, `nucleo --console`. `instalar` e `configurar` aceitam `--laboratorio LAB3 --pc 12`: o lugar fica no `config.json`, vai no `ola` (`local`) e é mantido numa reinstalação sem essas opções |
+| `protocolo.rs`, `pareamento.rs`, `canal.rs` | Conversa com o painel: HMAC, TLS com certificado fixado, WebSocket, descoberta. `protocolo::recursos()` é a lista anunciada no `ola` (`recursos`); cada recurso entra nela no commit que o implementa. O vigia, quando conecta no lugar do núcleo, manda o mesmo `local` e `recursos: []` |
 | `politica.rs` | Regras da avaliação e classificação de processos, domínios, extensões e títulos |
 | `fila.rs`, `estado.rs` | Fila em disco (um arquivo por evento), configuração, sessão em curso, pulsos, registro de diagnóstico |
 | `nucleo.rs` | Modo de sessão, prazo máximo, retomada, detecção de congelamento, suspensão e relógio alterado |

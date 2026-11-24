@@ -48,6 +48,45 @@ pub struct Config {
     /// Endereço fixo do painel; vazio = descobrir na rede local.
     pub painel: Option<String>,
     pub instalacao: String,
+    /// Lugar escolhido na instalação (laboratório e número do PC); a central põe a máquina na planta.
+    pub local: Option<Local>,
+}
+
+/// Lugar da máquina no laboratório, informado por quem instala.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Local {
+    pub laboratorio: String,
+    pub pc: u32,
+}
+
+impl Local {
+    /// Lê `--laboratorio` e `--pc`. Os dois vêm juntos, ou nenhum (`Ok(None)`).
+    pub fn das_opcoes(laboratorio: Option<&str>, pc: Option<&str>) -> Result<Option<Local>, String> {
+        let (laboratorio, pc) = match (laboratorio.map(str::trim), pc.map(str::trim)) {
+            (None, None) => return Ok(None),
+            (Some(l), Some(p)) => (l, p),
+            _ => return Err("informe --laboratorio e --pc juntos (ex.: --laboratorio LAB3 --pc 12)".into()),
+        };
+        let nome_valido = (1..=32).contains(&laboratorio.chars().count())
+            && laboratorio.chars().all(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_'));
+        if !nome_valido {
+            return Err("--laboratorio deve ter de 1 a 32 letras, números, espaço, - ou _ (ex.: LAB3)".into());
+        }
+        match pc.parse::<u32>() {
+            Ok(n) if (1..=999).contains(&n) => Ok(Some(Local { laboratorio: laboratorio.to_string(), pc: n })),
+            _ => Err("--pc deve ser um número de 1 a 999".into()),
+        }
+    }
+
+    fn de_valor(v: &Value) -> Option<Local> {
+        let laboratorio = v["laboratorio"].as_str().filter(|l| !l.is_empty())?.to_string();
+        let pc = u32::try_from(v["pc"].as_u64()?).ok().filter(|n| *n > 0)?;
+        Some(Local { laboratorio, pc })
+    }
+
+    pub fn valor(&self) -> Value {
+        json!({"laboratorio": self.laboratorio, "pc": self.pc})
+    }
 }
 
 impl Config {
@@ -62,7 +101,13 @@ impl Config {
             porta: v["porta"].as_u64().unwrap_or(8443) as u16,
             painel: v["painel"].as_str().filter(|p| !p.is_empty()).map(str::to_string),
             instalacao: v["instalacao"].as_str().unwrap_or("").to_string(),
+            local: Local::de_valor(&v["local"]),
         })
+    }
+
+    /// `local` como vai no `ola`: o lugar, ou `null` se não foi informado.
+    pub fn local_valor(&self) -> Value {
+        self.local.as_ref().map_or(Value::Null, Local::valor)
     }
 
     /// Identidade da máquina = instalação + nome do computador (clones de disco não colidem).
@@ -73,13 +118,23 @@ impl Config {
 }
 
 /// Grava a credencial a partir do código de pareamento. `painel` aceita "host" ou "host:porta".
-pub fn configurar(codigo: &str, painel: Option<&str>) -> Result<Config, String> {
+/// Sem `local`, uma reconfiguração mantém o lugar que já estava gravado.
+pub fn configurar(codigo: &str, painel: Option<&str>, local: Option<Local>) -> Result<Config, String> {
     let aberto = pareamento::abrir_codigo(codigo)?;
     let pasta = pasta();
     fs::create_dir_all(&pasta).map_err(|e| format!("não consegui criar {}: {e}", pasta.display()))?;
     let arquivo = pasta.join("config.json");
     let anterior: Value = fs::read_to_string(&arquivo).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
+    let config = montar_config(&anterior, &aberto, painel, local);
+    gravar_atomico(&arquivo, serde_json::to_string_pretty(&config).unwrap().as_bytes())
+        .map_err(|e| format!("não consegui gravar {}: {e}", arquivo.display()))?;
+    Config::carregar()
+}
+
+/// O conteúdo do `config.json`, a partir do código e do que já estava gravado (`anterior`).
+fn montar_config(anterior: &Value, aberto: &pareamento::Codigo, painel: Option<&str>, local: Option<Local>) -> Value {
     let instalacao = anterior["instalacao"].as_str().map(str::to_string).unwrap_or_else(crate::protocolo::novo_id);
+    let local = local.or_else(|| Local::de_valor(&anterior["local"]));
     let (mut host, mut porta) = (None, aberto.porta);
     if let Some(p) = painel.filter(|p| !p.trim().is_empty()) {
         match p.rsplit_once(':') {
@@ -90,11 +145,8 @@ pub fn configurar(codigo: &str, painel: Option<&str>) -> Result<Config, String> 
             _ => host = Some(p.trim().to_string()),
         }
     }
-    let config = json!({"token": aberto.token, "impressao_digital": aberto.impressao_digital,
-                        "porta": porta, "painel": host, "servico": cfg!(windows), "instalacao": instalacao});
-    gravar_atomico(&arquivo, serde_json::to_string_pretty(&config).unwrap().as_bytes())
-        .map_err(|e| format!("não consegui gravar {}: {e}", arquivo.display()))?;
-    Config::carregar()
+    json!({"token": aberto.token, "impressao_digital": aberto.impressao_digital, "porta": porta, "painel": host,
+           "servico": cfg!(windows), "instalacao": instalacao, "local": local.as_ref().map(Local::valor)})
 }
 
 // --- Registro de diagnóstico ---------------------------------------------------------------
@@ -168,4 +220,5 @@ mod testes {
         assert_eq!(fs::read_dir(&pasta).unwrap().count(), 1);
         fs::remove_dir_all(&pasta).unwrap();
     }
+
 }

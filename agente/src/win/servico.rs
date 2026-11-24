@@ -202,7 +202,10 @@ pub fn conferir_parceiro(_papel: &str, emissor: Option<&Emissor>) {
 // ------------------------------------------------------------------ vigia
 
 /// Ouvinte mínimo: o vigia só assume a linha com o painel enquanto o núcleo está fora.
-struct Socorro;
+struct Socorro {
+    /// Lugar da máquina, para a central não tirá-la da planta enquanto o núcleo volta.
+    local: Value,
+}
 
 impl Ouvinte for Socorro {
     fn bemvindo(&self, _hora: f64, _sessao: Option<&Value>) {}
@@ -220,8 +223,10 @@ impl Ouvinte for Socorro {
         Vec::new()
     }
     fn apresentacao(&self) -> Value {
+        // O vigia não atende comandos: não anuncia recursos.
         json!({"hostname": super::plataforma::nome_do_computador(), "so": super::plataforma::descricao_do_sistema(),
-               "versao": VERSAO, "usuario": super::adaptadores::usuario_ativo()})
+               "versao": VERSAO, "usuario": super::adaptadores::usuario_ativo(),
+               "local": self.local, "recursos": []})
     }
     fn despedida(&self) -> String {
         String::new()
@@ -293,8 +298,9 @@ fn vigiar() {
             if socorro.is_none() && desde.elapsed() > Duration::from_secs(3) && estado::ler_sessao().is_some() {
                 if let Ok(cfg) = Config::carregar() {
                     let parar = Arc::new(AtomicBool::new(false));
+                    let ouvinte = Socorro { local: cfg.local_valor() };
                     if let Ok(canal) = Canal::novo(cfg, fila.clone(), parar.clone()) {
-                        if let Ok(thread) = std::thread::Builder::new().name("socorro".into()).spawn(move || canal.rodar(&Socorro)) {
+                        if let Ok(thread) = std::thread::Builder::new().name("socorro".into()).spawn(move || canal.rodar(&ouvinte)) {
                             socorro = Some((parar, thread));
                         }
                     }
@@ -374,7 +380,7 @@ fn executar(programa: &str, argumentos: &[&str]) -> bool {
     std::process::Command::new(programa).args(argumentos).output().map_or(false, |s| s.status.success())
 }
 
-pub fn instalar(codigo: &str, painel: Option<&str>) -> Result<(), String> {
+pub fn instalar(codigo: &str, painel: Option<&str>, local: Option<estado::Local>) -> Result<(), String> {
     crate::pareamento::abrir_codigo(codigo)?;
     gerenciador(SC_MANAGER_CREATE_SERVICE)?;
     let destino = pasta_do_programa();
@@ -396,7 +402,7 @@ pub fn instalar(codigo: &str, painel: Option<&str>) -> Result<(), String> {
     if !executar("icacls", &[&dados.display().to_string(), "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F"]) {
         return Err("não consegui restringir a pasta de dados do agente".into());
     }
-    estado::configurar(codigo, painel)?;
+    let cfg = estado::configurar(codigo, painel, local)?;
     let _ = std::fs::remove_file(dados.join("pulso-nucleo.json"));
     let _ = std::fs::remove_file(dados.join("pulso-vigia.json"));
     let texto = "Atalaia - monitoramento de avaliações práticas (IFRN/NADIC). Só observa durante uma avaliação iniciada pelo professor.";
@@ -411,7 +417,10 @@ pub fn instalar(codigo: &str, painel: Option<&str>) -> Result<(), String> {
     }
     println!("Agente {VERSAO} instalado em {}.", destino.display());
     println!("Serviços {NUCLEO} e {VIGIA} em execução (conta SYSTEM, início automático).");
-    println!("Ele aparece no painel do professor em alguns segundos.");
+    match &cfg.local {
+        Some(l) => println!("Lugar: {}, PC {}. Ele aparece no painel do professor em alguns segundos.", l.laboratorio, l.pc),
+        None => println!("Ele aparece no painel do professor em alguns segundos, sem lugar na planta (use --laboratorio e --pc)."),
+    }
     Ok(())
 }
 
