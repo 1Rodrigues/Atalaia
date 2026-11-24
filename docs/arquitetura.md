@@ -5,19 +5,31 @@
 > anteriores descrevem o protótipo em Python, que segue valendo para o **painel** e o protocolo.
 
 Este documento explica as decisões de projeto, o protocolo entre agente e painel e o modelo de
-ameaças. Para uma visão rápida, veja a seção "Arquitetura" do [README](../README.md).
+ameaças. Para uma visão rápida, veja o [README](../README.md).
+
+Documentos ligados a este:
+
+| Documento | Conteúdo |
+|---|---|
+| [`casos-de-uso.md`](casos-de-uso.md) | Atores, diagrama de casos de uso e rastreabilidade com o edital |
+| [`casos-de-uso-expandidos.md`](casos-de-uso-expandidos.md) | Fluxos principal, alternativos e de exceção dos casos centrais |
+| [`diagrama-de-classes.md`](diagrama-de-classes.md) | Componentes, classes do painel, tipos do agente e modelo de dados |
+| [`diagramas-de-sequencia.md`](diagramas-de-sequencia.md) | Pareamento, ciclo da avaliação, queda de rede, comandos, vigia e estados |
+| [`protocolo.md`](protocolo.md) | Detalhes do protocolo falado pelo agente para Windows e tipos de evento |
+| [`decisoes.md`](decisoes.md) | Registro das decisões, com motivo e alternativa descartada |
 
 ## Decisões e seus motivos
 
 | Decisão | Motivo |
 |---|---|
-| Python nos dois módulos, um executável por módulo | Mesmo código em Windows e Linux; instalação sem dependências nos laboratórios |
+| Painel em Python; agente em Rust para Windows, com o agente Python como referência e para Linux | Um executável por módulo, sem dependências nos laboratórios. O agente Rust foi o mais leve nos experimentos (ver [`decisoes.md`](decisoes.md), decisão 1) |
 | O agente abre a conexão, o painel só escuta | As máquinas dos estudantes não precisam de porta aberta nem de regra de firewall |
 | WebSocket sobre TLS, certificado conferido por impressão digital | Canal cifrado sem depender de autoridade certificadora nem de internet |
 | SQLite no painel | Um arquivo, sem servidor; suporta com folga uma sala de 40 máquinas |
 | Dois processos no agente (núcleo e vigia) + gerenciador de serviços | Três camadas contra interrupção: parceiro, serviço do sistema e ausência de sinal no painel |
 | Auxiliar separado, na sessão do usuário | Serviços do sistema não enxergam a tela nem abrem janelas (sessão 0 no Windows) |
-| Leitura de pacotes em vez de proxy ou troca de DNS | Não altera nenhuma configuração do sistema (item 11.1 d) |
+| ETW no Windows (e leitura de pacotes no protótipo Linux) em vez de proxy ou troca de DNS | Não altera nenhuma configuração do sistema (item 11.1 d) |
+| Nada do que vem do agente é confiável, mesmo depois do pareamento | O estudante tem a máquina na mão e pode extrair o segredo. Toda mensagem passa por `painel/validacao.py` e por limites de taxa e de conexões |
 | Listas por categoria, editáveis no painel | Serviços de IA mudam rápido; o professor ajusta sem reinstalar nada |
 | Interface em HTML servida só em 127.0.0.1 | Sem instalar nada além do painel; inacessível a partir das máquinas dos estudantes |
 
@@ -55,11 +67,29 @@ Regras do painel ao receber eventos:
 - o painel grava também a hora de chegada (`ts_recebido`), o que deixa visível quanto tempo uma
   ocorrência ficou retida numa máquina sem rede.
 
+**Limites do painel.** Como o agente pode estar adulterado, o painel impõe:
+
+| Limite | Valor | O que acontece acima dele |
+|---|---|---|
+| Conexões esperando o `ola` | 64 no total, 8 por IP | Resposta 503 |
+| Prazo para o `ola` | 5 s | Conexão fechada |
+| Tamanho de uma mensagem | 4 MB | Só a conexão de quem mandou cai |
+| Eventos por máquina | 50/s, rajada de 500 | O excedente não é confirmado e volta depois; um `excesso_eventos` por minuto |
+| Identificações por máquina | 1 a cada 5 s | As repetidas são ignoradas |
+| `detalhes` de um evento | 4000 caracteres | Trocado por `{"truncado": true, ...}` antes de serializar |
+| Entrega depois do fim da sessão | 30 min, só de quem participou | Descartada |
+
+Códigos de fechamento da conexão: 4400 (mensagem inválida), 4401 (pareamento inválido), 4409
+(substituída por outra conexão com o mesmo `maquina_id`) e 4410 (máquina removida da sala).
+
 **Descoberta**: o agente envia por broadcast UDP (porta 48555) `{"q":"onde","nonce":N}`; o painel
 responde só a ele com a porta e `HMAC(segredo, N|porta)`. Uma resposta sem assinatura válida é
 ignorada, e mesmo uma resposta forjada não passaria da conferência do certificado TLS.
 
 ## Situação das máquinas
+
+O diagrama de estados completo, com o agente e o ciclo de vida de um evento, está em
+[`diagramas-de-sequencia.md`](diagramas-de-sequencia.md#estados-da-máquina-no-painel).
 
 ```
                  sinal a cada 2 s
@@ -105,7 +135,11 @@ ela e conhecimento técnico de um aluno de Informática/ADS.
 | Máquina virtual | Hipervisores na lista de processos; detecção de VM | — |
 | Painel falso / escuta na rede | TLS com certificado conferido | — |
 | Forjar eventos ou matrícula | Segredo de pareamento em pasta restrita; conferência do executável do auxiliar; lista da turma | Matrícula de um colega digitada de propósito: aparece como repetida se o colega também se identificar |
-| Adulterar o registro | Registro fora do alcance do estudante; cadeia de hash | — |
+| Adulterar o registro | Registro fora do alcance do estudante; cadeia de hash; lacre (hash final + total) gravado no encerramento e mostrado ao professor | Quem tem o arquivo do banco refaz a cadeia: o lacre só prova algo se for guardado fora do sistema |
+| Agente adulterado mandando mensagens malformadas (NaN, tipos trocados, ids com `../`) | Validação única em `validacao.py`; formato de `maquina_id` conferido no `ola`; nome de arquivo da captura gerado pelo painel | — |
+| Inundar o painel (eventos, conexões, identificações) | Limites da tabela acima | Uma máquina pode encher o próprio registro até o teto de 50 eventos/s |
+| Escrever numa sessão já encerrada | Entrega após o fim só de participante, até 30 min, marcada `chegou_apos_fim` | — |
+| Usar o segredo de outra máquina | Conexão substituída e IP diferente viram aviso | Sem pareamento por máquina (TOFU), não há como recusar; ver [`relatorio-brechas.md`](relatorio-brechas.md), item 20 |
 
 ## Desempenho
 

@@ -1,6 +1,7 @@
 # Registro de decisões
 
-Decisões tomadas durante o desenvolvimento do agente para Windows, na ordem em que apareceram.
+Decisões tomadas durante o desenvolvimento, na ordem em que apareceram. As de 1 a 16 são do agente
+para Windows; as de 17 em diante, da revisão do painel e da documentação.
 Cada uma traz o motivo e o que foi deixado de lado.
 
 | # | Decisão | Motivo | Alternativa descartada |
@@ -21,3 +22,11 @@ Cada uma traz o motivo e o que foi deixado de lado.
 | 14 | Captura de tela fica fora deste agente | Requisito desejável; exigiria codificar imagem na sessão do aluno e amplia a coleta. O comando do painel recebe "não disponível" | Portar a captura do protótipo |
 | 15 | O usuário logado no Windows é enviado como matrícula (`identificacao`) | No laboratório o login é a matrícula; dispensa o aluno de digitar | Janela pedindo a matrícula |
 | 16 | O workflow da banca fica num commit separado | O token usado no desenvolvimento não tem o escopo `workflow`; quem tiver, envia esse commit | — |
+| 17 | Toda mensagem do agente passa por um único módulo de validação (`painel/validacao.py`), que troca NaN por uma marca inválida e confere tipo e tamanho de cada campo | O agente pode estar adulterado: o estudante tem a máquina e pode extrair o segredo. Um NaN bastava para a sessão aparecer como "Violada" | Confiar em quem passou pelo pareamento |
+| 18 | Evento acima do limite de taxa (50/s, rajada de 500) **não** é confirmado | O agente honesto guarda e reenvia depois, então nada se perde após uma queda de rede; quem inunda fica no teto | Descartar e confirmar (perderia eventos legítimos) ou derrubar a conexão |
+| 19 | Entrega depois do fim só de máquina que participou, até 30 min, com a marca `chegou_apos_fim` | Sem isso, quem conhece o id da prova de ontem escrevia nela hoje com a cadeia "íntegra" | Recusar tudo após o fim (perderia o que ficou retido sem rede) |
+| 20 | O lacre (hash final + total) é gravado no banco no encerramento e mostrado ao professor para guardar fora | A cadeia sozinha não tem segredo: quem tem o arquivo refaz tudo | HMAC com chave fora do banco (fica como sugestão, muda a instalação) |
+| 21 | PDF e CSV são gerados em outra thread, com conexão SQLite só de leitura | Um relatório grande parava os sinais e a ronda marcava todas as máquinas como desconectadas | Gerar no laço principal |
+| 22 | Uma conexão nova com o mesmo `maquina_id` derruba a antiga e vira aviso | Pode ser o agente reiniciado, mas também alguém usando o segredo de outra máquina. Nunca em silêncio | Pareamento por máquina (TOFU), que muda o protocolo e fica como sugestão |
+| 23 | Casos de uso, classes, sequências e estados em Mermaid, dentro de `docs/` | O GitHub desenha os diagramas na página; o texto fica versionado junto com o código e revisável no diff | Ferramenta de modelagem com arquivo binário (Astah, draw.io) |
+| 24 | O diagrama de classes desenha os módulos de funções do painel como classes `«módulo»` e os *traits* do agente como interfaces | O painel não é orientado a objetos em tudo e Rust não tem herança; o desenho mostra as dependências como elas são | Forçar uma hierarquia de classes que não existe no código |

@@ -65,6 +65,32 @@ serve para filtros e relatórios.
 | `detector_indisponivel` | aviso | Um detector não pôde ligar (ex.: ETW recusado) | `detector, erro` |
 | `monitoramento_iniciado`, `monitoramento_encerrado` | info | Início e fim nesta máquina | `usuario, agente` |
 
+## Eventos gerados pelo próprio painel
+
+Além dos eventos dos agentes, o painel grava os seus na mesma cadeia. Os de sessão usam
+`maquina_id = "painel"`; os outros ficam na máquina a que se referem.
+
+| Tipo | Gravidade | Quando |
+|---|---|---|
+| `sessao_iniciada`, `sessao_encerrada` | info | Início e fim da avaliação (o fim diz se foi automático, pelo prazo máximo) |
+| `politica_alterada` | info | O professor mudou as regras durante a avaliação |
+| `desconectada` | alerta | 7 s sem sinal ou conexão caída. A descrição traz a `despedida` do agente, quando houve |
+| `reconectou` | info | A máquina voltou; traz os segundos fora do ar |
+| `conexao_substituida` | aviso | Uma nova conexão com o mesmo `maquina_id` derrubou a anterior (código 4409) |
+| `ip_mudou` | aviso | A máquina voltou de outro endereço durante a avaliação |
+| `identificacao` | info | O estudante se identificou, ou o professor associou a máquina a alguém |
+| `matricula_desconhecida`, `matricula_repetida` | aviso | Matrícula fora da lista da turma, ou já usada em outra máquina |
+| `captura_tela` | info | Captura pedida pelo professor, inclusive as que falharam |
+| `processos_consultados` | info | O professor pediu a lista de programas abertos |
+| `excesso_eventos` | aviso | A máquina passou de 50 eventos/s; no máximo um por minuto |
+
+## Limites que o painel impõe
+
+Estão em [`arquitetura.md`](arquitetura.md#protocolo-agente--painel): conexões pendentes, prazo
+do `ola`, tamanho de mensagem, taxa de eventos e de identificações, tamanho de `detalhes` e prazo
+de entrega depois do fim. O agente honesto não chega perto de nenhum deles: o canal manda lotes
+de até 100 eventos e a identificação só sai quando o usuário logado muda.
+
 ## Sugestões para a interface (sem urgência)
 
 - Mostrar `resumo.fila` no cartão da máquina: fila grande = eventos retidos sem rede.
