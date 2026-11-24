@@ -214,7 +214,7 @@ export component BarraMenus inherits HorizontalLayout {
             titulo: "Alunos";
             indice: 1;
             itens: [
-                { texto: Sessao.transmitindo ? "Encerrar transmissão" : "Transmitir tela…", ativo: true },
+                { texto: Sessao.transmitindo ? "Encerrar transmissão" : Sessao.ao-vivo ? "Transmitir tela (só na demonstração)" : "Transmitir tela…", ativo: !Sessao.ao-vivo },
                 { texto: "Bloquear telas…", ativo: true },
                 { texto: "Mensagem…", ativo: true },
                 {

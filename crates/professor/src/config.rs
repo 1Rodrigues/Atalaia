@@ -135,8 +135,6 @@ pub const ITENS: &[Item] = &[
     liga("usb", 3, "Detecções", "Pendrives e dispositivos USB", "Avisa quando um pendrive ou disco externo é conectado.", true, "pendrive usb dispositivo"),
     liga("vm", 3, "Detecções", "Máquinas virtuais", "VirtualBox, VMware e semelhantes.", true, "virtualbox vmware maquina virtual"),
     liga("ide", 3, "Detecções", "Extensões de IA na IDE", "Copilot, Codeium, Tabnine e semelhantes.", true, "copilot extensao inteligencia artificial vscode"),
-    liga("colagem", 3, "Detecções", "Texto colado no editor", "", true, "colar area de transferencia clipboard")
-        .aviso("Só a quantidade de linhas, nunca o conteúdo."),
     // ---- privacidade e dados
     opcoes("retencao", 4, "Relatórios", "Guardar relatórios por", "", &["30 dias", "90 dias", "1 ano"], 1, "lgpd retencao prazo apagar")
         .aviso("Depois disso, são apagados deste computador."),

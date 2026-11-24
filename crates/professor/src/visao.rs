@@ -99,6 +99,8 @@ pub struct Visao {
     /// Configurações que mudam o que a interface recebe.
     pub mostrar_janela: bool,
     pub captura_ligada: bool,
+    /// O que o agente da máquina aberta nos detalhes sabe fazer. `None` = demonstração (tudo).
+    pub recursos: Option<Vec<String>>,
     status_ant: Vec<i32>,
     /// Planta já enviada à interface (só reenvia quando muda).
     lab_ant: Option<atalaia_core::Laboratorio>,
@@ -118,6 +120,7 @@ impl Visao {
             busca_programas: String::new(),
             mostrar_janela: true,
             captura_ligada: true,
+            recursos: None,
             status_ant: Vec::new(),
             lab_ant: None,
             pulsos: Vec::new(),
@@ -527,7 +530,12 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
                 .map(|(tipo, texto, hora)| CapturaData { tela: *tipo, texto: texto.as_str().into(), hora: hora.as_str().into() })
                 .collect(),
         );
-        s.set_captura_permitida(v.captura_ligada && matches!(sala.fase, FaseSessao::EmAndamento | FaseSessao::Pausada));
+        let sabe = |recurso: &str| v.recursos.as_ref().is_none_or(|r| r.iter().any(|x| x == recurso));
+        let em_avaliacao = matches!(sala.fase, FaseSessao::EmAndamento | FaseSessao::Pausada);
+        s.set_captura_permitida(v.captura_ligada && em_avaliacao && sabe("captura"));
+        s.set_detalhe_pode_mensagem(sabe("mensagem"));
+        s.set_detalhe_pode_bloquear(sabe("bloquear_tela"));
+        s.set_detalhe_pode_encerrar(sabe("encerrar"));
         let entrada = match maq.entrou_em {
             // O atraso já aparece no estado, ao lado do ponto.
             Some(h) => h.format("%H:%M:%S").to_string(),

@@ -39,6 +39,7 @@ export component CabecalhoConteudo inherits HorizontalLayout {
 
 component LinhaProcesso inherits Rectangle {
     in property <ProcessoData> d;
+    in property <bool> pode-encerrar: true;
     callback encerrar;
     height: 56px;
     border-radius: Theme.r-card;
@@ -85,7 +86,7 @@ component LinhaProcesso inherits Rectangle {
         VerticalLayout {
             alignment: center;
             width: 92px;
-            if !root.d.protegido: Button {
+            if !root.d.protegido && root.pode-encerrar: Button {
                 text: "Encerrar";
                 kind: root.d.suspeito ? "danger-soft" : "secondary";
                 compact: true;
@@ -260,8 +261,8 @@ component ModalDetalhes inherits Modal {
                     icon: Icons.camera;
                     clicked => { Sessao.capturar-tela(); Sessao.detalhe-aba = 2; }
                 }
-                ItemTrilho { text: "Enviar mensagem"; icon: Icons.message-square; clicked => { Sessao.mensagem-para-detalhe(); } }
-                ItemTrilho {
+                if Sessao.detalhe-pode-mensagem: ItemTrilho { text: "Enviar mensagem"; icon: Icons.message-square; clicked => { Sessao.mensagem-para-detalhe(); } }
+                if Sessao.detalhe-pode-bloquear: ItemTrilho {
                     text: Sessao.detalhe.bloqueada ? "Desbloquear tela" : "Bloquear tela";
                     icon: Sessao.detalhe.bloqueada ? Icons.lock-open : Icons.lock;
                     clicked => { Sessao.alternar-bloqueio-detalhe(); }
@@ -351,6 +352,7 @@ component ModalDetalhes inherits Modal {
                                 y: i * 58px;
                                 width: rp.width - 12px;
                                 d: p;
+                                pode-encerrar: Sessao.detalhe-pode-encerrar;
                                 encerrar => { Sessao.encerrar-processo(p.pid); }
                             }
                         }

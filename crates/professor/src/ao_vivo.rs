@@ -323,6 +323,12 @@ impl AoVivo {
         });
     }
 
+    /// O que o agente da máquina deste assento sabe fazer (`ola.recursos`).
+    pub fn recursos_do_assento(&self, assento: usize) -> Vec<String> {
+        let Some(id) = self.maquina_do_assento(assento) else { return Vec::new() };
+        self.central.maquinas().into_iter().find(|m| m.id == id).map(|m| m.recursos).unwrap_or_default()
+    }
+
     /// O agente desta máquina sabe fazer `recurso`?
     pub fn sabe(&self, maquina_id: &str, recurso: &str) -> bool {
         self.central.maquinas().iter().any(|m| m.id == maquina_id && m.recursos.iter().any(|r| r == recurso))

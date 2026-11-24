@@ -3,17 +3,13 @@
 Lista curta do que foi combinado no grupo e ainda não está pronto. Quem terminar um item tira
 daqui no mesmo commit.
 
-## Decidir se vai para o agente
+## Decidido em 24/11 (ver `INTEGRACAO.md`)
 
-- **Texto colado no editor.** A opção existe nas configurações, mas o agente não detecta colagem
-  (não há evento no protocolo). Saber que a área de transferência mudou é fácil; saber que algo
-  foi colado na IDE exige olhar o teclado, o que contradiz o aviso ao aluno ("não são coletadas
-  teclas digitadas"). Gera alarme falso e acrescenta pouco: copiar de um site de IA já aparece
-  pelos alertas de site e de janela.
-- **Bloqueio de sites.** A opção "Bloquear o que estiver fora das listas" promete bloquear, mas o
-  agente só avisa sobre sites (programas ele já fecha). Bloquear de verdade pede firewall ou o
-  arquivo hosts, e o agente precisa desfazer tudo se cair no meio da prova. Se ficar só o aviso,
-  a opção precisa dizer "registrar" em vez de "bloquear".
+- **Texto colado no editor:** saiu. A opção foi tirada das configurações.
+- **Bloqueio de sites:** o agente registra e fecha a aba (UI Automation, sem firewall nem `hosts`)
+  e abre a página "Este site é bloqueado pelo Atalaia". Enquanto o agente não fecha abas, a opção
+  só registra.
+- **Transmitir tela:** saiu. Ao vivo, o item do menu fica desligado; continua na demonstração.
 
 ## Agente (Rodrigues)
 

@@ -399,6 +399,13 @@ export global Sessao {
     in-out property <int> detalhe-captura-sel: 0;
     /// Só durante a avaliação (em andamento ou pausada).
     in property <bool> captura-permitida: false;
+    /// O agente da máquina aberta sabe receber mensagem, bloquear a tela e encerrar programas
+    /// (ao vivo, depende da versão do agente; na demonstração, sempre).
+    in property <bool> detalhe-pode-mensagem: true;
+    in property <bool> detalhe-pode-bloquear: true;
+    in property <bool> detalhe-pode-encerrar: true;
+    /// Painel ligado às máquinas de verdade (sem transmissão de tela).
+    in property <bool> ao-vivo: false;
     in property <string> detalhe-entrada;
     in property <string> detalhe-lugar;
     in property <[EventoData]> detalhe-eventos;

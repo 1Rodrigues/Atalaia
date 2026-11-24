@@ -200,7 +200,8 @@ impl Estado {
                 usb: p.liga("usb"),
                 maquina_virtual: p.liga("vm"),
                 extensao_ide: p.liga("ide"),
-                colagem: p.liga("colagem"),
+                // Colagem saiu do escopo: o agente não olha a área de transferência.
+                colagem: false,
             };
         }
     }
@@ -441,6 +442,11 @@ impl Estado {
             self.historico_ui(ui);
         }
         let s = ui.global::<Sessao>();
+        s.set_ao_vivo(self.ao_vivo.is_some());
+        self.v.recursos = self.ao_vivo.as_ref().map(|av| match self.v.detalhe {
+            Some(a) => av.recursos_do_assento(a),
+            None => Vec::new(),
+        });
         match &self.queda {
             // Sem conexão, o painel fica parado no último estado recebido.
             Some((seg, _, _)) => {
@@ -1648,10 +1654,9 @@ fn main() -> Result<(), slint::PlatformError> {
             if texto.is_empty() {
             } else if lista.is_empty() {
                 e.info("info", "Nenhum aluno para receber a mensagem", "Selecione alunos na grade ou aguarde as entradas");
+            } else if e.ao_vivo.as_ref().is_some_and(|av| av.central.enviar_mensagem(&av.alvos(&lista), &texto, &e.professor_nome) == 0) {
+                e.info("info", "Nenhuma máquina recebeu", "O agente destas máquinas ainda não mostra mensagens");
             } else {
-                if let Some(av) = &e.ao_vivo {
-                    av.central.enviar_mensagem(&av.alvos(&lista), &texto, &e.professor_nome);
-                }
                 sala.enviar_mensagem(&lista, &texto);
                 s.set_modal(if e.v.msg_unico.take().is_some() { 1 } else { 0 });
                 s.set_msg_texto("".into());
@@ -1665,10 +1670,9 @@ fn main() -> Result<(), slint::PlatformError> {
             let lista = alvos(sala, &e.v, s.get_alvo() == 1);
             if lista.is_empty() {
                 e.info("info", "Nenhum aluno para bloquear", "Selecione alunos na grade ou aguarde as entradas");
+            } else if e.ao_vivo.as_ref().is_some_and(|av| av.central.bloquear_telas(&av.alvos(&lista), bloquear, "") == 0) {
+                e.info("info", "Nenhuma tela mudou", "O agente destas máquinas ainda não bloqueia a tela");
             } else {
-                if let Some(av) = &e.ao_vivo {
-                    av.central.bloquear_telas(&av.alvos(&lista), bloquear, "");
-                }
                 sala.bloquear_telas(&lista, bloquear);
                 s.set_modal(0);
                 let quantos = plural(lista.len(), "aluno", "alunos");

@@ -75,8 +75,8 @@ Tudo o que roda no Windows do aluno.
   - [x] código de pareamento para a instalação (Configurações → Conta → Laboratório → Salvar)
   - [x] ações ligadas à central: iniciar, pausar, retomar, mais tempo, encerrar, visto, chamado atendido, mensagem, bloquear telas, encerrar processo, captura; regras reenviadas quando as listas mudam
   - [ ] mostrar a imagem da captura nos detalhes (hoje salva o arquivo e oferece "Abrir")
-  - [ ] esconder o botão do que não estiver em `recursos`; tirar transmissão e colagem
-  - [ ] relatório com o hash final
+  - [x] esconder o botão do que não estiver em `recursos` (mensagem, bloquear, encerrar, captura); tirar transmissão e colagem
+  - [x] relatório com o hash final (PDF e CSV)
 - [ ] App do aluno como cliente do canal nomeado (o mock fica para a demonstração)
 - [ ] Instalador: tela de laboratório e PC com a planta, que chama `atalaia-agente instalar`
 - [ ] SUAP real: login do professor, turmas do dia e alunos (**adiado**; segue simulado)
