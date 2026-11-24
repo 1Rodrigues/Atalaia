@@ -47,7 +47,7 @@ merge foi feito com `--allow-unrelated-histories`, e o mesmo vai valer para leva
 Tudo o que roda no Windows do aluno.
 
 - [ ] `ola` com `local` e `recursos`; `instalar --laboratorio LAB3 --pc 12` grava o lugar na configuração
-- [ ] Sessão `pausada`/`retomada` (a pausa cobre a tela, os detectores seguem ligados) e `limite` atualizado ("mais tempo")
+- [ ] Pausa pelo campo `sessao.pausada` (o `estado` continua `iniciada`; a pausa cobre a tela e os detectores seguem ligados) e `limite` atualizado ("mais tempo")
 - [ ] Repassar ao app do aluno: `sessao`, `aluno`, `mensagem`, `bloquear_tela`, `chamado_atendido`, `site_bloqueado`
 - [ ] Receber do app do aluno e virar evento: `ciente`, `chamar`, `cancelar_chamado`, `terminei`, `nao_sou_eu`
 - [ ] Abrir o `atalaia-aluno.exe` no lugar do auxiliar Win32, conferindo o executável como hoje

@@ -98,7 +98,7 @@ Quem muda este contrato avisa o outro antes, no grupo, e muda este arquivo no me
 
 | Mensagem | Campos | O que o agente faz |
 |---|---|---|
-| `sessao` (já existe) | `estado`: `iniciada`, `pausada`, `retomada`, `encerrada`; `sessao.limite` atualizado | "Mais tempo" reenvia `iniciada` com o novo `limite`. `pausada` congela o cronômetro e cobre a tela do aluno com "Avaliação pausada" (como `bloquear_tela`), mas os detectores continuam ligados. `retomada` libera a tela |
+| `sessao` (já existe) | `estado`: `iniciada` ou `encerrada` (como hoje); `sessao.pausada: bool`; `sessao.limite` atualizado | **A pausa não muda o `estado`**: o agente atual trata qualquer `estado` diferente de `iniciada` como fim da sessão. A central reenvia `iniciada` com `pausada: true`; o agente congela o cronômetro e cobre a tela do aluno com "Avaliação pausada" (como `bloquear_tela`), mas os detectores continuam ligados. `pausada: false` libera a tela. "Mais tempo" e a retomada reenviam `iniciada` com o novo `limite` |
 | `aluno` | `matricula, nome` | Resposta da central à `identificacao`: o nome que o app do aluno mostra em "Você é Fulano?". `nome` vazio = matrícula fora da turma |
 | `comando` `mensagem` | `texto, de` | Mostra a mensagem no app do aluno. Responde `{ok}` quando foi exibida |
 | `comando` `bloquear_tela` | `bloquear: bool, texto` | Cobre a tela do aluno (ou libera). `{ok}` |
