@@ -60,6 +60,17 @@ pub fn auxiliar_presente() -> bool {
 
 pub fn conferir_parceiro(_papel: &str, _emissor: Option<&Emissor>) {}
 
+/// Sem app do aluno no Linux: a tela, a janela em foco e os pedidos da sessão são só do Windows.
+pub fn para_tela(_novidade: &atalaia_sessao::ParaTela) {}
+
+pub fn janela_em_foco() -> Option<serde_json::Value> {
+    None
+}
+
+pub fn pedir_a_sessao(_pedido: serde_json::Value, _espera: Duration, retorno: Box<dyn FnOnce(serde_json::Value) + Send>) {
+    retorno(serde_json::json!({"ok": false, "erro": "este agente não tem o app do aluno (só no Windows)"}));
+}
+
 fn ler_processo(pid: u32) -> Option<InfoProcesso> {
     let base = format!("/proc/{pid}");
     let nome = fs::read_to_string(format!("{base}/comm")).ok()?.trim().to_string();

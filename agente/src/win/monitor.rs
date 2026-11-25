@@ -249,6 +249,9 @@ impl Monitor {
         let raiz = raiz_do_dominio(nome);
         let e = self.contexto.emissor.clone();
         if politica.somente_permitidos() {
+            if navegador {
+                fechar_aba_se_preciso(politica, programa, pid, nome);
+            }
             let texto = if *veredito == Veredito::Portal {
                 format!("Site fora da lista de permitidos: {nome} (buscador ou portal, pelo {programa})")
             } else {
@@ -262,6 +265,7 @@ impl Monitor {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn site_bloqueado(&mut self, _politica: &Politica, pid: u32, programa: &str, dominio: &str, categoria: &str, via: &str) {
         let e = self.contexto.emissor.clone();
         let rotulo = politica::rotulo_dominio(categoria);
@@ -281,6 +285,9 @@ impl Monitor {
             }
         }
         let gravidade = if via == "ip-compartilhado" { AVISO } else { ALERTA };
+        if via != "ip-compartilhado" {
+            fechar_aba_se_preciso(_politica, programa, pid, dominio);
+        }
         e.emitir_espacado(&format!("site|{programa}|{raiz}|{}", gravidade), Duration::from_secs(30), "site_bloqueado", gravidade,
             &format!("Acessou {rotulo}: {dominio} (pelo {programa}){como}"),
             json!({"dominio": dominio, "categoria": categoria, "programa": programa, "pid": pid, "via": via}));
@@ -477,5 +484,13 @@ mod testes {
         assert_eq!(raiz_do_dominio("api.chat.openai.com"), "openai.com");
         assert_eq!(raiz_do_dominio("suap.ifrn.edu.br"), "ifrn.edu.br");
         assert_eq!(raiz_do_dominio("localhost"), "localhost");
+    }
+}
+
+/// Com `fechar_abas`, a aba do navegador que abriu o site é fechada na sessão do aluno (o app
+/// confere o domínio na barra de endereço; consulta de fundo do navegador não fecha nada).
+fn fechar_aba_se_preciso(politica: &Politica, programa: &str, pid: u32, dominio: &str) {
+    if politica.fechar_abas && politica::eh_navegador(programa) {
+        super::auxiliar::fechar_site(dominio, programa, pid);
     }
 }

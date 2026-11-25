@@ -210,8 +210,8 @@ struct Socorro {
 impl Ouvinte for Socorro {
     fn bemvindo(&self, _hora: f64, _sessao: Option<&Value>) {}
     fn sessao(&self, _sessao: Option<&Value>) {}
-    fn comando(&self, _pedido: &Value) -> Value {
-        json!({"ok": false, "erro": "o núcleo do agente está fora do ar; o vigia está reerguendo"})
+    fn comando(&self, _pedido: &Value) -> Option<Value> {
+        Some(json!({"ok": false, "erro": "o núcleo do agente está fora do ar; o vigia está reerguendo"}))
     }
     fn caiu(&self, _tentou: bool) {}
     fn painel_falso(&self, _endereco: &str) {}
@@ -380,6 +380,10 @@ fn executar(programa: &str, argumentos: &[&str]) -> bool {
     std::process::Command::new(programa).args(argumentos).output().map_or(false, |s| s.status.success())
 }
 
+const APP_DO_ALUNO: &str = "atalaia-aluno.exe";
+/// "Este site é bloqueado pelo Atalaia": a mesma página do app do aluno.
+const PAGINA_DE_BLOQUEIO: &str = include_str!("../../../crates/aluno/web/bloqueado.html");
+
 pub fn instalar(codigo: &str, painel: Option<&str>, local: Option<estado::Local>) -> Result<(), String> {
     crate::pareamento::abrir_codigo(codigo)?;
     gerenciador(SC_MANAGER_CREATE_SERVICE)?;
@@ -397,6 +401,14 @@ pub fn instalar(codigo: &str, painel: Option<&str>, local: Option<estado::Local>
     if origem != exe {
         std::fs::copy(&origem, &exe).map_err(|e| format!("não consegui copiar o programa para {}: {e}", exe.display()))?;
     }
+    // App do aluno (quando vem junto) e a página que aparece no lugar de uma aba fechada.
+    let app = origem.parent().map(|p| p.join(APP_DO_ALUNO));
+    if let Some(app) = app.filter(|a| a.exists() && *a != destino.join(APP_DO_ALUNO)) {
+        std::fs::copy(&app, destino.join(APP_DO_ALUNO))
+            .map_err(|e| format!("não consegui copiar o app do aluno para {}: {e}", destino.display()))?;
+    }
+    std::fs::write(destino.join("bloqueado.html"), PAGINA_DE_BLOQUEIO)
+        .map_err(|e| format!("não consegui gravar a página de bloqueio: {e}"))?;
     // Pasta de dados: herança desligada, acesso só para SYSTEM e Administradores.
     // (S-1-5-18 = SYSTEM, S-1-5-32-544 = Administradores; os SIDs valem em qualquer idioma.)
     if !executar("icacls", &[&dados.display().to_string(), "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F"]) {
@@ -416,6 +428,9 @@ pub fn instalar(codigo: &str, painel: Option<&str>, local: Option<estado::Local>
         return Err(format!("o serviço {VIGIA} não iniciou (erro {})", ultimo_erro()));
     }
     println!("Agente {VERSAO} instalado em {}.", destino.display());
+    if destino.join(APP_DO_ALUNO).exists() {
+        println!("App do aluno instalado: é ele que aparece na tela do estudante durante a avaliação.");
+    }
     println!("Serviços {NUCLEO} e {VIGIA} em execução (conta SYSTEM, início automático).");
     match &cfg.local {
         Some(l) => println!("Lugar: {}, PC {}. Ele aparece no painel do professor em alguns segundos.", l.laboratorio, l.pc),

@@ -40,11 +40,11 @@ pub struct Politica {
     pub palavras_janela: Vec<String>,
     pub encerrar_processos: bool,
     /// Site bloqueado ou fora da lista: além de registrar, fechar a aba (feito na sessão do aluno,
-    /// pela `atalaia-sessao`; até lá a chave só é lida).
-    #[allow(dead_code)]
+    /// pela `atalaia-sessao`; o Linux de desenvolvimento não tem app do aluno).
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fechar_abas: bool,
     /// Depois de fechar a aba, abrir a página "Este site é bloqueado pelo Atalaia".
-    #[allow(dead_code)]
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub pagina_bloqueio: bool,
     /// Interruptores de "Detecções" das configurações do professor. Desligado, o assunto não
     /// vira evento (o detector segue rodando, para não dar falso "novo" se for religado).
@@ -434,7 +434,9 @@ impl Politica {
     }
 }
 
-/// Palavra (inteira) da lista presente no texto, se houver.
+/// Palavra (inteira) da lista presente no texto, se houver. A comparação de verdade roda na sessão
+/// do aluno (`atalaia-sessao`, `comum::palavra_em`, mesma regra); esta fica para os testes da lista.
+#[cfg(test)]
 pub fn palavra_em(texto: &str, palavras: &[String]) -> Option<String> {
     let texto = texto.to_lowercase();
     palavras.iter().find(|p| !p.is_empty() && contem_palavra(&texto, p)).cloned()

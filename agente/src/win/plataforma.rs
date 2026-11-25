@@ -68,6 +68,18 @@ pub fn rede_ativa() -> bool {
     adaptadores().iter().any(|a| a.ativo && !a.ipv4.is_empty())
 }
 
+pub fn para_tela(novidade: &atalaia_sessao::ParaTela) {
+    auxiliar::para_tela(novidade);
+}
+
+pub fn janela_em_foco() -> Option<serde_json::Value> {
+    auxiliar::janela_em_foco()
+}
+
+pub fn pedir_a_sessao(pedido: serde_json::Value, espera: std::time::Duration, retorno: Box<dyn FnOnce(serde_json::Value) + Send>) {
+    auxiliar::pedir(pedido, espera, retorno);
+}
+
 pub fn auxiliar_presente() -> bool {
     auxiliar::presente()
 }

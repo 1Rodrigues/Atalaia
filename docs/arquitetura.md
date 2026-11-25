@@ -189,7 +189,9 @@ Um executável (`atalaia-agente.exe`, cerca de 2 MB, sem dependências) em quatr
 | `detectores/` | Parte comum: avaliação de processos e varredura de extensões e plugins |
 | `win/servico.rs` | Os dois serviços, descritor de segurança, ações de recuperação, vigia, instalação e remoção |
 | `win/etw.rs`, `win/monitor.rs` | Eventos do Windows (processos, DNS, conexões) e as decisões sobre eles |
-| `win/dispositivos.rs`, `win/ia_local.rs`, `win/auxiliar.rs` | Dispositivos, rede e sessões; sondagem de IA local; auxiliar de tela |
+| `win/dispositivos.rs`, `win/ia_local.rs` | Dispositivos, rede e sessões; sondagem de IA local |
+| `win/auxiliar.rs` | Lado do núcleo do canal nomeado com a sessão do aluno: abre o `atalaia-aluno.exe` instalado ao lado do agente (ou, sem ele, o próprio agente no papel `auxiliar`), confere o executável de quem conecta, repassa à tela sessão, aluno, mensagem, bloqueio, pausa e site bloqueado, encaminha os pedidos `captura`, `abas` e `fechar_aba` e transforma em evento o que o aluno faz (`DoAluno::evento`). O auxiliar do próprio agente usa a mesma biblioteca, com faixa no topo, caixas de mensagem e uma janela que cobre a tela |
+| `sessao/` (crate `atalaia-sessao`) | O que roda na sessão do aluno, usado pelo app do aluno e pelo auxiliar: canal com o núcleo (confere que do outro lado está um serviço, na sessão 0), títulos com palavras da lista, janela em foco, captura em JPEG, abas por UI Automation (Chrome, Edge, Firefox; domínio só da aba ativa), fechar aba pelo "x" da aba (ou Ctrl+W) e abrir `bloqueado.html` no lugar. Os pedidos rodam numa thread própria, para a conversa com o núcleo não calar. Fora do Windows, só o modo simulado |
 | `plataforma/linux.rs` | Camada mínima para desenvolver e testar o núcleo em Linux. Dono e memória pelo `/proc`; `encerrar` e "bloqueio ativo" (`encerrar_processos`) pelo `kill` |
 
 O que muda em relação ao protótipo:

@@ -12,9 +12,15 @@ pub const INTERVALO_SINAL_MS: u64 = 2000;
 /// A interface esconde o botão do que não estiver aqui. Cada recurso entra nesta lista no
 /// mesmo commit que o implementa (ver `docs/protocolo.md`, "Extensões da integração").
 const RECURSOS: &[&str] = &["pausa", "encerrar"];
+/// O que precisa da sessão do aluno (app do aluno ou auxiliar, pela `atalaia-sessao`): só no Windows.
+const RECURSOS_DA_SESSAO: &[&str] = &["mensagem", "bloquear_tela", "captura", "abas", "fechar_aba", "janela"];
 
 pub fn recursos() -> Vec<&'static str> {
-    RECURSOS.to_vec()
+    let mut lista = RECURSOS.to_vec();
+    if cfg!(windows) {
+        lista.extend_from_slice(RECURSOS_DA_SESSAO);
+    }
+    lista
 }
 
 pub const INFO: &str = "info";

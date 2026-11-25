@@ -9,6 +9,7 @@ use crate::fila::Fila;
 use crate::plataforma;
 use crate::politica::Politica;
 use crate::protocolo::{relogio, ALERTA, AVISO, INFO};
+use atalaia_sessao::ParaTela;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
@@ -37,7 +38,9 @@ pub struct Nucleo {
     sessao: Mutex<Option<Ativa>>,
     desvio: Arc<AtomicU64>,
     motivo_parada: Mutex<String>,
-    pendentes: Mutex<Vec<Value>>,
+    pendentes: Arc<Mutex<Vec<Value>>>,
+    /// Texto da tela bloqueada pelo professor (`bloquear_tela`), se estiver bloqueada.
+    tela_bloqueada: Mutex<Option<String>>,
     sem_painel_desde: Mutex<Option<Instant>>,
     conectado: AtomicBool,
 }
@@ -48,7 +51,7 @@ impl Nucleo {
         Arc::new(Nucleo {
             cfg, fila, parar: Arc::new(AtomicBool::new(false)), sessao: Mutex::new(None),
             desvio: Arc::new(AtomicU64::new(0f64.to_bits())), motivo_parada: Mutex::new(String::new()),
-            pendentes: Mutex::new(Vec::new()), sem_painel_desde: Mutex::new(None), conectado: AtomicBool::new(false),
+            pendentes: Arc::new(Mutex::new(Vec::new())), tela_bloqueada: Mutex::new(None), sem_painel_desde: Mutex::new(None), conectado: AtomicBool::new(false),
         })
     }
 
@@ -108,13 +111,17 @@ impl Nucleo {
                             ativa.limite = nova["limite"].as_f64().unwrap_or(ativa.limite);
                             ativa.bruta = nova.clone();
                             estado::gravar_sessao(nova, self.desvio(), pausa);
+                            self.mostrar_na_tela(ativa);
                         }
                         return;
                     }
                     Self::encerrar(atual.take());
                 }
                 let pausa = pausa_apos(None, nova, self.agora());
-                *atual = Some(self.iniciar(nova, false, pausa));
+                *self.tela_bloqueada.lock().unwrap() = None;
+                let ativa = self.iniciar(nova, false, pausa);
+                self.mostrar_na_tela(&ativa);
+                *atual = Some(ativa);
             }
             None => Self::encerrar(atual.take()),
         }
@@ -149,8 +156,21 @@ impl Nucleo {
                 detectores: ligados, parar, usuario_informado: None }
     }
 
+    /// O app do aluno mostra a sessão e cobre a tela na pausa ou no bloqueio do professor.
+    fn mostrar_na_tela(&self, ativa: &Ativa) {
+        let pausada = ativa.pausada_desde.is_some();
+        plataforma::para_tela(&tela_da_sessao(&ativa.bruta, if pausada { "pausada" } else { "iniciada" }));
+        let professor = self.tela_bloqueada.lock().unwrap().clone();
+        plataforma::para_tela(&match (pausada, professor) {
+            (true, _) => ParaTela::BloquearTela { bloquear: true, texto: "Avaliação pausada".into() },
+            (false, Some(texto)) => ParaTela::BloquearTela { bloquear: true, texto },
+            (false, None) => ParaTela::BloquearTela { bloquear: false, texto: String::new() },
+        });
+    }
+
     fn encerrar(ativa: Option<Ativa>) {
         let Some(mut ativa) = ativa else { return };
+        plataforma::para_tela(&tela_da_sessao(&ativa.bruta, "encerrada"));
         ativa.emissor.emitir("monitoramento_encerrado", INFO, "Monitoramento encerrado nesta máquina", json!({}));
         ativa.parar.store(true, Ordering::Release);
         for detector in ativa.detectores.iter_mut() {
@@ -166,6 +186,7 @@ impl Nucleo {
         let pulso = estado::ler_pulso("nucleo");
         let pausa = pausa_apos(pausada_desde, &sessao, self.agora());
         let ativa = self.iniciar(&sessao, true, pausa);
+        self.mostrar_na_tela(&ativa);
         if let Some(pulso) = pulso {
             let parado = relogio() - pulso["ts"].as_f64().unwrap_or_else(relogio);
             if parado > 1.5 {
@@ -293,6 +314,19 @@ impl Nucleo {
 }
 
 impl Nucleo {
+    fn app_aberto(&self) -> Value {
+        if plataforma::auxiliar_presente() {
+            json!({"ok": true})
+        } else {
+            json!({"ok": false, "erro": "o app do aluno não está aberto nesta máquina"})
+        }
+    }
+
+    fn para_o_app(&self, novidade: ParaTela) -> Value {
+        plataforma::para_tela(&novidade);
+        self.app_aberto()
+    }
+
     /// Comando `encerrar` do professor: só um programa do estudante logado.
     fn encerrar_programa(&self, pedido: &Value) -> Value {
         let falha = |erro: &str| json!({"ok": false, "erro": erro});
@@ -314,6 +348,13 @@ impl Nucleo {
                     json!({"programa": programa.nome, "pid": pid, "motivo": "professor"}));
         json!({"ok": true})
     }
+}
+
+/// O que o app do aluno mostra da sessão. A central manda o nome da avaliação em `nome`.
+fn tela_da_sessao(bruta: &Value, estado: &str) -> ParaTela {
+    let texto = |campo: &str| bruta[campo].as_str().unwrap_or("").to_string();
+    ParaTela::Sessao { estado: estado.to_string(), disciplina: texto("nome"), turma: texto("turma"), professor: texto("professor"),
+                       inicio: bruta["inicio"].as_f64().unwrap_or_default(), limite: bruta["limite"].as_f64() }
 }
 
 /// O professor só encerra programa do estudante: nada do sistema, de outra conta ou do agente.
@@ -359,11 +400,11 @@ impl Ouvinte for Nucleo {
         self.aplicar_sessao(sessao);
     }
 
-    fn comando(&self, pedido: &Value) -> Value {
+    fn comando(&self, pedido: &Value) -> Option<Value> {
         if !self.em_sessao() {
-            return json!({"ok": false, "erro": "não há avaliação em andamento nesta máquina"});
+            return Some(json!({"ok": false, "erro": "não há avaliação em andamento nesta máquina"}));
         }
-        match pedido["acao"].as_str() {
+        Some(match pedido["acao"].as_str() {
             Some("processos") => {
                 let lista: Vec<Value> = plataforma::listar_processos().into_iter()
                     .filter(|p| !p.de_sistema)
@@ -372,9 +413,59 @@ impl Ouvinte for Nucleo {
                 json!({"ok": true, "processos": lista})
             }
             Some("encerrar") => self.encerrar_programa(pedido),
-            Some("captura") => json!({"ok": false, "erro": "captura de tela não é feita por este agente (ver docs/protocolo.md)"}),
+            Some("mensagem") => {
+                let texto: String = pedido["texto"].as_str().unwrap_or("").trim().chars().take(2000).collect();
+                if texto.is_empty() {
+                    return Some(json!({"ok": false, "erro": "mensagem vazia"}));
+                }
+                let de: String = pedido["de"].as_str().unwrap_or("").chars().take(120).collect();
+                self.para_o_app(ParaTela::Mensagem { texto, de })
+            }
+            Some("bloquear_tela") => {
+                let bloquear = pedido["bloquear"].as_bool().unwrap_or(true);
+                let texto: String = pedido["texto"].as_str().unwrap_or("").chars().take(500).collect();
+                *self.tela_bloqueada.lock().unwrap() = bloquear.then_some(texto);
+                if let Some(ativa) = self.sessao.lock().unwrap().as_ref() {
+                    self.mostrar_na_tela(ativa);
+                }
+                self.app_aberto()
+            }
+            Some("chamado_atendido") => self.para_o_app(ParaTela::ChamadoAtendido),
+            Some(acao @ ("captura" | "abas" | "fechar_aba")) => {
+                // Precisa da sessão do aluno: a resposta vem depois, sem segurar a conversa com a central.
+                let mut pedido_app = json!({"acao": acao});
+                match acao {
+                    "captura" => pedido_app["largura_max"] = json!(pedido["largura_max"].as_u64().unwrap_or(1600)),
+                    "fechar_aba" => {
+                        pedido_app["pid"] = pedido["pid"].clone();
+                        pedido_app["titulo"] = pedido["titulo"].clone();
+                    }
+                    _ => {}
+                }
+                let (pendentes, id, emissor) = (self.pendentes.clone(), pedido["id"].clone(), self.emissor());
+                let acao = acao.to_string();
+                let espera = Duration::from_secs(if acao == "captura" { 12 } else { 10 });
+                plataforma::pedir_a_sessao(pedido_app, espera, Box::new(move |mut resposta| {
+                    if acao == "fechar_aba" && resposta["ok"] == true {
+                        if let Some(emissor) = emissor {
+                            let dominio = resposta["dominio"].as_str().map(str::to_string);
+                            let programa = resposta["programa"].as_str().unwrap_or("navegador").to_string();
+                            emissor.emitir("aba_fechada", ALERTA,
+                                &format!("Aba fechada pelo professor: {} ({programa})", dominio.as_deref().unwrap_or("site")),
+                                json!({"dominio": dominio, "programa": programa, "pid": resposta["pid"], "motivo": "professor"}));
+                        }
+                    }
+                    if let Some(objeto) = resposta.as_object_mut() {
+                        objeto.remove("id");
+                    }
+                    resposta["t"] = json!("resposta");
+                    resposta["id"] = id;
+                    pendentes.lock().unwrap().push(resposta);
+                }));
+                return None;
+            }
             _ => json!({"ok": false, "erro": "comando desconhecido"}),
-        }
+        })
     }
 
     fn caiu(&self, tentou_conectar: bool) {
@@ -396,9 +487,20 @@ impl Ouvinte for Nucleo {
         }
     }
 
+    fn aluno(&self, dados: &Value) {
+        if let Some(matricula) = dados["matricula"].as_str() {
+            plataforma::para_tela(&ParaTela::Aluno { matricula: matricula.to_string(),
+                                                     nome: dados["nome"].as_str().unwrap_or("").to_string() });
+        }
+    }
+
     fn resumo(&self) -> Value {
-        json!({"usuario": plataforma::usuario_logado(), "em_sessao": self.em_sessao(),
-               "auxiliar": plataforma::auxiliar_presente(), "fila": self.fila.tamanho(), "agente": VERSAO})
+        let em_sessao = self.em_sessao();
+        // Janela em foco: só durante a avaliação (contrato: `sinal.resumo.janela`).
+        let janela = if em_sessao { plataforma::janela_em_foco() } else { None };
+        json!({"usuario": plataforma::usuario_logado(), "em_sessao": em_sessao,
+               "auxiliar": plataforma::auxiliar_presente(), "fila": self.fila.tamanho(), "agente": VERSAO,
+               "janela": janela})
     }
 
     fn pendentes(&self) -> Vec<Value> {

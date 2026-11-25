@@ -55,11 +55,11 @@ Tudo o que roda no Windows do aluno, nesta ordem.
 - [x] Comandos `encerrar` (por pid) e `processos` com `memoria_mb`; recurso `encerrar`
 - [x] Política: `fechar_abas`, `pagina_bloqueio`, `detectar_usb`, `detectar_vm`, `detectar_extensoes`
 - [ ] Lado Windows da `agente/sessao` (`src/windows.rs`; a API, as mensagens e o modo simulado já estão lá):
-  - [ ] canal nomeado com o núcleo, conferindo o executável como o auxiliar atual
-  - [ ] comparação de títulos (o que `win/auxiliar.rs` faz hoje) e janela em foco (`sinal.resumo.janela`); recurso `janela`
-  - [ ] captura de tela em JPEG; recurso `captura`
-  - [ ] abas dos navegadores por UI Automation (Chrome, Edge, Firefox) e fechar aba por título, abrindo `bloqueado.html` no lugar; recursos `abas` e `fechar_aba`
-- [ ] Núcleo abre o `atalaia-aluno.exe` no lugar do auxiliar Win32; repassa `sessao`, `aluno`, `mensagem`, `bloquear_tela`, `chamado_atendido`, `site_bloqueado`; transforma em evento o que vem do app (`DoAluno::evento`); recursos `mensagem` e `bloquear_tela`
+  - [x] canal nomeado com o núcleo, conferindo o executável como o auxiliar atual
+  - [x] comparação de títulos (o que `win/auxiliar.rs` faz hoje) e janela em foco (`sinal.resumo.janela`); recurso `janela`
+  - [x] captura de tela em JPEG; recurso `captura`
+  - [ ] abas dos navegadores por UI Automation (Chrome, Edge, Firefox) e fechar aba por título, abrindo `bloqueado.html` no lugar; recursos `abas` e `fechar_aba` (código pronto; falta conferir num Windows com navegador de verdade)
+- [x] Núcleo abre o `atalaia-aluno.exe` no lugar do auxiliar Win32; repassa `sessao`, `aluno`, `mensagem`, `bloquear_tela`, `chamado_atendido`, `site_bloqueado`; transforma em evento o que vem do app (`DoAluno::evento`); recursos `mensagem` e `bloquear_tela`
 - [ ] `docs/privacidade.md` e `docs/aviso-aos-estudantes.md`: janela em foco, abas e captura sob demanda durante a avaliação (o texto do aviso vai também para o app do aluno)
 - [ ] Banca: casos novos (pausa, encerrar, captura, aba fechada) e os que já reprovavam (T1c, C1, R1, R2, R5)
 
