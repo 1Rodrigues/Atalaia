@@ -8,6 +8,8 @@ export component Bloqueada inherits Rectangle {
     in property <string> professor;
     in property <string> sigla;
     in property <int> segundos;
+    /// A avaliação está pausada (o tempo também parou), não só a tela bloqueada.
+    in property <bool> pausada;
     private property <float> t: 0;
     animate t { duration: 400ms; easing: ease-out-quart; }
     init => { t = 1; }
@@ -31,7 +33,7 @@ export component Bloqueada inherits Rectangle {
         }
         Rectangle { height: 34px; }
         Text {
-            text: "Atenção ao professor";
+            text: root.pausada ? "Avaliação pausada" : "Atenção ao professor";
             color: Theme.fg;
             font-family: Theme.font-display;
             font-size: 44px;
@@ -41,7 +43,7 @@ export component Bloqueada inherits Rectangle {
         }
         Rectangle { height: 10px; }
         Text {
-            text: "Sua tela foi bloqueada por " + root.professor;
+            text: root.pausada ? root.professor + " pausou a avaliação. O tempo também parou." : "Sua tela foi bloqueada por " + root.professor;
             color: Theme.fg-2;
             font-size: 17px;
             horizontal-alignment: center;
@@ -49,7 +51,7 @@ export component Bloqueada inherits Rectangle {
         }
         Rectangle { height: 8px; }
         Text {
-            text: "Ela volta ao normal assim que o professor liberar.";
+            text: root.pausada ? "Ela volta ao normal quando a avaliação for retomada." : "Ela volta ao normal assim que o professor liberar.";
             color: Theme.fg-3;
             font-size: 14px;
             horizontal-alignment: center;

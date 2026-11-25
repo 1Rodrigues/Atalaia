@@ -1,5 +1,9 @@
-//! App do aluno do Atalaia (mock). Nada aqui monitora, bloqueia ou acessa a rede:
-//! os estados que viriam do professor são disparados pelo painel de demonstração (Ctrl+Shift+D).
+//! App do aluno do Atalaia. Nada aqui monitora, bloqueia ou acessa a rede: quem faz isso é o
+//! agente. Aberto pelo agente na sessão do estudante, o app se liga a ele pela `atalaia-sessao`
+//! (ao vivo): mostra quem está na máquina, o aviso de monitoramento, a pílula, as mensagens, o
+//! bloqueio e a pausa, e manda ao agente o que o aluno faz (ciente, chamar, terminei). Sem o
+//! agente, é a demonstração de sempre, com os estados disparados pelo painel (Ctrl+Shift+D).
+//! `ATALAIA_SESSAO_SIMULADA=1` liga o modo ao vivo a uma sessão de exemplo, sem o agente.
 //!
 //! Cenas para inspeção visual: `ATALAIA_CENA=<nome>` (ver `cena.rs`), `ATALAIA_TEMA=claro|escuro`
 //! e `ATALAIA_MATRICULA=<matrícula>` para trocar o aluno usado nas cenas. Para testar dados extremos:
@@ -19,6 +23,7 @@ use std::time::{Duration, Instant};
 
 use atalaia_core::{Aluno, Turma, suap};
 use chrono::Local;
+use atalaia_sessao::{DoAluno, ParaTela};
 use slint::{ComponentHandle, Timer, TimerMode};
 
 slint::include_modules!();
@@ -91,6 +96,14 @@ pub struct Ctx {
     maximizada: Cell<bool>,
     /// Chamado ao professor aberto.
     chamado: Cell<bool>,
+    /// Ligação com o agente. `None` = demonstração.
+    ligacao: Option<atalaia_sessao::Sessao>,
+    /// Ao vivo: início da avaliação (segundos desde 1970), pausa e bloqueio pedidos pelo professor.
+    inicio_real: Cell<Option<f64>>,
+    pausada: Cell<bool>,
+    bloqueio: Cell<bool>,
+    /// Mensagem do professor que chegou quando a pílula não estava na tela.
+    mensagem_pendente: RefCell<Option<String>>,
     t_relogio: Timer,
     t_expandir: Timer,
     t_recolher: Timer,
@@ -172,7 +185,8 @@ impl Ctx {
         self.decorrido_base.get() + self.inicio.get().map_or(0, |i| i.elapsed().as_secs())
     }
 
-    fn tique(&self) {
+    fn tique(self: &Rc<Self>) {
+        self.receber();
         if self.modo.get() != Modo::Encerrada && self.inicio.get().is_some() {
             self.app().set_segundos(self.segundos() as i32);
         }
@@ -276,9 +290,8 @@ impl Ctx {
         }
     }
 
-    fn site_bloqueado(self: &Rc<Self>) {
+    fn site_bloqueado(self: &Rc<Self>, site: &str) {
         let app = self.app();
-        let site = std::env::var("ATALAIA_SITE").unwrap_or_else(|_| SITE_BLOQUEADO.into());
         app.set_site(abreviar_meio(site.trim(), MAX_SITE).into());
         app.set_pilula_visao(1);
         app.set_pilula_alerta(true);
@@ -287,11 +300,10 @@ impl Ctx {
         self.t_aviso.start(TimerMode::SingleShot, Duration::from_secs(5), move || ctx.recolher());
     }
 
-    fn mensagem(self: &Rc<Self>) {
+    fn mensagem(self: &Rc<Self>, mensagem: &str) {
         let app = self.app();
         self.t_aviso.stop();
         app.set_pilula_alerta(false);
-        let mensagem = std::env::var("ATALAIA_MENSAGEM").unwrap_or_else(|_| MENSAGEM.into());
         app.set_mensagem(mensagem.trim().into());
         app.set_pilula_visao(2);
         self.expandir(true);
@@ -302,6 +314,7 @@ impl Ctx {
     /// Chamar o professor (ou desistir do chamado). O cartão continua aberto para mostrar o estado.
     fn alternar_chamado(&self) {
         let chamado = !self.chamado.get();
+        self.enviar(if chamado { DoAluno::Chamar } else { DoAluno::CancelarChamado });
         self.chamado.set(chamado);
         self.app().set_chamado(chamado);
     }
@@ -333,6 +346,7 @@ impl Ctx {
     }
 
     fn terminar(self: &Rc<Self>) {
+        self.enviar(DoAluno::Terminei);
         let app = self.app();
         self.chamado.set(false);
         app.set_chamado(false);
@@ -345,6 +359,9 @@ impl Ctx {
     // ------------------------------------------------------------ Demonstração
 
     fn alternar_demo(self: &Rc<Self>) {
+        if self.ligacao.is_some() {
+            return;    // ligado ao agente, quem manda é o professor
+        }
         let abrir = !self.demo.get();
         self.demo.set(abrir);
         let app = self.app();
@@ -390,7 +407,13 @@ impl Ctx {
                 if self.modo.get() != Modo::Pilula {
                     self.mudar_modo(Modo::Pilula);
                 }
-                if acao == "site" { self.site_bloqueado() } else { self.mensagem() }
+                if acao == "site" {
+                    let site = std::env::var("ATALAIA_SITE").unwrap_or_else(|_| SITE_BLOQUEADO.into());
+                    self.site_bloqueado(&site)
+                } else {
+                    let mensagem = std::env::var("ATALAIA_MENSAGEM").unwrap_or_else(|_| MENSAGEM.into());
+                    self.mensagem(&mensagem)
+                }
             }
             "bloqueada" => self.mudar_modo(Modo::Bloqueada),
             "pagina-bloqueio" => {
@@ -426,6 +449,134 @@ impl Ctx {
         }
     }
 
+    // ------------------------------------------------------------ Ao vivo (agente)
+
+    fn enviar(&self, acao: DoAluno) {
+        if let Some(ligacao) = &self.ligacao {
+            ligacao.enviar(acao);
+        }
+    }
+
+    /// Segundos de avaliação já passados, pela hora de início que veio do agente.
+    fn decorrido_real(&self) -> u64 {
+        let agora = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+        self.inicio_real.get().map_or(0.0, |inicio| (agora - inicio).max(0.0)) as u64
+    }
+
+    /// A mensagem que chegou fora da pílula aparece quando ela volta.
+    fn mostrar_pendente(self: &Rc<Self>) {
+        let pendente = self.mensagem_pendente.borrow_mut().take();
+        if let Some(texto) = pendente {
+            self.mensagem(&texto);
+        }
+    }
+
+    /// Recolhe o que o agente mandou e mostra.
+    fn receber(self: &Rc<Self>) {
+        let Some(ligacao) = &self.ligacao else { return };
+        let novidades: Vec<ParaTela> = std::iter::from_fn(|| ligacao.proxima()).collect();
+        for novidade in novidades {
+            self.aplicar(novidade);
+        }
+    }
+
+    fn aplicar(self: &Rc<Self>, novidade: ParaTela) {
+        let app = self.app();
+        let modo = self.modo.get();
+        match novidade {
+            ParaTela::Sessao { estado, disciplina, turma, professor, inicio, .. } => {
+                let sigla = turma.split(" · ").next().filter(|s| !s.is_empty()).unwrap_or(&disciplina).to_string();
+                app.set_sigla(sigla.into());
+                app.set_disciplina(disciplina.as_str().into());
+                if !professor.is_empty() {
+                    app.set_professor(professor.into());
+                }
+                if inicio > 0.0 {
+                    self.inicio_real.set(Some(inicio));
+                }
+                match estado.as_str() {
+                    "pausada" if !self.pausada.get() => {
+                        // O tempo para: guarda o que já passou e para de contar.
+                        self.pausada.set(true);
+                        app.set_pausada(true);
+                        if self.inicio.get().is_some() {
+                            self.decorrido_base.set(self.segundos());
+                            self.inicio.set(None);
+                        }
+                        if !matches!(modo, Modo::Entrada | Modo::Encerrada) {
+                            self.mudar_modo(Modo::Bloqueada);
+                        }
+                    }
+                    "iniciada" if self.pausada.get() => {
+                        self.pausada.set(false);
+                        app.set_pausada(false);
+                        if modo != Modo::Entrada {
+                            self.iniciar_sessao(self.decorrido_base.get());
+                        }
+                        if modo == Modo::Bloqueada && !self.bloqueio.get() {
+                            self.mudar_modo(Modo::Pilula);
+                            self.mostrar_pendente();
+                        }
+                    }
+                    "encerrada" if modo != Modo::Encerrada => self.executar("encerrada"),
+                    _ => {}
+                }
+            }
+            ParaTela::Aluno { matricula, nome } => {
+                let turma = Turma {
+                    disciplina: app.get_disciplina().to_string(),
+                    sigla: app.get_sigla().to_string(),
+                    professor: app.get_professor().to_string(),
+                    ..suap::turmas_de_hoje().remove(0)
+                };
+                let matiz = matricula.bytes().fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32)) % 360;
+                let aluno = Aluno {
+                    nome: if nome.is_empty() { matricula.clone() } else { nome },
+                    matricula,
+                    curso: String::new(),
+                    matiz: matiz as u16,
+                };
+                self.preencher_aluno(&aluno, &turma);
+                // O professor já vem do agente; `preencher_aluno` abrevia o da turma simulada.
+                app.set_professor(turma.professor.as_str().into());
+                app.set_curso_turma(turma.sigla.as_str().into());
+                *self.achado.borrow_mut() = Some((aluno, turma));
+                if modo == Modo::Entrada {
+                    app.set_busca(1);
+                }
+            }
+            ParaTela::Mensagem { texto, .. } => {
+                if modo == Modo::Pilula {
+                    self.mensagem(&texto);
+                } else {
+                    *self.mensagem_pendente.borrow_mut() = Some(texto);
+                }
+            }
+            ParaTela::BloquearTela { bloquear, .. } => {
+                self.bloqueio.set(bloquear);
+                if bloquear && !matches!(modo, Modo::Entrada | Modo::Encerrada) {
+                    self.mudar_modo(Modo::Bloqueada);
+                } else if !bloquear && modo == Modo::Bloqueada && !self.pausada.get() {
+                    self.mudar_modo(Modo::Pilula);
+                    self.mostrar_pendente();
+                }
+            }
+            ParaTela::ChamadoAtendido => {
+                if modo == Modo::Pilula && self.chamado.get() {
+                    self.chamado_atendido();
+                }
+            }
+            ParaTela::SiteBloqueado { dominio } => {
+                if modo == Modo::Pilula {
+                    self.site_bloqueado(&dominio);
+                }
+            }
+            ParaTela::Encerrar => {
+                let _ = slint::quit_event_loop();
+            }
+        }
+    }
+
     // ------------------------------------------------------------ Janela
 
     /// Fechar: a pílula e as telas bloqueadas não fecham; a janela de transmissão volta à pílula.
@@ -446,8 +597,31 @@ fn main() -> Result<(), slint::PlatformError> {
         Ok("escuro") => app.global::<Theme>().set_modo(1),
         _ => {}
     }
-    app.set_laboratorio(suap::LABORATORIO.into());
-    app.set_pc(PC.into());
+    // Ligado ao agente quando ele abriu o app (ou com ATALAIA_SESSAO_SIMULADA=1); sem ele, é a
+    // demonstração de sempre. As cenas de captura são sempre a demonstração.
+    let ligacao = if std::env::var_os("ATALAIA_CENA").is_some() {
+        None
+    } else {
+        match atalaia_sessao::conectar() {
+            Ok(ligacao) => Some(ligacao),
+            Err(motivo) => {
+                eprintln!("atalaia-aluno: sem agente ({motivo}); abrindo a demonstração");
+                None
+            }
+        }
+    };
+    if ligacao.is_some() {
+        let maquina = std::env::var("COMPUTERNAME")
+            .or_else(|_| std::env::var("HOSTNAME"))
+            .or_else(|_| std::fs::read_to_string("/etc/hostname").map(|h| h.trim().to_string()))
+            .unwrap_or_default();
+        app.set_ao_vivo(true);
+        app.set_laboratorio("IFRN".into());
+        app.set_pc(maquina.into());
+    } else {
+        app.set_laboratorio(suap::LABORATORIO.into());
+        app.set_pc(PC.into());
+    }
     app.set_fonte_mono(if cfg!(windows) { "Consolas" } else { "monospace" }.into());
 
     let ctx = Rc::new(Ctx {
@@ -461,6 +635,11 @@ fn main() -> Result<(), slint::PlatformError> {
         demo: Cell::new(false),
         maximizada: Cell::new(false),
         chamado: Cell::new(false),
+        ligacao,
+        inicio_real: Cell::new(None),
+        pausada: Cell::new(false),
+        bloqueio: Cell::new(false),
+        mensagem_pendente: RefCell::new(None),
         t_relogio: Timer::default(),
         t_expandir: Timer::default(),
         t_recolher: Timer::default(),
@@ -474,7 +653,11 @@ fn main() -> Result<(), slint::PlatformError> {
     // Entrada
     app.on_matricula_editada({
         let ctx = ctx.clone();
-        move |t| ctx.validar(&t)
+        move |t| {
+            if ctx.ligacao.is_none() {
+                ctx.validar(&t)
+            }
+        }
     });
     app.on_sou_eu({
         let ctx = ctx.clone();
@@ -487,6 +670,13 @@ fn main() -> Result<(), slint::PlatformError> {
         let ctx = ctx.clone();
         move || {
             let app = ctx.app();
+            if ctx.ligacao.is_some() {
+                // O professor é avisado e confere; o aluno segue para o aviso.
+                ctx.enviar(DoAluno::NaoSouEu);
+                app.set_passo(1);
+                app.invoke_focar();
+                return;
+            }
             app.set_matricula("".into());
             app.set_busca(0);
             app.invoke_focar();
@@ -502,8 +692,19 @@ fn main() -> Result<(), slint::PlatformError> {
     app.on_ciente({
         let ctx = ctx.clone();
         move || {
-            ctx.iniciar_sessao(0);
-            ctx.mudar_modo(Modo::Pilula);
+            ctx.enviar(DoAluno::Ciente);
+            let decorrido = if ctx.ligacao.is_some() { ctx.decorrido_real() } else { 0 };
+            ctx.iniciar_sessao(decorrido);
+            if ctx.pausada.get() {
+                ctx.decorrido_base.set(decorrido);
+                ctx.inicio.set(None);
+            }
+            if ctx.pausada.get() || ctx.bloqueio.get() {
+                ctx.mudar_modo(Modo::Bloqueada);
+            } else {
+                ctx.mudar_modo(Modo::Pilula);
+                ctx.mostrar_pendente();
+            }
         }
     });
 

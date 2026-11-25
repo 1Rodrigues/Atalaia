@@ -34,6 +34,8 @@ export component Entrada inherits Rectangle {
     in property <color> cor-avatar;
     in property <string> disciplina;
     in property <string> curso-turma;
+    /// Ligado ao agente: quem está na máquina vem do login do Windows, sem digitar a matrícula.
+    in property <bool> ao-vivo;
     callback editada(string);
     callback sou-eu();
     callback nao-sou-eu();
@@ -70,10 +72,16 @@ export component Entrada inherits Rectangle {
                 nome: "Avaliação monitorada · " + root.laboratorio;
             }
             Rectangle { height: 28px; }
-            Text { text: "Matrícula"; color: Theme.fg-2; font-size: Theme.fs-small; font-weight: 550; }
+            Text {
+                text: root.ao-vivo ? "Sua conta no computador" : "Matrícula";
+                color: Theme.fg-2;
+                font-size: Theme.fs-small;
+                font-weight: 550;
+            }
             Rectangle { height: 7px; }
             campo := TextField { nome: "Matrícula";
-                height: 48px;
+                visible: !root.ao-vivo;
+                height: root.ao-vivo ? 0px : 48px;
                 border-radius: Theme.r-card;
                 font-size: 18px;
                 placeholder: "Digite sua matrícula";
@@ -90,7 +98,7 @@ export component Entrada inherits Rectangle {
                     x: 0;
                     y: 10px;
                     width: parent.width;
-                    text: "Use os 14 dígitos da sua matrícula do SUAP.";
+                    text: root.ao-vivo ? "Conectando ao Atalaia deste computador…" : "Use os 14 dígitos da sua matrícula do SUAP.";
                     color: Theme.fg-3;
                     font-size: Theme.fs-small;
                     opacity: (1 - root.achou) * (1 - root.nao-achou);
@@ -200,8 +208,8 @@ export component Entrada inherits Rectangle {
             Rectangle { height: 18px; }
             VerticalLayout {
                 spacing: 11px;
-                ItemMonitorado { icone: Icons.app-window; titulo: "Programas em execução"; }
-                ItemMonitorado { icone: Icons.globe; titulo: "Sites acessados"; }
+                ItemMonitorado { icone: Icons.app-window; titulo: "Programas em execução"; detalhe: "E o título da janela em primeiro plano"; }
+                ItemMonitorado { icone: Icons.globe; titulo: "Sites acessados"; detalhe: "E os títulos das abas abertas"; }
                 ItemMonitorado { icone: Icons.puzzle; titulo: "Extensões da IDE"; }
                 ItemMonitorado { icone: Icons.usb; titulo: "Conexão de rede e dispositivos USB"; }
                 ItemMonitorado { icone: Icons.camera; titulo: "Captura de tela"; detalhe: "Só quando o professor solicitar"; }

@@ -70,10 +70,12 @@ pub struct Sessao {
 }
 
 impl Sessao {
-    /// O que vai para o agente (sem a lista da turma).
+    /// O que vai para o agente (sem a lista da turma). `turma` e `professor` são para o app do
+    /// aluno mostrar.
     pub fn para_agente(&self) -> Value {
-        json!({"id": self.id, "nome": self.nome, "inicio": self.inicio, "limite": self.limite,
-               "politica": self.politica, "pausada": self.pausada_em.is_some()})
+        json!({"id": self.id, "nome": self.nome, "turma": self.turma, "professor": self.professor,
+               "inicio": self.inicio, "limite": self.limite, "politica": self.politica,
+               "pausada": self.pausada_em.is_some()})
     }
 }
 

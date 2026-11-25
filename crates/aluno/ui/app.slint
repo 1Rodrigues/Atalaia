@@ -40,6 +40,10 @@ export component App inherits Window {
     in property <string> disciplina;
     in property <string> sigla;
     in property <string> curso-turma;
+    /// Ligado ao agente (`atalaia-sessao`); sem ele, o app é a demonstração.
+    in property <bool> ao-vivo;
+    /// Avaliação pausada pelo professor: a tela bloqueada diz isso.
+    in property <bool> pausada;
     in property <string> pc;
     in property <string> professor;
     in property <string> inicio;
@@ -132,6 +136,7 @@ export component App inherits Window {
                     cor-avatar: root.cor-avatar;
                     disciplina: root.disciplina;
                     curso-turma: root.curso-turma;
+                    ao-vivo: root.ao-vivo;
                     editada(t) => { root.matricula-editada(t); }
                     sou-eu => { root.sou-eu(); }
                     nao-sou-eu => { root.nao-sou-eu(); }
@@ -217,6 +222,7 @@ export component App inherits Window {
 
         // ---------------------------------------------------- Tela cheia
         if root.tela == "bloqueada": Bloqueada {
+            pausada: root.pausada;
             professor: root.professor;
             sigla: root.sigla;
             segundos: root.segundos;

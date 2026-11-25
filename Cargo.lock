@@ -457,6 +457,7 @@ name = "atalaia-aluno"
 version = "0.1.0"
 dependencies = [
  "atalaia-core",
+ "atalaia-sessao",
  "chrono",
  "slint",
  "slint-build",
@@ -481,6 +482,13 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "rand 0.8.8",
+ "serde_json",
+]
+
+[[package]]
+name = "atalaia-sessao"
+version = "0.1.0"
+dependencies = [
  "serde_json",
 ]
 

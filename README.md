@@ -160,6 +160,7 @@ Os executáveis ficam em `target/release/`: `atalaia.exe` e `atalaia-aluno.exe` 
 | `ATALAIA_CENA` | Abre o app direto em uma tela específica. As cenas estão listadas em `crates/professor/src/cenas.rs` e `crates/aluno/src/cena.rs`. |
 | `ATALAIA_TEMA` | Força o tema: `claro` ou `escuro`. Sem ela, segue o sistema. |
 | `ATALAIA_SIMULADO` | Com `1`, o painel não liga a central e mostra a sala simulada (demonstração). |
+| `ATALAIA_SESSAO_SIMULADA` | Com `1`, o app do aluno se liga a uma sessão de exemplo (mensagem, site bloqueado, pausa) como se o agente o tivesse aberto. |
 | `ATALAIA_DADOS` | Pasta da central (banco, certificado, capturas). Sem ela: `%LOCALAPPDATA%\Atalaia\painel` ou `~/.local/share/atalaia-painel`. |
 
 ```sh
