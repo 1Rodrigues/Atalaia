@@ -15,6 +15,8 @@
 //! Divisão: a API, as mensagens e o modo simulado são do Kellyson; o lado Windows
 //! (`windows.rs`) é do Rodrigues.
 
+#[cfg_attr(not(windows), allow(dead_code))]
+mod comum;
 pub mod mensagens;
 mod simulada;
 #[cfg(windows)]
