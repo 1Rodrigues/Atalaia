@@ -71,7 +71,8 @@ Atalaia/
 │   ├── core/        atalaia-core: modelos, estado da sala, SUAP simulado e simulador da demonstração (sem UI)
 │   ├── central/     atalaia-central: recebe os agentes (TLS, WebSocket), sessões e registro com cadeia de hash
 │   ├── professor/   binário `atalaia` (painel do professor, com a central dentro)
-│   └── aluno/       binário `atalaia-aluno` (app do aluno)
+│   ├── aluno/       binário `atalaia-aluno` (app do aluno)
+│   └── instalador/  binário `atalaia-instalador` (instala o agente num PC, com o lugar escolhido na planta)
 ├── agente/          agente do estudante em Rust, para Windows 10/11 (serviços núcleo e vigia)
 ├── ui/              Slint compartilhado: theme.slint, marca.slint, components.slint, icons.slint, fonts/
 ├── atalaia/         protótipo em Python: o painel antigo, só como referência

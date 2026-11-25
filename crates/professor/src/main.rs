@@ -743,8 +743,11 @@ impl Estado {
             "Código de pareamento do Atalaia\r\n\r\n{codigo}\r\n\r\n\
              Em cada computador do laboratório, num terminal de administrador:\r\n\r\n\
              atalaia-agente instalar --codigo {codigo} --laboratorio {lab} --pc <número do PC>\r\n\r\n\
-             O agente acha o painel sozinho na rede. Se não achar, acrescente --painel {endereco}:{porta}\r\n",
-            porta = av.central.porta()
+             O agente acha o painel sozinho na rede. Se não achar, acrescente --painel {endereco}:{porta}\r\n\r\n\
+             Ou abra este arquivo no atalaia-instalador, que mostra a planta e chama o comando.\r\n\r\n\
+             --- laboratórios (para o instalador) ---\r\n{labs}",
+            porta = av.central.porta(),
+            labs = lab::escrever(&self.labs).replace('\n', "\r\n"),
         );
         let Some(caminho) = rfd::FileDialog::new()
             .set_title("Salvar código de pareamento")
