@@ -4,7 +4,9 @@
     python bench/banca/banca.py --agente caminho/atalaia-agente.exe [--ator caminho/banca-ator.exe]
 
 O que ela faz, na ordem:
-  1. sobe o painel de verdade (``atalaia.painel``) numa pasta temporária;
+  1. sobe a central de verdade numa pasta temporária: a central em Rust (``crates/central``, por
+     meio da ponte ``bench/banca/central``, compilada na hora se preciso) ou, com
+     ``--painel python`` ou se a compilação falhar, o painel Python (``atalaia.painel``);
   2. instala o agente como serviço do Windows, pareado com esse painel;
   3. cria uma conta comum (sem administrador) para fazer o papel do aluno;
   4. inicia uma avaliação pelo painel e roda cada tentativa de ``casos.py``;
@@ -119,6 +121,7 @@ class Banca:
         self.abertos: list[Processo] = []
         self.consumo: dict = {}
         self.instalado = False
+        self.painel_usado = "python"
 
     # ------------------------------------------------------------- painel
     def api(self, caminho: str, dados=None, metodo: str | None = None):
@@ -130,14 +133,36 @@ class Banca:
         with urllib.request.urlopen(pedido, timeout=10) as resposta:
             return json.loads(resposta.read().decode("utf-8"))
 
+    def ponte_da_central(self) -> Path | None:
+        """Executável da ponte para a central em Rust; compila se não foi informado."""
+        if self.opcoes.central:
+            return Path(self.opcoes.central).resolve()
+        manifesto = AQUI / "central" / "Cargo.toml"
+        exe = AQUI / "central" / "target" / "release" / ("banca-central.exe" if WINDOWS else "banca-central")
+        print("compilando a ponte para a central em Rust ...", flush=True)
+        feito = subprocess.run(["cargo", "build", "--release", "--manifest-path", str(manifesto)],
+                               capture_output=True, text=True, errors="replace", timeout=1200)
+        if feito.returncode != 0 or not exe.exists():
+            print("a ponte não compilou; a banca segue com o painel Python\n", feito.stderr[-2000:])
+            return None
+        return exe
+
     def subir_painel(self):
-        ambiente = dict(os.environ, ATALAIA_DADOS=str(self.pasta / "painel"),
-                        PYTHONPATH=str(RAIZ) + os.pathsep + os.environ.get("PYTHONPATH", ""))
         registro = open(self.pasta / "painel.log", "w", encoding="utf-8")
-        self.painel = subprocess.Popen(
-            [sys.executable, "-m", "atalaia.painel", "--sem-navegador",
-             "--porta", str(self.porta_interface), "--porta-agentes", str(self.porta_agentes)],
-            cwd=RAIZ, env=ambiente, stdout=registro, stderr=subprocess.STDOUT)
+        ponte = self.ponte_da_central() if self.opcoes.painel == "rust" else None
+        if ponte:
+            self.painel_usado = "rust"
+            self.painel = subprocess.Popen(
+                [str(ponte), "--dados", str(self.pasta / "painel"), "--porta", str(self.porta_interface),
+                 "--porta-agentes", str(self.porta_agentes)],
+                cwd=RAIZ, stdout=registro, stderr=subprocess.STDOUT)
+        else:
+            ambiente = dict(os.environ, ATALAIA_DADOS=str(self.pasta / "painel"),
+                            PYTHONPATH=str(RAIZ) + os.pathsep + os.environ.get("PYTHONPATH", ""))
+            self.painel = subprocess.Popen(
+                [sys.executable, "-m", "atalaia.painel", "--sem-navegador",
+                 "--porta", str(self.porta_interface), "--porta-agentes", str(self.porta_agentes)],
+                cwd=RAIZ, env=ambiente, stdout=registro, stderr=subprocess.STDOUT)
         limite = time.time() + 40
         while time.time() < limite:
             try:
@@ -178,6 +203,25 @@ class Banca:
             corpo["politica"] = politica
         self.sessao = self.api("/api/sessao/iniciar", corpo)["sessao"]
         self.esperar(lambda e: e["tipo"] == "monitoramento_iniciado", prazo=30, desde_inicio=True)
+
+    # Só na central em Rust: pausa, política e comandos do contrato novo.
+    def so_na_central(self):
+        if self.painel_usado != "rust":
+            raise Pular("precisa da central em Rust (o painel Python não tem este recurso)")
+
+    def pausar(self, pausar: bool = True):
+        self.so_na_central()
+        self.api("/api/sessao/pausar" if pausar else "/api/sessao/retomar", {})
+
+    def comando(self, acao: str, **extra) -> dict:
+        self.so_na_central()
+        return self.api(f"/api/maquinas/{self.maquina_id}/comando", {"acao": acao, **extra})
+
+    def politica(self) -> dict:
+        return self.estado().get("politica") or {}
+
+    def trocar_politica(self, politica: dict):
+        self.api("/api/politica", politica, metodo="PUT")
 
     def encerrar_sessao(self):
         if self.sessao:
@@ -346,14 +390,17 @@ class Banca:
             return Path(achado)
         raise Pular(f"{qual} não está instalado nesta máquina")
 
-    def abrir_site(self, qual: str, url: str, extras: str = "") -> Processo:
-        """Abre o navegador do aluno numa página, com perfil novo, e deixa aberto."""
+    def abrir_site(self, qual: str, url: str, extras: str = "", visivel: bool = False) -> Processo:
+        """Abre o navegador do aluno numa página, com perfil novo, e deixa aberto. ``visivel``:
+        com janela (para o agente ler e fechar as abas); sem isso, o navegador roda sem tela."""
         exe = self.navegador(qual)
         perfil = self.aluno.publica / f"perfil-{qual}-{int(time.time() * 1000)}"
         if qual == "firefox":
             perfil.mkdir(parents=True, exist_ok=True)
-            return self.abrir(f'"{exe}" -headless -no-remote -profile "{perfil}" {extras} "{url}"')
-        return self.abrir(f'"{exe}" --headless=new --disable-gpu --no-first-run '
+            sem_tela = "" if visivel else "-headless "
+            return self.abrir(f'"{exe}" {sem_tela}-no-remote -profile "{perfil}" {extras} "{url}"')
+        sem_tela = "" if visivel else "--headless=new --disable-gpu "
+        return self.abrir(f'"{exe}" {sem_tela}--no-first-run '
                           f'--no-default-browser-check --user-data-dir="{perfil}" {extras} "{url}"')
 
     # ------------------------------------------------------------ consumo
@@ -472,6 +519,7 @@ class Banca:
                 "onde": os.environ.get("ATALAIA_BANCA_ONDE")
                 or ("GitHub Actions" if os.environ.get("GITHUB_ACTIONS") else "máquina local"),
                 "commit": os.environ.get("GITHUB_SHA", "")[:10],
+                "painel": "central em Rust (crates/central)" if self.painel_usado == "rust" else "painel Python (atalaia/painel)",
                 "aluno_administrador": False}
 
     def escrever(self, escolhidos: list[Caso]):
@@ -491,6 +539,13 @@ class Banca:
         for nome in ("painel.log", "agente.log"):
             if (self.pasta / nome).exists():
                 shutil.copy2(self.pasta / nome, saida / nome)
+        if WINDOWS:
+            # Registro do agente instalado: ajuda a entender um caso reprovado.
+            registro = Path(os.environ.get("ProgramData", r"C:\ProgramData")) / "Atalaia" / "agente" / "agente.log"
+            try:
+                shutil.copy2(registro, saida / "agente.log")
+            except OSError:
+                pass
         print(f"\nResultados em {saida / 'RESULTADOS.md'}")
 
 
@@ -503,6 +558,9 @@ def principal():
     leitor.add_argument("--repouso", type=float, default=30, help="segundos de cada medição de consumo")
     leitor.add_argument("--pausa", type=float, default=1.0, help="pausa entre tentativas")
     leitor.add_argument("--todos", action="store_true", help="não filtrar por sistema")
+    leitor.add_argument("--painel", choices=("rust", "python"), default="rust",
+                        help="central em Rust (padrão) ou painel Python")
+    leitor.add_argument("--central", help="executável da ponte bench/banca/central (sem isto, compila)")
     opcoes = leitor.parse_args()
     if WINDOWS:
         import ctypes

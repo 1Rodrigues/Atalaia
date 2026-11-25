@@ -22,6 +22,12 @@ python bench/banca/banca.py --agente agente/target/release/atalaia-agente.exe `
 
 `--grupos triagem,controle` roda só alguns grupos; `--grupos T1a` roda um caso.
 
+A banca sobe a **central em Rust** (`crates/central`), a mesma do app do professor, por meio da
+ponte `central/` (compilada na hora com `cargo`, ou indicada com `--central caminho/banca-central`).
+Com `--painel python`, ou se a ponte não compilar, ela usa o painel Python (`atalaia/painel`); os
+casos que só a central tem (pausa, encerrar programa, captura pelo app do aluno, abas) ficam como
+"não rodou". O `RESULTADOS.md` diz qual das duas foi usada.
+
 No Linux a banca roda em modo de desenvolvimento (agente em primeiro plano, sem serviço). Serve
 para testar a banca e o núcleo portátil; não vale como comprovação.
 
@@ -29,7 +35,8 @@ para testar a banca e o núcleo portátil; não vale como comprovação.
 
 | Arquivo | O que faz |
 |---|---|
-| `banca.py` | sobe o painel real, instala o agente, abre a sessão, roda os casos e mede o consumo |
+| `banca.py` | sobe a central real, instala o agente, abre a sessão, roda os casos e mede o consumo |
+| `central/` | ponte para a central em Rust: a mesma API HTTP do painel Python, mais pausa e comandos do professor |
 | `casos.py` | as tentativas, uma função por caso |
 | `aluno.py` | cria a conta comum e roda programas com ela (`CreateProcessWithLogonW`) |
 | `cabo.py` | repetidor TCP entre agente e painel: "puxar o cabo" é parar de repassar, sem fechar a conexão |

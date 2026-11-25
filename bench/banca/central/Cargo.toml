@@ -1,0 +1,11 @@
+[package]
+name = "banca-central"
+version = "0.1.0"
+edition = "2021"
+description = "Ponte da banca para a central em Rust: a mesma API HTTP que a banca usa no painel Python"
+license = "MIT"
+publish = false
+
+[dependencies]
+atalaia-central = { path = "../../../crates/central" }
+serde_json = "1"

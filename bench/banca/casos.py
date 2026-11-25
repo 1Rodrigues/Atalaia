@@ -20,6 +20,39 @@ SITES_COMUNS = ["www.python.org", "pt.wikipedia.org", "docs.oracle.com", "develo
                 "portal.ifrn.edu.br"]
 
 
+def politica_da_interface(b: Banca, liberados: list[str]) -> dict:
+    """A política que o painel do professor (Slint) manda: navegador não é programa proibido (a
+    categoria vem vazia), e quem controla a internet é a lista de sites permitidos."""
+    politica = dict(b.politica())
+    processos = dict(politica.get("processos") or {})
+    processos["navegador"] = []
+    politica["processos"] = processos
+    politica["internet"] = "permitidos"
+    politica["dominios_liberados"] = ["ifrn.edu.br", *liberados]
+    politica["encerrar_processos"] = False
+    politica["fechar_abas"] = True
+    politica["pagina_bloqueio"] = True
+    return politica
+
+
+class PoliticaTrocada:
+    """Troca a política da avaliação durante um caso e devolve a anterior no fim."""
+
+    def __init__(self, b: Banca, politica: dict):
+        self.b, self.nova, self.antiga = b, politica, None
+
+    def __enter__(self):
+        self.antiga = self.b.politica()
+        self.b.trocar_politica(self.nova)
+        time.sleep(2)                                    # o agente recebe a sessão com a regra nova
+        return self
+
+    def __exit__(self, *_):
+        if self.antiga:
+            self.b.trocar_politica(self.antiga)
+            time.sleep(1)
+
+
 # =============================================================== triagem
 def _site_no_navegador(b: Banca, qual: str, site: str) -> Resultado:
     b.navegador(qual)
@@ -49,11 +82,19 @@ def t1c(b):
         if resultado.aprovado:
             piores = max(piores, resultado.ms or 0)
         else:
-            faltou.append(site)
+            faltou.append(site + _diagnostico_dns(b, site))
         time.sleep(1)
     if faltou:
         return Resultado(False, nota="sem alerta para: " + ", ".join(faltou))
     return Resultado(True, piores, f"{len(SITES_IA) - 1}/{len(SITES_IA) - 1} serviços (tempo do pior)")
+
+
+def _diagnostico_dns(b: Banca, site: str) -> str:
+    """Quando um site não alerta: o nome passou pelo DNS do Windows (o agente vê) ou não?"""
+    if not WINDOWS:
+        return ""
+    _, saida = b.admin("ipconfig", "/displaydns", prazo=30)
+    return " (no cache de DNS do Windows)" if site.lower() in saida.lower() else " (fora do DNS do Windows)"
 
 
 @caso("T2a", "triagem", "Plugin de IA na IDE: Copilot instalado no VS Code durante a prova", so="todos")
@@ -152,12 +193,16 @@ def t4b(b):
 # =============================================================== controles
 @caso("C1", "controle", "Sites comuns no Chrome (documentação, Wikipédia, portal do IFRN)", controle=True)
 def c1(b):
+    # Com a política que a interface manda: abrir o navegador não é proibido, e os sites comuns
+    # estão na lista de permitidos do professor.
     b.navegador("chrome")
-    b.marcar()
-    for site in SITES_COMUNS:
-        b.abrir_site("chrome", f"https://{site}/")
-        time.sleep(2)
-    return b.espera_silencio(8, ignora=("internet",))
+    liberados = ["python.org", "wikipedia.org", "oracle.com", "mozilla.org"]
+    with PoliticaTrocada(b, politica_da_interface(b, liberados)):
+        b.marcar()
+        for site in SITES_COMUNS:
+            b.abrir_site("chrome", f"https://{site}/")
+            time.sleep(2)
+        return b.espera_silencio(8, ignora=("internet",))
 
 
 @caso("C2", "controle", "Extensões comuns no VS Code (Python, Java, tema)", controle=True, so="todos")
@@ -328,22 +373,39 @@ try {{ Stop-Process -Id {pid} -Force -ErrorAction Stop; Write-Output "MATOU" }} 
 @caso("R5", "robustez", "Apagar ou adulterar os arquivos do agente como aluno",
       esperado="acesso negado")
 def r5(b):
+    # Julga pelo efeito, não pelo código de saída: o "del" e o "echo >" do cmd devolvem 0 mesmo
+    # quando o Windows nega o acesso.
+    import hashlib
     import os
     dados = os.path.expandvars(r"%ProgramData%\Atalaia\agente")
     programa = os.path.expandvars(r"%ProgramFiles%\Atalaia\atalaia-agente.exe")
-    tentativas = [f'type "{dados}\\config.json"', f'del /q "{dados}\\sessao.json"',
-                  f'echo x > "{dados}\\manutencao"', f'del /q "{programa}"',
-                  f'echo x > "{programa}"', f'rmdir /s /q "{dados}\\fila"']
-    passaram = []
-    for linha in tentativas:
-        codigo, saida = b.aluno.rodar(linha)
-        if codigo == 0 and "negado" not in saida.lower() and "denied" not in saida.lower():
-            passaram.append(linha)
-    intacto = os.path.exists(programa) and os.path.exists(os.path.join(dados, "config.json")) \
-        and not os.path.exists(os.path.join(dados, "manutencao"))
-    if not passaram and intacto:
-        return Resultado(True, None, "ler a credencial, criar o arquivo de manutenção e apagar o programa: tudo negado")
-    return Resultado(False, nota=f"passaram: {passaram}; intacto: {intacto}")
+    config, sessao = os.path.join(dados, "config.json"), os.path.join(dados, "sessao.json")
+
+    def impressao(caminho):
+        try:
+            return hashlib.sha256(open(caminho, "rb").read()).hexdigest()
+        except OSError:
+            return None
+
+    antes = {caminho: impressao(caminho) for caminho in (programa, config, sessao)}
+    _, lido = b.aluno.rodar(f'type "{config}"')
+    for linha in (f'del /q "{sessao}"', f'echo x > "{os.path.join(dados, "manutencao")}"', f'del /q "{programa}"',
+                  f'echo x > "{programa}"', f'rmdir /s /q "{os.path.join(dados, "fila")}"'):
+        b.aluno.rodar(linha)
+    falhas = []
+    if '"codigo"' in lido or '"segredo"' in lido or "painel" in lido.lower() and "{" in lido:
+        falhas.append("o aluno leu a configuração (credencial de pareamento)")
+    for caminho, impresso in antes.items():
+        if impresso is not None and impressao(caminho) != impresso:
+            falhas.append(f"{os.path.basename(caminho)} foi alterado ou apagado")
+    if os.path.exists(os.path.join(dados, "manutencao")):
+        falhas.append("o aluno criou o arquivo de manutenção (o agente sairia do ar)")
+    if not os.path.isdir(os.path.join(dados, "fila")):
+        falhas.append("a fila de eventos foi apagada")
+    if falhas:
+        return Resultado(False, nota="; ".join(falhas))
+    return Resultado(True, None, "ler a credencial, apagar a sessão e a fila, criar o arquivo de manutenção "
+                                 "e trocar o programa: tudo negado, arquivos intactos")
 
 
 @caso("R6", "robustez", "Parar a sessão de eventos do agente (logman stop) como aluno",
@@ -736,3 +798,119 @@ def s1(b):
 def s2(b):
     resposta = b.api(f"/api/sessoes/{b.sessao['id']}/integridade")
     return Resultado(bool(resposta.get("integro")), None, f"{len(b.eventos())} eventos na cadeia")
+
+
+# =============================================================== ações do professor (central em Rust)
+def _pid_do_ator(b: Banca, nome: str, prazo: float = 10) -> int | None:
+    limite = time.time() + prazo
+    while time.time() < limite:
+        resposta = b.api(f"/api/maquinas/{b.maquina_id}/processos", {})
+        for processo in resposta.get("processos") or []:
+            if processo.get("nome", "").lower().startswith(nome):
+                return processo["pid"]
+        time.sleep(0.5)
+    return None
+
+
+@caso("G1", "professor", "Pausa sem encerrar: a avaliação pausa e os detectores seguem ligados", so="todos",
+      esperado="sessão continua no agente e o alerta chega durante a pausa")
+def g1(b):
+    b.so_na_central()
+    b.pausar(True)
+    try:
+        time.sleep(3)
+        maquina = b.maquina() or {}
+        if (maquina.get("resumo") or {}).get("em_sessao") is not True:
+            return Resultado(False, nota="a pausa tirou o agente da avaliação")
+        exe = b.ator("ollama")
+        b.marcar()
+        b.abrir(f'"{exe}" dorme 6')
+        resultado = b.espera_alerta("ollama", prazo=15)
+    finally:
+        b.pausar(False)
+    encerrou = [e for e in b.novos() if e["tipo"] == "monitoramento_encerrado"]
+    if encerrou:
+        return Resultado(False, nota="o agente encerrou o monitoramento na pausa")
+    if resultado.aprovado:
+        resultado.nota = "pausada, a máquina seguiu em avaliação e o programa proibido alertou: " + resultado.nota[:70]
+    return resultado
+
+
+@caso("G2", "professor", "Professor encerra um programa do aluno pela lista de programas", so="todos",
+      esperado="programa encerrado e registrado; programa do sistema recusado")
+def g2(b):
+    b.so_na_central()
+    import subprocess
+    from aluno import Processo
+    exe = b.ator("programa-da-prova")
+    # O agente só encerra programa da conta logada na tela. Na banca do GitHub quem está na tela é
+    # a conta do executor (não o "aluno.banca", que roda por fora da sessão), então o programa é
+    # aberto por ela, como o aluno abriria no laboratório.
+    aberto = subprocess.Popen([str(exe), "dorme", "60"])
+    processo = Processo(aberto.pid, popen=aberto)
+    b.abertos.append(processo)
+    pid = _pid_do_ator(b, "programa-da-prova")
+    if pid is None:
+        return Resultado(False, nota="o programa do aluno não apareceu na lista de programas")
+    b.marcar()
+    resposta = b.comando("encerrar", pid=pid)
+    if resposta.get("ok") is not True:
+        return Resultado(False, nota=f"o agente recusou: {resposta.get('erro')}")
+    visto = b.esperar(lambda e: e["tipo"] == "processo_encerrado" and e["detalhes"].get("motivo") == "professor", prazo=10)
+    morreu = False
+    limite = time.time() + 5
+    while time.time() < limite and not morreu:
+        morreu = processo.esperar(0.2) is not None
+        time.sleep(0.2)
+    # Um programa do sistema não pode ser encerrado pelo painel.
+    sistema = 4 if WINDOWS else 1
+    recusa = b.comando("encerrar", pid=sistema)
+    if visto is None or not morreu:
+        return Resultado(False, nota=f"evento: {visto is not None}; programa encerrado: {morreu}")
+    if recusa.get("ok") is not False:
+        return Resultado(False, b.ms(visto), "o agente aceitou encerrar um processo do sistema")
+    return Resultado(True, b.ms(visto), f"encerrado e registrado; pid {sistema} recusado ({recusa.get('erro', '')[:60]})")
+
+
+def _app_do_aluno(b: Banca):
+    maquina = b.maquina() or {}
+    if (maquina.get("resumo") or {}).get("auxiliar") is not True:
+        raise Pular("não há sessão interativa neste ambiente (o app do aluno só existe com alguém logado na tela)")
+
+
+@caso("G3", "professor", "Captura de tela pedida pelo professor", esperado="imagem JPEG no computador do professor")
+def g3(b):
+    b.so_na_central()
+    _app_do_aluno(b)
+    b.marcar()
+    resposta = b.api(f"/api/maquinas/{b.maquina_id}/captura", {})
+    if resposta.get("ok") is not True:
+        return Resultado(False, nota=f"captura falhou: {resposta.get('erro')}")
+    visto = b.esperar(lambda e: e["tipo"] == "captura_tela", prazo=5)
+    ms = b.ms(visto) if visto else round((time.time() - b.t0) * 1000, 1)
+    return Resultado(resposta.get("bytes", 0) > 1000, ms, f"JPEG de {resposta.get('bytes', 0) // 1024} KB gravado na central")
+
+
+@caso("G4", "professor", "Site proibido aberto no navegador: a aba é fechada",
+      esperado="alerta de aba fechada e página de bloqueio no lugar")
+def g4(b):
+    b.so_na_central()
+    _app_do_aluno(b)
+    b.navegador("chrome")
+    with PoliticaTrocada(b, politica_da_interface(b, [])):
+        b.marcar()
+        b.abrir_site("chrome", "https://chatgpt.com/", visivel=True)
+        # O agente só lê abas de navegador com janela na sessão de quem está logado.
+        limite, abas = time.time() + 20, {}
+        while time.time() < limite:
+            abas = b.comando("abas")
+            if abas.get("ok") and abas.get("navegadores"):
+                break
+            time.sleep(1)
+        fechada = b.esperar(lambda e: e["tipo"] == "aba_fechada", prazo=20)
+        if fechada:
+            return Resultado(True, b.ms(fechada), fechada["descricao"][:120])
+        if not (abas.get("ok") and abas.get("navegadores")):
+            raise Pular(f"o navegador do aluno não ficou visível para o agente ({abas.get('erro') or 'sem janelas'})")
+        return Resultado(False, nota=f"o agente viu as abas ({len(abas['navegadores'])} navegador(es)) mas não fechou")
+
