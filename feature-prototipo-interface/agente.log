@@ -1,35 +1,35 @@
-1795567667.979 [5772] núcleo 0.2.0 no ar (Windows Server 2025 Datacenter 24H2 (compilação 26100))
-1795567698.409 [5772] sessão 129cd3907d6ff0605afaee6f649429a0 iniciada nesta máquina
-1795567698.410 [5772] ligando o detector de processos e rede
-1795567698.410 [5772] ligando o detector de extensoes
-1795567698.410 [5772] ligando o detector de dispositivos
-1795567698.410 [5772] ligando o detector de ia_local
-1795567698.410 [5772] ligando o detector de auxiliar
-1795567698.411 [5772] auxiliar de sessão: faixa do próprio agente
-1795567782.910 [2824] núcleo 0.2.0 no ar (Windows Server 2025 Datacenter 24H2 (compilação 26100))
-1795567782.930 [2824] sessão 129cd3907d6ff0605afaee6f649429a0 retomada nesta máquina
-1795567782.930 [2824] ligando o detector de processos e rede
-1795567782.945 [2824] ligando o detector de extensoes
-1795567782.945 [2824] ligando o detector de dispositivos
-1795567782.947 [2824] ligando o detector de ia_local
-1795567782.949 [2824] ligando o detector de auxiliar
-1795567782.962 [2824] auxiliar de sessão: faixa do próprio agente
-1795567892.116 [12144] núcleo 0.2.0 no ar (Windows Server 2025 Datacenter 24H2 (compilação 26100))
-1795567892.123 [12144] sessão 129cd3907d6ff0605afaee6f649429a0 retomada nesta máquina
-1795567892.123 [12144] ligando o detector de processos e rede
-1795567892.123 [12144] ligando o detector de extensoes
-1795567892.123 [12144] ligando o detector de dispositivos
-1795567892.123 [12144] ligando o detector de ia_local
-1795567892.123 [12144] ligando o detector de auxiliar
-1795567892.125 [12144] auxiliar de sessão: faixa do próprio agente
-1795568047.306 [12696] núcleo 0.2.0 no ar (Windows Server 2025 Datacenter 24H2 (compilação 26100))
-1795568047.314 [12696] sessão 129cd3907d6ff0605afaee6f649429a0 retomada nesta máquina
-1795568047.314 [12696] ligando o detector de processos e rede
-1795568047.314 [12696] ligando o detector de extensoes
-1795568047.314 [12696] ligando o detector de dispositivos
-1795568047.314 [12696] ligando o detector de ia_local
-1795568047.314 [12696] ligando o detector de auxiliar
-1795568047.316 [12696] auxiliar de sessão: faixa do próprio agente
-1795568075.455 [12696] sessão 129cd3907d6ff0605afaee6f649429a0 pausada pelo professor
-1795568078.977 [12696] sessão 129cd3907d6ff0605afaee6f649429a0 retomada pelo professor
-1795568080.275 [12696] programa programa-da-prova.exe (pid 6816) encerrado a pedido do professor
+1795568560.753 [3788] núcleo 0.2.0 no ar (Windows Server 2025 Datacenter 24H2 (compilação 26100))
+1795568591.152 [3788] sessão eb1cb819abb6a446b119ec23ad8a4d7d iniciada nesta máquina
+1795568591.153 [3788] ligando o detector de processos e rede
+1795568591.153 [3788] ligando o detector de extensoes
+1795568591.153 [3788] ligando o detector de dispositivos
+1795568591.154 [3788] ligando o detector de ia_local
+1795568591.154 [3788] ligando o detector de auxiliar
+1795568591.159 [3788] auxiliar de sessão: faixa do próprio agente
+1795568681.228 [7632] núcleo 0.2.0 no ar (Windows Server 2025 Datacenter 24H2 (compilação 26100))
+1795568681.237 [7632] sessão eb1cb819abb6a446b119ec23ad8a4d7d retomada nesta máquina
+1795568681.237 [7632] ligando o detector de processos e rede
+1795568681.239 [7632] ligando o detector de extensoes
+1795568681.239 [7632] ligando o detector de dispositivos
+1795568681.240 [7632] ligando o detector de ia_local
+1795568681.240 [7632] ligando o detector de auxiliar
+1795568681.242 [7632] auxiliar de sessão: faixa do próprio agente
+1795568791.592 [1336] núcleo 0.2.0 no ar (Windows Server 2025 Datacenter 24H2 (compilação 26100))
+1795568791.597 [1336] sessão eb1cb819abb6a446b119ec23ad8a4d7d retomada nesta máquina
+1795568791.598 [1336] ligando o detector de processos e rede
+1795568791.598 [1336] ligando o detector de extensoes
+1795568791.598 [1336] ligando o detector de dispositivos
+1795568791.599 [1336] ligando o detector de ia_local
+1795568791.599 [1336] ligando o detector de auxiliar
+1795568791.601 [1336] auxiliar de sessão: faixa do próprio agente
+1795569124.823 [11904] núcleo 0.2.0 no ar (Windows Server 2025 Datacenter 24H2 (compilação 26100))
+1795569124.829 [11904] sessão eb1cb819abb6a446b119ec23ad8a4d7d retomada nesta máquina
+1795569124.829 [11904] ligando o detector de processos e rede
+1795569124.830 [11904] ligando o detector de extensoes
+1795569124.830 [11904] ligando o detector de dispositivos
+1795569124.830 [11904] ligando o detector de ia_local
+1795569124.831 [11904] ligando o detector de auxiliar
+1795569124.832 [11904] auxiliar de sessão: faixa do próprio agente
+1795568977.281 [11904] sessão eb1cb819abb6a446b119ec23ad8a4d7d pausada pelo professor
+1795568980.816 [11904] sessão eb1cb819abb6a446b119ec23ad8a4d7d retomada pelo professor
+1795568982.160 [11904] programa programa-da-prova.exe (pid 11468) encerrado a pedido do professor
