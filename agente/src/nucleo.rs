@@ -431,6 +431,10 @@ impl Ouvinte for Nucleo {
                 self.app_aberto()
             }
             Some("chamado_atendido") => self.para_o_app(ParaTela::ChamadoAtendido),
+            Some("captura") if self.sessao.lock().unwrap().as_ref()
+                .is_some_and(|s| s.bruta["politica"]["permitir_captura"] == false) => {
+                json!({"ok": false, "erro": "captura desativada nas regras desta avaliação"})
+            }
             Some(acao @ ("captura" | "abas" | "fechar_aba")) => {
                 // Precisa da sessão do aluno: a resposta vem depois, sem segurar a conversa com a central.
                 let mut pedido_app = json!({"acao": acao});
