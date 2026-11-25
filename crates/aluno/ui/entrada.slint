@@ -208,11 +208,12 @@ export component Entrada inherits Rectangle {
             Rectangle { height: 18px; }
             VerticalLayout {
                 spacing: 11px;
-                ItemMonitorado { icone: Icons.app-window; titulo: "Programas em execução"; detalhe: "E o título da janela em primeiro plano"; }
-                ItemMonitorado { icone: Icons.globe; titulo: "Sites acessados"; detalhe: "E os títulos das abas abertas"; }
-                ItemMonitorado { icone: Icons.puzzle; titulo: "Extensões da IDE"; }
-                ItemMonitorado { icone: Icons.usb; titulo: "Conexão de rede e dispositivos USB"; }
-                ItemMonitorado { icone: Icons.camera; titulo: "Captura de tela"; detalhe: "Só quando o professor solicitar"; }
+                // Mesmo texto de docs/aviso-aos-estudantes.md ("Texto da tela 'Estou ciente'").
+                ItemMonitorado { icone: Icons.cpu; titulo: "Programas abertos"; detalhe: "E as extensões de IA nos editores e navegadores"; }
+                ItemMonitorado { icone: Icons.globe; titulo: "Sites acessados"; detalhe: "Só o nome do site, não o conteúdo das páginas"; }
+                ItemMonitorado { icone: Icons.app-window; titulo: "A janela que você está usando"; detalhe: "O programa e o título da janela"; }
+                ItemMonitorado { icone: Icons.camera; titulo: "Abas do navegador e a sua tela"; detalhe: "Só quando o professor pedir"; }
+                ItemMonitorado { icone: Icons.usb; titulo: "Dispositivos conectados"; detalhe: "Pendrive, celular, outra rede"; }
             }
             Rectangle { vertical-stretch: 1; min-height: 14px; }
             Rectangle {
@@ -227,7 +228,7 @@ export component Entrada inherits Rectangle {
                         spacing: 2px;
                         Text { text: "Apenas durante a avaliação"; color: Theme.fg; font-size: Theme.fs-body; font-weight: 620; }
                         Text {
-                            text: "O monitoramento acontece apenas durante a avaliação e é desligado ao final.";
+                            text: "Termina quando o professor encerra. Não são coletados teclas, senhas, área de transferência, mensagens ou arquivos. Programas e sites proibidos podem ser fechados.";
                             color: Theme.fg-2;
                             font-size: Theme.fs-small;
                             wrap: word-wrap;
