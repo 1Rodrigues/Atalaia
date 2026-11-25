@@ -1,7 +1,1 @@
-00:37:54 atalaia.painel: painel no ar: interface em http://127.0.0.1:51596, agentes na porta 51597
-
-  Atalaia 1.0.0 — painel do professor
-  Interface:            http://127.0.0.1:51596
-  Código de pareamento: ATL1-eyJ0IjoiNDVlY2QyNDQzMzdlOWMwYzEzOWM2MjNlNDU5YjhjNDIxNzk0MzlhZTE5YjY2ODk3MzE1OTFkN2MwMjg2NDY4MCIsImYiOiJjNThhYzA2YTI0NTU0YjVkMDNmMjM4M2Q0ZDIzMzI0OTVhZjhhMzM0ZmRlMmYxYmY2YWZmMGQyM2Q2MGMwMGRiIiwicCI6NTE1OTd9
-  (Ctrl+C para encerrar)
-
+central da banca: interface em 127.0.0.1:50174, agentes em 50175
