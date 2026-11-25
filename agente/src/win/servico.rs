@@ -176,6 +176,9 @@ fn parar_servico(nome: &str) {
 // ------------------------------------------------------------------ núcleo confere o vigia
 
 /// Chamado pelo núcleo a cada segundo: o vigia está vivo? Se não, reergue e registra.
+/// Último pid do vigia visto pelo núcleo (no pulso dele).
+static PID_DO_VIGIA: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
 pub fn conferir_parceiro(_papel: &str, emissor: Option<&Emissor>) {
     if !COMO_SERVICO.load(Ordering::Acquire) || estado::em_manutencao() {
         return;
@@ -184,18 +187,30 @@ pub fn conferir_parceiro(_papel: &str, emissor: Option<&Emissor>) {
     if INICIO.get().map_or(true, |i| i.elapsed() < Duration::from_secs(12)) {
         return;
     }
-    let pulso_velho = estado::ler_pulso("vigia").and_then(|p| p["ts"].as_f64()).map_or(true, |ts| relogio() - ts > 5.0);
+    let pulso = estado::ler_pulso("vigia");
+    let pulso_velho = pulso.as_ref().and_then(|p| p["ts"].as_f64()).map_or(true, |ts| relogio() - ts > 5.0);
     let rodando = matches!(estado_do_servico(VIGIA), Some((SERVICE_RUNNING, _)) | Some((SERVICE_START_PENDING, _)));
-    if rodando && !pulso_velho {
+    // O Windows reergue o vigia em menos de um segundo (ações de recuperação): entre duas
+    // conferências ele pode ter morrido e voltado. O processo novo tem outro pid.
+    let pid = pulso.as_ref().and_then(|p| p["pid"].as_u64()).unwrap_or(0) as u32;
+    let antes = PID_DO_VIGIA.swap(pid, Ordering::AcqRel);
+    let trocou = antes != 0 && pid != 0 && pid != antes;
+    if rodando && !pulso_velho && !trocou {
         return;
     }
     if !rodando {
         iniciar_servico(VIGIA);
     }
     if let Some(emissor) = emissor {
-        emissor.emitir_espacado("vigia_caiu", Duration::from_secs(30), "vigia_caiu", ALERTA,
-            if rodando { "Vigia do agente parou de responder (suspenso ou travado)" }
-            else { "Vigia do agente foi encerrado; o núcleo o reiniciou" }, json!({"rodando": rodando}));
+        let frase = if trocou && !pulso_velho {
+            "Vigia do agente foi encerrado e voltou em seguida (reiniciado pelo Windows)"
+        } else if rodando {
+            "Vigia do agente parou de responder (suspenso ou travado)"
+        } else {
+            "Vigia do agente foi encerrado; o núcleo o reiniciou"
+        };
+        emissor.emitir_espacado("vigia_caiu", Duration::from_secs(30), "vigia_caiu", ALERTA, frase,
+            json!({"rodando": rodando, "reiniciado": trocou}));
     }
 }
 

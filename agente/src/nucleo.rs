@@ -189,7 +189,9 @@ impl Nucleo {
         self.mostrar_na_tela(&ativa);
         if let Some(pulso) = pulso {
             let parado = relogio() - pulso["ts"].as_f64().unwrap_or_else(relogio);
-            if parado > 1.5 {
+            // Qualquer partida do núcleo com avaliação em curso quer dizer que ele esteve fora,
+            // mesmo que o Windows o tenha reerguido em menos de um segundo.
+            if parado > 0.0 {
                 let reiniciou = (plataforma::ligado_em() - pulso["ligado_em"].as_f64().unwrap_or(0.0)).abs() > 30.0;
                 let ordem = pulso["motivo"].as_str().unwrap_or("");
                 let (motivo, frase) = match (reiniciou, ordem) {
@@ -200,8 +202,8 @@ impl Nucleo {
                     (false, _) => ("encerrado", "Agente foi encerrado à força"),
                 };
                 ativa.emissor.emitir("agente_retomado", ALERTA,
-                    &format!("{frase}: ficou fora do ar por {} s", parado.round() as i64),
-                    json!({"segundos": parado.round() as i64, "motivo": motivo,
+                    &format!("{frase}: ficou fora do ar por {} s", parado.ceil() as i64),
+                    json!({"segundos": parado.ceil() as i64, "motivo": motivo,
                            "desde": pulso["ts"].as_f64().map(|t| t + desvio)}));
             }
         }
