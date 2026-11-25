@@ -60,7 +60,7 @@ Tudo o que roda no Windows do aluno, nesta ordem.
   - [x] captura de tela em JPEG; recurso `captura`
   - [ ] abas dos navegadores por UI Automation (Chrome, Edge, Firefox) e fechar aba por título, abrindo `bloqueado.html` no lugar; recursos `abas` e `fechar_aba` (código pronto; falta conferir num Windows com navegador de verdade)
 - [x] Núcleo abre o `atalaia-aluno.exe` no lugar do auxiliar Win32; repassa `sessao`, `aluno`, `mensagem`, `bloquear_tela`, `chamado_atendido`, `site_bloqueado`; transforma em evento o que vem do app (`DoAluno::evento`); recursos `mensagem` e `bloquear_tela`
-- [ ] `docs/privacidade.md` e `docs/aviso-aos-estudantes.md`: janela em foco, abas e captura sob demanda durante a avaliação (o texto do aviso vai também para o app do aluno)
+- [x] `docs/privacidade.md` e `docs/aviso-aos-estudantes.md`: janela em foco, abas e captura sob demanda durante a avaliação (o texto do aviso vai também para o app do aluno)
 - [ ] Banca: casos novos (pausa, encerrar, captura, aba fechada) e os que já reprovavam (T1c, C1, R1, R2, R5)
 
 ### Kellyson: central, painel do professor, app do aluno e instalador (`crates/`)

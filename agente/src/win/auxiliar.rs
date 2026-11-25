@@ -48,16 +48,20 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 const CANO: &str = r"\\.\pipe\atalaia-auxiliar";
 const APP_DO_ALUNO: &str = "atalaia-aluno.exe";
 const TEXTO_DA_FAIXA: &str = "AVALIAÇÃO EM ANDAMENTO  ·  este computador está sendo monitorado (Atalaia)";
+/// O mesmo texto da tela "Estou ciente" do app do aluno (`docs/aviso-aos-estudantes.md`).
 const TEXTO_DO_AVISO: &str = "Este computador está sendo monitorado durante a avaliação.\n\n\
-O que é observado, somente enquanto a avaliação durar:\n\
-  • programas abertos e extensões de IA em editores e navegadores;\n\
-  • endereços dos sites acessados (não o conteúdo das páginas);\n\
-  • o programa e o título da janela em uso e os títulos das abas do navegador;\n\
-  • a tela, só quando o professor pedir uma captura;\n\
+Enquanto a avaliação durar, o professor vê:\n\
+  • os programas abertos e as extensões de IA nos editores e navegadores;\n\
+  • os sites acessados (só o nome do site, não o conteúdo das páginas);\n\
+  • o programa e o título da janela que você está usando;\n\
+  • os títulos das abas do navegador e a sua tela, só quando ele pedir;\n\
   • dispositivos conectados (pendrive, celular, outra rede);\n\
   • tentativas de encerrar o monitoramento.\n\n\
-Não são coletados: teclas digitadas, senhas, área de transferência, conteúdo de páginas ou de arquivos.\n\
-Os registros ficam apenas no computador do professor, na rede do laboratório.";
+Programas e sites proibidos podem ser fechados automaticamente.\n\n\
+Não são coletados: teclas digitadas, senhas, área de transferência, conteúdo de páginas, \
+mensagens ou arquivos. Os registros ficam apenas no computador do professor, na rede do \
+laboratório. O monitoramento termina quando o professor encerra a avaliação.\n\n\
+Clique em OK para confirmar que está ciente.";
 
 // ================================================================== lado do núcleo (serviço)
 
