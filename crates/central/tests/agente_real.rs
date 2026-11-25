@@ -117,7 +117,20 @@ fn avaliacao_completa_com_o_agente_de_verdade() {
     // Comando que este agente ainda não faz: a central recusa antes de mandar.
     assert_eq!(central.abas(&maquina.id)["ok"], false);
 
-    // Pausa: o agente atual não conhece o campo, então não pode encerrar a sessão.
+    // O professor encerra um programa do aluno; o pid 1 (do sistema) é recusado.
+    let recursos = central.maquinas()[0].recursos.clone();
+    assert!(recursos.iter().any(|r| r == "encerrar"), "recursos: {recursos:?}");
+    let qualquer = pasta.join("programa-qualquer");
+    std::fs::copy("/bin/sleep", &qualquer).unwrap();
+    let mut alvo = Command::new(&qualquer).arg("30").spawn().unwrap();
+    let resposta = central.encerrar_processo(&maquina.id, alvo.id());
+    assert_eq!(resposta["ok"], true, "{resposta}");
+    assert!(esperar(5, || alvo.try_wait().ok().flatten().is_some()), "o programa não foi encerrado");
+    assert_eq!(central.encerrar_processo(&maquina.id, 1)["ok"], false, "encerrou o pid 1");
+    assert!(esperar(10, || central.eventos(&sessao.id).unwrap().iter()
+        .any(|e| e.tipo == "processo_encerrado" && e.detalhes["motivo"] == "professor")), "sem evento de encerramento");
+
+    // Pausa: não encerra a sessão no agente.
     central.pausar().unwrap();
     std::thread::sleep(Duration::from_secs(3));
     assert!(em_sessao(&central), "a pausa encerrou a sessão no agente");

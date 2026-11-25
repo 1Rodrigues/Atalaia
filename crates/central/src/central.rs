@@ -636,6 +636,7 @@ impl Central {
         let Some(desde) = sessao.pausada_em.take() else { return Ok(()) };
         let pausa = (agora() - desde).max(0.0);
         sessao.limite += pausa;
+        sessao.pausas_seg += pausa;
         nucleo.registrar(MAQUINA_PAINEL, "sessao_retomada", INFO,
                          &format!("Avaliação retomada após {} de pausa", duracao(pausa)), json!({"segundos": pausa}));
         nucleo.sessao_mudou()

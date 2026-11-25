@@ -42,7 +42,8 @@ BEGIN SELECT RAISE(ABORT, 'o registro de eventos nao pode ser apagado'); END;
 
 /// Colunas acrescentadas depois do primeiro esquema: (tabela, coluna, tipo). As do lacre têm o
 /// mesmo nome no painel Python.
-const COLUNAS_NOVAS: [(&str, &str, &str); 7] = [
+const COLUNAS_NOVAS: [(&str, &str, &str); 8] = [
+    ("sessoes", "pausas_seg", "REAL DEFAULT 0"),
     ("sessoes", "hash_final", "TEXT"),
     ("sessoes", "total_eventos", "INTEGER"),
     ("maquinas", "laboratorio", "TEXT"),
@@ -67,15 +68,23 @@ pub struct Sessao {
     /// Lista da turma (matrícula → nome). Nunca vai para as máquinas dos estudantes.
     pub lista: BTreeMap<String, String>,
     pub pausada_em: Option<f64>,
+    /// Segundos de pausa já encerrados (a pausa em curso conta só na retomada).
+    pub pausas_seg: f64,
 }
 
 impl Sessao {
+    /// Quando a avaliação deve acabar: início + duração (com o tempo acrescentado) + pausas.
+    /// Diferente do `limite`, que é o prazo máximo de segurança do agente.
+    pub fn fim_previsto(&self) -> f64 {
+        self.inicio + self.duracao_min as f64 * 60.0 + self.pausas_seg
+    }
+
     /// O que vai para o agente (sem a lista da turma). `turma` e `professor` são para o app do
     /// aluno mostrar.
     pub fn para_agente(&self) -> Value {
         json!({"id": self.id, "nome": self.nome, "turma": self.turma, "professor": self.professor,
-               "inicio": self.inicio, "limite": self.limite, "politica": self.politica,
-               "pausada": self.pausada_em.is_some()})
+               "inicio": self.inicio, "limite": self.limite, "fim_previsto": self.fim_previsto(),
+               "politica": self.politica, "pausada": self.pausada_em.is_some()})
     }
 }
 
@@ -286,6 +295,7 @@ impl Banco {
             politica,
             lista,
             pausada_em: None,
+            pausas_seg: 0.0,
         };
         self.db
             .execute(
@@ -329,8 +339,9 @@ impl Banco {
 
     pub fn atualizar_sessao(&self, sessao: &Sessao) -> R<()> {
         self.db
-            .execute("UPDATE sessoes SET politica = ?2, limite = ?3, pausada_em = ?4, duracao_min = ?5 WHERE id = ?1",
-                     params![sessao.id, sessao.politica.to_string(), sessao.limite, sessao.pausada_em, sessao.duracao_min])
+            .execute("UPDATE sessoes SET politica = ?2, limite = ?3, pausada_em = ?4, duracao_min = ?5, pausas_seg = ?6 WHERE id = ?1",
+                     params![sessao.id, sessao.politica.to_string(), sessao.limite, sessao.pausada_em, sessao.duracao_min,
+                             sessao.pausas_seg])
             .map(|_| ())
             .map_err(erro)
     }
@@ -350,12 +361,13 @@ impl Banco {
             politica: serde_json::from_str(&texto(7)?).unwrap_or_else(|_| json!({})),
             lista: serde_json::from_str(&texto(8)?).unwrap_or_default(),
             pausada_em: l.get(9)?,
+            pausas_seg: l.get::<_, Option<f64>>(11)?.unwrap_or(0.0),
             duracao_min: l.get::<_, Option<u32>>(10)?.unwrap_or(((limite - inicio) / 60.0 - 30.0).max(5.0) as u32),
         })
     }
 
     const COLUNAS_SESSAO: &'static str =
-        "id, nome, turma, professor, inicio, fim, limite, politica, lista, pausada_em, duracao_min";
+        "id, nome, turma, professor, inicio, fim, limite, politica, lista, pausada_em, duracao_min, pausas_seg";
 
     pub fn sessao(&self, id: &str) -> R<Option<Sessao>> {
         self.db
@@ -691,6 +703,20 @@ mod testes {
         b.db.execute_batch("DROP TRIGGER eventos_sem_alterar; UPDATE eventos SET descricao = 'x' WHERE id = 'e1'").unwrap();
         let integridade = b.verificar_integridade(&s.id).unwrap();
         assert_eq!((integridade.integro, integridade.falha_em), (false, Some(2)));
+    }
+
+    #[test]
+    fn fim_previsto_soma_tempo_acrescentado_e_pausas() {
+        let b = banco();
+        let mut s = b.criar_sessao("Prova", "TADS", "Prof", 60, politica::padrao(), BTreeMap::new()).unwrap();
+        assert_eq!(s.fim_previsto(), s.inicio + 3600.0);
+        s.duracao_min += 10;
+        s.pausas_seg += 90.0;
+        b.atualizar_sessao(&s).unwrap();
+        let lida = b.sessao(&s.id).unwrap().unwrap();
+        assert_eq!(lida.fim_previsto(), s.inicio + 4290.0);
+        assert_eq!(lida.para_agente()["fim_previsto"], 4290.0 + s.inicio);
+        assert!(lida.limite > lida.fim_previsto());
     }
 
     #[test]

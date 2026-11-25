@@ -1,5 +1,5 @@
 //! App do aluno do Atalaia. Nada aqui monitora, bloqueia ou acessa a rede: quem faz isso é o
-//! agente. Aberto pelo agente na sessão do estudante, o app se liga a ele pela `atalaia-sessao`
+//! agente. Aberto pelo agente (`--agente`) na sessão do estudante, o app se liga a ele pela `atalaia-sessao`
 //! (ao vivo): mostra quem está na máquina, o aviso de monitoramento, a pílula, as mensagens, o
 //! bloqueio e a pausa, e manda ao agente o que o aluno faz (ciente, chamar, terminei). Sem o
 //! agente, é a demonstração de sempre, com os estados disparados pelo painel (Ctrl+Shift+D).
@@ -599,7 +599,10 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     // Ligado ao agente quando ele abriu o app (ou com ATALAIA_SESSAO_SIMULADA=1); sem ele, é a
     // demonstração de sempre. As cenas de captura são sempre a demonstração.
-    let ligacao = if std::env::var_os("ATALAIA_CENA").is_some() {
+    // O agente abre o app com `--agente`; aberto à mão, nem espera o núcleo (até 10 s).
+    let pelo_agente = std::env::args().any(|a| a == "--agente")
+        || std::env::var("ATALAIA_SESSAO_SIMULADA").is_ok_and(|v| v == "1");
+    let ligacao = if std::env::var_os("ATALAIA_CENA").is_some() || !pelo_agente {
         None
     } else {
         match atalaia_sessao::conectar() {

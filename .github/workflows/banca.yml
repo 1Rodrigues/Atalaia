@@ -39,7 +39,9 @@ jobs:
             ~/.cargo/git
             agente/target
             bench/banca/ator/target
-          key: banca-${{ runner.os }}-${{ hashFiles('agente/Cargo.lock') }}
+            bench/banca/central/target
+          key: banca-${{ runner.os }}-${{ hashFiles('agente/Cargo.lock', 'bench/banca/central/Cargo.lock', 'Cargo.lock') }}
+          restore-keys: banca-${{ runner.os }}-
       - name: Dependências do painel
         run: pip install -e .
       - name: Testes de unidade do agente

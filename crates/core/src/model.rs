@@ -269,6 +269,9 @@ fn rotulo_do_agente(codigo: &str) -> &'static str {
         "matricula_desconhecida" | "matricula_repetida" => "Identificação",
         "extensao_removida" => "Extensão de IDE",
         "aba_fechada" => "Aba fechada",
+        "chamado_cancelado" => "Chamado",
+        "aviso_aceito" => "Aviso ao aluno",
+        "nao_sou_eu" => "Identificação",
         _ => "Ocorrência",
     }
 }
@@ -281,7 +284,9 @@ fn icone_do_agente(codigo: &str) -> &'static str {
         "interface_rede" | "rede_voltou" | "painel_reencontrado" => "wifi",
         "interface_rede_caiu" | "rede_caiu" | "painel_inacessivel" => "wifi-off",
         "relogio_alterado" | "maquina_suspensa" => "clock-plus",
-        "matricula_desconhecida" | "matricula_repetida" | "troca_usuario" | "sessao_remota" => "log-out",
+        "matricula_desconhecida" | "matricula_repetida" | "nao_sou_eu" | "troca_usuario" | "sessao_remota" => "log-out",
+        "chamado_cancelado" => "hand",
+        "aviso_aceito" => "check",
         "extensao_removida" => "puzzle",
         _ => "shield-alert",
     }

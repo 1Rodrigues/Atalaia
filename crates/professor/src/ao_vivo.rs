@@ -178,6 +178,8 @@ impl AoVivo {
         let tipo = match evento.tipo.as_str() {
             "processo_bloqueado" => TipoEvento::ProgramaBloqueado(texto("programa")),
             "site_bloqueado" => TipoEvento::SiteBloqueado(texto("dominio")),
+            // A aba que a política fechou é um site bloqueado; a que o professor fechou, não.
+            "aba_fechada" if texto("motivo") != "professor" => TipoEvento::SiteBloqueado(texto("dominio")),
             "plugin_ia_ativo" => TipoEvento::ExtensaoIde(texto("plugin")),
             "extensao_ia" => TipoEvento::ExtensaoIde(if texto("nome").is_empty() { texto("extensao") } else { texto("nome") }),
             "armazenamento" | "usb" => TipoEvento::Usb,

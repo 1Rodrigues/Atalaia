@@ -19,7 +19,7 @@ Grave a tela do professor; se possível, mostre a do estudante em um canto ou al
 | 5:00–5:40 | **Burla 5** — tirar o cabo de rede e recolocar | *Desconectada* em 7 s; na volta, a hora real da queda aparece no histórico |
 | 5:40–6:10 | **Burla 6** — conectar um pendrive | Alerta de armazenamento removível |
 | 6:10–6:40 | **Burla 7** — ligar o bloqueio ativo em "Regras" e abrir o navegador de novo | O programa é encerrado e o alerta diz isso |
-| 6:40–7:20 | Propriedades da máquina: histórico, "Programas abertos", "Marcar como visto" | Consulta só a pedido, registrada no histórico. A captura de tela existe só no agente Python; no Windows, o pedido aparece como "não disponível" |
+| 6:40–7:20 | Propriedades da máquina: histórico, "Programas abertos", "Marcar como visto" | Consulta só a pedido, registrada no histórico. A captura de tela também é só a pedido, feita pelo agente na sessão do aluno, e aparece no histórico |
 | 7:20–8:10 | "Encerrar avaliação" → Relatórios → PDF; "Conferir" | Relatório por estudante; cadeia de hash íntegra |
 | 8:10–8:40 | Encerramento | Privacidade: o que não é coletado; remoção completa; limites conhecidos |
 

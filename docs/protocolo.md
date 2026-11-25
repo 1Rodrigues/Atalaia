@@ -199,7 +199,14 @@ pub enum DoAluno { Ciente, Chamar, CancelarChamado, Terminei, NaoSouEu }
 No canal, `sessao.estado` pode ser `iniciada`, `pausada` ou `encerrada` (o agente traduz o campo
 `pausada` da central). Os textos vêm da sessão que a central manda: `disciplina` = `sessao.nome`
 (título da avaliação), `turma` = `sessao.turma` (`"SIGLA · Disciplina"`; a pílula mostra a parte
-antes do `·`) e `professor` = `sessao.professor`; `inicio` e `limite` como na central. O formato de cada linha está em `agente/sessao/src/mensagens.rs`, usado
+antes do `·`) e `professor` = `sessao.professor`; `inicio` como na central e `limite` =
+`sessao.fim_previsto`.
+
+**Sessão para o agente** (combinado em 24/11, proposta do Rodrigues): além de `id, nome, inicio,
+limite, politica, pausada`, vão `turma`, `professor` e `fim_previsto`. `limite` continua sendo o
+prazo máximo de segurança (duração + 30 min, empurrado pelas pausas): é ele que encerra a sessão
+no agente se a central sumir. `fim_previsto` = início + duração (com o tempo acrescentado) +
+pausas já encerradas: é o fim que o aluno vê. O formato de cada linha está em `agente/sessao/src/mensagens.rs`, usado
 pelo núcleo e pelo app; `DoAluno::evento` diz o evento que cada ação do aluno vira.
 
 Os comandos `captura`, `abas`, `fechar_aba` e o envio da janela em foco ficam por conta da
