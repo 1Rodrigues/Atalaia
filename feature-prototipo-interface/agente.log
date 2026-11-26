@@ -1,27 +1,35 @@
-1795711142.504 [4424] núcleo 0.2.0 no ar (Windows Server 2025 Datacenter 24H2 (compilação 26100))
-1795711172.996 [4424] sessão bdb1e28f1263e7ea63716264c4d465a8 iniciada nesta máquina
-1795711172.997 [4424] ligando o detector de processos e rede
-1795711172.997 [4424] ligando o detector de extensoes
-1795711172.997 [4424] ligando o detector de dispositivos
-1795711172.997 [4424] ligando o detector de ia_local
-1795711172.997 [4424] ligando o detector de auxiliar
-1795711173.000 [4424] auxiliar de sessão: faixa do próprio agente
-1795711265.773 [9192] núcleo 0.2.0 no ar (Windows Server 2025 Datacenter 24H2 (compilação 26100))
-1795711265.780 [9192] sessão bdb1e28f1263e7ea63716264c4d465a8 retomada nesta máquina
-1795711265.780 [9192] ligando o detector de processos e rede
-1795711265.781 [9192] ligando o detector de extensoes
-1795711265.782 [9192] ligando o detector de dispositivos
-1795711265.782 [9192] ligando o detector de ia_local
-1795711265.782 [9192] ligando o detector de auxiliar
-1795711265.783 [9192] auxiliar de sessão: faixa do próprio agente
-1795711377.577 [3468] núcleo 0.2.0 no ar (Windows Server 2025 Datacenter 24H2 (compilação 26100))
-1795711377.594 [3468] sessão bdb1e28f1263e7ea63716264c4d465a8 retomada nesta máquina
-1795711377.594 [3468] ligando o detector de processos e rede
-1795711377.594 [3468] ligando o detector de extensoes
-1795711377.594 [3468] ligando o detector de dispositivos
-1795711377.594 [3468] ligando o detector de ia_local
-1795711377.594 [3468] ligando o detector de auxiliar
-1795711377.596 [3468] auxiliar de sessão: faixa do próprio agente
-1795711580.112 [3468] sessão bdb1e28f1263e7ea63716264c4d465a8 pausada pelo professor
-1795711583.648 [3468] sessão bdb1e28f1263e7ea63716264c4d465a8 retomada pelo professor
-1795711584.972 [3468] programa programa-da-prova.exe (pid 9968) encerrado a pedido do professor
+1795714228.759 [5240] núcleo 0.2.0 no ar (Windows Server 2025 Datacenter 24H2 (compilação 26100))
+1795714259.158 [5240] sessão 338f7fe3e57863804f77df090012ca21 iniciada nesta máquina
+1795714259.158 [5240] ligando o detector de processos e rede
+1795714259.159 [5240] ligando o detector de extensoes
+1795714259.159 [5240] ligando o detector de dispositivos
+1795714259.159 [5240] ligando o detector de ia_local
+1795714259.160 [5240] ligando o detector de auxiliar
+1795714259.161 [5240] auxiliar de sessão: faixa do próprio agente
+1795714330.150 [7580] núcleo 0.2.0 no ar (Windows Server 2025 Datacenter 24H2 (compilação 26100))
+1795714330.157 [7580] sessão 338f7fe3e57863804f77df090012ca21 retomada nesta máquina
+1795714330.157 [7580] ligando o detector de processos e rede
+1795714330.159 [7580] ligando o detector de extensoes
+1795714330.159 [7580] ligando o detector de dispositivos
+1795714330.159 [7580] ligando o detector de ia_local
+1795714330.159 [7580] ligando o detector de auxiliar
+1795714330.164 [7580] auxiliar de sessão: faixa do próprio agente
+1795714440.138 [4684] núcleo 0.2.0 no ar (Windows Server 2025 Datacenter 24H2 (compilação 26100))
+1795714440.143 [4684] sessão 338f7fe3e57863804f77df090012ca21 retomada nesta máquina
+1795714440.143 [4684] ligando o detector de processos e rede
+1795714440.144 [4684] ligando o detector de extensoes
+1795714440.144 [4684] ligando o detector de dispositivos
+1795714440.144 [4684] ligando o detector de ia_local
+1795714440.144 [4684] ligando o detector de auxiliar
+1795714440.146 [4684] auxiliar de sessão: faixa do próprio agente
+1795714800.501 [7196] núcleo 0.2.0 no ar (Windows Server 2025 Datacenter 24H2 (compilação 26100))
+1795714800.506 [7196] sessão 338f7fe3e57863804f77df090012ca21 retomada nesta máquina
+1795714800.506 [7196] ligando o detector de processos e rede
+1795714800.507 [7196] ligando o detector de extensoes
+1795714800.507 [7196] ligando o detector de dispositivos
+1795714800.507 [7196] ligando o detector de ia_local
+1795714800.507 [7196] ligando o detector de auxiliar
+1795714800.512 [7196] auxiliar de sessão: faixa do próprio agente
+1795714675.044 [7196] sessão 338f7fe3e57863804f77df090012ca21 pausada pelo professor
+1795714678.604 [7196] sessão 338f7fe3e57863804f77df090012ca21 retomada pelo professor
+1795714679.932 [7196] programa programa-da-prova.exe (pid 10624) encerrado a pedido do professor
