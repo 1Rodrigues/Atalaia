@@ -12,6 +12,9 @@ pub enum Internet {
     Alertar,
     Avisar,
     Ignorar,
+    /// Lista de sites permitidos ("allowed hosts"): só os domínios que o professor liberou
+    /// passam; qualquer outro, inclusive buscadores e portais, é tratado como suspeito.
+    Permitidos,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -20,6 +23,9 @@ pub enum Veredito {
     Bloqueado(String),
     /// Permitido pelo professor ou ruído do próprio sistema.
     Liberado,
+    /// Buscador ou portal grande (Google, Bing, Microsoft, MSN...). Fora do modo `Permitidos`
+    /// conta como liberado; nele, é suspeito quando quem acessa é um navegador.
+    Portal,
     /// Qualquer outro site: segue a regra `internet`.
     Internet,
 }
@@ -33,6 +39,18 @@ pub struct Politica {
     pub extensoes: Vec<(String, String)>,
     pub palavras_janela: Vec<String>,
     pub encerrar_processos: bool,
+    /// Site bloqueado ou fora da lista: além de registrar, fechar a aba (feito na sessão do aluno,
+    /// pela `atalaia-sessao`; o Linux de desenvolvimento não tem app do aluno).
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fechar_abas: bool,
+    /// Depois de fechar a aba, abrir a página "Este site é bloqueado pelo Atalaia".
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub pagina_bloqueio: bool,
+    /// Interruptores de "Detecções" das configurações do professor. Desligado, o assunto não
+    /// vira evento (o detector segue rodando, para não dar falso "novo" se for religado).
+    pub detectar_usb: bool,
+    pub detectar_vm: bool,
+    pub detectar_extensoes: bool,
 }
 
 // ------------------------------------------------------------------ padrões do painel
@@ -194,19 +212,34 @@ pub const PALAVRAS_EXTENSAO: &[&str] = &[
     "ai writer", "ai copilot", "ai-powered", "poe", "you.com", "phind", "ollama",
 ];
 
-/// Domínios que o próprio sistema acessa sozinho. Ignorados para não poluir o painel.
+/// Infraestrutura que o sistema e os navegadores acessam sozinhos (certificados, atualização,
+/// teste de conectividade, telemetria). Ignorada em todos os modos. São nomes precisos de
+/// serviço: nenhum deles serve uma página que o estudante possa ler.
 const DOMINIOS_SISTEMA: &[&str] = &[
-    "windowsupdate.com", "update.microsoft.com", "msftconnecttest.com", "msftncsi.com", "windows.com",
-    "live.com", "msedge.net", "digicert.com", "lencr.org", "pki.goog", "ubuntu.com", "canonical.com",
-    "debian.org", "snapcraft.io", "ntp.org", "detectportal.firefox.com", "gstatic.com", "in-addr.arpa",
-    "ip6.arpa", "local", "localdomain", "lan", "home.arpa", "microsoft.com", "office.com", "trafficmanager.net",
-    "akadns.net", "apple.com", "windows.net", "azureedge.net", "msftstatic.com", "office.net",
-    "microsoftonline.com", "msauth.net", "msn.com", "bing.com", "bing.net", "skype.com", "visualstudio.com",
-    "azure.com", "msecnd.net", "sectigo.com", "usertrust.com", "globalsign.com", "verisign.com",
-    "googleapis.com", "google.com", "mozilla.org", "mozilla.com", "mozilla.net", "firefox.com",
-    "wpad", "isatap", "localhost", "edge.microsoft.com", "aka.ms", "msedge.api.cdp.microsoft.com",
-    "nelreports.net", "omnicdn.com", "windows.msn.com", "s-microsoft.com", "gvt1.com", "gvt2.com",
-    "googleusercontent.com", "ocsp.pki.goog", "symcb.com", "entrust.net", "identrust.com",
+    "windowsupdate.com", "update.microsoft.com", "msftconnecttest.com", "msftncsi.com", "msedge.net",
+    "digicert.com", "lencr.org", "pki.goog", "ubuntu.com", "canonical.com", "debian.org", "snapcraft.io",
+    "ntp.org", "detectportal.firefox.com", "gstatic.com", "in-addr.arpa", "ip6.arpa", "local", "localdomain",
+    "lan", "home.arpa", "trafficmanager.net", "akadns.net", "windows.net", "azureedge.net", "msftstatic.com",
+    "microsoftonline.com", "msauth.net", "msecnd.net", "sectigo.com", "usertrust.com", "globalsign.com",
+    "verisign.com", "googleapis.com", "mozilla.net", "wpad", "isatap", "localhost", "edge.microsoft.com",
+    "msedge.api.cdp.microsoft.com", "nelreports.net", "omnicdn.com", "s-microsoft.com", "gvt1.com", "gvt2.com",
+    "ocsp.pki.goog", "symcb.com", "entrust.net", "identrust.com",
+    // serviços de fundo dos navegadores e do Windows, sob domínios que também têm páginas
+    "clients1.google.com", "clients2.google.com", "clients3.google.com", "clients4.google.com",
+    "clients5.google.com", "clients6.google.com", "safebrowsing.google.com", "update.google.com",
+    "smartscreen.microsoft.com", "smartscreen-prod.microsoft.com", "data.microsoft.com", "config.edge.skype.com",
+    "login.live.com", "login.windows.net",
+    "services.mozilla.com", "telemetry.mozilla.org", "aus5.mozilla.org", "push.services.mozilla.com",
+    "events.data.msn.com", "go.microsoft.com", "fwlink.microsoft.com",
+];
+
+/// Buscadores e portais: fora do modo "somente permitidos" são ruído (o Windows e os navegadores
+/// falam com eles o tempo todo); nele, o acesso por um navegador é suspeito, porque é por aí que
+/// se pesquisa a resposta.
+const DOMINIOS_PORTAIS: &[&str] = &[
+    "windows.com", "live.com", "microsoft.com", "office.com", "office.net", "apple.com", "msn.com",
+    "bing.com", "bing.net", "skype.com", "visualstudio.com", "azure.com", "google.com", "google.com.br",
+    "googleusercontent.com", "mozilla.org", "mozilla.com", "firefox.com", "aka.ms",
 ];
 
 /// Programas que apenas executam outro programa (o "de verdade" vem no argumento).
@@ -266,11 +299,28 @@ impl Politica {
             internet: match valor["internet"].as_str() {
                 Some("alertar") => Internet::Alertar,
                 Some("ignorar") => Internet::Ignorar,
+                Some("permitidos") => Internet::Permitidos,
                 _ => Internet::Avisar,
             },
             extensoes,
             palavras_janela: palavras,
             encerrar_processos: valor["encerrar_processos"].as_bool().unwrap_or(false),
+            fechar_abas: valor["fechar_abas"].as_bool().unwrap_or(true),
+            pagina_bloqueio: valor["pagina_bloqueio"].as_bool().unwrap_or(true),
+            detectar_usb: valor["detectar_usb"].as_bool().unwrap_or(true),
+            detectar_vm: valor["detectar_vm"].as_bool().unwrap_or(true),
+            detectar_extensoes: valor["detectar_extensoes"].as_bool().unwrap_or(true),
+        }
+    }
+
+    /// Diz se um evento deve ser registrado, conforme os interruptores de "Detecções".
+    pub fn permite(&self, tipo: &str, detalhes: &Value) -> bool {
+        match tipo {
+            "armazenamento" | "armazenamento_removido" | "usb" | "usb_removido" => self.detectar_usb,
+            "maquina_virtual" => self.detectar_vm,
+            "processo_bloqueado" if detalhes["categoria"] == "vm" => self.detectar_vm,
+            "extensao_ia" | "extensao_removida" | "plugin_ia_ativo" => self.detectar_extensoes,
+            _ => true,
         }
     }
 
@@ -329,7 +379,32 @@ impl Politica {
         if dominio_em(&dominio, DOMINIOS_SISTEMA.iter().copied()).is_some() || !dominio.contains('.') {
             return Veredito::Liberado;
         }
+        if dominio_em(&dominio, DOMINIOS_PORTAIS.iter().copied()).is_some() {
+            return Veredito::Portal;
+        }
         Veredito::Internet
+    }
+
+    /// Verdadeiro quando o professor escolheu "somente sites permitidos".
+    pub fn somente_permitidos(&self) -> bool {
+        self.internet == Internet::Permitidos
+    }
+
+    /// O que fazer com um acesso que não caiu em lista de bloqueio: `None` = nada; senão a
+    /// gravidade (`true` = alerta, `false` = aviso). `de_sistema` é processo do Windows;
+    /// `navegador` é o processo de um navegador.
+    pub fn suspeita_de_acesso(&self, veredito: &Veredito, de_sistema: bool, navegador: bool) -> Option<bool> {
+        if de_sistema {
+            return None;
+        }
+        match (veredito, self.internet) {
+            (Veredito::Internet, Internet::Alertar | Internet::Permitidos) => Some(true),
+            (Veredito::Internet, Internet::Avisar) => Some(false),
+            // Buscador/portal pelo navegador: suspeito, mas a página inicial e a sugestão da barra de
+            // endereços também consultam esses nomes sozinhas; por isso é aviso, não alerta.
+            (Veredito::Portal, Internet::Permitidos) if navegador => Some(false),
+            _ => None,
+        }
     }
 
     /// Nome legível da extensão de IA (VS Code e derivados, JetBrains), ou None.
@@ -359,7 +434,9 @@ impl Politica {
     }
 }
 
-/// Palavra (inteira) da lista presente no texto, se houver.
+/// Palavra (inteira) da lista presente no texto, se houver. A comparação de verdade roda na sessão
+/// do aluno (`atalaia-sessao`, `comum::palavra_em`, mesma regra); esta fica para os testes da lista.
+#[cfg(test)]
 pub fn palavra_em(texto: &str, palavras: &[String]) -> Option<String> {
     let texto = texto.to_lowercase();
     palavras.iter().find(|p| !p.is_empty() && contem_palavra(&texto, p)).cloned()
@@ -568,7 +645,8 @@ mod testes {
         assert_eq!(p.classificar_dominio("chatgpt.com"), Veredito::Bloqueado("ia".into()));
         assert_eq!(p.classificar_dominio("api.openai.com."), Veredito::Bloqueado("ia".into()));
         assert_eq!(p.classificar_dominio("copilot.microsoft.com"), Veredito::Bloqueado("ia".into()));
-        assert_eq!(p.classificar_dominio("www.microsoft.com"), Veredito::Liberado);
+        assert_eq!(p.classificar_dominio("www.microsoft.com"), Veredito::Portal);
+        assert_eq!(p.classificar_dominio("ctldl.windowsupdate.com"), Veredito::Liberado);
         assert_eq!(p.classificar_dominio("suap.ifrn.edu.br"), Veredito::Liberado);
         assert_eq!(p.classificar_dominio("www.python.org"), Veredito::Internet);
         assert_eq!(p.classificar_dominio("notopenai.com"), Veredito::Internet);
@@ -584,6 +662,57 @@ mod testes {
                                             "dominios_liberados": ["sider.ai", "chatgpt.com"]}));
         assert_eq!(p.classificar_dominio("sider.ai"), Veredito::Liberado);
         assert_eq!(p.classificar_dominio("chatgpt.com"), Veredito::Bloqueado("ia".into()));
+    }
+
+    #[test]
+    fn lista_de_sites_permitidos() {
+        let p = Politica::do_painel(&json!({"internet": "permitidos",
+                                            "dominios_liberados": ["ifrn.edu.br", "docs.python.org", "beecrowd.com.br"]}));
+        assert!(p.somente_permitidos());
+        // o que o professor liberou passa, com subdomínios
+        assert_eq!(p.classificar_dominio("suap.ifrn.edu.br"), Veredito::Liberado);
+        assert_eq!(p.classificar_dominio("docs.python.org"), Veredito::Liberado);
+        assert_eq!(p.classificar_dominio("judge.beecrowd.com.br"), Veredito::Liberado);
+        // liberar um subdomínio não libera o domínio de cima nem os irmãos
+        assert_eq!(p.classificar_dominio("www.python.org"), Veredito::Internet);
+        assert_eq!(p.classificar_dominio("pypi.python.org"), Veredito::Internet);
+        // nem quem só termina com o mesmo texto
+        assert_eq!(p.classificar_dominio("falsoifrn.edu.br"), Veredito::Internet);
+        // qualquer outro site é suspeito: alerta vindo de um programa do estudante
+        let outro = p.classificar_dominio("stackoverflow.com");
+        assert_eq!(outro, Veredito::Internet);
+        assert_eq!(p.suspeita_de_acesso(&outro, false, true), Some(true));
+        assert_eq!(p.suspeita_de_acesso(&outro, false, false), Some(true));
+        assert_eq!(p.suspeita_de_acesso(&outro, true, false), None);
+        // buscadores deixam de ser ruído quando quem pergunta é o navegador
+        let busca = p.classificar_dominio("www.google.com");
+        assert_eq!(busca, Veredito::Portal);
+        assert_eq!(p.suspeita_de_acesso(&busca, false, true), Some(false));
+        assert_eq!(p.suspeita_de_acesso(&busca, false, false), None);
+        // infraestrutura continua ignorada
+        let fundo = p.classificar_dominio("clients2.google.com");
+        assert_eq!(fundo, Veredito::Liberado);
+        assert_eq!(p.suspeita_de_acesso(&fundo, false, true), None);
+        // as listas de bloqueio continuam valendo (IA vira alerta de IA, não "fora da lista")
+        assert_eq!(p.classificar_dominio("chatgpt.com"), Veredito::Bloqueado("ia".into()));
+        assert_eq!(p.classificar_dominio("gemini.google.com"), Veredito::Bloqueado("ia".into()));
+    }
+
+    #[test]
+    fn portais_so_contam_no_modo_permitidos() {
+        let avisar = padrao();
+        let portal = avisar.classificar_dominio("www.bing.com");
+        assert_eq!(portal, Veredito::Portal);
+        assert_eq!(avisar.suspeita_de_acesso(&portal, false, true), None);
+        assert_eq!(avisar.suspeita_de_acesso(&Veredito::Internet, false, true), Some(false));
+        let alertar = Politica::do_painel(&json!({"internet": "alertar"}));
+        assert_eq!(alertar.suspeita_de_acesso(&portal, false, true), None);
+        assert_eq!(alertar.suspeita_de_acesso(&Veredito::Internet, false, true), Some(true));
+        let ignorar = Politica::do_painel(&json!({"internet": "ignorar"}));
+        assert_eq!(ignorar.suspeita_de_acesso(&Veredito::Internet, false, true), None);
+        // professor pode liberar o buscador explicitamente
+        let p = Politica::do_painel(&json!({"internet": "permitidos", "dominios_liberados": ["google.com"]}));
+        assert_eq!(p.classificar_dominio("www.google.com"), Veredito::Liberado);
     }
 
     #[test]
@@ -623,5 +752,36 @@ mod testes {
         assert!(!ip_publico(&"192.168.1.1".parse().unwrap()));
         assert!(!ip_publico(&"::ffff:10.0.0.1".parse().unwrap()));
         assert!(!ip_publico(&"fe80::1".parse().unwrap()));
+    }
+
+    #[test]
+    fn politica_mandada_pela_interface() {
+        // A interface deixa a categoria "navegador" vazia: quem controla é a lista de sites.
+        let p = Politica::do_painel(&json!({
+            "processos": {"ia": ["ollama*"], "navegador": [], "vm": ["virtualbox*"]},
+            "internet": "permitidos", "dominios_liberados": ["ifrn.edu.br", "docs.python.org"],
+            "encerrar_processos": true, "fechar_abas": true, "detectar_usb": false, "detectar_vm": false,
+            "detectar_extensoes": true}));
+        assert!(p.classificar_processo("chrome.exe", None, None, &[]).is_none());
+        assert_eq!(p.classificar_processo("ollama.exe", None, None, &[]).unwrap().0, "ia");
+        assert!(p.encerrar_processos && p.fechar_abas && p.pagina_bloqueio);
+        assert!(!p.permite("usb", &json!({})) && !p.permite("armazenamento", &json!({})));
+        assert!(!p.permite("maquina_virtual", &json!({})));
+        assert!(!p.permite("processo_bloqueado", &json!({"categoria": "vm"})));
+        assert!(p.permite("processo_bloqueado", &json!({"categoria": "ia"})));
+        assert!(p.permite("plugin_ia_ativo", &json!({})) && p.permite("interface_rede", &json!({})));
+    }
+
+    #[test]
+    fn chaves_novas_ausentes_ficam_ligadas() {
+        // Painel Python descarta as chaves que não conhece: tudo continua como antes.
+        let p = padrao();
+        assert!(p.fechar_abas && p.pagina_bloqueio && p.detectar_usb && p.detectar_vm && p.detectar_extensoes);
+        assert!(!p.encerrar_processos);
+        for tipo in ["usb", "maquina_virtual", "extensao_ia", "plugin_ia_ativo"] {
+            assert!(p.permite(tipo, &json!({})), "{tipo}");
+        }
+        let desligado = Politica::do_painel(&json!({"detectar_extensoes": false}));
+        assert!(!desligado.permite("extensao_ia", &json!({})) && !desligado.permite("plugin_ia_ativo", &json!({})));
     }
 }

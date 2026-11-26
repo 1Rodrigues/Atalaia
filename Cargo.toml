@@ -1,0 +1,19 @@
+[workspace]
+resolver = "2"
+members = ["crates/core", "crates/central", "crates/suap", "crates/professor", "crates/aluno", "crates/instalador"]
+# O agente e os experimentos de bench/ (banca, linguagens) têm o próprio Cargo.lock e são compilados à parte.
+exclude = ["agente", "bench"]
+
+[workspace.dependencies]
+slint = { version = "1.19.0", features = ["unstable-winit-030"] }
+slint-build = "1.19.0"
+rand = { version = "0.8", features = ["small_rng"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+atalaia-core = { path = "crates/core" }
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true
+codegen-units = 1
+panic = "abort"

@@ -176,6 +176,9 @@ fn parar_servico(nome: &str) {
 // ------------------------------------------------------------------ núcleo confere o vigia
 
 /// Chamado pelo núcleo a cada segundo: o vigia está vivo? Se não, reergue e registra.
+/// Último pid do vigia visto pelo núcleo (no pulso dele).
+static PID_DO_VIGIA: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
 pub fn conferir_parceiro(_papel: &str, emissor: Option<&Emissor>) {
     if !COMO_SERVICO.load(Ordering::Acquire) || estado::em_manutencao() {
         return;
@@ -184,31 +187,46 @@ pub fn conferir_parceiro(_papel: &str, emissor: Option<&Emissor>) {
     if INICIO.get().map_or(true, |i| i.elapsed() < Duration::from_secs(12)) {
         return;
     }
-    let pulso_velho = estado::ler_pulso("vigia").and_then(|p| p["ts"].as_f64()).map_or(true, |ts| relogio() - ts > 5.0);
+    let pulso = estado::ler_pulso("vigia");
+    let pulso_velho = pulso.as_ref().and_then(|p| p["ts"].as_f64()).map_or(true, |ts| relogio() - ts > 5.0);
     let rodando = matches!(estado_do_servico(VIGIA), Some((SERVICE_RUNNING, _)) | Some((SERVICE_START_PENDING, _)));
-    if rodando && !pulso_velho {
+    // O Windows reergue o vigia em menos de um segundo (ações de recuperação): entre duas
+    // conferências ele pode ter morrido e voltado. O processo novo tem outro pid.
+    let pid = pulso.as_ref().and_then(|p| p["pid"].as_u64()).unwrap_or(0) as u32;
+    let antes = PID_DO_VIGIA.swap(pid, Ordering::AcqRel);
+    let trocou = antes != 0 && pid != 0 && pid != antes;
+    if rodando && !pulso_velho && !trocou {
         return;
     }
     if !rodando {
         iniciar_servico(VIGIA);
     }
     if let Some(emissor) = emissor {
-        emissor.emitir_espacado("vigia_caiu", Duration::from_secs(30), "vigia_caiu", ALERTA,
-            if rodando { "Vigia do agente parou de responder (suspenso ou travado)" }
-            else { "Vigia do agente foi encerrado; o núcleo o reiniciou" }, json!({"rodando": rodando}));
+        let frase = if trocou && !pulso_velho {
+            "Vigia do agente foi encerrado e voltou em seguida (reiniciado pelo Windows)"
+        } else if rodando {
+            "Vigia do agente parou de responder (suspenso ou travado)"
+        } else {
+            "Vigia do agente foi encerrado; o núcleo o reiniciou"
+        };
+        emissor.emitir_espacado("vigia_caiu", Duration::from_secs(30), "vigia_caiu", ALERTA, frase,
+            json!({"rodando": rodando, "reiniciado": trocou}));
     }
 }
 
 // ------------------------------------------------------------------ vigia
 
 /// Ouvinte mínimo: o vigia só assume a linha com o painel enquanto o núcleo está fora.
-struct Socorro;
+struct Socorro {
+    /// Lugar da máquina, para a central não tirá-la da planta enquanto o núcleo volta.
+    local: Value,
+}
 
 impl Ouvinte for Socorro {
     fn bemvindo(&self, _hora: f64, _sessao: Option<&Value>) {}
     fn sessao(&self, _sessao: Option<&Value>) {}
-    fn comando(&self, _pedido: &Value) -> Value {
-        json!({"ok": false, "erro": "o núcleo do agente está fora do ar; o vigia está reerguendo"})
+    fn comando(&self, _pedido: &Value) -> Option<Value> {
+        Some(json!({"ok": false, "erro": "o núcleo do agente está fora do ar; o vigia está reerguendo"}))
     }
     fn caiu(&self, _tentou: bool) {}
     fn painel_falso(&self, _endereco: &str) {}
@@ -220,8 +238,10 @@ impl Ouvinte for Socorro {
         Vec::new()
     }
     fn apresentacao(&self) -> Value {
+        // O vigia não atende comandos: não anuncia recursos.
         json!({"hostname": super::plataforma::nome_do_computador(), "so": super::plataforma::descricao_do_sistema(),
-               "versao": VERSAO, "usuario": super::adaptadores::usuario_ativo()})
+               "versao": VERSAO, "usuario": super::adaptadores::usuario_ativo(),
+               "local": self.local, "recursos": []})
     }
     fn despedida(&self) -> String {
         String::new()
@@ -229,7 +249,7 @@ impl Ouvinte for Socorro {
 }
 
 fn emissor_do_vigia(fila: &Arc<Fila>) -> Option<Emissor> {
-    let (sessao, desvio) = estado::ler_sessao()?;
+    let (sessao, desvio, _) = estado::ler_sessao()?;
     Some(Emissor::novo(fila.clone(), sessao["id"].as_str()?, Arc::new(AtomicU64::new(desvio.to_bits()))))
 }
 
@@ -293,8 +313,9 @@ fn vigiar() {
             if socorro.is_none() && desde.elapsed() > Duration::from_secs(3) && estado::ler_sessao().is_some() {
                 if let Ok(cfg) = Config::carregar() {
                     let parar = Arc::new(AtomicBool::new(false));
+                    let ouvinte = Socorro { local: cfg.local_valor() };
                     if let Ok(canal) = Canal::novo(cfg, fila.clone(), parar.clone()) {
-                        if let Ok(thread) = std::thread::Builder::new().name("socorro".into()).spawn(move || canal.rodar(&Socorro)) {
+                        if let Ok(thread) = std::thread::Builder::new().name("socorro".into()).spawn(move || canal.rodar(&ouvinte)) {
                             socorro = Some((parar, thread));
                         }
                     }
@@ -374,7 +395,11 @@ fn executar(programa: &str, argumentos: &[&str]) -> bool {
     std::process::Command::new(programa).args(argumentos).output().map_or(false, |s| s.status.success())
 }
 
-pub fn instalar(codigo: &str, painel: Option<&str>) -> Result<(), String> {
+const APP_DO_ALUNO: &str = "atalaia-aluno.exe";
+/// "Este site é bloqueado pelo Atalaia": a mesma página do app do aluno.
+const PAGINA_DE_BLOQUEIO: &str = include_str!("../../../crates/aluno/web/bloqueado.html");
+
+pub fn instalar(codigo: &str, painel: Option<&str>, local: Option<estado::Local>) -> Result<(), String> {
     crate::pareamento::abrir_codigo(codigo)?;
     gerenciador(SC_MANAGER_CREATE_SERVICE)?;
     let destino = pasta_do_programa();
@@ -391,12 +416,20 @@ pub fn instalar(codigo: &str, painel: Option<&str>) -> Result<(), String> {
     if origem != exe {
         std::fs::copy(&origem, &exe).map_err(|e| format!("não consegui copiar o programa para {}: {e}", exe.display()))?;
     }
+    // App do aluno (quando vem junto) e a página que aparece no lugar de uma aba fechada.
+    let app = origem.parent().map(|p| p.join(APP_DO_ALUNO));
+    if let Some(app) = app.filter(|a| a.exists() && *a != destino.join(APP_DO_ALUNO)) {
+        std::fs::copy(&app, destino.join(APP_DO_ALUNO))
+            .map_err(|e| format!("não consegui copiar o app do aluno para {}: {e}", destino.display()))?;
+    }
+    std::fs::write(destino.join("bloqueado.html"), PAGINA_DE_BLOQUEIO)
+        .map_err(|e| format!("não consegui gravar a página de bloqueio: {e}"))?;
     // Pasta de dados: herança desligada, acesso só para SYSTEM e Administradores.
     // (S-1-5-18 = SYSTEM, S-1-5-32-544 = Administradores; os SIDs valem em qualquer idioma.)
     if !executar("icacls", &[&dados.display().to_string(), "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F"]) {
         return Err("não consegui restringir a pasta de dados do agente".into());
     }
-    estado::configurar(codigo, painel)?;
+    let cfg = estado::configurar(codigo, painel, local)?;
     let _ = std::fs::remove_file(dados.join("pulso-nucleo.json"));
     let _ = std::fs::remove_file(dados.join("pulso-vigia.json"));
     let texto = "Atalaia - monitoramento de avaliações práticas (IFRN/NADIC). Só observa durante uma avaliação iniciada pelo professor.";
@@ -410,8 +443,14 @@ pub fn instalar(codigo: &str, painel: Option<&str>) -> Result<(), String> {
         return Err(format!("o serviço {VIGIA} não iniciou (erro {})", ultimo_erro()));
     }
     println!("Agente {VERSAO} instalado em {}.", destino.display());
+    if destino.join(APP_DO_ALUNO).exists() {
+        println!("App do aluno instalado: é ele que aparece na tela do estudante durante a avaliação.");
+    }
     println!("Serviços {NUCLEO} e {VIGIA} em execução (conta SYSTEM, início automático).");
-    println!("Ele aparece no painel do professor em alguns segundos.");
+    match &cfg.local {
+        Some(l) => println!("Lugar: {}, PC {}. Ele aparece no painel do professor em alguns segundos.", l.laboratorio, l.pc),
+        None => println!("Ele aparece no painel do professor em alguns segundos, sem lugar na planta (use --laboratorio e --pc)."),
+    }
     Ok(())
 }
 

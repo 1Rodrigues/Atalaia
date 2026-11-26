@@ -18,6 +18,7 @@ ROTULO_GRUPO = {
     "portatil": "Programas portáteis",
     "dispositivos": "Dispositivos, rede e sessão",
     "fila": "Fila em disco e sessão",
+    "professor": "Ações do professor pela central: pausa, encerrar programa, captura e abas",
 }
 MARCA = {"aprovado": "✅ aprovado", "reprovado": "❌ reprovado", "pulado": "⏭ não rodou",
          "erro": "⚠ erro", "não rodou": "⏭ não rodou"}
@@ -49,6 +50,7 @@ def montar(dados: dict) -> str:
         f"- **Onde rodou:** {ambiente['onde']}" + (f" (commit `{ambiente['commit']}`)" if ambiente.get("commit") else ""),
         f"- **Quando:** {ambiente['quando']}",
         f"- **Agente:** {ambiente['agente'] or '?'}",
+        f"- **Central:** {ambiente.get('painel', 'painel Python (atalaia/painel)')}",
         "- **Aluno:** " + ("conta local comum, fora do grupo Administradores" if ambiente["sistema"].lower().startswith("windows")
                            else "o próprio usuário que rodou a banca, numa casa temporária"),
     ]

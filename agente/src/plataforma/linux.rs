@@ -1,5 +1,5 @@
 //! Linux: só para desenvolvimento. Processos por varredura do `/proc`, extensões pelo detector
-//! portátil. Sem serviço, sem vigia e sem auxiliar.
+//! portátil, "bloqueio ativo" e encerrar pelo painel com `kill`. Sem serviço, sem vigia e sem auxiliar.
 
 use crate::detectores::processos::{Avaliador, InfoProcesso};
 use crate::detectores::{extensoes, Contexto, Detector, EmThread, Emissor};
@@ -60,6 +60,17 @@ pub fn auxiliar_presente() -> bool {
 
 pub fn conferir_parceiro(_papel: &str, _emissor: Option<&Emissor>) {}
 
+/// Sem app do aluno no Linux: a tela, a janela em foco e os pedidos da sessão são só do Windows.
+pub fn para_tela(_novidade: &atalaia_sessao::ParaTela) {}
+
+pub fn janela_em_foco() -> Option<serde_json::Value> {
+    None
+}
+
+pub fn pedir_a_sessao(_pedido: serde_json::Value, _espera: Duration, retorno: Box<dyn FnOnce(serde_json::Value) + Send>) {
+    retorno(serde_json::json!({"ok": false, "erro": "este agente não tem o app do aluno (só no Windows)"}));
+}
+
 fn ler_processo(pid: u32) -> Option<InfoProcesso> {
     let base = format!("/proc/{pid}");
     let nome = fs::read_to_string(format!("{base}/comm")).ok()?.trim().to_string();
@@ -70,7 +81,44 @@ fn ler_processo(pid: u32) -> Option<InfoProcesso> {
         .and_then(|s| s.rsplit(") ").next().and_then(|r| r.split_whitespace().nth(1).and_then(|p| p.parse().ok()))).unwrap_or(0);
     // O "comm" do Linux corta em 15 letras; o nome do arquivo é mais fiel.
     let nome = caminho.as_deref().and_then(|c| c.rsplit('/').next()).map(str::to_string).unwrap_or(nome);
-    Some(InfoProcesso { pid, pai, nome, caminho, cmdline, sessao: 1, ..Default::default() })
+    let uid = uid_de(&base);
+    // Conta de sistema: abaixo de 1000, a não ser que seja a mesma do agente (testes como root).
+    let de_sistema = uid.as_deref().map_or(true, |u| u.parse::<u32>().map_or(true, |n| n < 1000)
+        && uid != uid_de("/proc/self"));
+    let usuario = uid.as_deref().and_then(nome_do_uid);
+    Some(InfoProcesso { pid, pai, nome, caminho, cmdline, sessao: 1, de_sistema, usuario, ..Default::default() })
+}
+
+fn uid_de(base: &str) -> Option<String> {
+    fs::read_to_string(format!("{base}/status")).ok().and_then(|s| {
+        s.lines().find_map(|l| l.strip_prefix("Uid:")).and_then(|r| r.split_whitespace().next().map(str::to_string))
+    })
+}
+
+fn nome_do_uid(uid: &str) -> Option<String> {
+    let senhas = fs::read_to_string("/etc/passwd").ok()?;
+    senhas.lines().find_map(|l| {
+        let mut campos = l.split(':');
+        let nome = campos.next()?;
+        (campos.nth(1)? == uid).then(|| nome.to_string())
+    })
+}
+
+pub fn info_processo(pid: u32) -> Option<InfoProcesso> {
+    ler_processo(pid)
+}
+
+/// Memória residente do processo, em MB.
+pub fn memoria_mb(pid: u32) -> Option<u64> {
+    let statm = fs::read_to_string(format!("/proc/{pid}/statm")).ok()?;
+    let paginas: u64 = statm.split_whitespace().nth(1)?.parse().ok()?;
+    Some(paginas * 4096 / (1024 * 1024))
+}
+
+/// Camada de desenvolvimento: pede o fim pelo `kill` do sistema (SIGTERM).
+pub fn encerrar_processo(pid: u32) -> bool {
+    std::process::Command::new("kill").arg(pid.to_string()).stderr(std::process::Stdio::null())
+        .status().is_ok_and(|s| s.success())
 }
 
 fn pids() -> HashSet<u32> {
@@ -107,7 +155,13 @@ fn processos(contexto: Contexto) {
             if vistos.get(&pid) != Some(&exe) && !morrendo {
                 if let Some(mut p) = ler_processo(pid) {
                     p.nome_do_pai = ler_processo(p.pai).map(|pai| pai.nome);
-                    avaliador.avaliar(&p, &politica, &contexto, inicio);
+                    let pegou = avaliador.avaliar(&p, &politica, &contexto, inicio);
+                    // "Bloqueio ativo", como no Windows: programa da lista aberto durante a prova.
+                    if pegou && politica.encerrar_processos && !p.de_sistema && !inicio && encerrar_processo(pid) {
+                        contexto.emissor.emitir("processo_encerrado", crate::protocolo::INFO,
+                            &format!("Programa não autorizado encerrado pelo agente: {}", p.nome),
+                            serde_json::json!({"programa": p.nome, "pid": pid, "motivo": "politica"}));
+                    }
                     for pasta in Avaliador::pastas_de_extensoes(&p) {
                         extensoes::registrar_pasta(pasta, extensoes::Origem::Editor);
                     }

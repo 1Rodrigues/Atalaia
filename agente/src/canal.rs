@@ -31,8 +31,11 @@ pub trait Ouvinte: Send + Sync {
     fn bemvindo(&self, hora_painel: f64, sessao: Option<&Value>);
     /// O painel iniciou, alterou (Some) ou encerrou (None) a sessão.
     fn sessao(&self, sessao: Option<&Value>);
-    /// Pedido do professor; a resposta volta pelo mesmo canal.
-    fn comando(&self, pedido: &Value) -> Value;
+    /// Pedido do professor; a resposta volta pelo mesmo canal. `None`: a resposta demora (precisa
+    /// da sessão do aluno) e vem depois, com o mesmo `id`, por [`Ouvinte::pendentes`].
+    fn comando(&self, pedido: &Value) -> Option<Value>;
+    /// Resposta da central à identificação: o nome do estudante na lista da turma.
+    fn aluno(&self, _dados: &Value) {}
     /// Perdeu o painel (primeira falha de uma série).
     fn caiu(&self, tentou_conectar: bool);
     /// Um computador respondeu no lugar do painel com outro certificado.
@@ -257,13 +260,15 @@ impl Canal {
                             ouvinte.sessao(if iniciada { Some(&dados["sessao"]) } else { None });
                         }
                         Some("comando") => {
-                            let mut resposta = ouvinte.comando(&dados);
-                            resposta["t"] = json!("resposta");
-                            resposta["id"] = dados["id"].clone();
-                            if !Self::enviar(&mut ws, &resposta) {
-                                return Falha::Caiu;
+                            if let Some(mut resposta) = ouvinte.comando(&dados) {
+                                resposta["t"] = json!("resposta");
+                                resposta["id"] = dados["id"].clone();
+                                if !Self::enviar(&mut ws, &resposta) {
+                                    return Falha::Caiu;
+                                }
                             }
                         }
+                        Some("aluno") => ouvinte.aluno(&dados),
                         _ => {}
                     }
                 }

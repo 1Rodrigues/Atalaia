@@ -1,0 +1,162 @@
+// Ícones Solar, estilo Bold (CC BY 4.0, 480 Design). `Icons.by-name("shield")` para nomes vindos do Rust.
+
+export global Icons {
+    out property <image> activity: @image-url("icons/activity.svg");
+    out property <image> app-window: @image-url("icons/app-window.svg");
+    out property <image> arrow-right: @image-url("icons/arrow-right.svg");
+    out property <image> ban: @image-url("icons/ban.svg");
+    out property <image> bot: @image-url("icons/bot.svg");
+    out property <image> calendar-days: @image-url("icons/calendar-days.svg");
+    out property <image> camera: @image-url("icons/camera.svg");
+    out property <image> cast: @image-url("icons/cast.svg");
+    out property <image> check: @image-url("icons/check.svg");
+    out property <image> chevron-left: @image-url("icons/chevron-left.svg");
+    out property <image> chevron-right: @image-url("icons/chevron-right.svg");
+    out property <image> chevron-down: @image-url("icons/chevron-down.svg");
+    out property <image> circle-check: @image-url("icons/circle-check.svg");
+    out property <image> circle-stop: @image-url("icons/circle-stop.svg");
+    out property <image> circle-x: @image-url("icons/circle-x.svg");
+    out property <image> clock: @image-url("icons/clock.svg");
+    out property <image> clock-plus: @image-url("icons/clock-plus.svg");
+    out property <image> code: @image-url("icons/code.svg");
+    out property <image> copy: @image-url("icons/copy.svg");
+    out property <image> cpu: @image-url("icons/cpu.svg");
+    out property <image> external-link: @image-url("icons/external-link.svg");
+    out property <image> eye: @image-url("icons/eye.svg");
+    out property <image> file-down: @image-url("icons/file-down.svg");
+    out property <image> file-spreadsheet: @image-url("icons/file-spreadsheet.svg");
+    out property <image> file-text: @image-url("icons/file-text.svg");
+    out property <image> globe: @image-url("icons/globe.svg");
+    out property <image> graduation-cap: @image-url("icons/graduation-cap.svg");
+    out property <image> hand: @image-url("icons/hand.svg");
+    out property <image> images: @image-url("icons/images.svg");
+    out property <image> info: @image-url("icons/info.svg");
+    out property <image> keyboard: @image-url("icons/keyboard.svg");
+    out property <image> layout-grid: @image-url("icons/layout-grid.svg");
+    out property <image> lock: @image-url("icons/lock.svg");
+    out property <image> lock-open: @image-url("icons/lock-open.svg");
+    out property <image> log-out: @image-url("icons/log-out.svg");
+    out property <image> map-pin: @image-url("icons/map-pin.svg");
+    out property <image> maximize2: @image-url("icons/maximize2.svg");
+    out property <image> message-square: @image-url("icons/message-square.svg");
+    out property <image> minus: @image-url("icons/minus.svg");
+    out property <image> monitor: @image-url("icons/monitor.svg");
+    out property <image> monitor-off: @image-url("icons/monitor-off.svg");
+    out property <image> monitor-up: @image-url("icons/monitor-up.svg");
+    out property <image> octagon-alert: @image-url("icons/octagon-alert.svg");
+    out property <image> pause: @image-url("icons/pause.svg");
+    out property <image> play: @image-url("icons/play.svg");
+    out property <image> plus: @image-url("icons/plus.svg");
+    out property <image> power: @image-url("icons/power.svg");
+    out property <image> puzzle: @image-url("icons/puzzle.svg");
+    /// Glifo ">_" do ícone de terminal nos cartões da grade (desenhado aqui, só traço).
+    out property <image> prompt: @image-url("icons/prompt.svg");
+    out property <image> radio: @image-url("icons/radio.svg");
+    out property <image> rotate-ccw: @image-url("icons/rotate-ccw.svg");
+    out property <image> scan-eye: @image-url("icons/scan-eye.svg");
+    out property <image> screen-share: @image-url("icons/screen-share.svg");
+    out property <image> screen-share-off: @image-url("icons/screen-share-off.svg");
+    out property <image> pen: @image-url("icons/pen.svg");
+    out property <image> search: @image-url("icons/search.svg");
+    out property <image> shuffle: @image-url("icons/shuffle.svg");
+    out property <image> importar: @image-url("icons/import.svg");
+    out property <image> sort-az: @image-url("icons/sort-az.svg");
+    out property <image> send: @image-url("icons/send.svg");
+    out property <image> settings: @image-url("icons/settings.svg");
+    out property <image> shield: @image-url("icons/shield.svg");
+    out property <image> shield-alert: @image-url("icons/shield-alert.svg");
+    out property <image> shield-check: @image-url("icons/shield-check.svg");
+    out property <image> sparkles: @image-url("icons/sparkles.svg");
+    out property <image> square: @image-url("icons/square.svg");
+    out property <image> terminal: @image-url("icons/terminal.svg");
+    out property <image> timer: @image-url("icons/timer.svg");
+    out property <image> trash2: @image-url("icons/trash2.svg");
+    out property <image> triangle-alert: @image-url("icons/triangle-alert.svg");
+    out property <image> usb: @image-url("icons/usb.svg");
+    out property <image> user: @image-url("icons/user.svg");
+    out property <image> users: @image-url("icons/users.svg");
+    out property <image> wifi: @image-url("icons/wifi.svg");
+    out property <image> wifi-off: @image-url("icons/wifi-off.svg");
+    out property <image> x: @image-url("icons/x.svg");
+    out property <image> zap: @image-url("icons/zap.svg");
+
+    public pure function by-name(n: string) -> image {
+        if n == "activity" { return self.activity; }
+        if n == "app-window" { return self.app-window; }
+        if n == "arrow-right" { return self.arrow-right; }
+        if n == "ban" { return self.ban; }
+        if n == "bot" { return self.bot; }
+        if n == "calendar-days" { return self.calendar-days; }
+        if n == "camera" { return self.camera; }
+        if n == "cast" { return self.cast; }
+        if n == "check" { return self.check; }
+        if n == "chevron-left" { return self.chevron-left; }
+        if n == "chevron-right" { return self.chevron-right; }
+        if n == "chevron-down" { return self.chevron-down; }
+        if n == "circle-check" { return self.circle-check; }
+        if n == "circle-stop" { return self.circle-stop; }
+        if n == "circle-x" { return self.circle-x; }
+        if n == "clock" { return self.clock; }
+        if n == "clock-plus" { return self.clock-plus; }
+        if n == "code" { return self.code; }
+        if n == "copy" { return self.copy; }
+        if n == "cpu" { return self.cpu; }
+        if n == "external-link" { return self.external-link; }
+        if n == "eye" { return self.eye; }
+        if n == "file-down" { return self.file-down; }
+        if n == "file-spreadsheet" { return self.file-spreadsheet; }
+        if n == "file-text" { return self.file-text; }
+        if n == "globe" { return self.globe; }
+        if n == "graduation-cap" { return self.graduation-cap; }
+        if n == "hand" { return self.hand; }
+        if n == "images" { return self.images; }
+        if n == "info" { return self.info; }
+        if n == "keyboard" { return self.keyboard; }
+        if n == "layout-grid" { return self.layout-grid; }
+        if n == "lock" { return self.lock; }
+        if n == "lock-open" { return self.lock-open; }
+        if n == "log-out" { return self.log-out; }
+        if n == "map-pin" { return self.map-pin; }
+        if n == "maximize2" { return self.maximize2; }
+        if n == "message-square" { return self.message-square; }
+        if n == "minus" { return self.minus; }
+        if n == "monitor" { return self.monitor; }
+        if n == "monitor-off" { return self.monitor-off; }
+        if n == "monitor-up" { return self.monitor-up; }
+        if n == "octagon-alert" { return self.octagon-alert; }
+        if n == "pause" { return self.pause; }
+        if n == "play" { return self.play; }
+        if n == "plus" { return self.plus; }
+        if n == "power" { return self.power; }
+        if n == "puzzle" { return self.puzzle; }
+        if n == "radio" { return self.radio; }
+        if n == "rotate-ccw" { return self.rotate-ccw; }
+        if n == "scan-eye" { return self.scan-eye; }
+        if n == "screen-share" { return self.screen-share; }
+        if n == "screen-share-off" { return self.screen-share-off; }
+        if n == "pen" { return self.pen; }
+        if n == "search" { return self.search; }
+        if n == "shuffle" { return self.shuffle; }
+        if n == "importar" { return self.importar; }
+        if n == "sort-az" { return self.sort-az; }
+        if n == "send" { return self.send; }
+        if n == "settings" { return self.settings; }
+        if n == "shield" { return self.shield; }
+        if n == "shield-alert" { return self.shield-alert; }
+        if n == "shield-check" { return self.shield-check; }
+        if n == "sparkles" { return self.sparkles; }
+        if n == "square" { return self.square; }
+        if n == "terminal" { return self.terminal; }
+        if n == "timer" { return self.timer; }
+        if n == "trash2" { return self.trash2; }
+        if n == "triangle-alert" { return self.triangle-alert; }
+        if n == "usb" { return self.usb; }
+        if n == "user" { return self.user; }
+        if n == "users" { return self.users; }
+        if n == "wifi" { return self.wifi; }
+        if n == "wifi-off" { return self.wifi-off; }
+        if n == "x" { return self.x; }
+        if n == "zap" { return self.zap; }
+        return self.info;
+    }
+}

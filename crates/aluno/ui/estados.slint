@@ -1,0 +1,282 @@
+// Estados de tela inteira: tela bloqueada e avaliação encerrada. E a página que o navegador
+// mostra no lugar de um site fora da lista ("Este site é bloqueado pelo Atalaia").
+
+import { Theme, Icons, Icon, Button } from "components.slint";
+import { LinhaSessao, Relogio } from "comum.slint";
+
+export component Bloqueada inherits Rectangle {
+    in property <string> professor;
+    in property <string> sigla;
+    in property <int> segundos;
+    /// A avaliação está pausada (o tempo também parou), não só a tela bloqueada.
+    in property <bool> pausada;
+    private property <float> t: 0;
+    animate t { duration: 400ms; easing: ease-out-quart; }
+    init => { t = 1; }
+    background: Theme.bg;
+    TouchArea { } // engole cliques: a tela está bloqueada
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 0;
+        opacity: root.t;
+        y: (1 - root.t) * 10px;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 104px;
+                height: 104px;
+                border-radius: 52px;
+                background: Theme.surface-2;
+                Icon { source: Icons.lock; tint: Theme.fg; width: 44px; height: 44px; }
+            }
+        }
+        Rectangle { height: 34px; }
+        Text {
+            text: root.pausada ? "Avaliação pausada" : "Atenção ao professor";
+            color: Theme.fg;
+            font-family: Theme.font-display;
+            font-size: 44px;
+            font-weight: 660;
+            letter-spacing: -1.4px;
+            horizontal-alignment: center;
+        }
+        Rectangle { height: 10px; }
+        Text {
+            text: root.pausada ? root.professor + " pausou a avaliação. O tempo também parou." : "Sua tela foi bloqueada por " + root.professor;
+            color: Theme.fg-2;
+            font-size: 17px;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+        Rectangle { height: 8px; }
+        Text {
+            text: root.pausada ? "Ela volta ao normal quando a avaliação for retomada." : "Ela volta ao normal assim que o professor liberar.";
+            color: Theme.fg-3;
+            font-size: 14px;
+            horizontal-alignment: center;
+        }
+    }
+
+    Rectangle {
+        x: (root.width - self.width) / 2;
+        y: root.height - self.height - 36px;
+        width: linha.preferred-width;
+        height: 34px;
+        border-radius: 12px;
+        background: Theme.surface-2;
+        opacity: root.t;
+        linha := LinhaSessao {
+            padding-left: 14px;
+            padding-right: 15px;
+            sigla: root.sigla;
+            segundos: root.segundos;
+        }
+    }
+}
+
+/// Página no lugar de um site fora da lista. A mesma página existe em HTML
+/// (`crates/aluno/web/bloqueado.html`), para o navegador de verdade; as duas mudam juntas.
+export component PaginaBloqueio inherits Rectangle {
+    in property <string> site;
+    in property <string> disciplina;
+    in property <string> sigla;
+    in property <int> segundos;
+    in property <bool> chamado;
+    callback voltar();
+    callback chamar();
+    private property <float> t: 0;
+    animate t { duration: 300ms; easing: ease-out-quart; }
+    init => { t = 1; }
+    background: Theme.bg;
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 0;
+        opacity: root.t;
+        y: (1 - root.t) * 8px;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 88px;
+                height: 88px;
+                border-radius: 44px;
+                background: Theme.surface-2;
+                Icon { source: Icons.ban; tint: Theme.fg; width: 38px; height: 38px; }
+            }
+        }
+        Rectangle { height: 26px; }
+        Text {
+            text: "Este site é bloqueado pelo Atalaia";
+            color: Theme.fg;
+            font-family: Theme.font-display;
+            font-size: 30px;
+            font-weight: 660;
+            letter-spacing: -0.8px;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        Rectangle { height: 14px; }
+        // O endereço que tentou abrir, com o ponto vermelho: fora da lista.
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                height: 32px;
+                border-radius: 10px;
+                background: Theme.surface-2;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 14px;
+                    spacing: 8px;
+                    VerticalLayout { alignment: center; Rectangle { width: 7px; height: 7px; border-radius: 3.5px; background: Theme.danger; } }
+                    Text { text: root.site; color: Theme.fg; font-size: 14px; font-weight: 600; vertical-alignment: center; }
+                }
+            }
+        }
+        Rectangle { height: 18px; }
+        HorizontalLayout {
+            alignment: center;
+            Text {
+                max-width: 520px;
+                text: "Durante a avaliação “" + root.disciplina + "”, só abrem os sites liberados pelo professor.";
+                color: Theme.fg-2;
+                font-size: 16px;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+        Rectangle { height: 6px; }
+        Text {
+            text: "A tentativa fica registrada para o professor.";
+            color: Theme.fg-3;
+            font-size: 14px;
+            horizontal-alignment: center;
+        }
+        Rectangle { height: 28px; }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 10px;
+            Button { text: "Voltar"; kind: "primary"; icon: Icons.chevron-left; has-icon: true; clicked => { root.voltar(); } }
+            Button {
+                text: root.chamado ? "Professor chamado" : "Chamar professor";
+                icon: Icons.hand;
+                has-icon: true;
+                clicked => { root.chamar(); }
+            }
+        }
+    }
+
+    Rectangle {
+        x: (root.width - self.width) / 2;
+        y: root.height - self.height - 24px;
+        width: linha.preferred-width;
+        height: 32px;
+        border-radius: 12px;
+        background: Theme.surface-2;
+        opacity: root.t;
+        linha := LinhaSessao {
+            padding-left: 14px;
+            padding-right: 15px;
+            sigla: root.sigla;
+            segundos: root.segundos;
+        }
+    }
+}
+
+/// Linha "rótulo … valor". O valor quebra em mais de uma linha (nomes longos), alinhado à direita.
+component Fato inherits HorizontalLayout {
+    in property <string> rotulo;
+    in property <string> valor;
+    spacing: 16px;
+    VerticalLayout {
+        alignment: start;
+        horizontal-stretch: 0;
+        Text { text: root.rotulo; color: Theme.fg-2; font-size: Theme.fs-body; }
+    }
+    Text {
+        text: root.valor;
+        color: Theme.fg;
+        font-size: Theme.fs-body;
+        font-weight: 550;
+        horizontal-alignment: right;
+        horizontal-stretch: 1;
+        wrap: word-wrap;
+    }
+}
+
+export component Encerrada inherits Rectangle {
+    in property <bool> terminou;
+    in property <string> nome;
+    in property <string> disciplina;
+    in property <string> inicio;
+    in property <string> fim;
+    in property <int> segundos;
+    callback fechar();
+    private property <float> t: 0;
+    animate t { duration: 300ms; easing: ease-out-quart; }
+    init => { t = 1; }
+
+    VerticalLayout {
+        padding-left: 28px;
+        padding-right: 28px;
+        padding-top: 14px;
+        padding-bottom: 24px;
+        spacing: 0;
+        opacity: root.t;
+        y: (1 - root.t) * 8px;
+
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 56px;
+                height: 56px;
+                border-radius: 28px;
+                // Neutro como o cadeado da tela bloqueada: o verde fica só no "Fechar".
+                background: Theme.surface-3;
+                Icon { source: Icons.check; tint: Theme.fg; width: 28px; height: 28px; }
+            }
+        }
+        Rectangle { height: 16px; }
+        Text {
+            text: root.terminou ? "Você terminou" : "Avaliação encerrada";
+            color: Theme.fg;
+            font-family: Theme.font-display;
+            font-size: 26px;
+            font-weight: 650;
+            letter-spacing: -0.6px;
+            horizontal-alignment: center;
+        }
+        Rectangle { height: 5px; }
+        Text {
+            text: root.terminou ? "O professor foi avisado. Monitoramento desligado." : "Monitoramento desligado";
+            color: Theme.fg-2;
+            font-size: Theme.fs-body;
+            horizontal-alignment: center;
+        }
+        Rectangle { height: 26px; }
+
+        Rectangle {
+            border-radius: Theme.r-panel;
+            background: Theme.surface-2;
+            height: resumo.preferred-height;
+            resumo := VerticalLayout {
+                padding: 16px;
+                spacing: 12px;
+                HorizontalLayout {
+                    Text { text: "Duração"; color: Theme.fg-2; font-size: Theme.fs-body; vertical-alignment: center; }
+                    Rectangle { horizontal-stretch: 1; }
+                    Relogio { segundos: root.segundos; tamanho: 22px; peso: 650; cor: Theme.fg; }
+                }
+                Rectangle { height: 1px; }
+                Fato { rotulo: "Aluno"; valor: root.nome; }
+                Fato { rotulo: "Disciplina"; valor: root.disciplina; }
+                Fato { rotulo: "Horário"; valor: root.inicio + " às " + root.fim; }
+            }
+        }
+
+        Rectangle { vertical-stretch: 1; min-height: 14px; }
+        Text { text: "Pode fechar esta janela"; color: Theme.fg-3; font-size: Theme.fs-small; horizontal-alignment: center; }
+        Rectangle { height: 12px; }
+        Button { text: "Fechar"; kind: "primary"; clicked => { root.fechar(); } }
+    }
+}

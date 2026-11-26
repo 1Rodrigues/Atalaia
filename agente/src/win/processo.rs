@@ -280,6 +280,16 @@ pub fn retrato() -> Vec<(u32, u32, String)> {
     saida
 }
 
+/// Memória em uso pelo processo (conjunto de trabalho), em MB.
+pub fn memoria_mb(pid: u32) -> Option<u64> {
+    use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+    let processo = abrir(pid, PROCESS_QUERY_LIMITED_INFORMATION)?;
+    let mut contadores: PROCESS_MEMORY_COUNTERS = unsafe { std::mem::zeroed() };
+    contadores.cb = std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
+    let ok = unsafe { K32GetProcessMemoryInfo(processo.0, &mut contadores, contadores.cb) } != 0;
+    ok.then(|| contadores.WorkingSetSize as u64 / (1024 * 1024))
+}
+
 pub fn encerrar(pid: u32) -> bool {
     abrir(pid, PROCESS_TERMINATE).map_or(false, |processo| unsafe { TerminateProcess(processo.0, 1) } != 0)
 }

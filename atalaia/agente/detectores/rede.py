@@ -191,7 +191,7 @@ class DetectorRede(Detector):
         regra = self.politica.get("internet", "avisar")
         if regra == "ignorar" or self._silenciado(("internet", dominio_base(dominio)), agora):
             return
-        fabrica = alerta if regra == "alertar" else aviso
+        fabrica = alerta if regra in ("alertar", "permitidos") else aviso
         ocorrencias.append(fabrica("acesso_internet", f"Acesso à internet: {dominio}{por}",
                                    dominio=dominio, via=origem, programas=sorted(programas)))
 
@@ -199,7 +199,7 @@ class DetectorRede(Detector):
         regra = self.politica.get("internet", "avisar")
         if regra == "ignorar" or self._silenciado(("ip", ip), agora):
             return
-        fabrica = alerta if regra == "alertar" else aviso
+        fabrica = alerta if regra in ("alertar", "permitidos") else aviso
         ocorrencias.append(fabrica(
             "conexao_direta",
             f"Conexão com a internet sem nome de site: {ip}:{porta}"

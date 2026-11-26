@@ -47,6 +47,29 @@ struct Conhecido {
 /// Endereço bloqueado conhecido: (domínio, categoria, rede compartilhada?).
 type Enderecos = Arc<Mutex<HashMap<IpAddr, (String, String, bool)>>>;
 
+/// Nomes que o próprio agente acabou de consultar para achar os endereços dos domínios
+/// bloqueados. Quem aparece fazendo a consulta (no ETW e no cache de DNS) é o serviço de DNS do
+/// Windows (svchost), não o agente: sem isto, cada avaliação começava com um alerta crítico para
+/// cada domínio da lista. Só as consultas atribuídas ao serviço de DNS (ou sem processo) são
+/// ignoradas; a de um programa do aluno ao mesmo nome continua valendo.
+#[derive(Clone, Default)]
+struct ConsultasProprias(Arc<Mutex<HashMap<String, Instant>>>);
+
+impl ConsultasProprias {
+    const JANELA: Duration = Duration::from_secs(60);
+
+    fn anotar(&self, nome: &str) {
+        self.0.lock().unwrap().insert(nome.trim_end_matches('.').to_lowercase(), Instant::now());
+    }
+
+    /// `nome` já normalizado (minúsculas, sem o ponto final).
+    fn recente(&self, nome: &str) -> bool {
+        let mut m = self.0.lock().unwrap();
+        m.retain(|_, quando| quando.elapsed() < Self::JANELA);
+        m.contains_key(nome)
+    }
+}
+
 #[link(name = "dnsapi")]
 extern "system" {
     fn DnsGetCacheDataTable(tabela: *mut *mut EntradaDeCache) -> i32;
@@ -115,17 +138,18 @@ fn resolver(nome: &str) -> (Vec<IpAddr>, bool) {
 
 /// Descobre, em segundo plano, os endereços dos domínios bloqueados (para reconhecer acesso pelo
 /// IP ou com DNS cifrado). Refaz a cada 10 minutos, porque os endereços mudam.
-fn manter_enderecos(contexto: Contexto, enderecos: Enderecos) {
+fn manter_enderecos(contexto: Contexto, enderecos: Enderecos, proprias: ConsultasProprias) {
     loop {
         let dominios = contexto.politica().dominios_bloqueados();
         let fila = Arc::new(Mutex::new(dominios));
         let trabalhadores: Vec<_> = (0..6).map(|_| {
-            let (fila, enderecos, contexto) = (fila.clone(), enderecos.clone(), contexto.clone());
+            let (fila, enderecos, contexto, proprias) = (fila.clone(), enderecos.clone(), contexto.clone(), proprias.clone());
             std::thread::spawn(move || loop {
                 let Some((dominio, categoria)) = fila.lock().unwrap().pop() else { break };
                 if contexto.parando() {
                     break;
                 }
+                proprias.anotar(&dominio);
                 let (ips, compartilhada) = resolver(&dominio);
                 let mut mapa = enderecos.lock().unwrap();
                 for ip in ips {
@@ -150,6 +174,7 @@ struct Monitor {
     conhecidos: HashMap<u32, Conhecido>,
     nome_do_ip: HashMap<IpAddr, String>,
     bloqueados: Enderecos,
+    proprias: ConsultasProprias,
     eu: u32,
 }
 
@@ -192,7 +217,7 @@ impl Monitor {
         self.pastas_do_programa(&p);
         if pegou && politica.encerrar_processos && !p.de_sistema && !no_inicio && processo::encerrar(pid) {
             self.contexto.emissor.emitir("processo_encerrado", INFO,
-                &format!("Programa não autorizado encerrado pelo agente: {}", p.nome), json!({"programa": p.nome, "pid": pid}));
+                &format!("Programa não autorizado encerrado pelo agente: {}", p.nome), json!({"programa": p.nome, "pid": pid, "motivo": "politica"}));
         }
         // No instante da criação a linha de comando ainda pode não estar disponível.
         !p.cmdline.is_empty() || p.caminho.is_none()
@@ -220,8 +245,15 @@ impl Monitor {
             return;
         }
         let nome = nome.trim_end_matches('.').to_lowercase();
-        let politica = self.contexto.politica();
         let quem = if pid == 0 { None } else { self.conhecer(pid) };
+        // As consultas do próprio agente aparecem como do serviço de DNS (svchost) ou, vindas do
+        // cache, sem processo. Uma consulta de outro programa (Code.exe, chrome.exe) ao mesmo
+        // nome continua valendo, mesmo dentro da janela.
+        let pelo_servico_de_dns = quem.as_ref().is_none_or(|c| c.nome.eq_ignore_ascii_case("svchost.exe"));
+        if pelo_servico_de_dns && self.proprias.recente(&nome) {
+            return;
+        }
+        let politica = self.contexto.politica();
         let programa = quem.as_ref().map(|c| c.nome.clone()).unwrap_or_else(|| "programa não identificado".into());
         let e = self.contexto.emissor.clone();
         if politica::dominio_em(&nome, DOMINIOS_DOH.iter().copied()).is_some()
@@ -233,20 +265,39 @@ impl Monitor {
         }
         match politica.classificar_dominio(&nome) {
             Veredito::Bloqueado(categoria) => self.site_bloqueado(&politica, pid, &programa, &nome, &categoria, "dns"),
-            Veredito::Internet if quem.as_ref().map_or(true, |c| !c.de_sistema) => {
-                let (gravidade, verbo) = match politica.internet {
-                    Internet::Alertar => (ALERTA, "Acessou a internet"),
-                    Internet::Avisar => (AVISO, "Acessou a internet"),
-                    Internet::Ignorar => return,
-                };
-                let raiz = raiz_do_dominio(&nome);
-                e.emitir_espacado(&format!("internet|{programa}|{raiz}"), Duration::from_secs(600), "internet", gravidade,
-                    &format!("{verbo}: {nome} (pelo {programa})"), json!({"dominio": nome, "programa": programa, "pid": pid}));
+            veredito => {
+                let (de_sistema, navegador) = quem.as_ref().map_or((false, false), |c| (c.de_sistema, politica::eh_navegador(&c.nome)));
+                self.fora_das_listas(&politica, &veredito, de_sistema, navegador, pid, &programa, &nome);
             }
-            _ => {}
         }
     }
 
+    /// Site que não está em lista de bloqueio: segue a regra `internet` da avaliação. No modo
+    /// "somente sites permitidos", tudo o que o professor não liberou é suspeito.
+    fn fora_das_listas(&mut self, politica: &Politica, veredito: &Veredito, de_sistema: bool, navegador: bool,
+                       pid: u32, programa: &str, nome: &str) {
+        let Some(alerta) = politica.suspeita_de_acesso(veredito, de_sistema, navegador) else { return };
+        let gravidade = if alerta { ALERTA } else { AVISO };
+        let raiz = raiz_do_dominio(nome);
+        let e = self.contexto.emissor.clone();
+        if politica.somente_permitidos() {
+            if navegador {
+                fechar_aba_se_preciso(politica, programa, pid, nome);
+            }
+            let texto = if *veredito == Veredito::Portal {
+                format!("Site fora da lista de permitidos: {nome} (buscador ou portal, pelo {programa})")
+            } else {
+                format!("Site fora da lista de permitidos: {nome} (pelo {programa})")
+            };
+            e.emitir_espacado(&format!("permitidos|{programa}|{raiz}"), Duration::from_secs(600), "site_nao_permitido",
+                gravidade, &texto, json!({"dominio": nome, "programa": programa, "pid": pid, "portal": *veredito == Veredito::Portal}));
+        } else {
+            e.emitir_espacado(&format!("internet|{programa}|{raiz}"), Duration::from_secs(600), "internet", gravidade,
+                &format!("Acessou a internet: {nome} (pelo {programa})"), json!({"dominio": nome, "programa": programa, "pid": pid}));
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn site_bloqueado(&mut self, _politica: &Politica, pid: u32, programa: &str, dominio: &str, categoria: &str, via: &str) {
         let e = self.contexto.emissor.clone();
         let rotulo = politica::rotulo_dominio(categoria);
@@ -265,7 +316,32 @@ impl Monitor {
                 return;
             }
         }
+        // Serviço do Windows (o antivírus confere a lista de sites, por exemplo) não é o estudante.
+        let de_sistema = self.conhecer(pid).is_some_and(|c| c.de_sistema)
+            || PROGRAMAS_DE_SEGURANCA.iter().any(|p| p.eq_ignore_ascii_case(programa));
+        if de_sistema && !politica::eh_navegador(programa) {
+            return;
+        }
+        // Navegador consultando um nome é prova fraca: ele mesmo pré-carrega e fala com os seus
+        // serviços (o assistente embutido, sugestões). Quem confirma é a aba: achada, ela é fechada
+        // e vira "Aba de X fechada" (alerta); o título da janela em foco também acusa.
+        if via == "dns" && politica::eh_navegador(programa) {
+            if _politica.fechar_abas {
+                fechar_aba_se_preciso(_politica, programa, pid, dominio);
+                e.emitir_espacado(&format!("site|{programa}|{raiz}|consulta"), Duration::from_secs(300), "site_consultado", INFO,
+                    &format!("{programa} procurou {rotulo}: {dominio} (a aba é conferida)"),
+                    json!({"dominio": dominio, "categoria": categoria, "programa": programa, "pid": pid, "via": via}));
+                return;
+            }
+            e.emitir_espacado(&format!("site|{programa}|{raiz}|{AVISO}"), Duration::from_secs(30), "site_bloqueado", AVISO,
+                &format!("Acessou {rotulo}: {dominio} (pelo {programa}; pode ser o próprio navegador)"),
+                json!({"dominio": dominio, "categoria": categoria, "programa": programa, "pid": pid, "via": via}));
+            return;
+        }
         let gravidade = if via == "ip-compartilhado" { AVISO } else { ALERTA };
+        if via != "ip-compartilhado" {
+            fechar_aba_se_preciso(_politica, programa, pid, dominio);
+        }
         e.emitir_espacado(&format!("site|{programa}|{raiz}|{}", gravidade), Duration::from_secs(30), "site_bloqueado", gravidade,
             &format!("Acessou {rotulo}: {dominio} (pelo {programa}){como}"),
             json!({"dominio": dominio, "categoria": categoria, "programa": programa, "pid": pid, "via": via}));
@@ -288,8 +364,15 @@ impl Monitor {
         if let Some(nome) = self.nome_do_ip.get(&ip).cloned() {
             // O nome é conhecido (alguém perguntou ao DNS do Windows). Se a consulta foi de outro
             // processo, ainda vale conferir a quem pertence esta conexão.
-            if let Veredito::Bloqueado(categoria) = politica.classificar_dominio(&nome) {
-                self.site_bloqueado(&politica, pid, &quem.nome, &nome, &categoria, "dns");
+            match politica.classificar_dominio(&nome) {
+                Veredito::Bloqueado(categoria) => self.site_bloqueado(&politica, pid, &quem.nome, &nome, &categoria, "dns"),
+                // Com lista de permitidos, a conexão também é conferida: a consulta de nome pode ter
+                // sido feita por outro processo (ou ter ficado no cache) e não chegou a este.
+                veredito if politica.somente_permitidos() => {
+                    let navegador = politica::eh_navegador(&quem.nome);
+                    self.fora_das_listas(&politica, &veredito, quem.de_sistema, navegador, pid, &quem.nome, &nome);
+                }
+                _ => {}
             }
             return;
         }
@@ -305,11 +388,18 @@ impl Monitor {
         }
         let (gravidade, verbo) = match politica.internet {
             Internet::Alertar => (ALERTA, "Acessou a internet"),
+            Internet::Permitidos => (ALERTA, "Acessou endereço fora da lista de permitidos"),
             Internet::Avisar => (AVISO, "Acessou a internet"),
             Internet::Ignorar => return,
         };
+        // O navegador reaproveita conexões e nomes que já conhecia antes de o monitoramento
+        // começar (aberto antes da avaliação): sem o nome, é só um aviso. Os sites que ele abre
+        // depois passam pela consulta de nome e pelo título da aba.
+        let navegador = politica::eh_navegador(&quem.nome);
+        let gravidade = if navegador && gravidade == ALERTA { AVISO } else { gravidade };
+        let ressalva = if navegador { "; pode ser uma conexão aberta antes do monitoramento" } else { "" };
         e.emitir_espacado(&format!("internet-ip|{}", quem.nome), Duration::from_secs(120), "internet", gravidade,
-            &format!("{verbo} sem consulta de nome visível: {texto_ip}:{porta}{} (pelo {})", if udp { " por UDP" } else { "" }, quem.nome),
+            &format!("{verbo} sem consulta de nome visível: {texto_ip}:{porta}{} (pelo {}{ressalva})", if udp { " por UDP" } else { "" }, quem.nome),
             json!({"ip": texto_ip, "porta": porta, "programa": quem.nome, "pid": pid, "udp": udp}));
     }
 }
@@ -372,12 +462,13 @@ pub fn detector() -> Box<dyn Detector> {
             }
         }
         let bloqueados: Enderecos = Arc::new(Mutex::new(HashMap::new()));
+        let proprias = ConsultasProprias::default();
         let resolvedor = {
-            let (c, b) = (contexto.clone(), bloqueados.clone());
-            std::thread::Builder::new().name("enderecos".into()).spawn(move || manter_enderecos(c, b)).ok()
+            let (c, b, p) = (contexto.clone(), bloqueados.clone(), proprias.clone());
+            std::thread::Builder::new().name("enderecos".into()).spawn(move || manter_enderecos(c, b, p)).ok()
         };
         let mut m = Monitor { avaliador: Avaliador { emissor: contexto.emissor.clone() }, contexto: contexto.clone(),
-                              conhecidos: HashMap::new(), nome_do_ip: HashMap::new(), bloqueados, eu: std::process::id() };
+                              conhecidos: HashMap::new(), nome_do_ip: HashMap::new(), bloqueados, proprias, eu: std::process::id() };
 
         // Retrato inicial: o que já estava aberto quando a avaliação começou.
         let retrato = processo::retrato();
@@ -454,5 +545,27 @@ mod testes {
         assert_eq!(raiz_do_dominio("api.chat.openai.com"), "openai.com");
         assert_eq!(raiz_do_dominio("suap.ifrn.edu.br"), "ifrn.edu.br");
         assert_eq!(raiz_do_dominio("localhost"), "localhost");
+    }
+
+    #[test]
+    fn consultas_do_proprio_agente_nao_viram_alerta() {
+        let p = ConsultasProprias::default();
+        p.anotar("ChatGPT.com.");
+        assert!(p.recente("chatgpt.com"));
+        assert!(!p.recente("gemini.google.com"));
+        p.0.lock().unwrap().insert("poe.com".into(), Instant::now() - ConsultasProprias::JANELA - Duration::from_secs(1));
+        assert!(!p.recente("poe.com"), "passada a janela, a consulta volta a contar");
+    }
+}
+
+/// Antivírus do Windows: conferem nomes de sites por conta própria e podem rodar protegidos (o
+/// dono do processo nem sempre é legível).
+const PROGRAMAS_DE_SEGURANCA: &[&str] = &["MsMpEng.exe", "NisSrv.exe", "MpDefenderCoreService.exe", "MsSense.exe", "SecurityHealthService.exe"];
+
+/// Com `fechar_abas`, a aba do navegador que abriu o site é fechada na sessão do aluno (o app
+/// confere o domínio na barra de endereço; consulta de fundo do navegador não fecha nada).
+fn fechar_aba_se_preciso(politica: &Politica, programa: &str, pid: u32, dominio: &str) {
+    if politica.fechar_abas && politica::eh_navegador(programa) {
+        super::auxiliar::fechar_site(dominio, programa, pid);
     }
 }

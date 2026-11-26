@@ -1,0 +1,134 @@
+// Painel de demonstração oculto (Ctrl+Shift+D): dispara os estados que viriam do professor.
+
+import { Theme, Icons, Icon, IconButton, Foco } from "components.slint";
+
+component ItemDemo inherits Rectangle {
+    in property <image> icone;
+    in property <string> texto;
+    in property <color> cor: Theme.fg-2;
+    callback clicado;
+    accessible-role: button;
+    accessible-label: root.texto;
+    accessible-action-default => { root.clicado(); }
+    height: 36px;
+    border-radius: Theme.r-control;
+    background: ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
+    transform-scale: ta.pressed ? 0.97 : 1;
+    animate transform-scale { duration: Theme.t-press; easing: ease-out-quart; }
+    animate background { duration: Theme.t-fast; easing: ease-out; }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 11px;
+        VerticalLayout { alignment: center; Icon { source: root.icone; tint: root.cor; width: 16px; height: 16px; } }
+        Text { text: root.texto; color: Theme.fg; font-size: Theme.fs-body; font-weight: 500; vertical-alignment: center; overflow: elide; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicado(); } }
+    Foco { raio: root.border-radius; ativar => { root.clicado(); } }
+}
+
+export component ListaDemo inherits VerticalLayout {
+    callback acionar(string);
+    spacing: 2px;
+    ItemDemo { icone: Icons.globe; texto: "Site bloqueado"; clicado => { root.acionar("site"); } }
+    ItemDemo { icone: Icons.ban; texto: "Página de site bloqueado"; clicado => { root.acionar("pagina-bloqueio"); } }
+    ItemDemo { icone: Icons.message-square; texto: "Mensagem do professor"; clicado => { root.acionar("mensagem"); } }
+    ItemDemo { icone: Icons.hand; texto: "Professor atende o chamado"; clicado => { root.acionar("atendido"); } }
+    ItemDemo { icone: Icons.lock; texto: "Tela bloqueada"; clicado => { root.acionar("bloqueada"); } }
+    ItemDemo { icone: Icons.screen-share; texto: "Transmissão em tela cheia"; clicado => { root.acionar("transmissao-cheia"); } }
+    ItemDemo { icone: Icons.app-window; texto: "Transmissão em janela"; clicado => { root.acionar("transmissao-janela"); } }
+    ItemDemo { icone: Icons.circle-stop; texto: "Encerrar avaliação"; clicado => { root.acionar("encerrada"); } }
+    Rectangle { height: 6px; }
+    ItemDemo { icone: Icons.rotate-ccw; texto: "Voltar ao normal"; clicado => { root.acionar("normal"); } }
+}
+
+/// Versão popover, usada abaixo da pílula.
+/// Abre e fecha sem animação: é acionado só pelo teclado (Ctrl+Shift+D).
+export component PopoverDemo inherits Rectangle {
+    in property <bool> aberto;
+    out property <length> altura: lay.preferred-height;
+    callback acionar(string);
+    callback fechar();
+
+    height: self.altura;
+    visible: aberto;
+    border-radius: Theme.r-panel;
+    background: Theme.elevated;
+    drop-shadow-blur: 14px;
+    drop-shadow-offset-y: 4px;
+    drop-shadow-color: Theme.shadow-soft;
+
+    TouchArea { }
+    FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { root.fechar(); return accept; }
+            return reject;
+        }
+    }
+    lay := VerticalLayout {
+        padding: 8px;
+        padding-top: 12px;
+        spacing: 6px;
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            Text { text: "Demonstração"; color: Theme.fg; font-size: Theme.fs-body; font-weight: 650; vertical-alignment: center; }
+            Text { text: "Ctrl+Shift+D"; color: Theme.fg-3; font-size: Theme.fs-caption; horizontal-alignment: right; vertical-alignment: center; }
+        }
+        ListaDemo { acionar(a) => { root.acionar(a); } }
+    }
+}
+
+/// Versão sobreposta, usada nas demais telas (entrada, bloqueada, transmissão, encerrada).
+/// Mesmo desenho do `Modal` compartilhado, mas sem animação: só abre pelo atalho de teclado.
+export component SobreposicaoDemo inherits Rectangle {
+    in property <bool> aberto;
+    callback acionar(string);
+    callback fechar();
+
+    visible: aberto;
+    background: Theme.scrim;
+
+    TouchArea { clicked => { root.fechar(); } }
+    FocusScope {
+        enabled: root.aberto;
+        key-pressed(e) => {
+            if e.text == Key.Escape { root.fechar(); return accept; }
+            return reject;
+        }
+    }
+    Rectangle {
+        width: min(340px, root.width - 48px);
+        height: min(cartao.preferred-height, root.height - 48px);
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        border-radius: Theme.r-modal;
+        background: Theme.elevated;
+        drop-shadow-blur: 48px;
+        drop-shadow-offset-y: 16px;
+        drop-shadow-color: Theme.shadow;
+        clip: true;
+        TouchArea { }
+        cartao := VerticalLayout {
+            padding: 14px;
+            padding-top: 20px;
+            spacing: 12px;
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 4px;
+                spacing: 12px;
+                VerticalLayout {
+                    spacing: 3px;
+                    alignment: center;
+                    Text { text: "Demonstração"; color: Theme.fg; font-size: Theme.fs-headline; font-weight: 650; letter-spacing: -0.3px; }
+                    Text { text: "Dispara os estados que viriam do professor."; color: Theme.fg-2; font-size: Theme.fs-small; wrap: word-wrap; }
+                }
+                VerticalLayout {
+                    alignment: start;
+                    IconButton { icon: Icons.x; dica: "Fechar"; clicked => { root.fechar(); } }
+                }
+            }
+            ListaDemo { acionar(a) => { root.acionar(a); } }
+        }
+    }
+}

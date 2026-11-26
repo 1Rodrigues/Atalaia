@@ -1,0 +1,16 @@
+[package]
+name = "atalaia-instalador"
+version = "0.1.0"
+edition = "2024"
+description = "Instala o agente do Atalaia num PC do laboratório, com o lugar escolhido na planta"
+license = "MIT"
+
+build = "build.rs"
+
+[dependencies]
+slint.workspace = true
+atalaia-core.workspace = true
+rfd = "0.15"
+
+[build-dependencies]
+slint-build.workspace = true

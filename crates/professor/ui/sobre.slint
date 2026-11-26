@@ -1,0 +1,102 @@
+// Sobre o Atalaia: versão no trilho; desafio, equipe e créditos no conteúdo.
+// Abre pelo menu Ajuda (também na tela de entrada) e pela seção "Sobre" das configurações.
+
+import { Theme, Icons, Modal } from "components.slint";
+import { Sessao } from "estado.slint";
+import { Rotulo, Trilho, TituloTrilho, Campo, IconeCaixa } from "pecas.slint";
+import { Nota, CabecalhoConteudo } from "modais.slint";
+
+/// Uma linha do conteúdo: ícone neutro, o que é e de onde vem.
+component LinhaSobre inherits HorizontalLayout {
+    in property <image> icon;
+    in property <string> titulo;
+    in property <string> detalhe;
+    spacing: 12px;
+    padding-top: 7px;
+    padding-bottom: 7px;
+    VerticalLayout { alignment: center; IconeCaixa { icon: root.icon; size: 32px; tint: Theme.fg-2; } }
+    VerticalLayout {
+        alignment: center;
+        spacing: 1px;
+        horizontal-stretch: 1;
+        Text { text: root.titulo; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; wrap: word-wrap; }
+        if root.detalhe != "": Text { text: root.detalhe; color: Theme.fg-2; font-size: Theme.fs-small; wrap: word-wrap; }
+    }
+}
+
+component Grupo inherits VerticalLayout {
+    in property <string> titulo;
+    spacing: 2px;
+    HorizontalLayout { padding-left: 2px; padding-top: 10px; padding-bottom: 2px; Rotulo { text: root.titulo; } }
+    @children
+}
+
+export component ModalSobre inherits Modal {
+    open: Sessao.modal == 15;
+    instant: Sessao.via-teclado;
+    card-width: 760px;
+    card-height: 500px;
+    cabecalho: false;
+    // Sem cabeçalho desenhado: o título fica só para leitores de tela.
+    title: "Sobre o Atalaia";
+    close => { Sessao.fechar-modal(); }
+
+    // Janela estreita: a coluna sobe para cima do conteúdo (rola sozinha) e o conteúdo fica embaixo.
+    Rectangle {
+        vertical-stretch: 1;
+        property <length> tw: 268px;
+        property <length> th: root.estreito ? min(self.height * 0.4, 280px) : 0;
+        Trilho {
+            x: 8px;
+            y: 8px;
+            width: root.estreito ? parent.width - 16px : parent.tw;
+            height: root.estreito ? parent.th : parent.height - 16px;
+            VerticalLayout {
+                padding: 22px;
+                padding-top: 24px;
+                padding-bottom: 16px;
+                spacing: 0;
+                TituloTrilho { titulo: "Atalaia"; subtitulo: "Monitoramento de avaliações"; }
+                Rectangle { height: 22px; }
+                Campo { rotulo: "Versão"; valor: "0.1.0 · protótipo"; }
+                Rectangle { height: 12px; }
+                Campo { rotulo: "Campus"; valor: "Pau dos Ferros"; }
+                Rectangle { vertical-stretch: 1; }
+                Nota { text: "Funciona na rede do laboratório. O SUAP é opcional."; icon: Icons.shield-check; }
+            }
+        }
+        HorizontalLayout {
+            x: root.estreito ? 0 : 8px + parent.tw;
+            y: root.estreito ? 8px + parent.th : 0;
+            width: parent.width - self.x;
+            height: parent.height - self.y;
+            padding: 8px;
+            padding-left: root.estreito ? 8px : 0;
+            padding-top: root.estreito ? 0 : 8px;
+            spacing: 0;
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                padding: 14px;
+                padding-left: 22px;
+                padding-right: 14px;
+                spacing: 4px;
+                CabecalhoConteudo { titulo: "Sobre o Atalaia"; fechar => { Sessao.fechar-modal(); } }
+                Grupo {
+                    titulo: "Desafio";
+                    LinhaSobre { icon: Icons.graduation-cap; titulo: "I Desafio NADIC"; detalhe: "Instituto Federal do Rio Grande do Norte"; }
+                }
+                Grupo {
+                    titulo: "Equipe";
+                    LinhaSobre { icon: Icons.users; titulo: "Antropicos"; detalhe: "Kellyson Raphael · Matheus Couto · Rodrigues"; }
+                }
+                Grupo {
+                    titulo: "Créditos";
+                    LinhaSobre { icon: Icons.file-text; titulo: "Fonte Open Sans"; detalhe: "Licença SIL Open Font 1.1"; }
+                    LinhaSobre { icon: Icons.sparkles; titulo: "Ícones Solar, de 480 Design"; detalhe: "Licença Creative Commons BY 4.0"; }
+                }
+                Rectangle { vertical-stretch: 1; }
+            }
+        }
+    }
+}

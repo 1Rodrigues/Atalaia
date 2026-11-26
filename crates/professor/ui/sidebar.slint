@@ -1,0 +1,487 @@
+// Barra lateral: turma, sessão (cronômetro), presença, máquinas e atividade.
+
+import { Theme, Icons, Icon, IconButton, Button, StatusDot, Material, Segmented } from "components.slint";
+import { Sessao } from "estado.slint";
+import { Rotulo, Secao, Rolagem, Barra } from "pecas.slint";
+import { LinhaAtividade } from "feed.slint";
+
+component Digitos inherits Rectangle {
+    in property <[string]> chars;
+    in property <length> size: 40px;
+    in property <color> tint: Theme.fg;
+    // Leitores de tela: o tempo inteiro de uma vez, não dígito a dígito.
+    accessible-role: AccessibleRole.text;
+    accessible-label: "Tempo " + chars[0] + chars[1] + chars[2] + chars[3] + chars[4] + chars[5] + chars[6] + chars[7];
+    HorizontalLayout {
+    alignment: start;
+    spacing: 0;
+    for c in root.chars: Text {
+        accessible-role: none;
+        width: c == ":" ? root.size * 0.30 : root.size * 0.60;
+        text: c;
+        color: root.tint;
+        font-family: Theme.font-display;
+        font-size: root.size;
+        font-weight: 700;
+        horizontal-alignment: center;
+        animate color { duration: Theme.t-base; easing: ease-out; }
+    }
+    }
+}
+
+component Contagem inherits VerticalLayout {
+    in property <int> valor;
+    in property <string> rotulo;
+    spacing: 2px;
+    horizontal-stretch: 1;
+    HorizontalLayout {
+        alignment: start;
+        Text {
+            text: root.valor;
+            color: Theme.fg;
+            font-size: 20px;
+            font-weight: 650;
+            letter-spacing: -0.4px;
+            font-family: Theme.font-display;
+        }
+    }
+    Text { text: root.rotulo; color: Theme.fg-3; font-size: Theme.fs-caption; overflow: elide; }
+}
+
+/// Contagem numa linha (barra lateral compacta): ponto, número e rótulo.
+component ContagemCurta inherits HorizontalLayout {
+    in property <int> valor;
+    in property <string> rotulo;
+    in property <color> cor;
+    spacing: 5px;
+    horizontal-stretch: 0;
+    VerticalLayout { alignment: center; Rectangle { width: 6px; height: 6px; border-radius: 3px; background: root.cor; } }
+    Text { text: root.valor; color: Theme.fg; font-size: Theme.fs-small; font-weight: 700; vertical-alignment: center; }
+    Text { text: root.rotulo; color: Theme.fg-3; font-size: Theme.fs-small; vertical-alignment: center; overflow: elide; }
+}
+
+component Vazio inherits Text {
+    color: Theme.fg-3;
+    font-size: Theme.fs-small;
+    wrap: word-wrap;
+}
+
+component Conteudo inherits Rectangle {
+    /// Janela baixa: a sessão aperta e máquinas entram no bloco de presença, para sobrar
+    /// espaço para a atividade.
+    in property <bool> compacto;
+    /// Painel empilhado (janela estreita): sem a atividade, a barra fica na altura natural.
+    in property <bool> sem-atividade;
+    private property <bool> confirmar: false;
+    // O menu Avaliação pede o encerramento: a confirmação acontece aqui, no botão.
+    private property <int> pedido: Sessao.pedir-encerrar;
+    changed pedido => { if Sessao.fase == 1 || Sessao.fase == 2 { self.confirmar = true; } }
+    private property <color> fase-cor: Sessao.fase == 1 ? Theme.accent : Sessao.fase == 2 ? Theme.warn : Theme.fg-3;
+    Timer {
+        interval: 4s;
+        running: root.confirmar;
+        triggered => { root.confirmar = false; }
+    }
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 12px;
+
+        // Só a atividade cresce: os blocos de cima ficam na altura natural.
+        // ---- painel empilhado (janela estreita): sessão, presença e máquinas num bloco só,
+        // com as ações numa linha embaixo. A turma já está na barra de título (e o "Trocar
+        // de turma", no menu Avaliação).
+        if root.sem-atividade: Rectangle {
+            vertical-stretch: 0;
+            border-radius: Theme.concentrico(12px, Theme.r-panel);
+            background: Theme.dark ? #ffffff0a : #0000000a;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 6px;
+                HorizontalLayout {
+                    spacing: 7px;
+                    VerticalLayout { alignment: center; StatusDot { tint: root.fase-cor; } }
+                    Text {
+                        text: Sessao.fase-rotulo + " · " + Sessao.cronometro-legenda;
+                        color: Theme.fg-2;
+                        font-size: Theme.fs-small;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                    }
+                    Text {
+                        text: "Presença " + Sessao.presentes + "/" + Sessao.total-alunos;
+                        color: Theme.fg-2;
+                        font-size: Theme.fs-small;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Digitos {
+                        size: 30px;
+                        chars: Sessao.cronometro;
+                        tint: Sessao.tempo-esgotado ? Theme.danger : Sessao.fase == 0 || Sessao.fase == 3 ? Theme.fg-2 : Theme.fg;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    VerticalLayout {
+                        alignment: center;
+                        HorizontalLayout {
+                            spacing: 10px;
+                            ContagemCurta { valor: Sessao.maq-online; rotulo: "online"; cor: Theme.ok; }
+                            ContagemCurta { valor: Sessao.maq-alerta; rotulo: "em alerta"; cor: Theme.warn; }
+                            ContagemCurta { valor: Sessao.maq-desconectadas; rotulo: "offline"; cor: Theme.fg-3; }
+                        }
+                    }
+                }
+                Barra { valor: Sessao.progresso; tint: Sessao.tempo-esgotado ? Theme.danger : root.fase-cor; }
+                Rectangle { height: 4px; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    if Sessao.fase == 0: Button {
+                        horizontal-stretch: 1;
+                        text: "Preparação";
+                        nome: "Voltar à preparação";
+                        kind: "ghost";
+                        compact: true;
+                        icon: Icons.chevron-left;
+                        has-icon: true;
+                        clicked => { Sessao.voltar-preparacao(); }
+                    }
+                    if Sessao.fase == 0: Button {
+                        horizontal-stretch: 2;
+                        text: "Iniciar avaliação";
+                        kind: "primary";
+                        compact: true;
+                        icon: Icons.play;
+                        has-icon: true;
+                        clicked => { Sessao.iniciar(); }
+                    }
+                    if Sessao.fase == 1: Button {
+                        horizontal-stretch: 1;
+                        text: "Pausar";
+                        compact: true;
+                        icon: Icons.pause;
+                        has-icon: true;
+                        clicked => { Sessao.pausar(); }
+                    }
+                    if Sessao.fase == 2: Button {
+                        horizontal-stretch: 1;
+                        text: "Retomar";
+                        kind: "primary";
+                        compact: true;
+                        icon: Icons.play;
+                        has-icon: true;
+                        clicked => { Sessao.retomar(); }
+                    }
+                    if Sessao.fase == 1 || Sessao.fase == 2: Button {
+                        horizontal-stretch: 1;
+                        text: "+" + Sessao.tempo-extra + " min";
+                        nome: "Adicionar " + Sessao.tempo-extra + " minutos";
+                        compact: true;
+                        icon: Icons.clock-plus;
+                        has-icon: true;
+                        clicked => { Sessao.mais-tempo(); }
+                    }
+                    if Sessao.fase == 1 || Sessao.fase == 2: Button {
+                        horizontal-stretch: 1;
+                        text: root.confirmar ? "Confirmar" : "Encerrar";
+                        nome: root.confirmar ? "Confirmar encerramento" : "Encerrar avaliação";
+                        kind: root.confirmar ? "danger" : "danger-soft";
+                        compact: true;
+                        icon: Icons.circle-stop;
+                        has-icon: true;
+                        clicked => {
+                            if root.confirmar {
+                                root.confirmar = false;
+                                Sessao.encerrar();
+                            } else {
+                                root.confirmar = true;
+                            }
+                        }
+                    }
+                    if Sessao.fase == 3: Button {
+                        horizontal-stretch: 1;
+                        text: "Ver resumo";
+                        compact: true;
+                        icon: Icons.file-text;
+                        has-icon: true;
+                        clicked => { Sessao.abrir-modal(11); }
+                    }
+                    if Sessao.chamados > 0: Button {
+                        text: Sessao.chamados == 1 ? "1 chamando" : Sessao.chamados + " chamando";
+                        icon: Icons.hand;
+                        has-icon: true;
+                        compact: true;
+                        kind: "ghost";
+                        clicked => { Sessao.proximo-chamado(); }
+                    }
+                }
+            }
+        }
+
+        // ---- turma
+        if !root.sem-atividade: HorizontalLayout {
+            vertical-stretch: 0;
+            spacing: 10px;
+            padding: 4px;
+            padding-bottom: 2px;
+            Rectangle {
+                // A sigla dita a largura (até um teto); siglas longas encolhem a fonte e, por fim, elidem.
+                width: clamp(sigla.preferred-width + 16px, 40px, 64px);
+                height: 40px;
+                border-radius: Theme.concentrico(16px, Theme.r-panel);
+                background: Theme.accent;
+                sigla := Text {
+                    width: min(self.preferred-width, parent.width - 10px);
+                    text: Sessao.turma.sigla;
+                    color: Theme.fg-on-accent;
+                    font-size: Sessao.turma.sigla.character-count > 3 ? 11px : 14px;
+                    font-weight: 700;
+                    font-family: Theme.font-display;
+                    overflow: elide;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                horizontal-stretch: 1;
+                Text { text: Sessao.turma.disciplina; color: Theme.fg; font-size: Theme.fs-body; font-weight: 650; overflow: elide; }
+                Text { text: Sessao.turma.laboratorio + " · " + Sessao.turma.horario; color: Theme.fg-3; font-size: Theme.fs-caption; overflow: elide; }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton { icon: Icons.log-out; size: 28px; dica: "Trocar de turma"; clicked => { Sessao.trocar-turma(); } }
+            }
+        }
+
+        // ---- sessão
+        if !root.sem-atividade: Rectangle {
+            vertical-stretch: 0;
+            border-radius: Theme.concentrico(12px, Theme.r-panel);
+            background: Theme.dark ? #ffffff0a : #0000000a;
+            VerticalLayout {
+                padding: root.compacto ? 12px : 16px;
+                spacing: 0;
+                HorizontalLayout {
+                    spacing: 7px;
+                    alignment: start;
+                    VerticalLayout { alignment: center; StatusDot { tint: root.fase-cor; } }
+                    Text {
+                        text: Sessao.fase-rotulo;
+                        color: Theme.fg-2;
+                        font-size: Theme.fs-small;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    // Compacto: a legenda do cronômetro sobe para a linha da fase.
+                    if root.compacto: Text {
+                        text: "· " + Sessao.cronometro-legenda;
+                        color: Theme.fg-3;
+                        font-size: Theme.fs-small;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+                Rectangle { height: root.compacto ? 2px : 6px; }
+                Digitos {
+                    size: root.compacto ? 32px : 40px;
+                    chars: Sessao.cronometro;
+                    tint: Sessao.tempo-esgotado ? Theme.danger : Sessao.fase == 0 || Sessao.fase == 3 ? Theme.fg-2 : Theme.fg;
+                }
+                if !root.compacto: Text {
+                    text: Sessao.cronometro-legenda;
+                    color: Theme.fg-3;
+                    font-size: Theme.fs-caption;
+                }
+                Rectangle { height: root.compacto ? 8px : 12px; }
+                Barra { valor: Sessao.progresso; tint: Sessao.tempo-esgotado ? Theme.danger : root.fase-cor; }
+                Rectangle { height: root.compacto ? 10px : 14px; }
+
+                if Sessao.fase == 0: VerticalLayout {
+                    spacing: 8px;
+                    Button {
+                        text: "Iniciar avaliação";
+                        kind: "primary";
+                        icon: Icons.play;
+                        has-icon: true;
+                        clicked => { Sessao.iniciar(); }
+                    }
+                    // Antes de iniciar, ainda dá para trocar laboratório, lugares e regras.
+                    Button {
+                        text: "Voltar à preparação";
+                        kind: "ghost";
+                        icon: Icons.chevron-left;
+                        has-icon: true;
+                        clicked => { Sessao.voltar-preparacao(); }
+                    }
+                }
+                if Sessao.fase == 1 || Sessao.fase == 2: VerticalLayout {
+                    spacing: 8px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        if Sessao.fase == 1: Button {
+                            horizontal-stretch: 1;
+                            text: "Pausar";
+                            icon: Icons.pause;
+                            has-icon: true;
+                            clicked => { Sessao.pausar(); }
+                        }
+                        if Sessao.fase == 2: Button {
+                            horizontal-stretch: 1;
+                            text: "Retomar";
+                            kind: "primary";
+                            icon: Icons.play;
+                            has-icon: true;
+                            clicked => { Sessao.retomar(); }
+                        }
+                        Button {
+                            horizontal-stretch: 1;
+                            text: "+" + Sessao.tempo-extra + " min";
+                            icon: Icons.clock-plus;
+                            has-icon: true;
+                            clicked => { Sessao.mais-tempo(); }
+                        }
+                    }
+                    Button {
+                        text: root.confirmar ? "Confirmar encerramento" : "Encerrar avaliação";
+                        kind: root.confirmar ? "danger" : "danger-soft";
+                        icon: Icons.circle-stop;
+                        has-icon: true;
+                        clicked => {
+                            if root.confirmar {
+                                root.confirmar = false;
+                                Sessao.encerrar();
+                            } else {
+                                root.confirmar = true;
+                            }
+                        }
+                    }
+                }
+                if Sessao.fase == 3: Button {
+                    text: "Ver resumo";
+                    icon: Icons.file-text;
+                    has-icon: true;
+                    clicked => { Sessao.abrir-modal(11); }
+                }
+            }
+        }
+
+        // ---- turma agora
+        if !root.sem-atividade: Secao {
+            vertical-stretch: 0;
+            titulo: "Presença";
+            detalhe: Sessao.presentes + "/" + Sessao.total-alunos;
+            Barra { valor: Sessao.total-alunos > 0 ? Sessao.presentes / Sessao.total-alunos : 0; }
+            if Sessao.entregas > 0 || Sessao.chamados > 0: HorizontalLayout {
+                spacing: 12px;
+                if Sessao.entregas > 0: HorizontalLayout {
+                    spacing: 5px;
+                    VerticalLayout { alignment: center; Icon { source: Icons.circle-check; width: 13px; height: 13px; tint: Theme.fg-3; } }
+                    Text { text: Sessao.entregas == 1 ? "1 terminou" : Sessao.entregas + " terminaram"; color: Theme.fg-2; font-size: Theme.fs-small; vertical-alignment: center; }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                if Sessao.chamados > 0: Button {
+                    text: Sessao.chamados == 1 ? "1 chamando" : Sessao.chamados + " chamando";
+                    icon: Icons.hand;
+                    has-icon: true;
+                    compact: true;
+                    kind: "ghost";
+                    clicked => { Sessao.proximo-chamado(); }
+                }
+            }
+            // Compacto: as máquinas numa linha só, dentro da presença (quebra se não couber).
+            if root.compacto: FlexboxLayout {
+                spacing: 10px;
+                padding: 0;
+                ContagemCurta { valor: Sessao.maq-online; rotulo: "online"; cor: Theme.ok; }
+                ContagemCurta { valor: Sessao.maq-alerta; rotulo: "em alerta"; cor: Theme.warn; }
+                // "offline", como no cartão da grade: cabe na linha.
+                ContagemCurta { valor: Sessao.maq-desconectadas; rotulo: "offline"; cor: Theme.fg-3; }
+            }
+        }
+        if !root.compacto && !root.sem-atividade: Secao {
+            vertical-stretch: 0;
+            titulo: "Máquinas";
+            HorizontalLayout {
+                spacing: 8px;
+                Contagem { valor: Sessao.maq-online; rotulo: "Online"; }
+                Contagem { valor: Sessao.maq-alerta; rotulo: "Em alerta"; }
+                Contagem { valor: Sessao.maq-desconectadas; rotulo: "Sem conexão"; }
+            }
+        }
+
+        // ---- atividade: o registro de tudo, ocupando o resto da barra
+        if !root.sem-atividade: VerticalLayout {
+            vertical-stretch: 1;
+            spacing: 4px;
+            HorizontalLayout {
+                height: 28px;
+                padding-left: 6px;
+                spacing: 8px;
+                Text {
+                    text: "Atividade";
+                    color: Theme.fg-2;
+                    font-size: Theme.fs-small;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Segmented {
+                        width: 128px;
+                        height: 28px;
+                        nome: "Atividade";
+                        options: ["Tudo", "Alertas"];
+                        selected <=> Sessao.filtro-feed;
+                        changed(i) => { Sessao.filtro-feed-mudou(i); }
+                    }
+                }
+            }
+            if Sessao.eventos.length > 0: rol := Rolagem {
+                vertical-stretch: 1;
+                content-height: lista.preferred-height + 4px;
+                lista := VerticalLayout {
+                    width: rol.width - 6px;
+                    alignment: start;
+                    spacing: 2px;
+                    for e in Sessao.eventos: LinhaAtividade {
+                        d: e;
+                        clicked => { Sessao.abrir-detalhes(e.assento); }
+                    }
+                    if Sessao.total-eventos > Sessao.eventos.length: Text {
+                        height: 34px;
+                        text: "Mostrando as " + Sessao.eventos.length + " mais recentes de " + Sessao.total-eventos;
+                        color: Theme.fg-3;
+                        font-size: Theme.fs-caption;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+            if Sessao.eventos.length == 0: VerticalLayout {
+                vertical-stretch: 1;
+                padding: 6px;
+                alignment: start;
+                Vazio {
+                    text: Sessao.fase == 0 ? "Tudo o que acontecer nas máquinas aparece aqui quando a avaliação começar."
+                        : Sessao.filtro-feed == 1 ? "Nenhum alerta até agora." : "Nada registrado ainda.";
+                }
+            }
+        }
+    }
+}
+
+/// Barra lateral: turma, sessão, presença, máquinas e a atividade ao vivo.
+export component Sidebar inherits Material {
+    in property <bool> compacto;
+    in property <bool> sem-atividade;
+    // Região de apoio: turma, sessão, presença e atividade.
+    accessible-role: complementary;
+    accessible-label: "Sessão e atividade";
+    clip: true;
+    Conteudo { compacto: root.compacto; sem-atividade: root.sem-atividade; }
+}

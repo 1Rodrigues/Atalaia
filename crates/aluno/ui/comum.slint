@@ -1,0 +1,77 @@
+// Peças pequenas usadas por mais de uma tela do app do aluno.
+
+import { Theme, Icons, Icon, StatusDot } from "components.slint";
+
+/// Cronômetro HH:MM:SS com dígitos em células de largura fixa (números tabulares):
+/// o texto não "dança" a cada segundo.
+export component Relogio inherits HorizontalLayout {
+    in property <int> segundos;
+    in property <length> tamanho: Theme.fs-body;
+    in property <color> cor: Theme.fg;
+    in property <int> peso: 550;
+    // Acima de 99 h o relógio para em 99:59:59 (as células têm largura para dois dígitos).
+    private property <int> seg: max(0, min(segundos, 359999));
+    private property <int> h: floor(seg / 3600);
+    private property <int> m: floor(mod(seg, 3600) / 60);
+    private property <int> s: mod(seg, 60);
+    private property <[string]> partes: [
+        "\{floor(h / 10)}", "\{mod(h, 10)}", ":",
+        "\{floor(m / 10)}", "\{mod(m, 10)}", ":",
+        "\{floor(s / 10)}", "\{mod(s, 10)}",
+    ];
+    alignment: start;
+    spacing: 0;
+    for p in root.partes: Text {
+        width: p == ":" ? root.tamanho * 0.3 : root.tamanho * 0.6;
+        text: p;
+        color: root.cor;
+        font-size: root.tamanho;
+        font-weight: root.peso;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        animate color { duration: Theme.t-base; easing: ease-out; }
+    }
+}
+
+/// Linha "● Monitorado · POO · 00:42:13" usada na pílula e nos estados de tela cheia.
+export component LinhaSessao inherits HorizontalLayout {
+    in property <string> rotulo: "Monitorado";
+    in property <string> sigla;
+    in property <int> segundos;
+    in property <color> cor-ponto: Theme.ok;
+    in property <color> cor-rotulo: Theme.fg;
+    in property <color> cor-2: Theme.fg-2;
+    in property <color> cor-3: Theme.fg-3;
+    in property <length> tamanho: Theme.fs-body;
+    alignment: start;
+    spacing: 7px;
+    VerticalLayout {
+        alignment: center;
+        StatusDot { tint: root.cor-ponto; }
+    }
+    Text {
+        text: root.rotulo;
+        color: root.cor-rotulo;
+        font-size: root.tamanho;
+        font-weight: 600;
+        vertical-alignment: center;
+        animate color { duration: Theme.t-base; easing: ease-out; }
+    }
+    Text { text: "·"; color: root.cor-3; font-size: root.tamanho; vertical-alignment: center; }
+    Text { text: root.sigla; color: root.cor-2; font-size: root.tamanho; font-weight: 550; vertical-alignment: center; }
+    Text { text: "·"; color: root.cor-3; font-size: root.tamanho; vertical-alignment: center; }
+    Relogio { segundos: root.segundos; tamanho: root.tamanho; cor: root.cor-2; }
+}
+
+/// Ícone dentro de um quadrado suave.
+export component IconeSuave inherits Rectangle {
+    in property <image> icone;
+    in property <color> cor: Theme.fg-2;
+    in property <color> fundo: Theme.surface-3;
+    in property <length> lado: 32px;
+    width: lado;
+    height: lado;
+    border-radius: lado * 0.3;
+    background: fundo;
+    Icon { source: root.icone; tint: root.cor; width: root.lado * 0.5; height: self.width; }
+}

@@ -13,6 +13,9 @@ path = "src/main.rs"
 ring = "0.17"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde_json = "1"
+# Parte que roda na sessão do aluno (canal com o núcleo, janelas, captura, abas); o app do aluno
+# usa a mesma biblioteca.
+atalaia-sessao = { path = "sessao" }
 tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
 
 [target.'cfg(windows)'.dependencies.windows-sys]
@@ -51,6 +54,7 @@ features = [
     "Win32_System_Threading",
     "Win32_System_Time",
     "Win32_System_WindowsProgramming",
+    "Win32_UI_HiDpi",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
     "Win32_UI_Input_KeyboardAndMouse",

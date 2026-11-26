@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from pathlib import Path
 
 from aiohttp import WSMsgType, web
@@ -18,13 +19,52 @@ from aiohttp import WSMsgType, web
 from ..comum import protocolo as P
 from ..comum.caminhos import garantir_pasta, pasta_web
 from . import certificado, farol, relatorio
+from .banco import Banco
 from .central import Central
 
 log = logging.getLogger("atalaia.painel")
 
 
 def _json(dados, status=200):
-    return web.json_response(dados, status=status, dumps=lambda d: json.dumps(d, ensure_ascii=False))
+    return web.json_response(dados, status=status, dumps=lambda d: json.dumps(d, ensure_ascii=False, allow_nan=False))
+
+
+class CorpoInvalido(Exception):
+    """O corpo da requisição não é um objeto JSON."""
+
+
+async def _corpo(request: web.Request) -> dict:
+    """Corpo JSON da requisição, exigindo um objeto (senão a rota responde 400)."""
+    try:
+        dados = await request.json()
+    except ValueError as erro:
+        raise CorpoInvalido from erro
+    if not isinstance(dados, dict):
+        raise CorpoInvalido
+    return dados
+
+
+@web.middleware
+async def corpo_invalido(request: web.Request, handler):
+    try:
+        return await handler(request)
+    except CorpoInvalido:
+        return _json({"erro": "requisição inválida: esperado um objeto JSON"}, 400)
+
+
+def _nome_seguro(texto: str) -> str:
+    """Só letras sem acento, números e "-" (vai para o nome do arquivo baixado)."""
+    return re.sub(r"[^A-Za-z0-9-]", "", texto)
+
+
+def _gerar_relatorio(arquivo: str, formato: str, sessao_id: str, maquina: str | None) -> bytes:
+    """Roda numa thread, com conexão própria de leitura: não trava o laço dos agentes."""
+    leitor = Banco(arquivo, somente_leitura=True)
+    try:
+        gerar = relatorio.gerar_pdf if formato == "pdf" else relatorio.gerar_csv
+        return gerar(leitor, sessao_id, maquina)
+    finally:
+        leitor.fechar()
 
 
 def ler_lista_turma(texto) -> dict[str, str]:
@@ -67,7 +107,7 @@ async def porteiro(request: web.Request, handler):
 
 
 def app_interface(central: Central) -> web.Application:
-    app = web.Application(middlewares=[porteiro], client_max_size=2 * 1024 * 1024)
+    app = web.Application(middlewares=[porteiro, corpo_invalido], client_max_size=2 * 1024 * 1024)
     rotas = web.RouteTableDef()
     web_dir = pasta_web()
 
@@ -88,7 +128,8 @@ def app_interface(central: Central) -> web.Application:
         await ws.prepare(request)
         central.telas.add(ws)
         try:
-            await ws.send_str(json.dumps({"t": "estado", "estado": central.estado()}, ensure_ascii=False))
+            await ws.send_str(json.dumps({"t": "estado", "estado": central.estado()}, ensure_ascii=False,
+                                          allow_nan=False))
             async for mensagem in ws:
                 if mensagem.type == WSMsgType.ERROR:
                     break
@@ -99,15 +140,19 @@ def app_interface(central: Central) -> web.Application:
     # --- sessão --------------------------------------------------------------
     @rotas.post("/api/sessao/iniciar")
     async def iniciar(request):
-        dados = await request.json()
+        dados = await _corpo(request)
         nome = str(dados.get("nome", "")).strip()[:120]
         if not nome:
             return _json({"erro": "informe o nome da avaliação"}, 400)
         try:
+            duracao = int(dados.get("duracao_min") or 120)
+        except (TypeError, ValueError, OverflowError):
+            return _json({"erro": "duração inválida: informe os minutos como número inteiro"}, 400)
+        try:
             sessao = await central.iniciar_sessao(
                 nome, str(dados.get("turma", "")).strip()[:80],
                 str(dados.get("professor", "")).strip()[:80],
-                int(dados.get("duracao_min") or 120), dados.get("politica") or central.banco.politica(),
+                duracao, dados.get("politica") or central.banco.politica(),
                 ler_lista_turma(dados.get("lista")))
         except ValueError as erro:
             return _json({"erro": str(erro)}, 409)
@@ -120,7 +165,7 @@ def app_interface(central: Central) -> web.Application:
 
     @rotas.put("/api/politica")
     async def politica(request):
-        return _json({"politica": await central.atualizar_politica(await request.json())})
+        return _json({"politica": await central.atualizar_politica(await _corpo(request))})
 
     @rotas.get("/api/sessoes")
     async def sessoes(_):
@@ -135,22 +180,26 @@ def app_interface(central: Central) -> web.Application:
 
     @rotas.get("/api/sessoes/{sessao}/integridade")
     async def integridade(request):
-        return _json(central.banco.verificar_integridade(request.match_info["sessao"]))
+        sessao_id = request.match_info["sessao"]
+        if central.banco.sessao(sessao_id) is None:
+            return _json({"erro": "sessão não encontrada"}, 404)   # não dizer "íntegro" do que não existe
+        return _json(central.banco.verificar_integridade(sessao_id))
 
     @rotas.get("/api/sessoes/{sessao}/relatorio.{formato}")
     async def baixar(request):
         sessao_id, formato = request.match_info["sessao"], request.match_info["formato"]
         maquina = request.query.get("maquina") or None
+        tipos = {"pdf": "application/pdf", "csv": "text/csv"}
+        if formato not in tipos:
+            return web.Response(status=404)
         try:
-            if formato == "pdf":
-                corpo, tipo = relatorio.gerar_pdf(central.banco, sessao_id, maquina), "application/pdf"
-            elif formato == "csv":
-                corpo, tipo = relatorio.gerar_csv(central.banco, sessao_id, maquina), "text/csv"
-            else:
-                return web.Response(status=404)
+            corpo = await asyncio.to_thread(_gerar_relatorio, central.banco.arquivo, formato,
+                                            sessao_id, maquina)
         except KeyError:
             return web.Response(status=404, text="sessão não encontrada")
-        nome = f"atalaia-{sessao_id[:8]}{'-' + maquina[:8] if maquina else ''}.{formato}"
+        tipo = tipos[formato]
+        sufixo = _nome_seguro(maquina or "")[:8]
+        nome = f"atalaia-{_nome_seguro(sessao_id)[:8]}{'-' + sufixo if sufixo else ''}.{formato}"
         return web.Response(body=corpo, content_type=tipo,
                             headers={"Content-Disposition": f'attachment; filename="{nome}"'})
 
@@ -170,7 +219,7 @@ def app_interface(central: Central) -> web.Application:
 
     @rotas.post("/api/maquinas/{maquina}/identificar")
     async def identificar(request):
-        dados = await request.json()
+        dados = await _corpo(request)
         try:
             await central.identificar(request.match_info["maquina"],
                                       str(dados.get("matricula", "")), str(dados.get("nome", "")))
@@ -183,7 +232,7 @@ def app_interface(central: Central) -> web.Application:
         maquina = central.maquinas.get(request.match_info["maquina"])
         if not maquina:
             return web.Response(status=404)
-        maquina.apelido = str((await request.json()).get("apelido", "")).strip()[:40] or None
+        maquina.apelido = str((await _corpo(request)).get("apelido", "")).strip()[:40] or None
         central.banco.apelidar(maquina.id, maquina.apelido)
         await central.difundir_maquina(maquina)
         return _json({"ok": True})
@@ -222,6 +271,7 @@ class Painel:
         self.central = Central(self.pasta, porta_agentes)
         self._executores: list[web.AppRunner] = []
         self._ronda = None
+        self._parando = False
         self._farol = None
 
     async def iniciar(self):
@@ -235,11 +285,23 @@ class Painel:
             self._executores.append(executor)
         if self.porta_farol:
             self._farol = await farol.iniciar(self.central.token, self.porta_agentes, self.porta_farol)
-        self._ronda = asyncio.ensure_future(self.central.vigiar_sinais())
+        self._ligar_ronda()
         log.info("painel no ar: interface em http://127.0.0.1:%s, agentes na porta %s",
                  self.porta_interface, self.porta_agentes)
 
+    def _ligar_ronda(self):
+        """Põe a ronda no ar e a religa se ela morrer por qualquer motivo."""
+        self._ronda = asyncio.ensure_future(self.central.vigiar_sinais())
+
+        def ao_terminar(tarefa: asyncio.Future):
+            if tarefa.cancelled() or self._parando:
+                return
+            log.error("a ronda dos sinais parou (%s); religando", tarefa.exception())
+            self._ligar_ronda()
+        self._ronda.add_done_callback(ao_terminar)
+
     async def parar(self):
+        self._parando = True
         if self._ronda:
             self._ronda.cancel()
         if self._farol:

@@ -1,0 +1,156 @@
+// Tokens de design do Atalaia, alinhados à identidade visual do IFRN (docs/DESIGN.md).
+
+import { Palette } from "std-widgets.slint";
+import "fonts/OpenSans-Regular.ttf";
+import "fonts/OpenSans-SemiBold.ttf";
+import "fonts/OpenSans-Bold.ttf";
+import "fonts/OpenSans-ExtraBold.ttf";
+
+export global Theme {
+    /// 0 claro (padrão), 1 escuro, 2 igual ao sistema.
+    in-out property <int> modo: 0;
+    out property <bool> dark: modo == 2 ? Palette.color-scheme == ColorScheme.dark : modo == 1;
+    /// Troca as transições por mudanças imediatas.
+    in-out property <bool> reduzir-movimento: false;
+    /// Mais contraste: textos de apoio e divisões mais escuros (no escuro, mais claros).
+    in-out property <bool> contraste: false;
+
+    // Superfícies (do fundo para cima). Sem bordas sólidas: separação por tom e sombra.
+    out property <color> bg: dark ? #0d0e10 : #e8eaec;
+    out property <color> surface: dark ? #16171a : #ffffff;
+    out property <color> surface-2: dark ? #1d1e22 : #f5f6f8;
+    out property <color> surface-3: dark ? #25262b : #eceef1;
+    out property <color> elevated: dark ? #1f2024 : #ffffff;
+    /// Materiais quase opacos (sem blur, por desempenho).
+    out property <color> material: dark ? #16171af2 : #fffffff2;
+    out property <color> material-thin: dark ? #1d1e22e6 : #ffffffe6;
+    // Hover visível de verdade: 7% no claro, 8% no escuro (antes 4–5% sumia no branco).
+    out property <color> hover: dark ? #ffffff14 : #00000012;
+    out property <color> pressed: dark ? #ffffff21 : #0000001f;
+    out property <color> hairline: contraste ? (dark ? #ffffff2e : #00000030) : dark ? #ffffff0f : #0000000d;
+    /// Divisor entre áreas encaixadas (barra lateral, ferramentas, feed).
+    out property <color> divisor: contraste ? (dark ? #ffffff38 : #00000040) : dark ? #ffffff14 : #00000017;
+    out property <color> scrim: dark ? #00000099 : #0000004d;
+
+    // Texto
+    out property <color> fg: dark ? #f3f4f6 : #1d1d1b;
+    out property <color> fg-2: contraste ? (dark ? #d2d4d9 : #3a3d43) : dark ? #a4a7ae : #5a5e66;
+    /// Texto de apoio (placeholders, dicas): ainda com 4,5:1 sobre as superfícies.
+    out property <color> fg-3: contraste ? (dark ? #b4b7bd : #4a4d54) : dark ? #8b8f97 : #676b73;
+    out property <color> fg-on-accent: #ffffff;
+
+    // Cores institucionais do IFRN (valores oficiais).
+    out property <color> ifrn-verde: #2f9e41;
+    out property <color> ifrn-verde-escuro: #237a32;
+    out property <color> ifrn-vermelho: #cd191e;
+    /// Colunas institucionais (verde chapado nos dois temas).
+    out property <color> faixa: dark ? #1f6b2b : #2f9e41;
+
+    // Destaque: verde IFRN
+    // Um tom abaixo do verde oficial: o branco por cima chega a 4,7:1 (no #2f9e41 fica em 3,4).
+    out property <color> accent: #258535;
+    out property <color> accent-hover: #207530;
+    /// Verde para texto sobre a superfície (no escuro, mais claro para ler bem).
+    out property <color> accent-text: dark ? #52c062 : #237a32;
+
+    // Status
+    out property <color> ok: accent;
+    out property <color> warn: dark ? #f2b84b : #d08c00;
+    /// Conteúdo sobre fundo âmbar sólido: no escuro o âmbar é claro demais para branco.
+    out property <color> fg-on-warn: #1c1404;
+    out property <color> danger: dark ? #e5383d : #cd191e;
+    /// Fundo do hover em ações de apagar ou tirar.
+    out property <color> danger-hover: dark ? #e5383d33 : #cd191e1f;
+    out property <color> offline: dark ? #8b8f97 : #7a7e86;
+    out property <color> info: dark ? #4f8ff0 : #2f6fde;
+
+    // Raios: cantos macios, mas firmes (nada de pílula onde não é pílula).
+    out property <length> r-sm: 8px;
+    out property <length> r-control: 10px;
+    out property <length> r-card: 14px;
+    out property <length> r-panel: 22px;
+    out property <length> r-modal: 22px;
+
+    /// Cantos concêntricos: uma forma a `d` de um canto de raio `R` usa `R − d`,
+    /// nunca abaixo de `r-sm`.
+    public pure function concentrico(d: length, r: length) -> length {
+        return max(r-sm, r - d);
+    }
+
+    // Espaçamento
+    out property <length> gap: 10px;
+    out property <length> pad: 16px;
+
+    // Tipografia: Open Sans, embutida no app.
+    out property <string> font: "Open Sans";
+    out property <string> font-display: "Open Sans";
+    out property <length> fs-caption: 11px;
+    out property <length> fs-small: 12px;
+    out property <length> fs-body: 13px;
+    out property <length> fs-title: 15px;
+    out property <length> fs-headline: 20px;
+    out property <length> fs-display: 28px;
+
+    // Sombras
+    out property <color> shadow: dark ? #00000080 : #0000001f;
+    out property <color> shadow-soft: dark ? #00000050 : #00000012;
+
+    // Movimento (durações). Curvas: usar `spring(0)` / `spring(0.2)` ou ease-out-quart.
+    out property <duration> t-press: reduzir-movimento ? 0ms : 120ms;
+    out property <duration> t-fast: reduzir-movimento ? 0ms : 160ms;
+    out property <duration> t-base: reduzir-movimento ? 0ms : 240ms;
+    out property <duration> t-modal: reduzir-movimento ? 0ms : 340ms;
+}
+
+/// Cor de status a partir do código vindo do Rust:
+/// 0 livre, 1 normal, 2 alerta, 3 crítico, 4 desconectada, 5 desligada.
+export global Status {
+    public pure function color(s: int) -> color {
+        if s == 1 { return Theme.ok; }
+        if s == 2 { return Theme.warn; }
+        if s == 3 { return Theme.danger; }
+        if s == 4 { return Theme.offline; }
+        if s == 6 { return Theme.fg-2; }
+        return Theme.fg-3;
+    }
+    /// Cor do conteúdo (texto/ícone) sobre um fundo sólido `color(s)`.
+    public pure function on(s: int) -> color {
+        if s == 2 { return Theme.fg-on-warn; }
+        return Theme.fg-on-accent;
+    }
+    public pure function label(s: int) -> string {
+        if s == 0 { return "Livre"; }
+        if s == 1 { return "Normal"; }
+        if s == 2 { return "Alerta"; }
+        if s == 3 { return "Crítico"; }
+        if s == 4 { return "Desconectada"; }
+        if s == 6 { return "Terminou"; }
+        return "Desligada";
+    }
+}
+
+/// Severidade: 0 info, 1 alerta, 2 crítico.
+export global Severity {
+    public pure function color(s: int) -> color {
+        if s == 1 { return Theme.warn; }
+        if s == 2 { return Theme.danger; }
+        return Theme.fg-2;
+    }
+    /// Fundo sólido para ícones/pílulas da severidade. Info fica neutro para os alertas saltarem.
+    public pure function fill(s: int) -> color {
+        if s == 1 { return Theme.warn; }
+        if s == 2 { return Theme.danger; }
+        return Theme.surface-3;
+    }
+    /// Cor do conteúdo sobre `fill(s)`.
+    public pure function on(s: int) -> color {
+        if s == 1 { return Theme.fg-on-warn; }
+        if s == 2 { return Theme.fg-on-accent; }
+        return Theme.fg-2;
+    }
+    public pure function label(s: int) -> string {
+        if s == 1 { return "Alerta"; }
+        if s == 2 { return "Crítico"; }
+        return "Info";
+    }
+}

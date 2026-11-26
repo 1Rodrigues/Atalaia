@@ -1,0 +1,263 @@
+// Menus da barra de título (Avaliação, Alunos, Ajuda): as ações do painel em listas curtas.
+
+import { Theme, Foco } from "components.slint";
+import { Sessao } from "estado.slint";
+
+export struct ItemMenu {
+    texto: string,
+    atalho: string,
+    ativo: bool,
+    /// Linha divisória antes do item.
+    separador: bool,
+    perigo: bool,
+}
+
+/// Título do menu e a lista que abre abaixo dele. Mouse ou teclado: setas, Enter e Esc.
+component Menu inherits Rectangle {
+    in property <string> titulo;
+    in property <[ItemMenu]> itens;
+    in property <length> largura: 250px;
+    /// Abre alinhado pela direita (menus perto da borda da janela).
+    in property <bool> pela-direita: false;
+    /// Posição na barra, para abrir pelo teclado (F10).
+    in property <int> indice: -1;
+    /// Largura da coluna verde por baixo da barra (0 = sem coluna).
+    in property <length> faixa: 0;
+    callback escolher(int);
+
+    function abrir() { lista.show(); }
+    private property <int> gatilho: Sessao.menu-gatilho;
+    changed gatilho => { if Sessao.menu-alvo == root.indice { root.abrir(); } }
+
+    accessible-role: button;
+    accessible-label: "Menu " + root.titulo;
+    accessible-expandable: true;
+    accessible-action-default => { root.abrir(); }
+    height: 28px;
+    width: rotulo.preferred-width + 20px;
+    border-radius: Theme.r-sm;
+    background: ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
+    animate background { duration: Theme.t-fast; easing: ease-out; }
+
+    // Em janela estreita, o menu pode cair sobre a coluna verde (boas-vindas e entrar):
+    // ali o título fica branco, como a marca. Sem a coluna, fica sempre na cor do texto.
+    private property <bool> sobre-verde: root.absolute-position.x < root.faixa;
+    rotulo := Text {
+        text: root.titulo;
+        color: root.sobre-verde ? #ffffff : Theme.fg;
+        font-size: Theme.fs-small;
+        font-weight: 550;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.abrir(); }
+    }
+    Foco {
+        raio: root.border-radius;
+        ativar => { root.abrir(); }
+        key-pressed(e) => {
+            if e.text == Key.Return || e.text == " " || e.text == Key.DownArrow { root.abrir(); return accept; }
+            return reject;
+        }
+    }
+
+    lista := PopupWindow {
+        x: root.pela-direita ? root.width - root.largura : 0;
+        y: root.height + 4px;
+        width: root.largura;
+        close-policy: close-on-click-outside;
+
+        caixa := Rectangle {
+            private property <int> marcado: -1;
+            init => { teclas.focus(); }
+            background: Theme.elevated;
+            border-radius: Theme.r-card;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
+            drop-shadow-color: Theme.shadow;
+
+            teclas := FocusScope {
+                // O leitor de tela acompanha o item marcado pelas setas.
+                accessible-role: list;
+                accessible-label: caixa.marcado >= 0 && caixa.marcado < root.itens.length
+                    ? root.itens[caixa.marcado].texto + (root.itens[caixa.marcado].atalho != "" ? ", " + root.itens[caixa.marcado].atalho : "")
+                        + (root.itens[caixa.marcado].ativo ? "" : ", indisponível")
+                    : "Menu " + root.titulo;
+                key-pressed(e) => {
+                    if e.text == Key.Escape { lista.close(); return accept; }
+                    if e.text == Key.DownArrow { caixa.marcado = Math.mod(caixa.marcado + 1, root.itens.length); return accept; }
+                    if e.text == Key.UpArrow { caixa.marcado = caixa.marcado <= 0 ? root.itens.length - 1 : caixa.marcado - 1; return accept; }
+                    if (e.text == Key.Return || e.text == " ") && caixa.marcado >= 0 && root.itens[caixa.marcado].ativo {
+                        // Primeiro a ação, depois fechar: fechar destrói o conteúdo do popup.
+                        root.escolher(caixa.marcado);
+                        lista.close();
+                        return accept;
+                    }
+                    return reject;
+                }
+            }
+
+            VerticalLayout {
+                padding: 5px;
+                spacing: 0;
+                for it[i] in root.itens: VerticalLayout {
+                    if it.separador: Rectangle {
+                        height: 9px;
+                        Rectangle { x: 6px; width: parent.width - 12px; height: 1px; background: Theme.divisor; }
+                    }
+                    linha := Rectangle {
+                        private property <bool> em-foco: caixa.marcado == i && it.ativo;
+                        accessible-role: list-item;
+                        accessible-label: it.texto;
+                        accessible-enabled: it.ativo;
+                        accessible-item-selected: self.em-foco;
+                        accessible-action-default => { if it.ativo { root.escolher(i); lista.close(); } }
+                        height: 30px;
+                        border-radius: Theme.r-sm;
+                        background: em-foco ? Theme.accent : transparent;
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            spacing: 16px;
+                            Text {
+                                text: it.texto;
+                                color: !it.ativo ? Theme.fg-3 : linha.em-foco ? Theme.fg-on-accent : it.perigo ? Theme.danger : Theme.fg;
+                                font-size: Theme.fs-small;
+                                font-weight: 500;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                            }
+                            if it.atalho != "": Text {
+                                text: it.atalho;
+                                color: linha.em-foco ? Theme.fg-on-accent : Theme.fg-3;
+                                font-size: Theme.fs-caption;
+                                vertical-alignment: center;
+                            }
+                        }
+                        TouchArea {
+                            mouse-cursor: it.ativo ? pointer : default;
+                            moved => { caixa.marcado = i; }
+                            changed has-hover => { if self.has-hover { caixa.marcado = i; } }
+                            clicked => {
+                                if it.ativo {
+                                    root.escolher(i);
+                                    lista.close();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component BarraMenus inherits HorizontalLayout {
+    /// Largura da coluna verde por baixo da barra (a mesma da `TitleBar`).
+    in property <length> faixa: 0;
+    private property <bool> no-painel: Sessao.tela == 1;
+    private property <bool> em-curso: Sessao.fase == 1 || Sessao.fase == 2;
+    spacing: 2px;
+
+    if Sessao.tela == 0: VerticalLayout {
+        alignment: center;
+        Menu {
+            faixa: root.faixa;
+            titulo: "Avaliações";
+            indice: 0;
+            itens: [{ texto: "Avaliações anteriores…", ativo: true }];
+            escolher(i) => { Sessao.abrir-modal(12); }
+        }
+    }
+    if root.no-painel: VerticalLayout {
+        alignment: center;
+        Menu {
+            faixa: root.faixa;
+            titulo: "Avaliação";
+            indice: 0;
+            itens: [
+                {
+                    texto: Sessao.fase == 0 ? "Iniciar avaliação"
+                        : Sessao.fase == 1 ? "Pausar avaliação" : Sessao.fase == 2 ? "Retomar avaliação" : "Resumo da avaliação…",
+                    ativo: true,
+                },
+                { texto: "Adicionar " + Sessao.tempo-extra + " minutos", ativo: root.em-curso },
+                { texto: "Encerrar avaliação…", ativo: root.em-curso, perigo: true },
+                { texto: "Sites permitidos…", ativo: true, separador: true },
+                { texto: "Programas bloqueados…", ativo: true },
+                { texto: "Relatório…", ativo: true, separador: true },
+                { texto: "Avaliações anteriores…", ativo: true },
+                { texto: "Trocar de turma", ativo: !root.em-curso, separador: true },
+            ];
+            escolher(i) => {
+                if i == 0 {
+                    if Sessao.fase == 0 { Sessao.iniciar(); }
+                    else if Sessao.fase == 1 { Sessao.pausar(); }
+                    else if Sessao.fase == 2 { Sessao.retomar(); }
+                    else { Sessao.abrir-modal(11); }
+                }
+                else if i == 1 { Sessao.mais-tempo(); }
+                else if i == 2 { Sessao.pedir-encerrar += 1; }
+                else if i == 3 { Sessao.abrir-modal(2); }
+                else if i == 4 { Sessao.abrir-modal(3); }
+                else if i == 5 { Sessao.abrir-modal(7); }
+                else if i == 6 { Sessao.abrir-modal(12); }
+                else if i == 7 { Sessao.trocar-turma(); }
+            }
+        }
+    }
+    if root.no-painel: VerticalLayout {
+        alignment: center;
+        Menu {
+            faixa: root.faixa;
+            titulo: "Alunos";
+            indice: 1;
+            itens: [
+                { texto: Sessao.transmitindo ? "Encerrar transmissão" : Sessao.ao-vivo ? "Transmitir tela (só na demonstração)" : "Transmitir tela…", ativo: !Sessao.ao-vivo },
+                { texto: "Bloquear telas…", ativo: true },
+                { texto: "Mensagem…", ativo: true },
+                {
+                    texto: Sessao.chamados == 0 ? "Nenhum chamado aberto" : "Atender o próximo chamado (" + Sessao.chamados + ")",
+                    ativo: Sessao.chamados > 0,
+                    separador: true,
+                },
+                { texto: "Buscar aluno", atalho: "Ctrl+F", ativo: Sessao.modal == 0, separador: true },
+                { texto: "Limpar seleção", ativo: Sessao.selecionados > 0 },
+            ];
+            escolher(i) => {
+                if i == 0 {
+                    if Sessao.transmitindo { Sessao.encerrar-transmissao(); } else { Sessao.abrir-modal(4); }
+                }
+                else if i == 1 { Sessao.abrir-modal(6); }
+                else if i == 2 { Sessao.abrir-modal(5); }
+                else if i == 3 { Sessao.proximo-chamado(); }
+                else if i == 4 { Sessao.pedir-busca += 1; }
+                else if i == 5 { Sessao.limpar-selecao(); }
+            }
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        Menu {
+            faixa: root.faixa;
+            titulo: "Ajuda";
+            indice: 2;
+            pela-direita: true;
+            largura: 260px;
+            // Antes de entrar não há o que configurar: o menu leva só ao "Sobre", que não
+            // depende de conta (os atalhos ficam nas configurações).
+            itens: Sessao.tela == 2 ? [{ texto: "Sobre o Atalaia…", ativo: true }] : [
+                { texto: "Atalhos de teclado", ativo: true },
+                { texto: "Demonstração", atalho: "Ctrl+Shift+D", ativo: root.no-painel },
+                { texto: "Sobre o Atalaia…", ativo: true, separador: true },
+            ];
+            escolher(i) => {
+                if Sessao.tela == 2 { Sessao.abrir-modal(15); }
+                else if i == 0 { Sessao.config-secao = 6; Sessao.abrir-modal(9); }
+                else if i == 1 { Sessao.abrir-modal(8); }
+                else if i == 2 { Sessao.abrir-modal(15); }
+            }
+        }
+    }
+}

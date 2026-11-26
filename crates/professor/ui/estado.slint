@@ -1,0 +1,546 @@
+// Estado compartilhado do painel: o Rust preenche as propriedades e trata os callbacks.
+
+import { ToastData } from "components.slint";
+
+export struct TurmaData {
+    sigla: string,
+    disciplina: string,
+    curso: string,
+    horario: string,
+    laboratorio: string,
+    codigo: string,
+    alunos: int,
+    duracao: string,
+}
+
+export struct SeatData {
+    id: int,
+    ocupado: bool,
+    nome: string,
+    nome-completo: string,
+    /// Para o cartão estreito, quando o nome curto não cabe.
+    primeiro-nome: string,
+    iniciais: string,
+    tint: color,
+    matricula: string,
+    pc: string,
+    pc-curto: string,
+    status: int,
+    bloqueada: bool,
+    transmissao: bool,
+    selecionado: bool,
+    apagado: bool,
+    atrasado: bool,
+    /// Rótulo curto da janela em primeiro plano (arquivo, domínio ou nome).
+    janela: string,
+    /// Programa em primeiro plano (ver `Tela::programa`), para o ícone do cartão.
+    app: int,
+    pulso: int,
+    ocorrencias: int,
+    /// Chamou o professor e ainda não foi atendido.
+    chamando: bool,
+    /// Máquina vazia reservada para um aluno que ainda não chegou (lugares marcados).
+    reservado: string,
+}
+
+/// Um laboratório na preparação e no editor.
+export struct LabData {
+    id: int,
+    nome: string,
+    prefixo: string,
+    resumo: string,
+    fileiras: int,
+    esquerda: int,
+    direita: int,
+    maquinas: int,
+    /// Por lugar da planta (fileira a fileira): 1 com máquina, 0 sem, 2 não é lugar (meio do U).
+    celulas: [int],
+    /// Máquinas nas paredes, em U (sem corredor).
+    em-u: bool,
+    /// Mesa do professor: 0 esquerda, 1 centro, 2 direita.
+    mesa: int,
+}
+
+/// Aluno que ainda não entrou (ou sem lugar marcado, na preparação).
+export struct FaltaData {
+    aluno: int,
+    nome: string,
+    iniciais: string,
+    matricula: string,
+    /// Máquina reservada ("" sem lugar marcado).
+    pc: string,
+}
+
+/// Uma máquina no mapa de lugares da preparação.
+export struct LugarData {
+    pc: string,
+    nome: string,
+    iniciais: string,
+    ligada: bool,
+    /// O aluno escolhido para mudar de lugar está nesta máquina.
+    escolhido: bool,
+}
+
+/// Uma captura de tela guardada nos detalhes do aluno.
+export struct CapturaData {
+    tela: int,
+    texto: string,
+    hora: string,
+    /// Ao vivo: a imagem que o agente mandou. Na demonstração, a tela simulada (`tela`, `texto`).
+    real: bool,
+    imagem: image,
+}
+
+export struct EventoData {
+    id: int,
+    assento: int,
+    severidade: int,
+    icone: string,
+    titulo: string,
+    detalhe: string,
+    hora: string,
+    hora-curta: string,
+    /// Aluno do evento ("" quando não há) e o que ele fez, sem o nome na frente.
+    nome: string,
+    acao: string,
+}
+
+/// Uma linha das configurações. `tipo`: 0 interruptor, 1 opções, 2 passo, 3 info, 4 ação, 5 atalho.
+export struct ConfigItem {
+    id: string,
+    titulo: string,
+    /// Aviso que fica à vista (consequência ou garantia de privacidade).
+    descricao: string,
+    /// Explicação que aparece só na dica, ao passar o ponteiro no ícone de informação.
+    dica: string,
+    tipo: int,
+    /// Opções do seletor, ou as teclas do atalho.
+    opcoes: [string],
+    valor: int,
+    minimo: int,
+    maximo: int,
+    passo: int,
+    unidade: string,
+    /// Rótulo do botão (ação) ou valor fixo (info).
+    texto: string,
+    perigo: bool,
+    habilitado: bool,
+    /// Cabeçalho mostrado acima da linha (só na primeira do grupo).
+    grupo: string,
+    /// Posição no grupo, para arredondar os cantos: 0 única, 1 primeira, 2 meio, 3 última.
+    posicao: int,
+}
+
+export struct ProcessoData {
+    pid: int,
+    nome: string,
+    descricao: string,
+    memoria: string,
+    suspeito: bool,
+    protegido: bool,
+}
+
+/// Um grupo de sites básicos, sempre liberados (cada um pode ser desligado).
+export struct BasicoData {
+    nome: string,
+    dominios: string,
+    ligado: bool,
+}
+
+/// Uma aba aberta no navegador do aluno.
+export struct AbaData {
+    dominio: string,
+    titulo: string,
+    /// O Atalaia mostrou a página de bloqueio no lugar do site.
+    bloqueada: bool,
+    ativa: bool,
+}
+
+/// Um site no histórico do aluno: quando abriu e se estava liberado.
+export struct VisitaData {
+    dominio: string,
+    titulo: string,
+    hora: string,
+    permitido: bool,
+}
+
+export struct ProgramaData {
+    indice: int,
+    cabecalho: string,
+    nome: string,
+    executavel: string,
+    ativo: bool,
+    /// Acrescentado pelo professor: dá para tirar da lista (os de fábrica só desligam).
+    removivel: bool,
+}
+
+export struct PresetData {
+    rotulo: string,
+    dominio: string,
+    presente: bool,
+}
+
+export struct ResumoData {
+    assento: int,
+    titulo: string,
+    subtitulo: string,
+    ocorrencias: int,
+    criticos: int,
+    ultima: string,
+}
+
+/// Aluno que ainda tem ocorrência sem revisão no fim da avaliação.
+export struct PendenciaData {
+    assento: int,
+    nome: string,
+    iniciais: string,
+    tint: color,
+    severidade: int,
+    resumo: string,
+}
+
+/// Uma avaliação anterior.
+export struct RegistroData {
+    id: int,
+    data: string,
+    sigla: string,
+    disciplina: string,
+    detalhe: string,
+    duracao: string,
+    presenca: string,
+    entregas: int,
+    ocorrencias: int,
+    criticas: int,
+    desta-sessao: bool,
+}
+
+export struct DemoData {
+    rotulo: string,
+    icone: string,
+}
+
+export global Sessao {
+    // ---- navegação
+    in-out property <int> tela: 2;            // 0 boas-vindas, 1 painel, 2 entrar, 3 preparar
+    in-out property <int> modal: 0;           // 0 nenhum, 1 detalhes, 2 sites, 3 programas, 4 transmitir,
+                                              // 5 mensagem, 6 bloquear, 7 relatório, 8 demonstração, 9 configurações,
+                                              // 10 (livre), 11 resumo, 12 avaliações anteriores,
+                                              // 13 outra turma, 14 editor de laboratório, 15 sobre
+    callback abrir-modal(int);
+    callback fechar-modal();
+    /// A última entrada veio do teclado: modais abrem e fecham sem animação.
+    in property <bool> via-teclado: false;
+
+    // ---- entrar (SUAP)
+    in property <int> login-fase: 0;          // 0 parado, 1 entrando, 2 matrícula ou senha errada, 3 sem conexão
+    in-out property <string> login-matricula;
+    in-out property <string> login-senha;
+    callback entrar();
+    callback cancelar-entrada();
+    callback sair();
+    /// Entrada sem o SUAP (segurança para quando ele estiver fora do ar): só o nome.
+    in-out property <bool> login-manual: false;
+    in-out property <string> login-nome;
+    callback entrar-manual();
+    /// A sessão começou sem o SUAP: as turmas são criadas à mão.
+    in property <bool> modo-manual: false;
+
+    // ---- boas-vindas
+    in property <string> saudacao: "Bom dia";
+    in property <string> professor: "Prof. Ricardo";
+    in property <string> data-hoje;
+    in property <[TurmaData]> turmas;
+    callback escolher-turma(int);
+    callback trocar-turma();
+
+    // ---- outra turma (modal 13): outro diário do SUAP ou uma turma criada à mão
+    in-out property <int> outra-aba: 0;       // 0 do SUAP, 1 manual
+    in-out property <string> outra-busca;
+    in property <[TurmaData]> outras;
+    callback outra-buscar(string);
+    callback outra-escolher(int);
+    in-out property <string> manual-sigla;
+    in-out property <string> manual-disciplina;
+    in-out property <string> manual-curso;
+    in-out property <string> manual-lista;
+    in-out property <int> manual-esperados: 30;
+    /// Alunos reconhecidos na lista colada (atualiza enquanto digita).
+    in property <int> manual-reconhecidos;
+    callback manual-lista-editada(string);
+    callback criar-turma-manual();
+
+    // ---- preparar a avaliação (tela 3)
+    in-out property <int> prep-secao: 0;      // 0 avaliação, 1 laboratório, 2 lugares, 3 regras
+    in-out property <string> prep-titulo;
+    in property <int> prep-duracao: 90;
+    /// "Se começar agora, termina às 10:12".
+    in property <string> prep-fim;
+    callback prep-titulo-editado(string);
+    callback prep-duracao-passo(int);
+    callback voltar-turmas();
+    callback abrir-painel();
+    /// No painel, antes de iniciar: volta à preparação.
+    callback voltar-preparacao();
+    in property <[LabData]> labs;
+    in property <int> lab-atual;              // posição em `labs`
+    callback escolher-lab(int);
+    /// Abre o editor: a posição em `labs`, ou -1 para um laboratório novo.
+    callback editar-lab(int);
+    in property <bool> lugares-marcados: false;
+    callback lugares-modo(bool);
+    callback distribuir(int);                 // 0 alfabética, 1 espaçada, 2 aleatória
+    callback limpar-lugares();
+    in property <[LugarData]> lugares;
+    in property <[FaltaData]> sem-lugar;
+    in property <int> com-lugar;
+    /// Aluno escolhido para pôr numa máquina (-1 nenhum).
+    in property <int> lugar-aluno: -1;
+    /// O aluno escolhido já tem máquina (dá para tirá-lo do lugar).
+    in property <bool> lugar-aluno-sentado: false;
+    callback lugar-clicado(int);
+    callback aluno-sem-lugar-clicado(int);
+    callback tirar-lugar(int);
+
+    // ---- editor de laboratório (modal 14)
+    in property <LabData> ed;
+    /// Texto dos campos do editor (o Rust preenche ao abrir; digitar não quebra a ligação).
+    in-out property <string> ed-nome-texto;
+    in-out property <string> ed-prefixo-texto;
+    in property <bool> ed-novo;
+    in property <bool> ed-pode-excluir;
+    callback ed-nome(string);
+    callback ed-prefixo(string);
+    callback ed-tamanho(int, int, int);
+    callback ed-alternar(int);
+    /// Formato no editor: em U (true) ou em fileiras.
+    callback ed-formato(bool);
+    /// Mesa no editor: 0 esquerda, 1 centro, 2 direita.
+    callback ed-mesa(int);
+    callback ed-salvar();
+    callback ed-excluir();
+
+    // ---- sessão
+    in property <TurmaData> turma;
+    in property <int> fase: 0;                // 0 preparando, 1 em andamento, 2 pausada, 3 encerrada
+    in property <string> fase-rotulo: "Aguardando início";
+    in property <[string]> cronometro;        // um caractere por item (largura fixa)
+    in property <string> cronometro-legenda: "restantes";
+    in property <bool> tempo-esgotado: false;
+    in property <float> progresso: 0;
+    callback iniciar();
+    callback pausar();
+    callback retomar();
+    callback encerrar();
+    callback mais-tempo();
+    /// Incrementado pelo menu Avaliação: a barra lateral pede a confirmação do encerramento.
+    in-out property <int> pedir-encerrar: 0;
+    /// F10 abre o primeiro menu da barra de título: `menu-alvo` diz qual, o gatilho dispara.
+    in-out property <int> menu-alvo: 0;
+    in-out property <int> menu-gatilho: 0;
+
+    // ---- presença e máquinas
+    in property <int> presentes;
+    in property <int> total-alunos;
+    in property <int> maq-online;
+    in property <int> maq-alerta;
+    in property <int> maq-desconectadas;
+    in property <int> entregas;
+    in property <int> chamados;
+    /// Abre os detalhes do chamado mais antigo.
+    callback proximo-chamado();
+    /// Queda simulada da conexão com o laboratório.
+    in property <bool> sem-conexao: false;
+    in property <string> sem-conexao-texto;
+
+    // ---- grade
+    in property <[SeatData]> assentos;
+    /// Planta do laboratório: por lugar (fileira a fileira), o índice em `assentos` ou -1.
+    in property <[int]> celulas;
+    /// Setas na grade: a próxima célula com aluno a partir de `pos` na direção (dx, dy);
+    /// dx ±99 vai ao começo ou ao fim da fileira. Sem nenhuma, devolve `pos`.
+    callback proxima-celula(int, int, int) -> int;
+    in property <int> lab-fileiras: 7;
+    in property <int> lab-esquerda: 3;
+    in property <int> lab-direita: 3;
+    /// Mesa do professor na grade: 0 esquerda, 1 centro, 2 direita.
+    in property <int> lab-mesa: 1;
+    /// Como a sala aparece no painel: false a planta do laboratório (com a mesa e o formato
+    /// real, como o U do de Redes), true uma grade uniforme, todo mundo do mesmo tamanho.
+    in-out property <bool> vista-grade: false;
+    /// Quem ainda não chegou.
+    in property <[FaltaData]> faltando;
+    in-out property <bool> ver-faltando: false;
+    in-out property <string> busca;
+    /// Incrementado pelo Ctrl+F: a grade leva o foco ao campo de busca.
+    in-out property <int> pedir-busca: 0;
+    /// Ctrl+N nas janelas com campo de adicionar (sites, programas, turma à mão): foco nele.
+    in-out property <int> pedir-novo: 0;
+    in property <int> selecionados: 0;
+    in property <int> ocupados: 0;
+    /// Alunos que batem com a busca; -1 sem busca ativa.
+    in property <int> encontrados: -1;
+    callback assento-clicado(int, bool);
+    callback limpar-selecao();
+    callback busca-editada(string);
+
+    // ---- feed
+    in property <[EventoData]> eventos;
+    in property <int> total-eventos;
+    in-out property <int> filtro-feed: 0;     // 0 tudo, 1 só alertas e críticas
+    callback filtro-feed-mudou(int);
+    callback abrir-detalhes(int);
+
+    // ---- detalhes do aluno
+    in property <SeatData> detalhe;
+    /// Captura de tela sob demanda (edital, 3.3 b).
+    in property <bool> detalhe-captura: false;
+    in property <int> detalhe-captura-tela;
+    in property <string> detalhe-captura-texto;
+    in property <string> detalhe-captura-hora;
+    /// Capturas anteriores do aluno, da mais recente à mais antiga.
+    in property <[CapturaData]> detalhe-capturas;
+    in-out property <int> detalhe-captura-sel: 0;
+    /// Só durante a avaliação (em andamento ou pausada).
+    in property <bool> captura-permitida: false;
+    /// O agente da máquina aberta sabe receber mensagem, bloquear a tela e encerrar programas
+    /// (ao vivo, depende da versão do agente; na demonstração, sempre).
+    in property <bool> detalhe-pode-mensagem: true;
+    in property <bool> detalhe-pode-bloquear: true;
+    in property <bool> detalhe-pode-encerrar: true;
+    /// Painel ligado às máquinas de verdade (sem transmissão de tela).
+    in property <bool> ao-vivo: false;
+    in property <string> detalhe-entrada;
+    in property <string> detalhe-lugar;
+    in property <[EventoData]> detalhe-eventos;
+    in property <[ProcessoData]> detalhe-processos;
+    in property <[AbaData]> detalhe-abas;
+    in property <[VisitaData]> detalhe-sites;
+    in-out property <int> detalhe-aba: 0;
+    in property <string> detalhe-chamado;     // "" sem chamado aberto
+    in property <string> detalhe-entrega;     // "" se ainda não terminou
+    callback marcar-visto();
+    callback atender-chamado();
+    callback encerrar-processo(int);
+    callback capturar-tela();
+    /// Abre a captura escolhida (a imagem de verdade) no visualizador do sistema.
+    callback abrir-captura(int);
+    /// Mudar a máquina aberta nos detalhes para outro lugar da planta: o próximo clique na grade
+    /// é o destino. `movendo` é o texto do aviso em cima da grade ("" fora do modo).
+    callback mover-iniciar();
+    callback mover-cancelar();
+    in property <string> movendo;
+    callback mensagem-para-detalhe();
+    callback alternar-bloqueio-detalhe();
+
+    // ---- alvos (transmitir, mensagem, bloquear)
+    in-out property <int> alvo: 0;            // 0 todos, 1 selecionados
+    in property <string> alvo-unico;          // nome do aluno quando a mensagem vem dos detalhes
+    // Quantos recebem a ação (quem já terminou fica de fora) e quantos desses estão com a tela bloqueada.
+    in property <int> alvos-todos;
+    in property <int> alvos-sel;
+    in property <int> bloq-todos;
+    in property <int> bloq-sel;
+
+    // ---- sites permitidos
+    in property <[string]> sites;
+    in property <[BasicoData]> sites-basicos;
+    callback alternar-basico(int);
+    in property <int> total-sites;
+    in property <[PresetData]> presets;
+    in property <int> programas-ativos;
+    callback adicionar-site(string);
+    /// Motivo da recusa, ou vazio se o texto é um endereço de site.
+    pure callback conferir-site(string) -> string;
+    callback remover-site(string);
+
+    // ---- programas bloqueados
+    in property <[ProgramaData]> programas;
+    in-out property <bool> bloqueio-ativo: true;
+    callback alternar-programa(int, bool);
+    in-out property <string> programas-busca;
+    in property <int> programas-total;
+    callback programas-buscar(string);
+    /// Texto digitado e se é uma extensão do VS Code (senão, um programa).
+    callback adicionar-programa(string, bool);
+    callback remover-programa(int);
+
+    // ---- importar de arquivo (CSV, TXT ou JSON): "sites", "programas", "alunos", "config"
+    callback importar(string);
+    callback bloqueio-ativo-mudou(bool);
+
+    // ---- transmissão
+    in-out property <int> tx-modo: 0;         // 0 tela cheia, 1 janela
+    in property <bool> transmitindo: false;
+    in property <string> tx-rotulo;
+    callback iniciar-transmissao();
+    callback encerrar-transmissao();
+
+    // ---- mensagem / bloqueio
+    in-out property <string> msg-texto;
+    callback enviar-mensagem(string);
+    callback bloquear-telas(bool);
+
+    // ---- relatório
+    in-out property <int> relatorio-grupo: 0; // 0 por aluno, 1 por máquina
+    in property <[ResumoData]> relatorio;
+    in property <int> relatorio-total;
+    in property <int> relatorio-criticos;
+    /// Ao vivo: a conferência da cadeia de hash do registro na central. `relatorio-registro` vazio
+    /// = ainda não conferido; `relatorio-registro-ok` diz se conferiu.
+    in property <string> relatorio-registro;
+    in property <string> relatorio-registro-detalhe;
+    in property <string> relatorio-registro-hash;
+    in property <bool> relatorio-registro-ok;
+    callback conferir-registro();
+    in property <int> relatorio-envolvidos;
+    callback relatorio-agrupar(int);
+    callback exportar(string);
+
+
+    // ---- resumo ao encerrar
+    in property <string> resumo-duracao;
+    in property <string> resumo-horario;
+    in property <int> resumo-ocorrencias;
+    in property <int> resumo-criticas;
+    in property <[PendenciaData]> resumo-pendencias;
+    in property <string> resumo-ausentes;
+    in property <int> resumo-ausentes-n;
+
+    // ---- avaliações anteriores
+    in property <[RegistroData]> historico;
+    in property <[string]> historico-filtros;
+    in-out property <int> historico-filtro: 0;
+    in property <string> historico-retencao;
+    callback historico-filtrar(int);
+    callback historico-exportar(int);
+    callback historico-apagar(int);
+
+    // ---- demonstração
+    in property <[DemoData]> demos;
+    in property <string> demo-alvo;
+    callback demo(int);
+    callback avancar-60();
+    callback simular-queda();
+
+    // ---- configurações (modal 9)
+    in property <[ConfigItem]> config-itens;
+    in-out property <int> config-secao: 0;
+    in-out property <string> config-busca;
+    callback config-buscar(string);
+    callback config-ir(int);
+    callback config-mudar(string, int);
+    callback config-acao(string);
+    // efeitos das configurações no painel
+    in property <bool> pulso-ativo: true;
+    in property <bool> captura-ligada: true;
+    in property <int> tempo-extra: 10;
+
+    // ---- toasts
+    in property <[ToastData]> toasts;         // mais recente primeiro
+    in-out property <bool> toasts-hover: false;
+    callback dispensar-toast(int);
+    /// Botão de ação de um toast (o "Desfazer").
+    callback acao-toast(int);
+    /// Ctrl+Z: desfaz a última ação que ainda oferece "Desfazer".
+    callback desfazer();
+}

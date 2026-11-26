@@ -2,12 +2,14 @@
 //! andamento, liga os detectores. Fora de uma avaliação nada é observado: só a conexão fica de pé.
 
 use crate::canal::{Canal, Ouvinte};
+use crate::detectores::processos::InfoProcesso;
 use crate::detectores::{Contexto, Detector, Emissor};
 use crate::estado::{self, Config};
 use crate::fila::Fila;
 use crate::plataforma;
 use crate::politica::Politica;
 use crate::protocolo::{relogio, ALERTA, AVISO, INFO};
+use atalaia_sessao::ParaTela;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
@@ -18,6 +20,9 @@ pub const VERSAO: &str = env!("CARGO_PKG_VERSION");
 struct Ativa {
     id: String,
     limite: f64,
+    /// Desde quando (na régua do painel) a avaliação está pausada. Pausada, o prazo não corre
+    /// e os detectores seguem ligados.
+    pausada_desde: Option<f64>,
     bruta: Value,
     politica: Arc<RwLock<Arc<Politica>>>,
     emissor: Emissor,
@@ -33,7 +38,9 @@ pub struct Nucleo {
     sessao: Mutex<Option<Ativa>>,
     desvio: Arc<AtomicU64>,
     motivo_parada: Mutex<String>,
-    pendentes: Mutex<Vec<Value>>,
+    pendentes: Arc<Mutex<Vec<Value>>>,
+    /// Texto da tela bloqueada pelo professor (`bloquear_tela`), se estiver bloqueada.
+    tela_bloqueada: Mutex<Option<String>>,
     sem_painel_desde: Mutex<Option<Instant>>,
     conectado: AtomicBool,
 }
@@ -44,12 +51,17 @@ impl Nucleo {
         Arc::new(Nucleo {
             cfg, fila, parar: Arc::new(AtomicBool::new(false)), sessao: Mutex::new(None),
             desvio: Arc::new(AtomicU64::new(0f64.to_bits())), motivo_parada: Mutex::new(String::new()),
-            pendentes: Mutex::new(Vec::new()), sem_painel_desde: Mutex::new(None), conectado: AtomicBool::new(false),
+            pendentes: Arc::new(Mutex::new(Vec::new())), tela_bloqueada: Mutex::new(None), sem_painel_desde: Mutex::new(None), conectado: AtomicBool::new(false),
         })
     }
 
     fn desvio(&self) -> f64 {
         f64::from_bits(self.desvio.load(Ordering::Relaxed))
+    }
+
+    /// Hora de agora na régua do painel.
+    fn agora(&self) -> f64 {
+        relogio() + self.desvio()
     }
 
     fn emissor(&self) -> Option<Emissor> {
@@ -84,28 +96,42 @@ impl Nucleo {
                 }
                 if let Some(ativa) = atual.as_mut() {
                     if ativa.id == id {
-                        // Mesma sessão: as regras podem ter mudado.
-                        if ativa.bruta["politica"] != nova["politica"] || ativa.bruta["limite"] != nova["limite"] {
-                            ativa.bruta = nova.clone();
+                        // Mesma sessão: as regras, o prazo ou a pausa podem ter mudado.
+                        if ativa.bruta != *nova {
+                            let pausa = pausa_apos(ativa.pausada_desde, nova, self.agora());
+                            match (ativa.pausada_desde.is_some(), pausa.is_some()) {
+                                (false, true) => estado::registrar(&format!("sessão {id} pausada pelo professor")),
+                                (true, false) => estado::registrar(&format!("sessão {id} retomada pelo professor")),
+                                _ => {}
+                            }
+                            if ativa.bruta["politica"] != nova["politica"] {
+                                *ativa.politica.write().unwrap() = Arc::new(Politica::do_painel(&nova["politica"]));
+                            }
+                            ativa.pausada_desde = pausa;
                             ativa.limite = nova["limite"].as_f64().unwrap_or(ativa.limite);
-                            *ativa.politica.write().unwrap() = Arc::new(Politica::do_painel(&nova["politica"]));
-                            estado::gravar_sessao(nova, self.desvio());
+                            ativa.bruta = nova.clone();
+                            estado::gravar_sessao(nova, self.desvio(), pausa);
+                            self.mostrar_na_tela(ativa);
                         }
                         return;
                     }
                     Self::encerrar(atual.take());
                 }
-                *atual = Some(self.iniciar(nova, false));
+                let pausa = pausa_apos(None, nova, self.agora());
+                *self.tela_bloqueada.lock().unwrap() = None;
+                let ativa = self.iniciar(nova, false, pausa);
+                self.mostrar_na_tela(&ativa);
+                *atual = Some(ativa);
             }
             None => Self::encerrar(atual.take()),
         }
     }
 
-    fn iniciar(&self, sessao: &Value, retomada: bool) -> Ativa {
+    fn iniciar(&self, sessao: &Value, retomada: bool, pausada_desde: Option<f64>) -> Ativa {
         let id = sessao["id"].as_str().unwrap_or("").to_string();
-        estado::gravar_sessao(sessao, self.desvio());
-        let emissor = Emissor::novo(self.fila.clone(), &id, self.desvio.clone());
+        estado::gravar_sessao(sessao, self.desvio(), pausada_desde);
         let politica = Arc::new(RwLock::new(Arc::new(Politica::do_painel(&sessao["politica"]))));
+        let emissor = Emissor::novo(self.fila.clone(), &id, self.desvio.clone()).com_politica(politica.clone());
         let parar = Arc::new(AtomicBool::new(false));
         if !retomada {
             emissor.emitir("monitoramento_iniciado", INFO,
@@ -126,12 +152,25 @@ impl Nucleo {
                     json!({"detector": detector.nome()})),
             }
         }
-        Ativa { id, limite: sessao["limite"].as_f64().unwrap_or(f64::MAX), bruta: sessao.clone(), politica, emissor,
+        Ativa { id, limite: sessao["limite"].as_f64().unwrap_or(f64::MAX), pausada_desde, bruta: sessao.clone(), politica, emissor,
                 detectores: ligados, parar, usuario_informado: None }
+    }
+
+    /// O app do aluno mostra a sessão e cobre a tela na pausa ou no bloqueio do professor.
+    fn mostrar_na_tela(&self, ativa: &Ativa) {
+        let pausada = ativa.pausada_desde.is_some();
+        plataforma::para_tela(&tela_da_sessao(&ativa.bruta, if pausada { "pausada" } else { "iniciada" }));
+        let professor = self.tela_bloqueada.lock().unwrap().clone();
+        plataforma::para_tela(&match (pausada, professor) {
+            (true, _) => ParaTela::BloquearTela { bloquear: true, texto: "Avaliação pausada".into() },
+            (false, Some(texto)) => ParaTela::BloquearTela { bloquear: true, texto },
+            (false, None) => ParaTela::BloquearTela { bloquear: false, texto: String::new() },
+        });
     }
 
     fn encerrar(ativa: Option<Ativa>) {
         let Some(mut ativa) = ativa else { return };
+        plataforma::para_tela(&tela_da_sessao(&ativa.bruta, "encerrada"));
         ativa.emissor.emitir("monitoramento_encerrado", INFO, "Monitoramento encerrado nesta máquina", json!({}));
         ativa.parar.store(true, Ordering::Release);
         for detector in ativa.detectores.iter_mut() {
@@ -142,13 +181,17 @@ impl Nucleo {
 
     /// Ao ligar: havia avaliação em curso? Então o agente esteve fora — por quanto tempo e por quê.
     fn conferir_retomada(&self) {
-        let Some((sessao, desvio)) = estado::ler_sessao() else { return };
+        let Some((sessao, desvio, pausada_desde)) = estado::ler_sessao() else { return };
         self.desvio.store(desvio.to_bits(), Ordering::Relaxed);
         let pulso = estado::ler_pulso("nucleo");
-        let ativa = self.iniciar(&sessao, true);
+        let pausa = pausa_apos(pausada_desde, &sessao, self.agora());
+        let ativa = self.iniciar(&sessao, true, pausa);
+        self.mostrar_na_tela(&ativa);
         if let Some(pulso) = pulso {
             let parado = relogio() - pulso["ts"].as_f64().unwrap_or_else(relogio);
-            if parado > 1.5 {
+            // Qualquer partida do núcleo com avaliação em curso quer dizer que ele esteve fora,
+            // mesmo que o Windows o tenha reerguido em menos de um segundo.
+            if parado > 0.0 {
                 let reiniciou = (plataforma::ligado_em() - pulso["ligado_em"].as_f64().unwrap_or(0.0)).abs() > 30.0;
                 let ordem = pulso["motivo"].as_str().unwrap_or("");
                 let (motivo, frase) = match (reiniciou, ordem) {
@@ -159,8 +202,8 @@ impl Nucleo {
                     (false, _) => ("encerrado", "Agente foi encerrado à força"),
                 };
                 ativa.emissor.emitir("agente_retomado", ALERTA,
-                    &format!("{frase}: ficou fora do ar por {} s", parado.round() as i64),
-                    json!({"segundos": parado.round() as i64, "motivo": motivo,
+                    &format!("{frase}: ficou fora do ar por {} s", parado.ceil() as i64),
+                    json!({"segundos": parado.ceil() as i64, "motivo": motivo,
                            "desde": pulso["ts"].as_f64().map(|t| t + desvio)}));
             }
         }
@@ -202,7 +245,7 @@ impl Nucleo {
                     &format!("Relógio do computador foi {} em {} s", if salto > 0.0 { "adiantado" } else { "atrasado" }, salto.abs().round() as i64),
                     json!({"segundos": salto.round() as i64}));
                 if let Some(ativa) = self.sessao.lock().unwrap().as_ref() {
-                    estado::gravar_sessao(&ativa.bruta, corrigido);
+                    estado::gravar_sessao(&ativa.bruta, corrigido, ativa.pausada_desde);
                 }
             }
 
@@ -228,8 +271,10 @@ impl Nucleo {
     fn conferir_prazo_e_usuario(&self) {
         let mut atual = self.sessao.lock().unwrap();
         let Some(ativa) = atual.as_mut() else { return };
-        if relogio() + self.desvio() > ativa.limite {
+        let agora = self.agora();
+        if agora > estado::prazo_efetivo(ativa.limite, ativa.pausada_desde, agora) {
             // Fusível de privacidade: sem painel para encerrar, o agente para sozinho no prazo.
+            // Pausada, a avaliação não gasta tempo (até `estado::TETO_PAUSA`).
             Self::encerrar(atual.take());
             return;
         }
@@ -270,6 +315,74 @@ impl Nucleo {
     }
 }
 
+impl Nucleo {
+    fn app_aberto(&self) -> Value {
+        if plataforma::auxiliar_presente() {
+            json!({"ok": true})
+        } else {
+            json!({"ok": false, "erro": "o app do aluno não está aberto nesta máquina"})
+        }
+    }
+
+    fn para_o_app(&self, novidade: ParaTela) -> Value {
+        plataforma::para_tela(&novidade);
+        self.app_aberto()
+    }
+
+    /// Comando `encerrar` do professor: só um programa do estudante logado.
+    fn encerrar_programa(&self, pedido: &Value) -> Value {
+        let falha = |erro: &str| json!({"ok": false, "erro": erro});
+        let Some(pid) = pedido["pid"].as_u64().and_then(|p| u32::try_from(p).ok()).filter(|p| *p > 0) else {
+            return falha("pid inválido");
+        };
+        let Some(programa) = plataforma::info_processo(pid) else {
+            return falha("programa não encontrado (já foi fechado?)");
+        };
+        let proprio = std::env::current_exe().ok();
+        if let Err(erro) = pode_encerrar(&programa, plataforma::usuario_logado().as_deref(), proprio.as_deref()) {
+            return falha(erro);
+        }
+        if !plataforma::encerrar_processo(pid) {
+            return falha("o sistema não deixou encerrar o programa");
+        }
+        estado::registrar(&format!("programa {} (pid {pid}) encerrado a pedido do professor", programa.nome));
+        self.emitir("processo_encerrado", INFO, &format!("Programa encerrado pelo professor: {}", programa.nome),
+                    json!({"programa": programa.nome, "pid": pid, "motivo": "professor"}));
+        json!({"ok": true})
+    }
+}
+
+/// O que o app do aluno mostra da sessão. A central manda o nome da avaliação em `nome`.
+fn tela_da_sessao(bruta: &Value, estado: &str) -> ParaTela {
+    let texto = |campo: &str| bruta[campo].as_str().unwrap_or("").to_string();
+    ParaTela::Sessao { estado: estado.to_string(), disciplina: texto("nome"), turma: texto("turma"), professor: texto("professor"),
+                       inicio: bruta["inicio"].as_f64().unwrap_or_default(), limite: bruta["limite"].as_f64() }
+}
+
+/// O professor só encerra programa do estudante: nada do sistema, de outra conta ou do agente.
+fn pode_encerrar(p: &InfoProcesso, logado: Option<&str>, proprio: Option<&std::path::Path>) -> Result<(), &'static str> {
+    let do_agente = p.pid == std::process::id()
+        || proprio.zip(p.caminho.as_deref()).is_some_and(|(eu, caminho)| std::path::Path::new(caminho) == eu);
+    if do_agente {
+        return Err("o Atalaia não pode ser encerrado pelo painel");
+    }
+    if p.de_sistema {
+        return Err("programa do sistema: só programas do estudante podem ser encerrados");
+    }
+    let sem_dominio = |u: &str| u.rsplit('\\').next().unwrap_or(u).to_lowercase();
+    match (p.usuario.as_deref(), logado) {
+        (Some(dono), Some(logado)) if sem_dominio(dono) == sem_dominio(logado) => Ok(()),
+        _ => Err("o programa não é do estudante logado"),
+    }
+}
+
+/// Desde quando a sessão está pausada depois de receber `sessao`. A central manda
+/// `pausada: true` com o `estado` ainda `iniciada`; um painel que não conhece o campo nunca pausa.
+/// Uma pausa já em curso mantém o início, para o prazo não andar de novo a cada reenvio.
+fn pausa_apos(anterior: Option<f64>, sessao: &Value, agora: f64) -> Option<f64> {
+    if sessao["pausada"].as_bool() == Some(true) { Some(anterior.unwrap_or(agora)) } else { None }
+}
+
 impl Ouvinte for Nucleo {
     fn bemvindo(&self, hora_painel: f64, sessao: Option<&Value>) {
         self.desvio.store((hora_painel - relogio()).to_bits(), Ordering::Relaxed);
@@ -289,20 +402,76 @@ impl Ouvinte for Nucleo {
         self.aplicar_sessao(sessao);
     }
 
-    fn comando(&self, pedido: &Value) -> Value {
+    fn comando(&self, pedido: &Value) -> Option<Value> {
         if !self.em_sessao() {
-            return json!({"ok": false, "erro": "não há avaliação em andamento nesta máquina"});
+            return Some(json!({"ok": false, "erro": "não há avaliação em andamento nesta máquina"}));
         }
-        match pedido["acao"].as_str() {
+        Some(match pedido["acao"].as_str() {
             Some("processos") => {
                 let lista: Vec<Value> = plataforma::listar_processos().into_iter()
                     .filter(|p| !p.de_sistema)
-                    .map(|p| json!({"pid": p.pid, "nome": p.nome, "usuario": Value::Null})).collect();
+                    .map(|p| json!({"pid": p.pid, "nome": p.nome, "usuario": p.usuario,
+                                    "memoria_mb": plataforma::memoria_mb(p.pid)})).collect();
                 json!({"ok": true, "processos": lista})
             }
-            Some("captura") => json!({"ok": false, "erro": "captura de tela não é feita por este agente (ver docs/protocolo.md)"}),
+            Some("encerrar") => self.encerrar_programa(pedido),
+            Some("mensagem") => {
+                let texto: String = pedido["texto"].as_str().unwrap_or("").trim().chars().take(2000).collect();
+                if texto.is_empty() {
+                    return Some(json!({"ok": false, "erro": "mensagem vazia"}));
+                }
+                let de: String = pedido["de"].as_str().unwrap_or("").chars().take(120).collect();
+                self.para_o_app(ParaTela::Mensagem { texto, de })
+            }
+            Some("bloquear_tela") => {
+                let bloquear = pedido["bloquear"].as_bool().unwrap_or(true);
+                let texto: String = pedido["texto"].as_str().unwrap_or("").chars().take(500).collect();
+                *self.tela_bloqueada.lock().unwrap() = bloquear.then_some(texto);
+                if let Some(ativa) = self.sessao.lock().unwrap().as_ref() {
+                    self.mostrar_na_tela(ativa);
+                }
+                self.app_aberto()
+            }
+            Some("chamado_atendido") => self.para_o_app(ParaTela::ChamadoAtendido),
+            Some("captura") if self.sessao.lock().unwrap().as_ref()
+                .is_some_and(|s| s.bruta["politica"]["permitir_captura"] == false) => {
+                json!({"ok": false, "erro": "captura desativada nas regras desta avaliação"})
+            }
+            Some(acao @ ("captura" | "abas" | "fechar_aba")) => {
+                // Precisa da sessão do aluno: a resposta vem depois, sem segurar a conversa com a central.
+                let mut pedido_app = json!({"acao": acao});
+                match acao {
+                    "captura" => pedido_app["largura_max"] = json!(pedido["largura_max"].as_u64().unwrap_or(1600)),
+                    "fechar_aba" => {
+                        pedido_app["pid"] = pedido["pid"].clone();
+                        pedido_app["titulo"] = pedido["titulo"].clone();
+                    }
+                    _ => {}
+                }
+                let (pendentes, id, emissor) = (self.pendentes.clone(), pedido["id"].clone(), self.emissor());
+                let acao = acao.to_string();
+                let espera = Duration::from_secs(if acao == "captura" { 12 } else { 10 });
+                plataforma::pedir_a_sessao(pedido_app, espera, Box::new(move |mut resposta| {
+                    if acao == "fechar_aba" && resposta["ok"] == true {
+                        if let Some(emissor) = emissor {
+                            let dominio = resposta["dominio"].as_str().map(str::to_string);
+                            let programa = resposta["programa"].as_str().unwrap_or("navegador").to_string();
+                            emissor.emitir("aba_fechada", ALERTA,
+                                &format!("Aba fechada pelo professor: {} ({programa})", dominio.as_deref().unwrap_or("site")),
+                                json!({"dominio": dominio, "programa": programa, "pid": resposta["pid"], "motivo": "professor"}));
+                        }
+                    }
+                    if let Some(objeto) = resposta.as_object_mut() {
+                        objeto.remove("id");
+                    }
+                    resposta["t"] = json!("resposta");
+                    resposta["id"] = id;
+                    pendentes.lock().unwrap().push(resposta);
+                }));
+                return None;
+            }
             _ => json!({"ok": false, "erro": "comando desconhecido"}),
-        }
+        })
     }
 
     fn caiu(&self, tentou_conectar: bool) {
@@ -324,9 +493,20 @@ impl Ouvinte for Nucleo {
         }
     }
 
+    fn aluno(&self, dados: &Value) {
+        if let Some(matricula) = dados["matricula"].as_str() {
+            plataforma::para_tela(&ParaTela::Aluno { matricula: matricula.to_string(),
+                                                     nome: dados["nome"].as_str().unwrap_or("").to_string() });
+        }
+    }
+
     fn resumo(&self) -> Value {
-        json!({"usuario": plataforma::usuario_logado(), "em_sessao": self.em_sessao(),
-               "auxiliar": plataforma::auxiliar_presente(), "fila": self.fila.tamanho(), "agente": VERSAO})
+        let em_sessao = self.em_sessao();
+        // Janela em foco: só durante a avaliação (contrato: `sinal.resumo.janela`).
+        let janela = if em_sessao { plataforma::janela_em_foco() } else { None };
+        json!({"usuario": plataforma::usuario_logado(), "em_sessao": em_sessao,
+               "auxiliar": plataforma::auxiliar_presente(), "fila": self.fila.tamanho(), "agente": VERSAO,
+               "janela": janela})
     }
 
     fn pendentes(&self) -> Vec<Value> {
@@ -335,10 +515,63 @@ impl Ouvinte for Nucleo {
 
     fn apresentacao(&self) -> Value {
         json!({"hostname": plataforma::nome_do_computador(), "so": plataforma::descricao_do_sistema(),
-               "versao": VERSAO, "usuario": plataforma::usuario_logado()})
+               "versao": VERSAO, "usuario": plataforma::usuario_logado(),
+               "local": self.cfg.local_valor(), "recursos": crate::protocolo::recursos()})
     }
 
     fn despedida(&self) -> String {
         self.motivo_parada.lock().unwrap().clone()
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn pausa_pelo_campo_da_central() {
+        let pausada = json!({"id": "s1", "limite": 1000.0, "pausada": true});
+        let rodando = json!({"id": "s1", "limite": 1600.0, "pausada": false});
+        let antiga = json!({"id": "s1", "limite": 1000.0});          // painel Python
+        assert_eq!(pausa_apos(None, &pausada, 900.0), Some(900.0));
+        // Reenvio da sessão pausada (reconexão, regras novas) não reinicia a contagem.
+        assert_eq!(pausa_apos(Some(900.0), &pausada, 1200.0), Some(900.0));
+        assert_eq!(pausa_apos(Some(900.0), &rodando, 1500.0), None);
+        assert_eq!(pausa_apos(None, &antiga, 900.0), None);
+        assert_eq!(pausa_apos(Some(900.0), &antiga, 900.0), None);
+    }
+
+    #[test]
+    fn pausa_que_atravessa_o_limite_nao_encerra() {
+        // Faltavam 100 s; a pausa durou 20 min. Na retomada, a central soma a pausa ao limite.
+        let sessao = json!({"id": "s1", "limite": 1000.0, "pausada": true});
+        let desde = pausa_apos(None, &sessao, 900.0);
+        let agora = 900.0 + 1200.0;
+        assert!(agora <= estado::prazo_efetivo(1000.0, desde, agora));
+        let retomada = json!({"id": "s1", "limite": 1000.0 + 1200.0, "pausada": false});
+        let desde = pausa_apos(desde, &retomada, agora);
+        assert!(agora <= estado::prazo_efetivo(2200.0, desde, agora));
+        assert!(agora + 101.0 > estado::prazo_efetivo(2200.0, desde, agora + 101.0));
+    }
+
+    fn programa(pid: u32, usuario: Option<&str>, de_sistema: bool, caminho: Option<&str>) -> InfoProcesso {
+        InfoProcesso { pid, nome: "x".into(), usuario: usuario.map(str::to_string), de_sistema,
+                       caminho: caminho.map(str::to_string), ..Default::default() }
+    }
+
+    #[test]
+    fn professor_so_encerra_programa_do_estudante() {
+        let eu = std::path::Path::new(r"C:\Program Files\Atalaia\atalaia-agente.exe");
+        assert!(pode_encerrar(&programa(4242, Some("20231234"), false, None), Some("20231234"), Some(eu)).is_ok());
+        // Nome com domínio e caixa diferente é a mesma conta.
+        assert!(pode_encerrar(&programa(4242, Some("ALUNO"), false, None), Some(r"IFRN\aluno"), Some(eu)).is_ok());
+        assert!(pode_encerrar(&programa(4242, Some("outro"), false, None), Some("20231234"), Some(eu)).is_err());
+        assert!(pode_encerrar(&programa(4242, None, false, None), Some("20231234"), Some(eu)).is_err());
+        assert!(pode_encerrar(&programa(4242, Some("20231234"), false, None), None, Some(eu)).is_err());
+        assert!(pode_encerrar(&programa(4, Some("SYSTEM"), true, None), Some("SYSTEM"), Some(eu)).is_err());
+        // O auxiliar roda com a conta do estudante, mas é o próprio agente.
+        let auxiliar = programa(4243, Some("20231234"), false, Some(r"C:\Program Files\Atalaia\atalaia-agente.exe"));
+        assert!(pode_encerrar(&auxiliar, Some("20231234"), Some(eu)).is_err());
+        assert!(pode_encerrar(&programa(std::process::id(), Some("20231234"), false, None), Some("20231234"), None).is_err());
     }
 }
