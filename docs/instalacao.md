@@ -127,7 +127,7 @@ laboratório.
 | "VCRUNTIME140.dll não foi encontrado" ao abrir qualquer `.exe` | Faltava o Visual C++ Redistributable | `9a490dd`: runtime dentro do executável; o CI confere |
 | Janela do painel e do instalador maior que a tela (1280x800); "Instalar" e Configurações fora da tela | Tamanho inicial de 1440x900 | **Ainda pendente.** `4e7577c` e `e7a47ba` tentaram abrir maximizado, mas no Windows não funcionou (o painel abre no tamanho antigo; o instalador abre "maximizado" pela metade). Por ora: Win+↑ no painel, clique duplo no título do instalador |
 | Painel fechou sozinho depois que o pendrive foi para o laboratório | O `atalaia.exe` estava rodando do pendrive | Orientação: copiar para o computador (passo 1.1) |
-| Ao iniciar a avaliação, 23 alertas críticos "Acessou serviço de IA … (pelo svchost.exe)" sem ninguém abrir navegador | O agente consulta os domínios da lista para saber os IPs, e o serviço de DNS do Windows aparecia como quem acessou | `e127e39`: o agente ignora por 60 s os nomes que ele mesmo consultou |
+| Ao iniciar a avaliação, 23 alertas críticos "Acessou serviço de IA … (pelo svchost.exe)" sem ninguém abrir navegador | O agente consulta os domínios da lista para saber os IPs, e o serviço de DNS do Windows aparecia como quem acessou | `e127e39` e `6b71bf5`: o agente ignora por 60 s os nomes que ele mesmo consultou, quando a consulta aparece como do serviço de DNS |
 
 No teste, depois das correções, a avaliação começou com dois alertas, ambos verdadeiros: o pendrive
 ainda estava espetado no PC do laboratório ("Armazenamento removível já conectado") e o PC era uma
