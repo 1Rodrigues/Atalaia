@@ -1,6 +1,6 @@
 [package]
 name = "atalaia-instalador"
-version = "0.1.0"
+version = "0.3.0"
 edition = "2024"
 description = "Instala o agente do Atalaia num PC do laboratório, com o lugar escolhido na planta"
 license = "MIT"
