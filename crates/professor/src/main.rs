@@ -2050,7 +2050,16 @@ fn main() -> Result<(), slint::PlatformError> {
     // A escala do monitor só existe com a janela aberta: o tamanho escolhido entra logo depois.
     {
         let f = ui.as_weak();
-        Timer::single_shot(Duration::ZERO, move || { if let Some(u) = f.upgrade() { aplicar_escala(&u); } });
+        Timer::single_shot(Duration::ZERO, move || {
+            if let Some(u) = f.upgrade() {
+                aplicar_escala(&u);
+                // Abre maximizado: 1440x900 não cabe numa tela de 1366x768 ou 1280x800, e o canto com
+                // Configurações e fechar ficaria fora da tela. As cenas mantêm o tamanho fixo.
+                if std::env::var_os("ATALAIA_CENA").is_none() {
+                    u.window().set_maximized(true);
+                }
+            }
+        });
     }
     ui.run()
 }
