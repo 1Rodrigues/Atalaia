@@ -50,8 +50,8 @@ type Enderecos = Arc<Mutex<HashMap<IpAddr, (String, String, bool)>>>;
 /// Nomes que o próprio agente acabou de consultar para achar os endereços dos domínios
 /// bloqueados. Quem aparece fazendo a consulta (no ETW e no cache de DNS) é o serviço de DNS do
 /// Windows (svchost), não o agente: sem isto, cada avaliação começava com um alerta crítico para
-/// cada domínio da lista. Um acesso de verdade nesse intervalo continua visível pela conexão com
-/// o endereço bloqueado.
+/// cada domínio da lista. Só as consultas atribuídas ao serviço de DNS (ou sem processo) são
+/// ignoradas; a de um programa do aluno ao mesmo nome continua valendo.
 #[derive(Clone, Default)]
 struct ConsultasProprias(Arc<Mutex<HashMap<String, Instant>>>);
 
@@ -245,11 +245,15 @@ impl Monitor {
             return;
         }
         let nome = nome.trim_end_matches('.').to_lowercase();
-        if self.proprias.recente(&nome) {
+        let quem = if pid == 0 { None } else { self.conhecer(pid) };
+        // As consultas do próprio agente aparecem como do serviço de DNS (svchost) ou, vindas do
+        // cache, sem processo. Uma consulta de outro programa (Code.exe, chrome.exe) ao mesmo
+        // nome continua valendo, mesmo dentro da janela.
+        let pelo_servico_de_dns = quem.as_ref().is_none_or(|c| c.nome.eq_ignore_ascii_case("svchost.exe"));
+        if pelo_servico_de_dns && self.proprias.recente(&nome) {
             return;
         }
         let politica = self.contexto.politica();
-        let quem = if pid == 0 { None } else { self.conhecer(pid) };
         let programa = quem.as_ref().map(|c| c.nome.clone()).unwrap_or_else(|| "programa não identificado".into());
         let e = self.contexto.emissor.clone();
         if politica::dominio_em(&nome, DOMINIOS_DOH.iter().copied()).is_some()
