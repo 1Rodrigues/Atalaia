@@ -261,6 +261,8 @@ component ModalDetalhes inherits Modal {
                     icon: Icons.camera;
                     clicked => { Sessao.capturar-tela(); Sessao.detalhe-aba = 2; }
                 }
+                // A máquina está noutro lugar da planta (o PC foi escolhido errado na instalação).
+                if Sessao.ao-vivo: ItemTrilho { text: "Mudar de lugar na planta"; icon: Icons.map-pin; clicked => { Sessao.mover-iniciar(); } }
                 if Sessao.detalhe-pode-mensagem: ItemTrilho { text: "Enviar mensagem"; icon: Icons.message-square; clicked => { Sessao.mensagem-para-detalhe(); } }
                 if Sessao.detalhe-pode-bloquear: ItemTrilho {
                     text: Sessao.detalhe.bloqueada ? "Desbloquear tela" : "Bloquear tela";
@@ -378,10 +380,22 @@ component ModalDetalhes inherits Modal {
                                 }
                                 Text {
                                     text: Sessao.detalhe-capturas.length == 0 ? "Só quando você pede, e só durante a avaliação."
-                                        : "Esta às " + Sessao.detalhe-capturas[Sessao.detalhe-captura-sel].hora + " · " + Sessao.detalhe.pc + " · simulada";
+                                        : "Esta às " + Sessao.detalhe-capturas[Sessao.detalhe-captura-sel].hora + " · " + Sessao.detalhe.pc
+                                            + (Sessao.detalhe-capturas[Sessao.detalhe-captura-sel].real ? "" : " · simulada");
                                     color: Theme.fg-3;
                                     font-size: Theme.fs-small;
                                     overflow: elide;
+                                }
+                            }
+                            if Sessao.detalhe-capturas.length > 0 && Sessao.detalhe-capturas[Sessao.detalhe-captura-sel].real: VerticalLayout {
+                                alignment: center;
+                                Button {
+                                    text: "Abrir imagem";
+                                    kind: "secondary";
+                                    compact: true;
+                                    icon: Icons.external-link;
+                                    has-icon: true;
+                                    clicked => { Sessao.abrir-captura(Sessao.detalhe-captura-sel); }
                                 }
                             }
                             if Sessao.captura-permitida: VerticalLayout {
@@ -396,7 +410,25 @@ component ModalDetalhes inherits Modal {
                                 }
                             }
                         }
-                        if Sessao.detalhe-capturas.length > 0: Rectangle {
+                        if Sessao.detalhe-capturas.length > 0 && Sessao.detalhe-capturas[Sessao.detalhe-captura-sel].real: Rectangle {
+                            vertical-stretch: 1;
+                            border-radius: Theme.r-card;
+                            background: Theme.surface-2;
+                            clip: true;
+                            Image {
+                                width: parent.width;
+                                height: parent.height;
+                                source: Sessao.detalhe-capturas[Sessao.detalhe-captura-sel].imagem;
+                                image-fit: contain;
+                                accessible-role: image;
+                                accessible-label: "Captura da tela de " + Sessao.detalhe.nome + " às " + Sessao.detalhe-capturas[Sessao.detalhe-captura-sel].hora;
+                            }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                double-clicked => { Sessao.abrir-captura(Sessao.detalhe-captura-sel); }
+                            }
+                        }
+                        if Sessao.detalhe-capturas.length > 0 && !Sessao.detalhe-capturas[Sessao.detalhe-captura-sel].real: Rectangle {
                             vertical-stretch: 1;
                             TelaSimulada {
                                 width: min(parent.width, parent.height / 0.6);
@@ -413,7 +445,7 @@ component ModalDetalhes inherits Modal {
                             height: 86px;
                             for c[i] in Sessao.detalhe-capturas: Rectangle {
                                 accessible-role: button;
-                                accessible-label: "Captura das " + c.hora + ": " + c.texto;
+                                accessible-label: "Captura das " + c.hora + (c.real ? "" : ": " + c.texto);
                                 accessible-checkable: true;
                                 accessible-checked: Sessao.detalhe-captura-sel == i;
                                 accessible-action-default => { Sessao.detalhe-captura-sel = i; }
@@ -430,7 +462,8 @@ component ModalDetalhes inherits Modal {
                                         clip: true;
                                         border-width: Sessao.detalhe-captura-sel == i ? 2px : 0;
                                         border-color: Theme.accent;
-                                        TelaSimulada { width: parent.width; height: parent.height; kind: c.tela; label: ""; border-radius: Theme.r-sm; }
+                                        if c.real: Image { width: parent.width; height: parent.height; source: c.imagem; image-fit: cover; }
+                                        if !c.real: TelaSimulada { width: parent.width; height: parent.height; kind: c.tela; label: ""; border-radius: Theme.r-sm; }
                                     }
                                     Text {
                                         text: c.hora;
@@ -1422,6 +1455,18 @@ component ModalRelatorio inherits Modal {
                     }
                     Campo { rotulo: "Alunos com ocorrência"; valor: Sessao.relatorio-envolvidos; grande: true; }
                     Campo { rotulo: "Presença"; valor: Sessao.presentes + " de " + Sessao.total-alunos; grande: true; }
+                    if Sessao.relatorio-registro != "": VerticalLayout {
+                        spacing: 2px;
+                        Campo {
+                            rotulo: "Registro";
+                            valor: Sessao.relatorio-registro;
+                            grande: true;
+                            detalhe: Sessao.relatorio-registro-detalhe;
+                            ponto: Sessao.relatorio-registro-ok ? Theme.ok : Theme.danger;
+                        }
+                        // O começo do último hash, para anotar na ata.
+                        Text { text: "Hash " + Sessao.relatorio-registro-hash; color: Theme.fg-3; font-size: Theme.fs-caption; overflow: elide; }
+                    }
                 }
                 Rectangle { height: 26px; }
                 HorizontalLayout { padding-left: 2px; padding-bottom: 6px; Rotulo { text: "Agrupar"; } }
@@ -1438,6 +1483,8 @@ component ModalRelatorio inherits Modal {
                     clicked => { Sessao.relatorio-grupo = 1; Sessao.relatorio-agrupar(1); }
                 }
                 Rectangle { vertical-stretch: 1; min-height: 16px; }
+                // Ao vivo: refaz a cadeia de hash dos eventos gravados na central.
+                if Sessao.ao-vivo: ItemTrilho { text: "Conferir registro"; icon: Icons.shield-check; clicked => { Sessao.conferir-registro(); } }
                 ItemTrilho { text: "Exportar planilha (CSV)"; icon: Icons.file-spreadsheet; clicked => { Sessao.exportar("CSV"); } }
                 Rectangle { height: 10px; }
                 Button {

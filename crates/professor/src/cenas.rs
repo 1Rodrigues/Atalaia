@@ -14,6 +14,7 @@ use atalaia_core::{Demo, ModoTransmissao, Sala, Turma};
 use chrono::Duration;
 use slint::ComponentHandle;
 
+use crate::visao::Captura;
 use crate::{App, Estado, Sessao};
 
 /// Avança a simulação `passos` segundos, envelhecendo os horários para que
@@ -337,7 +338,11 @@ pub fn montar(ui: &App, e: &mut Estado, cena: &str) {
                 // Três capturas, a mais recente primeiro, para a faixa de miniaturas.
                 let agora = chrono::Local::now();
                 let hora = |min: i64| (agora - chrono::Duration::minutes(min)).format("%H:%M:%S").to_string();
-                e.v.capturas.insert(destaque, vec![(tipo, texto, hora(0)), (1, "Terminal".into(), hora(6)), (2, "docs.oracle.com".into(), hora(14))]);
+                e.v.capturas.insert(destaque, vec![
+                    Captura::simulada(tipo, texto, hora(0)),
+                    Captura::simulada(1, "Terminal".into(), hora(6)),
+                    Captura::simulada(2, "docs.oracle.com".into(), hora(14)),
+                ]);
             }
             e.abrir_detalhes(ui, destaque, 2);
         }

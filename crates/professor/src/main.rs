@@ -322,7 +322,19 @@ impl Estado {
                 ao_vivo::Resposta::Captura { assento, resultado: Ok(arquivo) } => {
                     sala.capturar_tela(assento);
                     let pc = sala.assentos[assento].pc.clone();
-                    let id = self.toast_com_acao(0, "camera", "Captura salva", &pc, "Abrir");
+                    // A imagem vai para a aba Tela dos detalhes, a mais recente primeiro.
+                    let imagem = slint::Image::load_from_path(&arquivo).ok();
+                    let hora = Local::now().format("%H:%M:%S").to_string();
+                    let lista = self.v.capturas.entry(assento).or_default();
+                    lista.insert(0, visao::Captura {
+                        tela: 0,
+                        texto: String::new(),
+                        hora,
+                        imagem,
+                        arquivo: Some(arquivo.clone()),
+                    });
+                    lista.truncate(12);
+                    let id = self.toast_com_acao(0, "camera", "Captura recebida", &pc, "Abrir");
                     self.abrir.push((id, arquivo));
                 }
                 ao_vivo::Resposta::Captura { resultado: Err(erro), .. } => {
@@ -337,6 +349,30 @@ impl Estado {
                     self.toast(1, "circle-x", &format!("{nome} não foi encerrado"), &erro);
                 }
             }
+        }
+    }
+
+    /// Põe a máquina do assento `de` no lugar `para` (trocando com a que estiver lá).
+    fn mover_maquina(&mut self, de: usize, para: usize) {
+        let (Some(sala), Some(av)) = (&mut self.sala, &mut self.ao_vivo) else { return };
+        if de == para || para >= sala.assentos.len() {
+            return;
+        }
+        let (pc_de, pc_para) = (sala.assentos[de].pc.clone(), sala.assentos[para].pc.clone());
+        match av.mover(sala, de, para) {
+            Ok(()) => {
+                // O que é da interface vai junto com a máquina.
+                let (ida, volta) = (self.v.capturas.remove(&de), self.v.capturas.remove(&para));
+                if let Some(c) = ida {
+                    self.v.capturas.insert(para, c);
+                }
+                if let Some(c) = volta {
+                    self.v.capturas.insert(de, c);
+                }
+                self.v.selecao.clear();
+                self.info("map-pin", &format!("Máquina de {pc_de} agora em {pc_para}"), "O lugar novo vale para as próximas avaliações");
+            }
+            Err(erro) => { self.toast(1, "map-pin", "A máquina não mudou de lugar", &erro); }
         }
     }
 
@@ -885,6 +921,7 @@ impl Estado {
             av.abrir(sala);
         }
         self.v.lugar_aluno = None;
+        self.v.movendo = None;
         if marcados {
             sala.distribuir(Distribuicao::Alfabetica);
         }
@@ -990,6 +1027,11 @@ fn data_de_hoje() -> String {
         "dezembro",
     ][agora.month0() as usize];
     format!("{dia}, {} de {mes}", agora.day())
+}
+
+/// Começo de um hash, para mostrar e anotar na ata.
+fn curto(hash: &str) -> String {
+    hash.chars().take(12).collect()
 }
 
 fn plural(n: usize, um: &str, varios: &str) -> String {
@@ -1466,6 +1508,10 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     ligar!(on_assento_clicado, |e, u, id, multi| {
         let a = id as usize;
+        if let Some(de) = e.v.movendo.take() {
+            e.mover_maquina(de, a);
+            return;
+        }
         if multi {
             if !e.v.selecao.remove(&a) {
                 e.v.selecao.insert(a);
@@ -1528,11 +1574,47 @@ fn main() -> Result<(), slint::PlatformError> {
             let hora = Local::now().format("%H:%M:%S").to_string();
             // A mais recente primeiro; guarda as últimas 12 do aluno.
             let lista = e.v.capturas.entry(a).or_default();
-            lista.insert(0, (tipo, texto, hora));
+            lista.insert(0, visao::Captura::simulada(tipo, texto, hora));
             lista.truncate(12);
             u.global::<Sessao>().set_detalhe_captura_sel(0);
             let pc = sala.assentos[a].pc.clone();
             e.info("camera", "Captura salva no histórico", &pc);
+        }
+    });
+    ligar!(on_abrir_captura, |e, _u, i| {
+        let arquivo = e.v.detalhe
+            .and_then(|a| e.v.capturas.get(&a))
+            .and_then(|lista| lista.get(i.max(0) as usize))
+            .and_then(|c| c.arquivo.clone());
+        if let Some(arquivo) = arquivo {
+            exportar::abrir(&arquivo);
+        }
+    });
+    ligar!(on_mover_iniciar, |e, u| {
+        if let (Some(a), Some(_)) = (e.v.detalhe, &e.ao_vivo) {
+            e.v.movendo = Some(a);
+            e.v.detalhe = None;
+            e.retorno = None;
+            u.global::<Sessao>().set_modal(0);
+        }
+    });
+    ligar!(on_mover_cancelar, |e, _u| { e.v.movendo = None; });
+    ligar!(on_conferir_registro, |e, _u| {
+        let (Some(sala), Some(av)) = (&mut e.sala, &e.ao_vivo) else { return };
+        match av.conferir_registro(sala) {
+            Ok(c) if c.integro => {
+                let corpo = format!("{} · último hash {}", plural(c.total, "evento", "eventos"), curto(&c.hash_final));
+                e.toast(0, "shield-check", "Registro íntegro", &corpo);
+            }
+            Ok(c) => {
+                let onde = match (c.falha_em, c.lacre_confere) {
+                    (Some(seq), _) => format!("O evento {seq} não confere com a cadeia."),
+                    (None, Some(false)) => "Eventos foram apagados ou trocados depois do encerramento.".to_string(),
+                    _ => "A cadeia de hash não confere.".to_string(),
+                };
+                e.toast(2, "shield-alert", "Registro alterado", &onde);
+            }
+            Err(erro) => { e.toast(1, "shield-alert", "Não foi possível conferir o registro", &erro); }
         }
     });
     ligar!(on_mensagem_para_detalhe, |e, u| {

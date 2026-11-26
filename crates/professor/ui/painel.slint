@@ -1,6 +1,6 @@
 // Painel principal: barra lateral + grade.
 
-import { Theme, Icons, Icon, IconButton } from "components.slint";
+import { Theme, Icons, Icon, IconButton, Button } from "components.slint";
 import { Sessao } from "estado.slint";
 import { Sidebar } from "sidebar.slint";
 import { Grade } from "grade.slint";
@@ -36,6 +36,29 @@ export component PilulaTransmissao inherits HorizontalLayout {
     }
 }
 
+/// Mudando uma máquina de lugar: o próximo clique na grade é o lugar certo dela.
+component AvisoMover inherits Rectangle {
+    height: 44px;
+    border-radius: Theme.r-card;
+    background: Theme.accent;
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 6px;
+        spacing: 10px;
+        VerticalLayout { alignment: center; Icon { source: Icons.map-pin; width: 16px; height: 16px; tint: Theme.fg-on-accent; } }
+        Text {
+            text: Sessao.movendo;
+            color: Theme.fg-on-accent;
+            font-size: Theme.fs-small;
+            font-weight: 650;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        VerticalLayout { alignment: center; Button { text: "Cancelar"; compact: true; clicked => { Sessao.mover-cancelar(); } } }
+    }
+}
+
 export component Painel inherits Rectangle {
     private property <bool> shown: false;
     opacity: shown ? 1 : 0;
@@ -51,6 +74,7 @@ export component Painel inherits Rectangle {
         padding-top: 2px;
         spacing: 12px;
         Sidebar { vertical-stretch: 0; compacto: true; sem-atividade: true; }
+        if Sessao.movendo != "": AvisoMover { }
         Grade { vertical-stretch: 1; }
     }
 
@@ -84,6 +108,7 @@ export component Painel inherits Rectangle {
                     }
                 }
             }
+            if Sessao.movendo != "": AvisoMover { }
             Grade { vertical-stretch: 1; }
         }
     }

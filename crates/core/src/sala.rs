@@ -217,6 +217,22 @@ impl Sala {
         self.lugares.iter().position(|l| *l == Some(aluno))
     }
 
+    /// A máquina do assento `a` está, na verdade, no assento `b` (o lugar da instalação estava
+    /// errado): troca as duas de lugar, com o histórico de ocorrências junto.
+    pub fn trocar_maquinas(&mut self, a: usize, b: usize) {
+        if a == b || a >= self.maquinas.len() || b >= self.maquinas.len() {
+            return;
+        }
+        self.maquinas.swap(a, b);
+        for evento in &mut self.eventos {
+            evento.assento = match evento.assento {
+                Some(x) if x == a => Some(b),
+                Some(x) if x == b => Some(a),
+                outro => outro,
+            };
+        }
+    }
+
     /// Distribui a turma inteira pelas máquinas ligadas (as desligadas ficam de fora).
     pub fn distribuir(&mut self, modo: Distribuicao) {
         let mut alunos: Vec<usize> = (0..self.turma.alunos.len()).collect();
@@ -904,6 +920,25 @@ mod testes {
             sala.passo();
         }
         sala
+    }
+
+    #[test]
+    fn trocar_maquinas_leva_o_historico() {
+        let mut sala = sala_rodando(0);
+        sala.ligar_ao_vivo();
+        sala.maquinas[0].online = true;
+        sala.maquinas[0].ocorrencias = 3;
+        let id = sala.registrar_externo(Some(0), TipoEvento::Usb, Severidade::Alerta, "USB", "", Local::now());
+        let outro = sala.registrar_externo(Some(4), TipoEvento::Usb, Severidade::Alerta, "USB", "", Local::now());
+        let (antes_0, antes_4) = (sala.maquinas[0].ocorrencias, sala.maquinas[4].ocorrencias);
+        sala.trocar_maquinas(0, 4);
+        assert!(sala.maquinas[4].online && sala.maquinas[4].ocorrencias == antes_0);
+        assert_eq!(sala.maquinas[0].ocorrencias, antes_4);
+        assert!(!sala.maquinas[0].online);
+        assert_eq!(sala.eventos.iter().find(|e| e.id == id).unwrap().assento, Some(4));
+        assert_eq!(sala.eventos.iter().find(|e| e.id == outro).unwrap().assento, Some(0));
+        sala.trocar_maquinas(4, 999);
+        assert!(sala.maquinas[4].online, "assento fora da planta não mexe em nada");
     }
 
     #[test]

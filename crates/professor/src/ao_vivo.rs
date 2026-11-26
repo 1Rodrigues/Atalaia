@@ -254,6 +254,42 @@ impl AoVivo {
         }
     }
 
+    /// Confere agora a cadeia de hash do registro desta avaliação (aberta ou encerrada). Guarda o
+    /// resultado na sala, para o relatório, e devolve a conferência completa.
+    pub fn conferir_registro(&self, sala: &mut Sala) -> Result<atalaia_central::Integridade, String> {
+        let id = self.sessao_id.as_ref().ok_or("nenhuma avaliação iniciada nesta sala")?;
+        let conferencia = self.central.verificar_integridade(id)?;
+        sala.lacre = Some(atalaia_core::Lacre {
+            eventos: conferencia.total,
+            hash: conferencia.hash_final.clone(),
+            integro: conferencia.integro,
+        });
+        Ok(conferencia)
+    }
+
+    /// A máquina do assento `de` está, na verdade, no assento `para`: troca as duas de lugar na
+    /// sala e grava o lugar novo na central (fica valendo nas próximas avaliações).
+    pub fn mover(&mut self, sala: &mut Sala, de: usize, para: usize) -> Result<(), String> {
+        if de == para || de >= sala.assentos.len() || para >= sala.assentos.len() {
+            return Ok(());
+        }
+        let local = |a: usize| Some((sala.lab.prefixo.clone(), sala.assentos[a].id as u32 + 1));
+        let ida = self.maquina_do_assento(de);
+        let volta = self.maquina_do_assento(para);
+        if let Some(id) = &ida {
+            self.central.mover(id, local(para))?;
+            self.assento_de.insert(id.clone(), para);
+            self.no_lugar.insert(id.clone());
+        }
+        if let Some(id) = &volta {
+            self.central.mover(id, local(de))?;
+            self.assento_de.insert(id.clone(), de);
+            self.no_lugar.insert(id.clone());
+        }
+        sala.trocar_maquinas(de, para);
+        Ok(())
+    }
+
     /// Listas mudaram no meio da avaliação (sites, programas, bloqueio): manda as regras novas.
     pub fn sincronizar_regras(&mut self, sala: &Sala) {
         if self.central.sessao().is_none() {
@@ -558,10 +594,27 @@ mod testes {
         }
         assert!(lista.expect("sem resposta de processos").is_ok());
 
+        // Registro conferido no meio da avaliação: íntegro e com os eventos que já chegaram.
+        let conferencia = av.conferir_registro(&mut sala).unwrap();
+        assert!(conferencia.integro && conferencia.total > 0);
+        assert!(sala.lacre.as_ref().is_some_and(|l| l.integro));
+
+        // O técnico errou o PC na instalação: o professor põe a máquina no assento 7.
+        let destino = 7;
+        av.mover(&mut sala, 2, destino).unwrap();
+        assert!(sala.maquinas[destino].online && sala.maquinas[destino].aluno.is_some());
+        assert!(!sala.maquinas[2].online);
+        assert!(sala.eventos.iter().any(|e| matches!(&e.tipo, TipoEvento::ProgramaBloqueado(_)) && e.assento == Some(destino)));
+        let pc = sala.assentos[destino].id as u32 + 1;
+        assert!(av.central.maquinas().iter().any(|m| m.local == Some((prefixo.clone(), pc))), "lugar novo não gravado na central");
+        // As novidades seguintes da máquina continuam no assento novo.
+        ids.extend(av.recolher(&mut sala));
+        assert!(sala.maquinas[destino].online && !sala.maquinas[2].online);
+
         let _ = processo.kill();
         let _ = processo.wait();
-        assert!(esperar(12, &mut av, &mut sala, &mut ids, &|s| !s.maquinas[2].online), "queda não chegou à sala");
-        assert_eq!(sala.status(2), atalaia_core::Status::Desconectada);
+        assert!(esperar(12, &mut av, &mut sala, &mut ids, &|s| !s.maquinas[destino].online), "queda não chegou à sala");
+        assert_eq!(sala.status(destino), atalaia_core::Status::Desconectada);
         av.central.parar();
         let _ = std::fs::remove_dir_all(&pasta);
     }

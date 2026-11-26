@@ -86,6 +86,9 @@ export struct CapturaData {
     tela: int,
     texto: string,
     hora: string,
+    /// Ao vivo: a imagem que o agente mandou. Na demonstração, a tela simulada (`tela`, `texto`).
+    real: bool,
+    imagem: image,
 }
 
 export struct EventoData {
@@ -419,6 +422,13 @@ export global Sessao {
     callback atender-chamado();
     callback encerrar-processo(int);
     callback capturar-tela();
+    /// Abre a captura escolhida (a imagem de verdade) no visualizador do sistema.
+    callback abrir-captura(int);
+    /// Mudar a máquina aberta nos detalhes para outro lugar da planta: o próximo clique na grade
+    /// é o destino. `movendo` é o texto do aviso em cima da grade ("" fora do modo).
+    callback mover-iniciar();
+    callback mover-cancelar();
+    in property <string> movendo;
     callback mensagem-para-detalhe();
     callback alternar-bloqueio-detalhe();
 
@@ -475,6 +485,13 @@ export global Sessao {
     in property <[ResumoData]> relatorio;
     in property <int> relatorio-total;
     in property <int> relatorio-criticos;
+    /// Ao vivo: a conferência da cadeia de hash do registro na central. `relatorio-registro` vazio
+    /// = ainda não conferido; `relatorio-registro-ok` diz se conferiu.
+    in property <string> relatorio-registro;
+    in property <string> relatorio-registro-detalhe;
+    in property <string> relatorio-registro-hash;
+    in property <bool> relatorio-registro-ok;
+    callback conferir-registro();
     in property <int> relatorio-envolvidos;
     callback relatorio-agrupar(int);
     callback exportar(string);

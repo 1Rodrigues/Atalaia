@@ -78,7 +78,7 @@ Tudo o que roda no Windows do aluno, nesta ordem.
 - [x] Painel e app do aluno compilando no CI do Windows (`.github/workflows/interface.yml`; os `.exe` com o agente ficam como artefato da execução)
 - [x] App do aluno ligado à `atalaia-sessao` (testado com `ATALAIA_SESSAO_SIMULADA=1`; sem agente, abre a demonstração)
 - [x] Instalador (`crates/instalador`): lê o `atalaia-pareamento.txt` ao lado ou aberto, mostra as plantas do painel e chama `atalaia-agente instalar` com elevação
-- [ ] Painel: mover a máquina de assento, imagem da captura nos detalhes, botão "Conferir registro"
+- [x] Painel: mover a máquina de assento ("Mudar de lugar na planta" nos detalhes), imagem da captura nos detalhes, botão "Conferir registro" no relatório
 - [ ] SUAP real (**adiado**; segue simulado)
 
 ## Ordem

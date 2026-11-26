@@ -83,6 +83,23 @@ impl Modelos {
     }
 }
 
+/// Uma captura de tela nos detalhes do aluno. Ao vivo, `imagem` é o JPEG que o agente mandou
+/// (gravado em `arquivo`); na demonstração, a tela simulada (`tela`, `texto`).
+#[derive(Clone)]
+pub struct Captura {
+    pub tela: i32,
+    pub texto: String,
+    pub hora: String,
+    pub imagem: Option<slint::Image>,
+    pub arquivo: Option<std::path::PathBuf>,
+}
+
+impl Captura {
+    pub fn simulada(tela: i32, texto: String, hora: String) -> Captura {
+        Captura { tela, texto, hora, imagem: None, arquivo: None }
+    }
+}
+
 /// Estado da interface que não pertence à `Sala`.
 pub struct Visao {
     pub selecao: BTreeSet<usize>,
@@ -90,8 +107,10 @@ pub struct Visao {
     pub detalhe: Option<usize>,
     /// Mensagem aberta a partir dos detalhes: vai só para este assento.
     pub msg_unico: Option<usize>,
-    /// Capturas pedidas pelo professor, por assento, da mais recente à mais antiga: (tipo, texto, hora).
-    pub capturas: HashMap<usize, Vec<(i32, String, String)>>,
+    /// Capturas pedidas pelo professor, por assento, da mais recente à mais antiga.
+    pub capturas: HashMap<usize, Vec<Captura>>,
+    /// Máquina sendo posta em outro lugar da planta: o próximo clique na grade é o destino.
+    pub movendo: Option<usize>,
     /// Aluno escolhido no mapa de lugares para mudar de máquina.
     pub lugar_aluno: Option<usize>,
     /// Busca da janela de programas bloqueados.
@@ -116,6 +135,7 @@ impl Visao {
             detalhe: None,
             msg_unico: None,
             capturas: HashMap::new(),
+            movendo: None,
             lugar_aluno: None,
             busca_programas: String::new(),
             mostrar_janela: true,
@@ -512,11 +532,11 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
         s.set_detalhe(assento_ui(sala, a, v, ""));
         let capturas = v.capturas.get(&a).cloned().unwrap_or_default();
         match capturas.first() {
-            Some((tipo, texto, hora)) => {
+            Some(c) => {
                 s.set_detalhe_captura(true);
-                s.set_detalhe_captura_tela(*tipo);
-                s.set_detalhe_captura_texto(texto.as_str().into());
-                s.set_detalhe_captura_hora(hora.as_str().into());
+                s.set_detalhe_captura_tela(c.tela);
+                s.set_detalhe_captura_texto(c.texto.as_str().into());
+                s.set_detalhe_captura_hora(c.hora.as_str().into());
             }
             None => s.set_detalhe_captura(false),
         }
@@ -527,7 +547,13 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
             &m.capturas,
             capturas
                 .iter()
-                .map(|(tipo, texto, hora)| CapturaData { tela: *tipo, texto: texto.as_str().into(), hora: hora.as_str().into() })
+                .map(|c| CapturaData {
+                    tela: c.tela,
+                    texto: c.texto.as_str().into(),
+                    hora: c.hora.as_str().into(),
+                    real: c.imagem.is_some(),
+                    imagem: c.imagem.clone().unwrap_or_default(),
+                })
                 .collect(),
         );
         let sabe = |recurso: &str| v.recursos.as_ref().is_none_or(|r| r.iter().any(|x| x == recurso));
@@ -659,7 +685,29 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
         .into(),
     );
 
+    // ---- mudar máquina de lugar
+    s.set_movendo(match v.movendo.filter(|a| *a < sala.assentos.len()) {
+        Some(a) => {
+            let quem = sala.aluno_do_assento(a).map(|x| format!(" de {}", x.nome_curto())).unwrap_or_default();
+            format!("Clique no lugar onde está a máquina{quem} (hoje em {})", sala.assentos[a].pc).into()
+        }
+        None => SharedString::new(),
+    });
+
     // ---- relatório
+    match &sala.lacre {
+        Some(l) => {
+            s.set_relatorio_registro(if l.integro { "Íntegro" } else { "Alterado" }.into());
+            let hash: String = l.hash.chars().take(16).collect();
+            s.set_relatorio_registro_detalhe(format!("{} eventos", l.eventos).into());
+            s.set_relatorio_registro_hash(hash.into());
+            s.set_relatorio_registro_ok(l.integro);
+        }
+        None => {
+            s.set_relatorio_registro(SharedString::new());
+            s.set_relatorio_registro_detalhe(SharedString::new());
+        }
+    }
     let por_aluno = relatorio::resumo(sala, Agrupamento::PorAluno);
     s.set_relatorio_total(por_aluno.iter().map(|l| l.ocorrencias).sum::<u32>() as i32);
     s.set_relatorio_criticos(por_aluno.iter().map(|l| l.criticos).sum::<u32>() as i32);
