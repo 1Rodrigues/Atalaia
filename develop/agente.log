@@ -1,0 +1,35 @@
+1795716281.392 [1096] núcleo 0.3.0 no ar (Windows Server 2025 Datacenter 24H2 (compilação 26100))
+1795716311.791 [1096] sessão db6fa1c1c7941b762f03e53ad1b17277 iniciada nesta máquina
+1795716311.791 [1096] ligando o detector de processos e rede
+1795716311.792 [1096] ligando o detector de extensoes
+1795716311.792 [1096] ligando o detector de dispositivos
+1795716311.792 [1096] ligando o detector de ia_local
+1795716311.792 [1096] ligando o detector de auxiliar
+1795716311.797 [1096] auxiliar de sessão: faixa do próprio agente
+1795716515.902 [8364] núcleo 0.3.0 no ar (Windows Server 2025 Datacenter 24H2 (compilação 26100))
+1795716515.909 [8364] sessão db6fa1c1c7941b762f03e53ad1b17277 retomada nesta máquina
+1795716515.909 [8364] ligando o detector de processos e rede
+1795716515.910 [8364] ligando o detector de extensoes
+1795716515.911 [8364] ligando o detector de dispositivos
+1795716515.911 [8364] ligando o detector de ia_local
+1795716515.911 [8364] ligando o detector de auxiliar
+1795716515.912 [8364] auxiliar de sessão: faixa do próprio agente
+1795716626.058 [3372] núcleo 0.3.0 no ar (Windows Server 2025 Datacenter 24H2 (compilação 26100))
+1795716626.066 [3372] sessão db6fa1c1c7941b762f03e53ad1b17277 retomada nesta máquina
+1795716626.066 [3372] ligando o detector de processos e rede
+1795716626.066 [3372] ligando o detector de extensoes
+1795716626.066 [3372] ligando o detector de dispositivos
+1795716626.066 [3372] ligando o detector de ia_local
+1795716626.066 [3372] ligando o detector de auxiliar
+1795716626.069 [3372] auxiliar de sessão: faixa do próprio agente
+1795717032.558 [8392] núcleo 0.3.0 no ar (Windows Server 2025 Datacenter 24H2 (compilação 26100))
+1795717032.565 [8392] sessão db6fa1c1c7941b762f03e53ad1b17277 retomada nesta máquina
+1795717032.565 [8392] ligando o detector de processos e rede
+1795717032.565 [8392] ligando o detector de extensoes
+1795717032.566 [8392] ligando o detector de dispositivos
+1795717032.566 [8392] ligando o detector de ia_local
+1795717032.566 [8392] ligando o detector de auxiliar
+1795717032.568 [8392] auxiliar de sessão: faixa do próprio agente
+1795716882.224 [8392] sessão db6fa1c1c7941b762f03e53ad1b17277 pausada pelo professor
+1795716885.524 [8392] sessão db6fa1c1c7941b762f03e53ad1b17277 retomada pelo professor
+1795716886.879 [8392] programa programa-da-prova.exe (pid 11580) encerrado a pedido do professor
