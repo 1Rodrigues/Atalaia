@@ -1,0 +1,190 @@
+// Marca do IFRN (símbolo, assinatura institucional e assinatura de setor), conforme os
+// manuais de identidade visual. Sobre fundo colorido, usar a versão `mono`.
+
+import { Theme } from "theme.slint";
+
+/// Símbolo do IF desenhado em formas (sem imagem): grade de 3 × 4 módulos.
+export component MarcaIF inherits Rectangle {
+    /// Lado de um módulo.
+    in property <length> m: 8px;
+    /// Versão monocromática (todos os módulos numa cor só), para fundos coloridos.
+    in property <bool> mono: false;
+    in property <color> cor-mono: #ffffff;
+    private property <length> g: m * 0.16;
+    private property <color> verde: mono ? cor-mono : Theme.ifrn-verde;
+    private property <color> vermelho: mono ? cor-mono : Theme.ifrn-vermelho;
+    private property <length> r: m * 0.14;
+    width: 3 * m + 2 * g;
+    height: 4 * m + 3 * g;
+
+    // linha 0: círculo, quadrado, quadrado
+    Rectangle { x: 0; y: 0; width: root.m; height: root.m; border-radius: root.m / 2; background: root.vermelho; }
+    Rectangle { x: root.m + root.g; y: 0; width: root.m; height: root.m; border-radius: root.r; background: root.verde; }
+    Rectangle { x: 2 * (root.m + root.g); y: 0; width: root.m; height: root.m; border-radius: root.r; background: root.verde; }
+    // linha 1: quadrado, quadrado
+    Rectangle { x: 0; y: root.m + root.g; width: root.m; height: root.m; border-radius: root.r; background: root.verde; }
+    Rectangle { x: root.m + root.g; y: root.m + root.g; width: root.m; height: root.m; border-radius: root.r; background: root.verde; }
+    // linha 2: três quadrados
+    Rectangle { x: 0; y: 2 * (root.m + root.g); width: root.m; height: root.m; border-radius: root.r; background: root.verde; }
+    Rectangle { x: root.m + root.g; y: 2 * (root.m + root.g); width: root.m; height: root.m; border-radius: root.r; background: root.verde; }
+    Rectangle { x: 2 * (root.m + root.g); y: 2 * (root.m + root.g); width: root.m; height: root.m; border-radius: root.r; background: root.verde; }
+    // linha 3: quadrado, quadrado
+    Rectangle { x: 0; y: 3 * (root.m + root.g); width: root.m; height: root.m; border-radius: root.r; background: root.verde; }
+    Rectangle { x: root.m + root.g; y: 3 * (root.m + root.g); width: root.m; height: root.m; border-radius: root.r; background: root.verde; }
+}
+
+/// Assinatura institucional horizontal: símbolo + "INSTITUTO FEDERAL" + estado + campus.
+export component AssinaturaIF inherits HorizontalLayout {
+    in property <length> m: 9px;
+    in property <bool> mono: false;
+    in property <string> campus: "Campus Pau dos Ferros";
+    private property <color> texto: mono ? #ffffff : Theme.fg;
+    spacing: m * 0.9;
+    alignment: start;
+    VerticalLayout { alignment: center; MarcaIF { m: root.m; mono: root.mono; } }
+    VerticalLayout {
+        alignment: center;
+        spacing: 0;
+        Text {
+            text: "INSTITUTO FEDERAL";
+            color: root.texto;
+            font-family: Theme.font-display;
+            font-size: root.m * 1.45;
+            font-weight: 800;
+        }
+        Text {
+            text: "Rio Grande do Norte";
+            color: root.texto;
+            font-size: root.m * 1.2;
+        }
+        if root.campus != "": Text {
+            text: root.campus;
+            color: root.mono ? #ffffffcc : Theme.fg-2;
+            font-size: root.m * 1.1;
+        }
+    }
+}
+
+/// Linha da assinatura de setor: traço verde, círculo vermelho, traço verde.
+export component LinhaSetor inherits Rectangle {
+    in property <length> espessura: 4px;
+    in property <color> cor-linha: Theme.ifrn-verde;
+    in property <color> cor-ponto: Theme.ifrn-vermelho;
+    private property <length> d: espessura * 3.2;
+    private property <length> folga: espessura * 1.4;
+    height: d;
+    Rectangle {
+        x: 0;
+        y: (root.height - root.espessura) / 2;
+        width: (root.width - root.d) / 2 - root.folga;
+        height: root.espessura;
+        border-radius: root.espessura / 2;
+        background: root.cor-linha;
+    }
+    Rectangle {
+        x: (root.width - root.d) / 2;
+        y: 0;
+        width: root.d;
+        height: root.d;
+        border-radius: root.d / 2;
+        background: root.cor-ponto;
+    }
+    Rectangle {
+        x: (root.width + root.d) / 2 + root.folga;
+        y: (root.height - root.espessura) / 2;
+        width: (root.width - root.d) / 2 - root.folga;
+        height: root.espessura;
+        border-radius: root.espessura / 2;
+        background: root.cor-linha;
+    }
+}
+
+/// Assinatura de setor vertical (sigla, linha com círculo, nome), centralizada.
+export component AssinaturaSetor inherits VerticalLayout {
+    in property <string> sigla: "ATALAIA";
+    in property <string> nome: "Monitoramento de avaliações";
+    in property <length> tamanho: 32px;
+    in property <bool> mono: false;
+    private property <color> texto: mono ? #ffffff : Theme.fg;
+    alignment: start;
+    spacing: tamanho * 0.12;
+    HorizontalLayout {
+        alignment: center;
+        s := Text {
+            text: root.sigla;
+            color: root.texto;
+            font-family: Theme.font-display;
+            font-size: root.tamanho;
+            font-weight: 700;
+        }
+    }
+    HorizontalLayout {
+        alignment: center;
+        LinhaSetor {
+            width: max(s.preferred-width, n.preferred-width) + root.tamanho * 0.2;
+            espessura: max(2px, root.tamanho * 0.11);
+            cor-linha: root.mono ? #ffffff : Theme.ifrn-verde;
+        }
+    }
+    HorizontalLayout {
+        alignment: center;
+        n := Text {
+            text: root.nome;
+            color: root.texto;
+            font-size: root.tamanho * 0.5;
+        }
+    }
+}
+
+/// Assinatura de setor horizontal: "SIGLA ● nome" sobre um traço verde.
+export component AssinaturaSetorH inherits VerticalLayout {
+    in property <string> sigla: "ATALAIA";
+    in property <string> nome: "Monitoramento de avaliações";
+    in property <length> tamanho: 16px;
+    in property <bool> mono: false;
+    private property <color> texto: mono ? #ffffff : Theme.fg;
+    alignment: center;
+    spacing: tamanho * 0.18;
+    HorizontalLayout {
+        alignment: start;
+        spacing: root.tamanho * 0.4;
+        Text {
+            text: root.sigla;
+            color: root.texto;
+            font-family: Theme.font-display;
+            font-size: root.tamanho;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: root.tamanho * 0.36;
+                height: self.width;
+                border-radius: self.width / 2;
+                background: Theme.ifrn-vermelho;
+            }
+        }
+        Text {
+            text: root.nome;
+            color: root.texto;
+            font-size: root.tamanho * 0.62;
+            vertical-alignment: center;
+        }
+    }
+    Rectangle {
+        height: max(2px, root.tamanho * 0.13);
+        border-radius: self.height / 2;
+        background: root.mono ? #ffffff : Theme.ifrn-verde;
+    }
+}
+
+/// Faixa institucional fina (vermelho, verde, preto), como o rodapé das peças do IF.
+export component FaixaInstitucional inherits HorizontalLayout {
+    in property <length> espessura: 4px;
+    height: espessura;
+    spacing: 0;
+    Rectangle { horizontal-stretch: 6; background: Theme.ifrn-vermelho; }
+    Rectangle { horizontal-stretch: 2; background: Theme.ifrn-verde; }
+    Rectangle { horizontal-stretch: 1; background: #1d1d1b; }
+}

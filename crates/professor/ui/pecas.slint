@@ -1,0 +1,665 @@
+// Peças genéricas do painel do professor (o que não existe em ui/components.slint).
+
+import { Theme, Icons, Icon, Foco, Tecla, Camada, Dica } from "components.slint";
+
+/// Ícone do programa em primeiro plano: glifo branco num quadrado de cor chapada, como um
+/// ícone de app em miniatura. A cor identifica o programa, não um estado (o estado fica na
+/// palavra do canto). Só o site bloqueado usa o vermelho, porque é ele a causa do alerta.
+export component IconeApp inherits Rectangle {
+    in property <int> app;
+    in property <length> tamanho: 16px;
+    in property <bool> sobre-cor: false;
+    width: tamanho;
+    height: tamanho;
+    border-radius: tamanho * 0.31;
+    background: root.sobre-cor ? Theme.fg-on-accent.with-alpha(0.24)
+        : app == 1 ? #2f6fd6
+        : app == 2 ? (Theme.dark ? #44474f : #2b2d33)
+        : app == 3 ? (Theme.dark ? #3a3c42 : #e3e5e9)
+        : app == 4 ? Theme.danger
+        : app == 6 ? #6b6e76
+        : app == 7 ? Theme.accent
+        : app == 8 ? #6a55c9
+        : app == 9 ? #c26a17
+        : #8a8e96;
+    Icon {
+        source: root.app == 1 ? Icons.code
+            : root.app == 2 ? Icons.prompt
+            : root.app == 3 ? Icons.globe
+            : root.app == 4 ? Icons.ban
+            : root.app == 6 ? Icons.lock
+            : root.app == 7 ? Icons.screen-share
+            : root.app == 8 ? Icons.message-square
+            : root.app == 9 ? Icons.monitor
+            : Icons.app-window;
+        width: root.tamanho * 0.62;
+        height: self.width;
+        // O navegador é o caso comum: fica cinza claro, sem chamar atenção.
+        tint: root.app == 3 && !root.sobre-cor ? Theme.fg-2 : #ffffff;
+    }
+}
+
+/// Título de seção: neutro e discreto. O verde fica para a marca e a ação principal.
+export component Rotulo inherits Text {
+    color: Theme.fg-2;
+    font-size: Theme.fs-small;
+    font-weight: 600;
+    overflow: elide;
+}
+
+/// Título e subtítulo no topo do trilho.
+export component TituloTrilho inherits VerticalLayout {
+    in property <string> titulo;
+    in property <string> subtitulo;
+    spacing: 4px;
+    Text { text: root.titulo; color: Theme.fg; font-size: Theme.fs-headline; font-weight: 700; letter-spacing: -0.4px; wrap: word-wrap; }
+    if root.subtitulo != "": Text { text: root.subtitulo; color: Theme.fg-3; font-size: Theme.fs-small; wrap: word-wrap; }
+}
+
+/// Um dado no trilho: rótulo pequeno em cima, valor embaixo. `ponto` acende um ponto de cor
+/// ao lado do detalhe (por exemplo, as críticas), sem pintar o número.
+export component Campo inherits VerticalLayout {
+    in property <string> rotulo;
+    in property <string> valor;
+    in property <string> detalhe;
+    in property <color> ponto: transparent;
+    in property <bool> grande: false;
+    spacing: 1px;
+    Text { text: root.rotulo; color: Theme.fg-3; font-size: Theme.fs-caption; }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Text {
+            text: root.valor;
+            color: Theme.fg;
+            font-size: root.grande ? 20px : Theme.fs-body;
+            font-weight: root.grande ? 700 : 550;
+            letter-spacing: root.grande ? -0.4px : 0;
+            vertical-alignment: bottom;
+            overflow: elide;
+        }
+        if root.detalhe != "": HorizontalLayout {
+            spacing: 5px;
+            padding-bottom: root.grande ? 3px : 0;
+            if root.ponto != transparent: VerticalLayout { alignment: center; Rectangle { width: 6px; height: 6px; border-radius: 3px; background: root.ponto; } }
+            Text { text: root.detalhe; color: Theme.fg-2; font-size: Theme.fs-small; vertical-alignment: center; }
+        }
+    }
+}
+
+/// Linha do trilho: ícone, rótulo e um número opcional à direita. `ativo` marca a escolhida
+/// (filtros, agrupamentos) com um tom neutro, sem cor.
+export component ItemTrilho inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> has-icon: true;
+    in property <string> contagem;
+    /// Teclas do atalho, à direita (no lugar da contagem).
+    in property <[string]> atalho;
+    in property <bool> ativo: false;
+    in property <bool> enabled: true;
+    /// Janela estreita: só o ícone, centrado (o nome continua para o leitor de tela).
+    in property <bool> so-icone: false;
+    callback clicked;
+    accessible-role: button;
+    accessible-label: root.text + (root.contagem != "" ? ", " + root.contagem : "");
+    accessible-enabled: root.enabled;
+    accessible-checkable: root.ativo;
+    accessible-checked: root.ativo;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    forward-focus: foco;
+    height: 36px;
+    border-radius: Theme.r-control;
+    opacity: enabled ? 1 : 0.45;
+    background: ativo ? (Theme.dark ? #36373e : #e4e6ea) : ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
+    transform-scale: ta.pressed && enabled ? 0.97 : 1;
+    animate transform-scale { duration: Theme.t-press; easing: ease-out-quart; }
+    animate background { duration: Theme.t-fast; easing: ease-out; }
+    if root.so-icone: Icon { source: root.icon; width: 16px; height: 16px; tint: root.ativo ? Theme.fg : Theme.fg-2; }
+    if !root.so-icone: HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 11px;
+        if root.has-icon: VerticalLayout { alignment: center; Icon { source: root.icon; width: 16px; height: 16px; tint: root.ativo ? Theme.fg : Theme.fg-2; } }
+        Text { accessible-role: none; text: root.text; color: Theme.fg; font-size: Theme.fs-body; font-weight: root.ativo ? 650 : 500; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        if root.contagem != "": Text { accessible-role: none; text: root.contagem; color: Theme.fg-3; font-size: Theme.fs-small; vertical-alignment: center; }
+        if root.atalho.length > 0: HorizontalLayout {
+            spacing: 3px;
+            for t in root.atalho: VerticalLayout { alignment: center; Tecla { text: t; pequena: true; } }
+        }
+    }
+    ta := TouchArea { enabled: root.enabled; mouse-cursor: root.enabled ? pointer : default; clicked => { root.clicked(); } }
+    foco := Foco { enabled: root.enabled; raio: root.border-radius; ativar => { root.clicked(); } }
+    // Só ícone: o nome (e a contagem) aparece ao lado, no hover e no foco pelo teclado.
+    if root.so-icone: Dica {
+        text: root.text + (root.contagem != "" ? " · " + root.contagem : "");
+        sobre: ta.has-hover || foco.has-focus;
+        alvo-w: root.width;
+        alvo-h: root.height;
+        ao-lado: true;
+    }
+}
+
+/// Escolha entre opções no trilho (uma vale por vez): o marcador redondo à direita diz que é
+/// uma escolha, e não uma aba ou um filtro. A escolhida não ganha fundo, só o marcador cheio.
+export component EscolhaTrilho inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <string> contagem;
+    in property <bool> ativo: false;
+    callback clicked;
+    accessible-role: radio-button;
+    accessible-label: root.text + (root.contagem != "" ? ", " + root.contagem : "");
+    accessible-checkable: true;
+    accessible-checked: root.ativo;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: foco;
+    height: 36px;
+    border-radius: Theme.r-control;
+    background: ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
+    transform-scale: ta.pressed ? 0.97 : 1;
+    animate transform-scale { duration: Theme.t-press; easing: ease-out-quart; }
+    animate background { duration: Theme.t-fast; easing: ease-out; }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 11px;
+        VerticalLayout { alignment: center; Icon { source: root.icon; width: 16px; height: 16px; tint: root.ativo ? Theme.fg : Theme.fg-2; } }
+        Text { accessible-role: none; text: root.text; color: Theme.fg; font-size: Theme.fs-body; font-weight: root.ativo ? 650 : 500; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        if root.contagem != "": Text { accessible-role: none; text: root.contagem; color: Theme.fg-3; font-size: Theme.fs-small; vertical-alignment: center; }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 18px;
+                height: 18px;
+                border-radius: 9px;
+                border-width: root.ativo ? 0 : 1.5px;
+                border-color: Theme.fg-3;
+                background: root.ativo ? Theme.fg : transparent;
+                animate background { duration: Theme.t-fast; easing: ease-out; }
+                if root.ativo: Rectangle { width: 6px; height: 6px; border-radius: 3px; background: Theme.bg; }
+            }
+        }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    foco := Foco { raio: root.border-radius; ativar => { root.clicked(); } }
+}
+
+/// Diz que tipo de lista é: de permitidos (só o que está nela abre) ou de bloqueados (tudo
+/// abre, menos o que está nela). Fica no topo das janelas de sites e de programas.
+export component ModoLista inherits Rectangle {
+    in property <bool> permitidos;
+    in property <string> texto;
+    accessible-role: text;
+    accessible-label: (root.permitidos ? "Lista de permitidos. " : "Lista de bloqueados. ") + root.texto;
+    border-radius: Theme.r-card;
+    background: Theme.dark ? #2c2d32 : #ffffff;
+    HorizontalLayout {
+        padding: 12px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: start;
+            padding-top: 1px;
+            Icon { source: root.permitidos ? Icons.shield-check : Icons.ban; width: 16px; height: 16px; tint: Theme.fg; }
+        }
+        VerticalLayout {
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text { text: root.permitidos ? "Lista de permitidos" : "Lista de bloqueados"; color: Theme.fg; font-size: Theme.fs-body; font-weight: 650; }
+            Text { text: root.texto; color: Theme.fg-2; font-size: Theme.fs-small; wrap: word-wrap; }
+        }
+    }
+}
+
+/// Estado vazio: ícone, frase e uma linha que explica.
+export component Vazio inherits VerticalLayout {
+    in property <image> icon;
+    in property <string> titulo;
+    in property <string> texto;
+    alignment: center;
+    spacing: 8px;
+    HorizontalLayout {
+        alignment: center;
+        Rectangle {
+            width: 44px;
+            height: 44px;
+            border-radius: 13px;
+            background: Theme.dark ? #2a2b30 : #eceef1;
+            Icon { source: root.icon; width: 22px; height: 22px; tint: Theme.fg-3; }
+        }
+    }
+    Rectangle { height: 4px; }
+    Text { text: root.titulo; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; horizontal-alignment: center; }
+    HorizontalLayout {
+        alignment: center;
+        Text { width: min(self.preferred-width, 380px); text: root.texto; color: Theme.fg-3; font-size: Theme.fs-small; horizontal-alignment: center; wrap: word-wrap; }
+    }
+}
+
+/// Cabeçalho de coluna das listas: frase normal, pequena e apagada (nada de MAIÚSCULAS).
+export component Coluna inherits Text {
+    color: Theme.fg-3;
+    font-size: Theme.fs-caption;
+    font-weight: 600;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+/// Bloco tonal da barra lateral, com título e conteúdo.
+export component Secao inherits Rectangle {
+    in property <string> titulo;
+    in property <string> detalhe;
+    background: Theme.hover;
+    // Concêntrico à ilha, a 12 px da borda.
+    border-radius: Theme.concentrico(12px, Theme.r-panel);
+    VerticalLayout {
+        padding: 16px;
+        padding-top: 14px;
+        spacing: 12px;
+        HorizontalLayout {
+            Text {
+                text: root.titulo;
+                color: Theme.fg-2;
+                font-size: Theme.fs-small;
+                font-weight: 600;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            if root.detalhe != "": Text {
+                text: root.detalhe;
+                color: Theme.fg;
+                font-size: Theme.fs-title;
+                font-weight: 650;
+                letter-spacing: -0.2px;
+            }
+        }
+        @children
+    }
+}
+
+/// Área rolável com indicador fino (sem barra de rolagem do sistema).
+export component Rolagem inherits Rectangle {
+    in property <length> content-height;
+    out property <length> scroll-y: -fl.content-y;
+    clip: true;
+
+    // Teclado: o controle focado dentro da lista vem para a vista (o Flickable não rola sozinho).
+    private property <int> mostrar: Camada.mostrar;
+    changed mostrar => {
+        let topo = self.absolute-position.y;
+        // Posição do controle no conteúdo da lista (0 = começo do conteúdo).
+        let pos = Camada.mostrar-y - topo + root.scroll-y;
+        if Camada.mostrar-x >= self.absolute-position.x && Camada.mostrar-x < self.absolute-position.x + self.width
+            && pos >= 0 && pos < fl.content-height && fl.content-height > self.height + 1px {
+            if pos < root.scroll-y {
+                fl.content-y = -max(0, pos - 12px);
+            } else if pos + Camada.mostrar-h > root.scroll-y + self.height {
+                fl.content-y = -min(fl.content-height - self.height, pos + Camada.mostrar-h + 12px - self.height);
+            }
+        }
+    }
+    // Numa janela aberta, o que passa do cartão ainda é da janela (ver `Camada.estouro`).
+    // Só conta a lista inteira dentro do cartão (as de trás, como a atividade, não).
+    private property <bool> na-janela: Camada.abertas > 0
+        && self.absolute-position.x >= Camada.x && self.absolute-position.x + self.width <= Camada.x + Camada.w
+        && self.absolute-position.y >= Camada.y && self.absolute-position.y + self.height <= Camada.y + Camada.h;
+    private property <length> sobra: max(0, root.content-height - self.height);
+    changed na-janela => { if self.na-janela { Camada.estouro = max(Camada.estouro, self.sobra); } }
+    changed sobra => { if self.na-janela { Camada.estouro = max(Camada.estouro, self.sobra); } }
+    fl := Flickable {
+        interactive: false;
+        content-width: root.width;
+        content-height: max(root.content-height, root.height);
+        @children
+    }
+    if root.content-height > root.height + 1px: Rectangle {
+        x: root.width - 5px;
+        width: 3px;
+        height: max(28px, root.height * (root.height / root.content-height));
+        y: (root.scroll-y / (root.content-height - root.height)) * (root.height - self.height);
+        border-radius: 1.5px;
+        background: Theme.fg-3.with-alpha(0.45);
+    }
+}
+
+/// Coluna tonal dos modais (identidade, filtros e ações à esquerda; o conteúdo à direita).
+/// Fica a 8 px da borda do cartão, com o canto concêntrico ao dele.
+/// Em janela baixa, o que não cabe rola dentro da coluna; o espaço elástico entre o topo
+/// e as ações do pé some primeiro.
+export component Trilho inherits Rectangle {
+    width: 268px;
+    border-radius: Theme.concentrico(8px, Theme.r-modal);
+    // No escuro, a coluna sobe um tom acima do cartão (lá o surface-2 fica abaixo dele).
+    background: Theme.dark ? #26272c : Theme.surface-2;
+    clip: true;
+    rol := Rolagem {
+        content-height: conteudo.height;
+        conteudo := Rectangle {
+            width: rol.width;
+            height: max(rol.height, self.min-height);
+            @children
+        }
+    }
+}
+
+/// Barra de progresso fina.
+export component Barra inherits Rectangle {
+    in property <float> valor;       // 0..1
+    in property <color> tint: Theme.accent;
+    height: 4px;
+    border-radius: self.height / 2;
+    background: Theme.surface-3;
+    Rectangle {
+        x: 0;
+        width: max(parent.height, parent.width * clamp(root.valor, 0, 1));
+        visible: root.valor > 0;
+        border-radius: parent.border-radius;
+        background: root.tint;
+        // Sem mola: o valor muda a cada segundo e a mola leva mais de 1 s para assentar,
+        // o que deixava o painel redesenhando sem parar.
+        animate width { duration: Theme.t-base; easing: ease-out; }
+        animate background { duration: Theme.t-base; easing: ease-out; }
+    }
+}
+
+/// Ícone dentro de um quadrado arredondado.
+export component IconeCaixa inherits Rectangle {
+    in property <image> icon;
+    in property <color> tint: Theme.fg-2;
+    in property <color> fill: Theme.surface-3;
+    in property <length> size: 30px;
+    width: size;
+    height: size;
+    border-radius: size * 0.3;
+    background: fill;
+    Icon { source: root.icon; tint: root.tint; width: root.size * 0.52; height: self.width; }
+}
+
+/// Pílula clicável (sugestões, presets).
+export component Pilula inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <bool> enabled: true;
+    callback clicked;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    forward-focus: foco;
+    height: 30px;
+    border-radius: Theme.r-control;
+    background: !enabled ? Theme.hover : ta.pressed ? Theme.pressed.mix(Theme.surface-3, 0.5) : ta.has-hover ? Theme.surface-3.mix(Theme.fg, 0.93) : Theme.surface-3;
+    opacity: enabled ? 1 : 0.55;
+    transform-scale: ta.pressed && enabled ? 0.97 : 1;
+    animate transform-scale { duration: Theme.t-press; easing: ease-out-quart; }
+    animate background { duration: Theme.t-fast; easing: ease-out; }
+    HorizontalLayout {
+        padding-left: 11px;
+        padding-right: 12px;
+        spacing: 5px;
+        if root.has-icon: VerticalLayout {
+            alignment: center;
+            Icon { source: root.icon; width: 13px; height: 13px; tint: Theme.fg-2; }
+        }
+        Text { accessible-role: none; text: root.text; color: Theme.fg; font-size: Theme.fs-small; font-weight: 500; vertical-alignment: center; }
+    }
+    ta := TouchArea {
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { if root.enabled { root.clicked(); } }
+    }
+    foco := Foco { enabled: root.enabled; raio: root.border-radius; ativar => { root.clicked(); } }
+}
+
+// ---------------------------------------------------------------- Tela simulada
+
+struct LinhaCodigo { recuo: float, largura: float, cor: color }
+
+/// Tela simulada de uma máquina, mostrada na captura sob demanda.
+/// kind: 0 IDE, 1 terminal, 2 navegador, 3 navegador bloqueado, 4 bloqueada, 5 transmissão,
+/// 6 desligada, 7 outra janela.
+export component TelaSimulada inherits Rectangle {
+    in property <int> kind;
+    in property <string> label;
+    private property <length> u: self.width / 100;
+    private property <[LinhaCodigo]> codigo: [
+        { recuo: 0, largura: 26, cor: #c586c0 },
+        { recuo: 0, largura: 40, cor: #569cd6 },
+        { recuo: 6, largura: 30, cor: #9cdcfe },
+        { recuo: 6, largura: 46, cor: #dcdcaa },
+        { recuo: 12, largura: 34, cor: #ce9178 },
+        { recuo: 12, largura: 22, cor: #9cdcfe },
+        { recuo: 6, largura: 12, cor: #6a9955 },
+        { recuo: 0, largura: 6, cor: #569cd6 },
+    ];
+    private property <[LinhaCodigo]> saida: [
+        { recuo: 0, largura: 34, cor: #4ec972 },
+        { recuo: 0, largura: 58, cor: #b9bcc4 },
+        { recuo: 0, largura: 46, cor: #8b8f98 },
+        { recuo: 0, largura: 28, cor: #4ec972 },
+        { recuo: 0, largura: 64, cor: #b9bcc4 },
+        { recuo: 0, largura: 38, cor: #e5c07b },
+        { recuo: 0, largura: 16, cor: #4ec972 },
+    ];
+    border-radius: 6px;
+    clip: true;
+    background: kind == 0 ? #1e2028 : kind == 1 ? #0d0e11 : kind == 2 ? #ffffff : kind == 3 ? #ffffff : kind == 4 ? #101116 : kind == 5 ? #10281a : kind == 7 ? #2b2d33 : #070708;
+    animate background { duration: Theme.t-base; easing: ease-out; }
+
+    if root.kind == 0: Rectangle {
+        Rectangle { x: 0; width: 7 * root.u; background: #15161b; }
+        Rectangle {
+            x: 7 * root.u;
+            width: 18 * root.u;
+            background: #191a20;
+            for i in 5: Rectangle {
+                x: 3 * root.u;
+                y: (14 + i * 5.4) * root.u;
+                width: (i == 2 ? 12 : i == 4 ? 8 : 10) * root.u;
+                height: 2 * root.u;
+                border-radius: root.u;
+                background: i == 1 ? #ffffff50 : #ffffff1c;
+            }
+        }
+        Rectangle {
+            x: 25 * root.u;
+            y: 0;
+            width: parent.width - self.x;
+            height: 10 * root.u;
+            background: #15161b;
+            Rectangle {
+                x: 0;
+                width: aba.preferred-width + 8 * root.u;
+                background: #1e2028;
+                Rectangle { x: 0; y: 0; height: max(1px, 0.6 * root.u); background: #3bb54f; }
+                aba := Text {
+                    text: root.label == "" ? "Main.java" : root.label;
+                    color: #d7dae0;
+                    font-size: 4.6 * root.u;
+                    vertical-alignment: center;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+        for l[i] in root.codigo: Rectangle {
+            x: (30 + l.recuo) * root.u;
+            y: (16.5 + i * 5.2) * root.u;
+            width: l.largura * root.u;
+            height: 2.2 * root.u;
+            border-radius: 1.1 * root.u;
+            background: l.cor.with-alpha(0.85);
+        }
+        // barra de status da IDE
+        Rectangle { x: 0; y: parent.height - 4 * root.u; height: 4 * root.u; background: #2a6b36; }
+    }
+
+    if root.kind == 1: Rectangle {
+        Rectangle {
+            y: 0;
+            height: 9 * root.u;
+            background: #1a1b20;
+            Text {
+                x: 4 * root.u;
+                text: "Terminal";
+                color: #9a9da6;
+                font-size: 4.4 * root.u;
+                vertical-alignment: center;
+            }
+        }
+        for l[i] in root.saida: Rectangle {
+            x: 5 * root.u;
+            y: (15 + i * 5.6) * root.u;
+            width: l.largura * root.u;
+            height: 2.2 * root.u;
+            border-radius: 1.1 * root.u;
+            background: l.cor.with-alpha(0.8);
+        }
+    }
+
+    if root.kind == 2 || root.kind == 3: Rectangle {
+        Rectangle {
+            y: 0;
+            height: 12 * root.u;
+            background: #e4e6eb;
+            for i in 3: Rectangle {
+                x: (3.5 + i * 3.6) * root.u;
+                y: 4.9 * root.u;
+                width: 2.2 * root.u;
+                height: 2.2 * root.u;
+                border-radius: 1.1 * root.u;
+                background: #b4b8c0;
+            }
+            Rectangle {
+                x: 17 * root.u;
+                y: 2.5 * root.u;
+                width: 70 * root.u;
+                height: 7 * root.u;
+                border-radius: 3.5 * root.u;
+                background: #ffffff;
+                Text {
+                    x: 4 * root.u;
+                    width: parent.width - 8 * root.u;
+                    text: root.label;
+                    color: root.kind == 3 ? #b42323 : #3c4048;
+                    font-size: 4.4 * root.u;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+        if root.kind == 2: Rectangle {
+            y: 12 * root.u;
+            height: parent.height - 12 * root.u;
+            Rectangle { x: 10 * root.u; y: 7 * root.u; width: 38 * root.u; height: 4 * root.u; border-radius: 2 * root.u; background: #c9ccd4; }
+            for i in 5: Rectangle {
+                x: 10 * root.u;
+                y: (16 + i * 5.4) * root.u;
+                width: (i == 1 ? 64 : i == 3 ? 52 : i == 4 ? 30 : 72) * root.u;
+                height: 2.2 * root.u;
+                border-radius: 1.1 * root.u;
+                background: #e3e5ea;
+            }
+        }
+        if root.kind == 3: Rectangle {
+            y: 12 * root.u;
+            height: parent.height - 12 * root.u;
+            Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: 6 * root.u;
+                width: 15 * root.u;
+                height: 15 * root.u;
+                border-radius: 7.5 * root.u;
+                background: #d33a3a;
+                Icon { source: Icons.ban; tint: #ffffff; width: 8.5 * root.u; height: 8.5 * root.u; }
+            }
+            Text {
+                y: 24.5 * root.u;
+                width: parent.width;
+                text: "Bloqueado pelo Atalaia";
+                color: #b42323;
+                font-size: 5.6 * root.u;
+                font-weight: 700;
+                horizontal-alignment: center;
+            }
+            Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: 35 * root.u;
+                width: 44 * root.u;
+                height: 2.2 * root.u;
+                border-radius: 1.1 * root.u;
+                background: #e3e5ea;
+            }
+        }
+    }
+
+    if root.kind == 4: Rectangle {
+        Icon {
+            y: parent.height / 2 - 13 * root.u;
+            source: Icons.lock;
+            tint: #ffffffd0;
+            width: 14 * root.u;
+            height: 14 * root.u;
+        }
+        Text {
+            y: parent.height / 2 + 5 * root.u;
+            width: parent.width;
+            text: "Tela bloqueada";
+            color: #ffffffa8;
+            font-size: 5.2 * root.u;
+            font-weight: 600;
+            horizontal-alignment: center;
+        }
+    }
+
+    if root.kind == 5: Rectangle {
+        background: @linear-gradient(160deg, #17402a 0%, #0c1c12 100%);
+        Icon {
+            y: parent.height / 2 - 13 * root.u;
+            source: Icons.screen-share;
+            tint: #6fdc85;
+            width: 14 * root.u;
+            height: 14 * root.u;
+        }
+        Text {
+            y: parent.height / 2 + 5 * root.u;
+            width: parent.width;
+            text: "Transmissão do professor";
+            color: #c9f2d2;
+            font-size: 5.2 * root.u;
+            font-weight: 600;
+            horizontal-alignment: center;
+        }
+    }
+
+    if root.kind == 6: Rectangle {
+        Icon { source: Icons.power; tint: #ffffff38; width: 12 * root.u; height: 12 * root.u; }
+    }
+
+    // Outro programa em primeiro plano: uma janela genérica com o título.
+    if root.kind == 7: Rectangle {
+        Rectangle {
+            x: 10 * root.u;
+            y: 10 * root.u;
+            width: 80 * root.u;
+            height: 40 * root.u;
+            border-radius: 1.5 * root.u;
+            background: #f3f4f6;
+            Rectangle {
+                y: 0;
+                height: 6 * root.u;
+                border-radius: 1.5 * root.u;
+                background: #d9dce1;
+                Text {
+                    x: 2.5 * root.u;
+                    width: parent.width - 5 * root.u;
+                    text: root.label;
+                    color: #3c4048;
+                    font-size: max(7px, 3.2 * root.u);
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+    }
+}

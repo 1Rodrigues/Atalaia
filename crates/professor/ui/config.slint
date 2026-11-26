@@ -1,0 +1,538 @@
+// Configurações: barra lateral com busca e seções, conteúdo em grupos de linhas.
+// O Rust monta as linhas (seção atual ou resultados da busca) e aplica cada mudança na hora.
+
+import { Theme, Icons, Icon, IconButton, Button, Segmented, TextField, CampoBusca, Tecla, DicaAtalho, Foco, Dica, Camada } from "components.slint";
+import { Sessao, ConfigItem } from "estado.slint";
+import { Rolagem, Rotulo, Pilula, IconeCaixa, Trilho } from "pecas.slint";
+
+struct SecaoConfig {
+    titulo: string,
+    icone: image,
+}
+
+/// Interruptor sem estado próprio: mostra `ligado` e pede a troca ao dono.
+component Interruptor inherits Rectangle {
+    in property <bool> ligado;
+    in property <string> nome;
+    in property <string> descricao;
+    out property <bool> focado: foco.has-focus;
+    callback alternar;
+    accessible-role: switch;
+    accessible-label: root.nome;
+    accessible-description: root.descricao;
+    accessible-checkable: true;
+    accessible-checked: root.ligado;
+    accessible-action-default => { root.alternar(); }
+    forward-focus: foco;
+    width: 38px;
+    height: 22px;
+    border-radius: 11px;
+    background: ligado ? Theme.accent : Theme.dark ? Theme.surface-3.brighter(0.3) : Theme.bg.darker(0.08);
+    animate background { duration: Theme.t-fast; easing: ease-out; }
+    Rectangle {
+        width: 18px;
+        height: 18px;
+        y: 2px;
+        x: root.ligado ? root.width - self.width - 2px : 2px;
+        border-radius: 9px;
+        background: white;
+        drop-shadow-blur: 3px;
+        drop-shadow-offset-y: 1px;
+        drop-shadow-color: #00000040;
+        animate x { duration: Theme.reduzir-movimento ? 0ms : 280ms; easing: spring(0.15); }
+    }
+    // Alvo de 32 px de altura, centrado no desenho.
+    TouchArea {
+        y: (root.height - 32px) / 2;
+        height: 32px;
+        mouse-cursor: pointer;
+        clicked => { root.alternar(); }
+    }
+    foco := Foco { raio: root.border-radius; ativar => { root.alternar(); } }
+}
+
+/// Número com − e + (setas do teclado também mudam o valor).
+export component Passo inherits HorizontalLayout {
+    in property <int> valor;
+    in property <int> minimo;
+    in property <int> maximo;
+    in property <int> passo: 1;
+    in property <string> unidade;
+    in property <string> nome;
+    in property <string> descricao;
+    out property <bool> focado: foco.has-focus;
+    callback mudar(int);
+    spacing: 4px;
+    alignment: end;
+    IconButton {
+        icon: Icons.minus;
+        size: 30px;
+        dica: "Diminuir";
+        opacity: root.valor > root.minimo ? 1 : 0.35;
+        clicked => { if root.valor > root.minimo { root.mudar(root.valor - root.passo); } }
+    }
+    Rectangle {
+        min-width: 64px;
+        border-radius: Theme.r-control;
+        background: Theme.dark ? Theme.surface-3 : Theme.bg.darker(0.03);
+        Text {
+            accessible-role: none;
+            text: root.valor + " " + root.unidade;
+            color: Theme.fg;
+            font-size: Theme.fs-body;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        accessible-role: spinbox;
+        accessible-label: root.nome;
+        accessible-description: root.descricao;
+        accessible-value: root.valor + " " + root.unidade;
+        accessible-value-minimum: root.minimo;
+        accessible-value-maximum: root.maximo;
+        accessible-value-step: root.passo;
+        accessible-action-increment => { if root.valor < root.maximo { root.mudar(root.valor + root.passo); } }
+        accessible-action-decrement => { if root.valor > root.minimo { root.mudar(root.valor - root.passo); } }
+        foco := Foco {
+            key-pressed(e) => {
+                if (e.text == Key.RightArrow || e.text == Key.UpArrow) && root.valor < root.maximo { root.mudar(root.valor + root.passo); return accept; }
+                if (e.text == Key.LeftArrow || e.text == Key.DownArrow) && root.valor > root.minimo { root.mudar(root.valor - root.passo); return accept; }
+                return reject;
+            }
+        }
+    }
+    IconButton {
+        icon: Icons.plus;
+        size: 30px;
+        dica: "Aumentar";
+        opacity: root.valor < root.maximo ? 1 : 0.35;
+        clicked => { if root.valor < root.maximo { root.mudar(root.valor + root.passo); } }
+    }
+}
+
+/// Uma linha de configuração: título e explicação à esquerda, o controle à direita.
+component LinhaConfig inherits VerticalLayout {
+    in property <ConfigItem> d;
+    /// Janela estreita: as opções (segmentado) descem para baixo do título.
+    in property <bool> empilhar: false;
+    private property <length> r: Theme.r-card;
+    // Ação perigosa: o primeiro clique pede confirmação, o segundo executa.
+    private property <bool> confirmar: false;
+    // A explicação da dica também aparece com o controle focado pelo teclado.
+    private property <bool> controle-focado: false;
+
+    if root.d.grupo != "": HorizontalLayout {
+        padding-left: 4px;
+        padding-top: 14px;
+        padding-bottom: 8px;
+        Rotulo { text: root.d.grupo; }
+    }
+    Rectangle {
+        background: Theme.surface-2;
+        border-top-left-radius: root.d.posicao <= 1 ? root.r : 0;
+        border-top-right-radius: root.d.posicao <= 1 ? root.r : 0;
+        border-bottom-left-radius: root.d.posicao == 0 || root.d.posicao == 3 ? root.r : 0;
+        border-bottom-right-radius: root.d.posicao == 0 || root.d.posicao == 3 ? root.r : 0;
+        opacity: root.d.habilitado ? 1 : 0.55;
+
+        // Divisor entre linhas do mesmo grupo (fica dentro do bloco, não é borda).
+        if root.d.posicao >= 2: Rectangle {
+            x: 14px;
+            y: 0;
+            width: parent.width - 28px;
+            height: 1px;
+            background: Theme.divisor;
+        }
+
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 12px;
+            padding-top: 11px;
+            padding-bottom: 11px;
+            spacing: 16px;
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                horizontal-stretch: 1;
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: root.d.titulo;
+                        color: Theme.fg;
+                        font-size: Theme.fs-body;
+                        font-weight: 600;
+                        wrap: word-wrap;
+                        accessible-description: root.d.dica;
+                    }
+                    // A explicação fica na dica: a linha mostra só o título e, quando há,
+                    // o aviso de consequência.
+                    if root.d.dica != "": VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 18px;
+                            height: 18px;
+                            Icon { source: Icons.info; width: 14px; height: 14px; tint: info-ta.has-hover ? Theme.fg-2 : Theme.fg-3; }
+                            info-ta := TouchArea { }
+                            Dica { text: root.d.dica; sobre: info-ta.has-hover || root.controle-focado; alvo-w: parent.width; alvo-h: parent.height; largura-max: 300px; }
+                        }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                if root.d.descricao != "": Text {
+                    text: root.d.descricao;
+                    color: Theme.fg-2;
+                    font-size: Theme.fs-small;
+                    wrap: word-wrap;
+                }
+                if root.empilhar && root.d.tipo == 1: VerticalLayout {
+                    padding-top: 8px;
+                    Segmented {
+                        options: root.d.opcoes;
+                        nome: root.d.titulo;
+                        changed focado => { root.controle-focado = self.focado; }
+                        selected: root.d.valor;
+                        background: Theme.dark ? Theme.surface-3 : Theme.bg.darker(0.03);
+                        changed(i) => { Sessao.config-mudar(root.d.id, i); }
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 0;
+                if root.d.tipo == 0: Interruptor {
+                    nome: root.d.titulo;
+                    descricao: root.d.dica != "" ? root.d.dica : root.d.descricao;
+                    changed focado => { root.controle-focado = self.focado; }
+                    ligado: root.d.valor == 1;
+                    alternar => { if root.d.habilitado { Sessao.config-mudar(root.d.id, root.d.valor == 1 ? 0 : 1); } }
+                }
+                if root.d.tipo == 1 && !root.empilhar: Segmented {
+                    width: max(self.min-width, root.d.opcoes.length * 92px);
+                    options: root.d.opcoes;
+                    nome: root.d.titulo;
+                    changed focado => { root.controle-focado = self.focado; }
+                    selected: root.d.valor;
+                    background: Theme.dark ? Theme.surface-3 : Theme.bg.darker(0.03);
+                    changed(i) => { Sessao.config-mudar(root.d.id, i); }
+                }
+                if root.d.tipo == 2: Passo {
+                    nome: root.d.titulo;
+                    descricao: root.d.dica != "" ? root.d.dica : root.d.descricao;
+                    changed focado => { root.controle-focado = self.focado; }
+                    valor: root.d.valor;
+                    minimo: root.d.minimo;
+                    maximo: root.d.maximo;
+                    passo: root.d.passo;
+                    unidade: root.d.unidade;
+                    mudar(v) => { Sessao.config-mudar(root.d.id, v); }
+                }
+                if root.d.tipo == 3: Text {
+                    text: root.d.texto;
+                    color: Theme.fg-2;
+                    font-size: Theme.fs-body;
+                    horizontal-alignment: right;
+                }
+                if root.d.tipo == 4: Button {
+                    kind: root.d.perigo ? (root.confirmar ? "danger" : "danger-soft") : "secondary";
+                    compact: true;
+                    enabled: root.d.habilitado;
+                    nome: root.confirmar ? "Confirmar: " + root.d.titulo : root.d.texto + ": " + root.d.titulo;
+                    text: root.confirmar ? "Confirmar" : root.d.texto;
+                    clicked => {
+                        if root.d.perigo && !root.confirmar {
+                            root.confirmar = true;
+                        } else {
+                            root.confirmar = false;
+                            Sessao.config-acao(root.d.id);
+                        }
+                    }
+                }
+                if root.d.tipo == 5: HorizontalLayout {
+                    spacing: 4px;
+                    alignment: end;
+                    for t in root.d.opcoes: Tecla { text: t; }
+                }
+            }
+        }
+    }
+    Timer {
+        interval: 4s;
+        running: root.confirmar;
+        triggered => { root.confirmar = false; }
+    }
+}
+
+component ItemSecao inherits Rectangle {
+    in property <SecaoConfig> s;
+    in property <bool> ativo;
+    /// Janela estreita: só o ícone.
+    in property <bool> so-icone: false;
+    callback clicked;
+    accessible-role: tab;
+    accessible-label: root.s.titulo;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.ativo;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: foco;
+    height: 36px;
+    border-radius: Theme.r-control;
+    background: ativo ? (Theme.dark ? #36373e : #e4e6ea) : ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
+    animate background { duration: Theme.t-fast; easing: ease-out; }
+    if root.so-icone: Icon { source: root.s.icone; width: 16px; height: 16px; tint: root.ativo ? Theme.fg : Theme.fg-2; }
+    if !root.so-icone: HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            Icon { source: root.s.icone; width: 16px; height: 16px; tint: root.ativo ? Theme.fg : Theme.fg-2; }
+        }
+        Text {
+            text: root.s.titulo;
+            color: Theme.fg;
+            font-size: Theme.fs-body;
+            font-weight: root.ativo ? 650 : 500;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    foco := Foco { raio: root.border-radius; ativar => { root.clicked(); } }
+    if root.so-icone: Dica { text: root.s.titulo; sobre: ta.has-hover || foco.has-focus; alvo-w: root.width; alvo-h: root.height; ao-lado: true; }
+}
+
+export component Configuracoes inherits Rectangle {
+    in property <bool> open: Sessao.modal == 9;
+    /// Janela estreita: o trilho vira uma coluna de ícones e a busca sobe para o conteúdo.
+    private property <bool> estreita: card.width < 720px;
+    private property <bool> buscando: Sessao.config-busca != "";
+    private property <[SecaoConfig]> secoes: [
+        { titulo: "Aparência", icone: Icons.monitor },
+        { titulo: "Avaliação", icone: Icons.timer },
+        { titulo: "Alertas", icone: Icons.triangle-alert },
+        { titulo: "Monitoramento", icone: Icons.scan-eye },
+        { titulo: "Privacidade e dados", icone: Icons.shield-check },
+        { titulo: "Conta e SUAP", icone: Icons.user },
+        { titulo: "Atalhos de teclado", icone: Icons.keyboard },
+        { titulo: "Sobre", icone: Icons.info },
+    ];
+
+    private property <float> t: open ? 1 : 0;
+    animate t {
+        duration: Sessao.via-teclado || Theme.reduzir-movimento ? 0ms : open ? Theme.t-modal : 180ms;
+        easing: open ? spring(0) : ease-out-quart;
+    }
+    // Ao abrir, a busca já recebe o teclado: é só digitar. O Tab fica dentro da janela
+    // (ver `Camada`) e, ao fechar, o foco volta para quem abriu.
+    private property <bool> pelo-teclado;
+    private property <length> origem-x;
+    private property <length> origem-y;
+    changed open => {
+        if self.open {
+            self.pelo-teclado = animation-tick() - Camada.ativou-em < 600ms;
+            self.origem-x = Camada.origem-x;
+            self.origem-y = Camada.origem-y;
+            Camada.abertas += 1;
+            Camada.estouro = 0;
+            self.publicar();
+            if self.estreita { busca-c.focus(); } else { busca.focus(); }
+        } else {
+            Camada.abertas = max(0, Camada.abertas - 1);
+            if self.pelo-teclado {
+                Camada.origem-x = self.origem-x;
+                Camada.origem-y = self.origem-y;
+                Camada.voltar += 1;
+            } else {
+                Camada.voltar-raiz += 1;
+            }
+        }
+    }
+    function publicar() {
+        if self.open {
+            Camada.x = card.absolute-position.x;
+            Camada.y = card.absolute-position.y;
+            Camada.w = card.width;
+            Camada.h = card.height;
+        }
+    }
+    accessible-role: groupbox;
+    accessible-label: "Configurações";
+
+    visible: t > 0.001;
+    background: Theme.scrim.transparentize(1 - t * Theme.scrim.to-hsv().alpha);
+    TouchArea { clicked => { Sessao.fechar-modal(); } }
+
+    card := Rectangle {
+        changed width => { root.publicar(); }
+        changed height => { root.publicar(); }
+        width: min(940px, root.width - 48px);
+        height: min(680px, root.height - 48px);
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        background: Theme.elevated;
+        border-radius: Theme.r-modal;
+        drop-shadow-blur: 48px;
+        drop-shadow-offset-y: 16px;
+        drop-shadow-color: Theme.shadow;
+        opacity: root.t;
+        transform-scale: 0.96 + 0.04 * root.t;
+        clip: true;
+        TouchArea { }
+
+        HorizontalLayout {
+            padding: 8px;
+            // ---- trilho lateral, igual ao dos outros modais
+            Trilho {
+                width: root.estreita ? 60px : 260px;
+                VerticalLayout {
+                    padding: root.estreita ? 8px : 16px;
+                    padding-top: 22px;
+                    spacing: 4px;
+                    if !root.estreita: HorizontalLayout {
+                        padding-left: 6px;
+                        padding-bottom: 14px;
+                        Text {
+                            text: "Configurações";
+                            color: Theme.fg;
+                            font-size: Theme.fs-headline;
+                            font-weight: 700;
+                        }
+                    }
+                    // Na janela estreita a busca fica no conteúdo (`busca-c`): esta sai do caminho.
+                    busca := CampoBusca { nome: "Buscar nas configurações";
+                        visible: !root.estreita;
+                        height: root.estreita ? 0 : self.preferred-height;
+                        placeholder: "Buscar configuração";
+                        atalho: ["Ctrl", "F"];
+                        property <int> pedido: Sessao.pedir-busca;
+                        changed pedido => { if Sessao.modal == 9 && !root.estreita { self.focus(); } }
+                        text <=> Sessao.config-busca;
+                        edited(t) => { Sessao.config-buscar(t); }
+                    }
+                    Rectangle { height: root.estreita ? 0 : 8px; }
+                    for s[i] in root.secoes: ItemSecao {
+                        so-icone: root.estreita;
+                        s: s;
+                        ativo: !root.buscando && Sessao.config-secao == i;
+                        clicked => { Sessao.config-ir(i); }
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                    if !root.estreita: HorizontalLayout {
+                        padding-left: 6px;
+                        spacing: 7px;
+                        VerticalLayout { alignment: center; Icon { source: Icons.circle-check; width: 13px; height: 13px; tint: Theme.fg-3; } }
+                        Text {
+                            text: "As alterações valem na hora.";
+                            color: Theme.fg-3;
+                            font-size: Theme.fs-caption;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+
+            // ---- conteúdo
+            VerticalLayout {
+                horizontal-stretch: 1;
+                padding: 14px;
+                padding-left: root.estreita ? 14px : 22px;
+                padding-right: 10px;
+                spacing: 4px;
+                // Janela estreita: a busca no alto do conteúdo, no lugar da do trilho.
+                VerticalLayout {
+                    visible: root.estreita;
+                    height: root.estreita ? self.preferred-height : 0;
+                    padding-right: 6px;
+                    padding-bottom: root.estreita ? 10px : 0;
+                    busca-c := CampoBusca { nome: "Buscar nas configurações";
+                        placeholder: "Buscar configuração";
+                        property <int> pedido: Sessao.pedir-busca;
+                        changed pedido => { if Sessao.modal == 9 && root.estreita { self.focus(); } }
+                        text <=> Sessao.config-busca;
+                        edited(t) => { Sessao.config-buscar(t); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    padding-right: 6px;
+                    VerticalLayout {
+                        spacing: 3px;
+                        horizontal-stretch: 1;
+                        Text {
+                            text: root.buscando ? "Resultados da busca" : root.secoes[Sessao.config-secao].titulo;
+                            color: Theme.fg;
+                            font-size: Theme.fs-title;
+                            font-weight: 650;
+                        }
+                        if root.buscando: HorizontalLayout {
+                            spacing: 7px;
+                            alignment: start;
+                            Text {
+                                text: Sessao.config-itens.length == 0 ? "Nada encontrado para \"" + Sessao.config-busca + "\"."
+                                    : Sessao.config-itens.length == 1 ? "1 configuração para \"" + Sessao.config-busca + "\""
+                                    : Sessao.config-itens.length + " configurações para \"" + Sessao.config-busca + "\"";
+                                color: Theme.fg-3;
+                                font-size: Theme.fs-small;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            if Sessao.config-itens.length > 0: Text { text: "·"; color: Theme.fg-3; font-size: Theme.fs-small; vertical-alignment: center; }
+                            if Sessao.config-itens.length > 0: DicaAtalho { teclas: ["Esc"]; text: "para limpar a busca"; }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: start;
+                        IconButton { icon: Icons.x; dica: "Fechar (Esc)"; clicked => { Sessao.fechar-modal(); } }
+                    }
+                }
+
+                if Sessao.config-itens.length > 0: rol := Rolagem {
+                    vertical-stretch: 1;
+                    content-height: lista.preferred-height + 16px;
+                    lista := VerticalLayout {
+                        width: rol.width - 10px;
+                        alignment: start;
+                        spacing: 0;
+                        for it in Sessao.config-itens: LinhaConfig { d: it; empilhar: root.estreita; }
+                    }
+                }
+
+                // Busca sem resultado: diz o que tentar.
+                if Sessao.config-itens.length == 0: VerticalLayout {
+                    vertical-stretch: 1;
+                    alignment: center;
+                    spacing: 10px;
+                    padding-bottom: 40px;
+                    HorizontalLayout { alignment: center; IconeCaixa { icon: Icons.search; size: 44px; tint: Theme.fg-3; } }
+                    Text {
+                        text: "Nenhuma configuração encontrada";
+                        color: Theme.fg-2;
+                        font-size: Theme.fs-body;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 5px;
+                        Text { text: "Tente uma destas palavras ou use"; color: Theme.fg-3; font-size: Theme.fs-small; vertical-alignment: center; }
+                        DicaAtalho { teclas: ["Esc"]; text: "para limpar a busca."; }
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 6px;
+                        for p in ["tema", "avisos", "captura", "relatório"]: Pilula {
+                            text: p;
+                            clicked => {
+                                Sessao.config-busca = p;
+                                Sessao.config-buscar(p);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

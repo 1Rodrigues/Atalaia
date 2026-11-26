@@ -74,6 +74,19 @@ def test_politica_normalizada_resiste_a_entrada_ruim():
     assert politica["processos"] == {"ia": ["chatgpt"]} and politica["encerrar_processos"] is True
 
 
+def test_politica_aceita_lista_de_sites_permitidos():
+    politica = listas.normalizar_politica({"internet": "permitidos",
+                                           "dominios_liberados": [" Docs.Python.org ", "", "ifrn.edu.br"]})
+    assert politica["internet"] == "permitidos"
+    assert politica["dominios_liberados"] == ["docs.python.org", "ifrn.edu.br"]
+    detector = DetectorRede()
+    detector.politica = politica
+    saida = []
+    detector._avaliar_dominio(saida, 100.0, "docs.python.org", "dns", set())       # permitido
+    detector._avaliar_dominio(saida, 101.0, "stackoverflow.com", "dns", set())     # fora da lista
+    assert [(o[0], o[1]) for o in saida] == [("acesso_internet", P.ALERTA)]
+
+
 def test_lista_da_turma_do_suap():
     texto = "Matrícula;Nome\n20231094040001;Maria da Silva\nJoão Souza,20231094040002\n\n"
     assert ler_lista_turma(texto) == {"20231094040001": "Maria da Silva", "20231094040002": "João Souza"}

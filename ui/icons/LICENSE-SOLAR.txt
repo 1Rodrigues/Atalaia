@@ -1,0 +1,10 @@
+Ícones do Solar Icon Set, estilo Bold, de 480 Design
+(https://www.figma.com/community/file/1166831539721848736), obtidos pelo pacote
+@iconify-json/solar 1.2.12 (https://icon-sets.iconify.design/solar/).
+
+Licença Creative Commons Atribuição 4.0 Internacional (CC BY 4.0):
+https://creativecommons.org/licenses/by/4.0/
+
+Alterações: cada ícone foi salvo como arquivo SVG próprio, com a cor trocada de
+currentColor para preto (o Atalaia aplica a cor na hora de desenhar). Os nomes dos
+arquivos seguem os nomes usados no código do Atalaia, não os do Solar.

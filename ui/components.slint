@@ -1,0 +1,1042 @@
+// Componentes compartilhados entre o painel do professor e o app do aluno.
+// Regras de design e interação: docs/DESIGN.md.
+
+import { Theme, Severity } from "theme.slint";
+import { Icons } from "icons.slint";
+import { MarcaIF } from "marca.slint";
+
+export { Theme, Status, Severity } from "theme.slint";
+export { Icons } from "icons.slint";
+export { MarcaIF, AssinaturaIF, LinhaSetor, AssinaturaSetor, AssinaturaSetorH, FaixaInstitucional } from "marca.slint";
+
+// ---------------------------------------------------------------- Ícone
+
+export component Icon inherits Image {
+    in property <color> tint: Theme.fg-2;
+    width: 18px;
+    height: 18px;
+    colorize: tint;
+    image-fit: contain;
+    // Decorativo: quem leva o nome é o botão ou o texto ao lado.
+    accessible-role: none;
+}
+
+// ---------------------------------------------------------------- Foco e dica
+
+/// A janela (modal) aberta por cima de tudo. O Slint não tem `inert`: com uma janela aberta,
+/// só o que fica dentro do cartão dela entra no Tab, e ao fechar o foco volta para o controle
+/// que a abriu pelo teclado (ou para a janela principal).
+export global Camada {
+    /// Largura da janela do app (0 = desconhecida): as dicas não saem por ela.
+    in-out property <length> janela-w: 0;
+    /// Quantas janelas estão abertas agora.
+    in-out property <int> abertas;
+    /// O cartão da janela de cima, em coordenadas da janela do app.
+    in-out property <length> x;
+    in-out property <length> y;
+    in-out property <length> w;
+    in-out property <length> h;
+    /// Último controle ativado pelo teclado (Enter/Espaço) e quando.
+    in-out property <length> origem-x: -1px;
+    in-out property <length> origem-y: -1px;
+    in-out property <duration> ativou-em: -10s;
+    /// Sobe ao fechar uma janela aberta pelo teclado: o controle em `origem` pega o foco.
+    in-out property <int> voltar;
+    /// Sobe ao fechar uma janela aberta de outro jeito: a janela principal pega o foco.
+    in-out property <int> voltar-raiz;
+    /// Quanto as listas roláveis da janela passam do cartão: o que está rolado para fora
+    /// ainda é da janela.
+    in-out property <length> estouro;
+    /// Controle que acabou de receber o foco: a lista rolável que o contém rola até ele.
+    in-out property <length> mostrar-x;
+    in-out property <length> mostrar-y;
+    in-out property <length> mostrar-h;
+    in-out property <int> mostrar;
+
+    /// O ponto está na camada de cima (sem janela aberta, tudo está).
+    public pure function alcanca(px: length, py: length) -> bool {
+        return abertas == 0 || (px >= x && px < x + w && py >= y - estouro && py < y + h + estouro);
+    }
+}
+
+/// Foco de teclado de um controle: Enter/Espaço chamam `ativar`; desenha o anel quando focado.
+/// O nome e o papel para leitores de tela ficam no controle que usa o Foco.
+export component Foco inherits FocusScope {
+    in property <length> raio: Theme.r-control;
+    in property <bool> ativo: true;
+    callback ativar;
+    focus-on-click: false;
+    // Atrás de uma janela aberta, o controle sai do Tab (a janela prende o foco).
+    focus-on-tab-navigation: Camada.alcanca(self.absolute-position.x, self.absolute-position.y);
+    accessible-role: none;
+    key-pressed(e) => {
+        if root.ativo && (e.text == Key.Return || e.text == " ") {
+            Camada.origem-x = self.absolute-position.x;
+            Camada.origem-y = self.absolute-position.y;
+            Camada.ativou-em = animation-tick();
+            root.ativar();
+            return accept;
+        }
+        return reject;
+    }
+    // Focado (pelo Tab ou pelas setas): a lista rolável em volta traz o controle para a vista.
+    changed has-focus => {
+        if self.has-focus {
+            Camada.mostrar-x = self.absolute-position.x;
+            Camada.mostrar-y = self.absolute-position.y;
+            Camada.mostrar-h = self.height;
+            Camada.mostrar += 1;
+        }
+    }
+    private property <int> voltar: Camada.voltar;
+    changed voltar => {
+        if self.absolute-position.x == Camada.origem-x && self.absolute-position.y == Camada.origem-y {
+            self.focus();
+        }
+    }
+    if root.has-focus: Rectangle {
+        x: -3px;
+        y: -3px;
+        width: root.width + 6px;
+        height: root.height + 6px;
+        border-radius: root.raio + 3px;
+        border-width: 2px;
+        border-color: Theme.accent;
+    }
+}
+
+/// Dica que aparece abaixo do controle após um instante; em PopupWindow para não ser cortada.
+export component Dica inherits Rectangle {
+    in property <string> text;
+    in property <bool> sobre: false;
+    in property <length> alvo-w;
+    in property <length> alvo-h;
+    /// Maior que zero: o texto quebra em linhas até essa largura (explicações mais longas).
+    in property <length> largura-max: 0;
+    /// À direita do alvo, centrada na altura (controles numa coluna estreita, só de ícone).
+    in property <bool> ao-lado: false;
+    width: 0;
+    height: 0;
+    // `aberta` evita reabrir; o timer não pode se desligar sozinho (`self.running = false`
+    // apagaria o binding e a dica nunca mais apareceria).
+    private property <bool> aberta: false;
+    Timer {
+        interval: 550ms;
+        running: root.sobre && root.text != "" && !root.aberta;
+        triggered => { root.aberta = true; popup.show(); }
+    }
+    changed sobre => { if !self.sobre { popup.close(); self.aberta = false; } }
+    // Centrada no alvo, mas sem sair da janela (perto da borda, encosta nela).
+    // A largura da caixa é medida aqui fora: o popup não deixa ler o que está dentro dele.
+    medida := Text {
+        visible: false;
+        accessible-role: none;
+        text: root.text;
+        font-size: Theme.fs-small;
+        font-weight: 600;
+    }
+    private property <length> caixa-w: root.largura-max > 0 ? min(medida.preferred-width + 16px, root.largura-max) : medida.preferred-width + 16px;
+    private property <length> cx: (root.alvo-w - root.caixa-w) / 2;
+    private property <length> borda: 8px;
+    // A dica (0×0) fica no meio do alvo, não no canto: as contas partem do canto do alvo.
+    private property <length> alvo-x: root.absolute-position.x - root.x;
+    popup := PopupWindow {
+        close-policy: no-auto-close;
+        x: -root.x + (root.ao-lado ? root.alvo-w + 8px
+            : Camada.janela-w <= 0 ? root.cx
+            : clamp(root.alvo-x + root.cx, root.borda, max(root.borda, Camada.janela-w - root.caixa-w - root.borda)) - root.alvo-x);
+        // Sem quebra de linha, a caixa tem a altura do texto mais 8 px de margem.
+        y: -root.y + (root.ao-lado ? (root.alvo-h - medida.preferred-height - 8px) / 2 : root.alvo-h + 6px);
+        caixa := Rectangle {
+            background: Theme.dark ? #f3f4f6 : #1d1d1b;
+            border-radius: Theme.r-sm;
+            width: root.caixa-w;
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                padding-top: 4px;
+                padding-bottom: 4px;
+                linha := Text {
+                    accessible-role: none;
+                    text: root.text;
+                    color: Theme.dark ? #1d1d1b : #ffffff;
+                    font-size: Theme.fs-small;
+                    font-weight: 600;
+                    wrap: root.largura-max > 0 ? word-wrap : no-wrap;
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Botão
+
+/// Tecla do teclado, desenhada como uma tecla de verdade: a face clara sobre uma aresta
+/// mais escura embaixo (como o <kbd> do GitHub e os atalhos do macOS).
+export component Tecla inherits Rectangle {
+    in property <string> text;
+    /// Para ir no meio de uma linha de texto pequeno.
+    in property <bool> pequena: false;
+    height: pequena ? 19px : 24px;
+    min-width: self.height;
+    border-radius: pequena ? 5px : 6px;
+    // A aresta: aparece 2px embaixo e 1px nos lados.
+    background: Theme.dark ? #08090b : #c3c7ce;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+    Rectangle {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: parent.height - (root.pequena ? 3px : 3.5px);
+        border-radius: parent.border-radius - 1px;
+        background: Theme.dark ? #2e2f35 : #fcfcfd;
+    }
+    HorizontalLayout {
+        padding-left: root.pequena ? 5px : 7px;
+        padding-right: root.pequena ? 5px : 7px;
+        padding-bottom: root.pequena ? 1.5px : 2px;
+        Text {
+            accessible-role: none;
+            text: root.text;
+            color: Theme.fg-2;
+            font-size: root.pequena ? 10.5px : Theme.fs-small;
+            font-weight: 600;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+/// kind: "primary" | "secondary" | "ghost" | "danger" | "danger-soft" (neutro com texto vermelho)
+export component Button inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <string> kind: "secondary";
+    in property <bool> enabled: true;
+    in property <bool> compact: false;
+    /// Nome para leitores de tela quando o texto sozinho não basta (botão só de ícone).
+    in property <string> nome;
+    out property <bool> hovered: ta.has-hover;
+    callback clicked;
+
+    accessible-role: button;
+    accessible-label: root.nome != "" ? root.nome : root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    forward-focus: foco;
+
+    private property <color> base: kind == "primary" ? Theme.accent
+        : kind == "danger" ? Theme.danger
+        : kind == "ghost" ? transparent
+        : Theme.surface-3;
+    private property <color> fg: kind == "primary" || kind == "danger" ? Theme.fg-on-accent
+        : kind == "danger-soft" ? Theme.danger
+        : Theme.fg;
+
+    min-height: compact ? 28px : 34px;
+    min-width: self.min-height;
+    border-radius: Theme.r-control;
+    background: !enabled ? base.transparentize(0.5)
+        : ta.pressed ? base.mix(Theme.fg, 0.86)
+        : ta.has-hover ? (kind == "ghost" ? Theme.hover : base.mix(Theme.fg, 0.93))
+        : base;
+    opacity: enabled ? 1 : 0.5;
+    transform-scale: ta.pressed && enabled ? 0.97 : 1;
+    animate transform-scale { duration: Theme.t-press; easing: ease-out-quart; }
+    animate background { duration: Theme.t-fast; easing: ease-out; }
+
+    HorizontalLayout {
+        padding-left: root.text == "" ? 0 : (compact ? 10px : 14px);
+        padding-right: self.padding-left;
+        spacing: 7px;
+        alignment: center;
+        if root.has-icon: VerticalLayout {
+            alignment: center;
+            Icon { source: root.icon; tint: root.fg; width: compact ? 15px : 16px; height: self.width; }
+        }
+        if root.text != "": Text {
+            accessible-role: none;
+            text: root.text;
+            color: root.fg;
+            font-size: compact ? Theme.fs-small : Theme.fs-body;
+            font-weight: 550;
+            vertical-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { if root.enabled { root.clicked(); } }
+    }
+    foco := Foco { ativo: root.enabled; raio: root.border-radius; ativar => { root.clicked(); } }
+    // Só ícone: o nome aparece como dica no hover e no foco pelo teclado.
+    if root.text == "" && root.nome != "": Dica { text: root.nome; sobre: ta.has-hover || foco.has-focus; alvo-w: root.width; alvo-h: root.height; }
+}
+
+/// Botão só de ícone. O alvo tem no mínimo 32 px; `dica` dá o nome do botão.
+export component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <color> tint: Theme.fg-2;
+    in property <bool> active: false;
+    in property <length> size: 32px;
+    in property <string> dica;
+    /// Ação de apagar ou tirar: no hover, o fundo e o ícone ficam vermelhos.
+    in property <bool> perigo: false;
+    callback clicked;
+    accessible-role: button;
+    accessible-label: root.dica;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: foco;
+    width: size;
+    height: size;
+    border-radius: min(Theme.r-control, size / 2);
+    background: root.perigo && ta.has-hover ? Theme.danger-hover
+        : ta.pressed ? Theme.pressed : (ta.has-hover || active) ? Theme.hover : transparent;
+    transform-scale: ta.pressed ? 0.95 : 1;
+    animate transform-scale { duration: Theme.t-press; easing: ease-out-quart; }
+    animate background { duration: Theme.t-fast; easing: ease-out; }
+    Icon {
+        source: root.icon;
+        tint: root.perigo && ta.has-hover ? Theme.danger : root.active ? Theme.fg : root.tint;
+        animate tint { duration: Theme.t-fast; easing: ease-out; }
+        width: root.size * 0.5;
+        height: self.width;
+    }
+    ta := TouchArea {
+        x: min(0, (root.width - 32px) / 2);
+        y: min(0, (root.height - 32px) / 2);
+        width: max(root.width, 32px);
+        height: max(root.height, 32px);
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    foco := Foco { raio: root.border-radius; ativar => { root.clicked(); } }
+    Dica { text: root.dica; sobre: ta.has-hover || foco.has-focus; alvo-w: root.width; alvo-h: root.height; }
+}
+
+// ---------------------------------------------------------------- Rótulos
+
+/// Pílula pequena de status/contagem.
+export component Badge inherits Rectangle {
+    in property <string> text;
+    in property <color> tint: Theme.fg-2;
+    in property <color> fill: Theme.surface-3;
+    height: 20px;
+    border-radius: 5px;
+    background: fill;
+    animate background { duration: Theme.t-base; easing: ease-out; }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        Text {
+            text: root.text;
+            color: root.tint;
+            font-size: Theme.fs-caption;
+            font-weight: 600;
+            vertical-alignment: center;
+            animate color { duration: Theme.t-base; easing: ease-out; }
+        }
+    }
+}
+
+/// Chip de domínio/programa com botão de remover opcional.
+export component Chip inherits Rectangle {
+    in property <string> text;
+    in property <bool> removable: true;
+    callback remove;
+    height: 30px;
+    border-radius: Theme.r-control;
+    background: Theme.surface-3;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: root.removable ? 4px : 12px;
+        spacing: 4px;
+        Text { text: root.text; color: Theme.fg; font-size: Theme.fs-small; vertical-alignment: center; }
+        if root.removable: VerticalLayout {
+            alignment: center;
+            IconButton { icon: Icons.x; size: 22px; dica: "Remover " + root.text; perigo: true; clicked => { root.remove(); } }
+        }
+    }
+}
+
+export component StatusDot inherits Rectangle {
+    in property <color> tint;
+    width: 8px;
+    height: 8px;
+    border-radius: self.width / 2;
+    background: tint;
+    animate background { duration: Theme.t-base; easing: ease-out; }
+}
+
+// ---------------------------------------------------------------- Controles
+
+export component Switch inherits Rectangle {
+    in-out property <bool> checked;
+    /// Nome para leitores de tela (o título da linha ao lado).
+    in property <string> nome;
+    callback toggled(bool);
+    accessible-role: switch;
+    accessible-label: root.nome;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.checked = !root.checked; root.toggled(root.checked); }
+    forward-focus: foco;
+    width: 38px;
+    height: 22px;
+    border-radius: 11px;
+    background: checked ? Theme.accent : Theme.surface-3;
+    animate background { duration: Theme.t-fast; easing: ease-out; }
+    knob := Rectangle {
+        width: 18px;
+        height: 18px;
+        y: 2px;
+        x: root.checked ? root.width - self.width - 2px : 2px;
+        border-radius: 9px;
+        background: white;
+        drop-shadow-blur: 3px;
+        drop-shadow-offset-y: 1px;
+        drop-shadow-color: #00000040;
+        animate x { duration: 280ms; easing: spring(0.15); }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+    foco := Foco {
+        raio: root.border-radius;
+        ativar => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+}
+
+/// Controle segmentado com indicador que desliza (spring sem bounce).
+export component Segmented inherits Rectangle {
+    in property <[string]> options;
+    in property <[image]> icons;
+    in-out property <int> selected: 0;
+    /// Nome do grupo para leitores de tela; `nomes` dá nome às opções só de ícone.
+    in property <string> nome;
+    in property <[string]> nomes;
+    out property <bool> focado: foco.has-focus;
+    callback changed(int);
+    accessible-role: radio-group;
+    accessible-label: root.nome;
+    accessible-value: root.nomes.length > root.selected ? root.nomes[root.selected] : root.options[root.selected];
+    forward-focus: foco;
+    private property <length> seg-w: (self.width - 4px) / max(1, options.length);
+    height: 32px;
+    min-width: options.length * 84px;
+    border-radius: Theme.r-control;
+    background: Theme.surface-3;
+    Rectangle {
+        x: 2px + root.selected * root.seg-w;
+        y: 2px;
+        width: root.seg-w;
+        height: root.height - 4px;
+        border-radius: Theme.r-control - 2px;
+        background: Theme.dark ? #3a3b41 : #ffffff;
+        drop-shadow-blur: 4px;
+        drop-shadow-offset-y: 1px;
+        drop-shadow-color: Theme.shadow-soft;
+        animate x { duration: 260ms; easing: spring(0); }
+    }
+    for opt[i] in root.options: Rectangle {
+        x: 2px + i * root.seg-w;
+        width: root.seg-w;
+        accessible-role: radio-button;
+        accessible-label: i < root.nomes.length ? root.nomes[i] : opt;
+        accessible-checkable: true;
+        accessible-checked: i == root.selected;
+        accessible-item-index: i;
+        accessible-item-count: root.options.length;
+        accessible-action-default => { root.selected = i; root.changed(i); }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 6px;
+            if i < root.icons.length: VerticalLayout {
+                alignment: center;
+                Icon { source: root.icons[i]; width: 15px; height: 15px; tint: i == root.selected ? Theme.fg : Theme.fg-2; }
+            }
+            if opt != "": Text {
+                accessible-role: none;
+                text: opt;
+                vertical-alignment: center;
+                font-size: Theme.fs-small;
+                font-weight: 550;
+                color: i == root.selected ? Theme.fg : Theme.fg-2;
+                animate color { duration: Theme.t-fast; easing: ease-out; }
+            }
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.selected = i;
+                root.changed(i);
+            }
+        }
+    }
+    // Teclado: Tab foca o controle inteiro; setas trocam a opção.
+    foco := Foco {
+        raio: root.border-radius;
+        key-pressed(e) => {
+            if e.text == Key.LeftArrow && root.selected > 0 {
+                root.selected -= 1;
+                root.changed(root.selected);
+                return accept;
+            }
+            if e.text == Key.RightArrow && root.selected < root.options.length - 1 {
+                root.selected += 1;
+                root.changed(root.selected);
+                return accept;
+            }
+            return reject;
+        }
+    }
+}
+
+/// Campo de texto sem borda, com placeholder e ícone opcional.
+export component TextField inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder;
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <bool> invalid: false;
+    in property <length> font-size: Theme.fs-body;
+    in property <InputType> input-type: InputType.text;
+    /// Nome do campo para leitores de tela (o rótulo de cima); sem ele, vale o placeholder.
+    in property <string> nome;
+    out property <bool> has-focus: input.has-focus;
+    callback edited(string);
+    callback accepted(string);
+    forward-focus: input;
+    height: 36px;
+    border-radius: Theme.r-control;
+    background: Theme.surface-3;
+    border-width: input.has-focus || invalid ? 1.5px : 0;
+    border-color: invalid ? Theme.danger : Theme.accent;
+    animate border-color { duration: Theme.t-fast; easing: ease-out; }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 8px;
+        if root.has-icon: VerticalLayout {
+            alignment: center;
+            Icon { source: root.icon; width: 15px; height: 15px; tint: Theme.fg-3; }
+        }
+        Rectangle {
+            Text {
+                accessible-role: none;
+                x: 0;
+                width: parent.width;
+                text: root.placeholder;
+                visible: input.text == "";
+                color: Theme.fg-3;
+                font-size: root.font-size;
+                vertical-alignment: center;
+                height: parent.height;
+            }
+            input := TextInput {
+                height: parent.height;
+                color: Theme.fg;
+                font-size: root.font-size;
+                vertical-alignment: center;
+                input-type: root.input-type;
+                accessible-label: root.nome != "" ? root.nome : root.placeholder;
+                accessible-placeholder-text: root.placeholder;
+                // Atrás de uma janela aberta, o campo sai do Tab.
+                enabled: Camada.alcanca(self.absolute-position.x, self.absolute-position.y);
+                selection-background-color: Theme.accent;
+                selection-foreground-color: Theme.fg-on-accent;
+                edited => { root.edited(self.text); }
+                accepted => { root.accepted(self.text); }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Teclas e busca
+
+/// Dica de atalho em uma linha: as teclas e o que elas fazem ("[Esc] para limpar a busca").
+export component DicaAtalho inherits HorizontalLayout {
+    in property <[string]> teclas;
+    in property <string> text;
+    in property <color> cor: Theme.fg-3;
+    spacing: 5px;
+    alignment: start;
+    for t in root.teclas: VerticalLayout { alignment: center; Tecla { text: t; pequena: true; } }
+    Text { text: root.text; color: root.cor; font-size: Theme.fs-small; vertical-alignment: center; overflow: elide; }
+}
+
+/// Campo de busca: mesma altura e fonte dos outros campos, lupa à esquerda e, à direita,
+/// o atalho (vazio e sem foco) ou o botão de limpar (com texto).
+export component CampoBusca inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder;
+    in property <[string]> atalho;
+    /// Nome do campo para leitores de tela; sem ele, vale o placeholder.
+    in property <string> nome;
+    out property <bool> has-focus: input.has-focus;
+    callback edited(string);
+    callback accepted(string);
+    forward-focus: input;
+    height: 36px;
+    border-radius: Theme.r-control;
+    background: input.has-focus ? Theme.surface : Theme.dark ? Theme.surface-3 : Theme.surface;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.accent : ta.has-hover ? Theme.fg-3.with-alpha(0.45) : Theme.divisor;
+    animate border-color, background { duration: Theme.t-fast; easing: ease-out; }
+    ta := TouchArea { mouse-cursor: MouseCursor.text; clicked => { input.focus(); } }
+    HorizontalLayout {
+        padding-left: 11px;
+        padding-right: 6px;
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            Icon { source: Icons.search; width: 16px; height: 16px; tint: input.has-focus ? Theme.fg-2 : Theme.fg-3; }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            Text {
+                x: 0;
+                width: parent.width;
+                height: parent.height;
+                accessible-role: none;
+                text: root.placeholder;
+                visible: input.text == "";
+                color: Theme.fg-3;
+                font-size: Theme.fs-body;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            input := TextInput {
+                height: parent.height;
+                color: Theme.fg;
+                font-size: Theme.fs-body;
+                vertical-alignment: center;
+                single-line: true;
+                accessible-label: root.nome != "" ? root.nome : root.placeholder;
+                accessible-placeholder-text: root.placeholder;
+                enabled: Camada.alcanca(self.absolute-position.x, self.absolute-position.y);
+                selection-background-color: Theme.accent;
+                selection-foreground-color: Theme.fg-on-accent;
+                edited => { root.edited(self.text); }
+                accepted => { root.accepted(self.text); }
+            }
+        }
+        if input.text != "": VerticalLayout {
+            alignment: center;
+            IconButton {
+                icon: Icons.x;
+                size: 24px;
+                dica: "Limpar busca";
+                clicked => { input.text = ""; root.edited(""); input.focus(); }
+            }
+        }
+        if input.text == "" && !input.has-focus && root.atalho.length > 0: HorizontalLayout {
+            spacing: 3px;
+            padding-right: 2px;
+            for t in root.atalho: VerticalLayout { alignment: center; Tecla { text: t; pequena: true; } }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Avatar
+
+/// Avatar gerado (no lugar da foto do SUAP): iniciais sobre um tom neutro. A cor não
+/// carrega significado, então não varia por aluno. `tint` fica para quem quiser um fundo
+/// de propósito (o app do aluno, sobre o verde institucional).
+export component Avatar inherits Rectangle {
+    in property <string> initials;
+    in property <color> tint: Theme.dark ? #2e3036 : #e3e5e9;
+    in property <color> texto: Theme.fg-2;
+    in property <image> photo;
+    in property <bool> has-photo: false;
+    in property <length> size: 32px;
+    width: size;
+    height: size;
+    // Quadrado arredondado, como os módulos do símbolo do IF.
+    border-radius: size * 0.3;
+    clip: true;
+    background: tint;
+    // Decorativo: o nome do aluno aparece ao lado.
+    accessible-role: none;
+    Text {
+        accessible-role: none;
+        text: root.initials;
+        color: root.texto;
+        font-size: root.size * 0.38;
+        font-weight: 650;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    if root.has-photo: Image {
+        source: root.photo;
+        width: root.size;
+        height: root.size;
+        image-fit: cover;
+    }
+}
+
+// ---------------------------------------------------------------- Painel (ilha)
+
+/// Superfície principal ("ilha"): sem borda nem sombra, separada só por tom.
+export component Panel inherits Rectangle {
+    background: Theme.surface;
+    border-radius: Theme.r-panel;
+}
+
+/// Material translúcido (barra lateral, toolbar, pílula).
+export component Material inherits Rectangle {
+    background: Theme.material;
+    border-radius: Theme.r-panel;
+}
+
+// ---------------------------------------------------------------- Modal
+
+/// Modal centralizado, sempre na árvore; `open` controla a aparição.
+export component Modal inherits Rectangle {
+    in property <bool> open;
+    in property <length> card-width: 560px;
+    in property <length> card-height: 0; // 0 = altura do conteúdo
+    in property <string> title;
+    in property <string> subtitle;
+    /// Sem animação: para ações vindas do teclado.
+    in property <bool> instant: false;
+    /// Desligado, o modal não desenha título nem margem: o conteúdo monta o próprio
+    /// cabeçalho (e o botão de fechar).
+    in property <bool> cabecalho: true;
+    /// Janela estreita: o cartão ocupa quase toda a janela e quem tem coluna lateral a
+    /// empilha em cima do conteúdo.
+    out property <bool> estreito: root.width < 760px;
+    callback close;
+
+    private property <float> t: open ? 1 : 0;
+    animate t {
+        duration: root.instant || Theme.reduzir-movimento ? 0ms : open ? Theme.t-modal : 180ms;
+        easing: open ? spring(0) : ease-out-quart;
+    }
+
+    // Foco: ao abrir, entra na janela (e o Tab fica nela); ao fechar, volta para quem abriu.
+    private property <bool> pelo-teclado;
+    private property <length> origem-x;
+    private property <length> origem-y;
+    changed open => {
+        if self.open {
+            self.pelo-teclado = animation-tick() - Camada.ativou-em < 600ms;
+            self.origem-x = Camada.origem-x;
+            self.origem-y = Camada.origem-y;
+            Camada.abertas += 1;
+            Camada.estouro = 0;
+            self.publicar();
+            janela.focus();
+        } else {
+            Camada.abertas = max(0, Camada.abertas - 1);
+            if self.pelo-teclado {
+                Camada.origem-x = self.origem-x;
+                Camada.origem-y = self.origem-y;
+                Camada.voltar += 1;
+            } else {
+                Camada.voltar-raiz += 1;
+            }
+        }
+    }
+    function publicar() {
+        if self.open {
+            Camada.x = card.absolute-position.x;
+            Camada.y = card.absolute-position.y;
+            Camada.w = card.width;
+            Camada.h = card.height;
+        }
+    }
+
+    visible: t > 0.001;
+    background: Theme.scrim.transparentize(1 - t * Theme.scrim.to-hsv().alpha) ;
+
+    // Bloqueia cliques no conteúdo atrás; clique fora fecha.
+    TouchArea { clicked => { root.close(); } }
+    janela := FocusScope {
+        enabled: root.open;
+        focus-on-tab-navigation: false;
+        // Para leitores de tela: a janela se anuncia pelo título ao receber o foco.
+        accessible-role: groupbox;
+        accessible-label: root.title;
+        accessible-description: root.subtitle;
+        key-pressed(e) => {
+            if e.text == Key.Escape { root.close(); return accept; }
+            return reject;
+        }
+    }
+
+    card := Rectangle {
+        changed width => { root.publicar(); }
+        changed height => { root.publicar(); }
+        width: root.estreito ? root.width - 24px : min(root.card-width, root.width - 48px);
+        height: root.estreito && root.card-height > 0 ? root.height - 24px
+            : root.card-height > 0 ? min(root.card-height, root.height - 48px) : min(lay.preferred-height, root.height - 48px);
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        background: Theme.elevated;
+        border-radius: Theme.r-modal;
+        drop-shadow-blur: 48px;
+        drop-shadow-offset-y: 16px;
+        drop-shadow-color: Theme.shadow;
+        opacity: root.t;
+        transform-scale: 0.96 + 0.04 * root.t;
+        clip: true;
+
+        TouchArea { } // impede que cliques no cartão fechem o modal
+
+        lay := VerticalLayout {
+            padding: root.cabecalho ? 22px : 0px;
+            spacing: 16px;
+            if root.cabecalho: HorizontalLayout {
+                spacing: 12px;
+                VerticalLayout {
+                    spacing: 3px;
+                    alignment: center;
+                    Text { text: root.title; color: Theme.fg; font-size: Theme.fs-headline; font-weight: 650; letter-spacing: -0.3px; }
+                    if root.subtitle != "": Text { text: root.subtitle; color: Theme.fg-2; font-size: Theme.fs-small; wrap: word-wrap; }
+                }
+                VerticalLayout {
+                    alignment: start;
+                    IconButton { icon: Icons.x; dica: "Fechar (Esc)"; clicked => { root.close(); } }
+                }
+            }
+            @children
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Toasts
+
+export struct ToastData {
+    id: int,
+    title: string,
+    body: string,
+    severity: int, // 0 info, 1 alerta, 2 crítico
+    icon: string,
+    leaving: bool,
+    /// Ação oferecida no toast (por exemplo "Desfazer"); vazio, sem botão.
+    action: string,
+}
+
+component Toast inherits Rectangle {
+    in property <ToastData> data;
+    in property <int> index;      // 0 = mais recente
+    in property <bool> expanded;
+    in property <length> area-height;
+    callback dismiss(int);
+    callback act(int);
+
+    // Entrada a partir do `init`; a saída volta pelo mesmo caminho (o dono da lista marca
+    // `leaving` e só remove o item depois de `Toaster.exit-duration`).
+    private property <bool> shown: false;
+    private property <float> t: shown && !data.leaving ? 1 : 0;
+    animate t { duration: 400ms; easing: data.leaving ? ease-out-quart : spring(0); }
+    init => { shown = true; }
+
+    // Pilha estilo Sonner: recolhida empilha atrás com escala; expandida vira lista.
+    private property <length> offset: expanded ? index * (self.height + 8px) : min(index, 3) * 10px;
+    animate offset { duration: 400ms; easing: spring(0); }
+    private property <float> depth: expanded ? 0 : min(index, 3);
+    animate depth { duration: 400ms; easing: spring(0); }
+    private property <float> depth-opacity: index > 2 && !expanded ? 0 : 1;
+    animate depth-opacity { duration: 240ms; easing: ease-out-quart; }
+
+    // Lido de uma vez: "Alerta. Título. Detalhe."
+    accessible-role: groupbox;
+    accessible-label: Severity.label(root.data.severity) + ". " + root.data.title;
+    accessible-description: root.data.body;
+    x: 0;
+    z: -index; // o mais recente fica na frente
+    width: 360px;
+    height: 64px;
+    y: area-height - self.height - offset + (1 - t) * 24px;
+    opacity: t * depth-opacity;
+    transform-scale: 1 - depth * 0.05;
+    transform-origin: { x: self.width / 2, y: 0 };
+    // Os de trás escurecem um pouco: a pilha se lê mesmo sem bordas.
+    background: Theme.elevated.mix(Theme.dark ? #000000 : #dfe2e6, 1 - depth * 0.22);
+    border-radius: Theme.r-panel;
+    drop-shadow-blur: 24px;
+    drop-shadow-offset-y: 8px;
+    drop-shadow-color: Theme.shadow;
+
+    HorizontalLayout {
+        padding: 12px;
+        padding-left: 14px;
+        spacing: 12px;
+        // Só o toast da frente mostra o conteúdo enquanto a pilha está recolhida.
+        opacity: 1 - min(1, root.depth);
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 32px;
+                height: 32px;
+                border-radius: Theme.r-sm;
+                background: Severity.fill(root.data.severity);
+                Icon { source: Icons.by-name(root.data.icon); tint: Severity.on(root.data.severity); width: 16px; height: 16px; }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text { text: root.data.title; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; overflow: elide; }
+            if root.data.body != "": Text { text: root.data.body; color: Theme.fg-2; font-size: Theme.fs-small; overflow: elide; }
+        }
+        if root.data.action != "": VerticalLayout {
+            alignment: center;
+            Button { text: root.data.action; kind: "ghost"; compact: true; clicked => { root.act(root.data.id); } }
+        }
+        VerticalLayout {
+            alignment: center;
+            IconButton { icon: Icons.x; size: 26px; dica: "Dispensar"; clicked => { root.dismiss(root.data.id); } }
+        }
+    }
+}
+
+/// Pilha de toasts no canto inferior direito. O Rust controla a lista (mais recente primeiro)
+/// e o tempo de vida, que pausa enquanto `hovering`.
+export component Toaster inherits Rectangle {
+    in property <[ToastData]> toasts; // mais recente primeiro
+    out property <bool> hovering: area.has-hover && n > 0;
+    /// Tempo que um toast com `leaving: true` precisa ficar na lista antes de ser removido.
+    out property <duration> exit-duration: 400ms;
+    callback dismiss(int);
+    callback act(int);
+    private property <int> n: toasts.length;
+    width: 360px;
+    height: 400px;
+    // Região ao vivo: cada aviso novo é lido sem tirar o foco de onde está.
+    accessible-role: groupbox;
+    accessible-label: "Notificações";
+    accessible-live-region: polite;
+    area := TouchArea {
+        x: 0;
+        width: root.width;
+        height: root.n == 0 ? 0px
+            : self.has-hover ? min(root.height, root.n * 72px)
+            : 64px + min(root.n - 1, 2) * 10px;
+        y: root.height - self.height;
+        for toast[i] in root.toasts: Toast {
+            data: toast;
+            index: i;
+            expanded: root.hovering;
+            area-height: area.height;
+            dismiss(id) => { root.dismiss(id); }
+            act(id) => { root.act(id); }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Barra de título
+
+/// Botão da barra de título (`kind`: "min" | "max" | "close"), em traço fino.
+component WinControl inherits Rectangle {
+    in property <string> kind: "min";
+    callback clicked;
+    private property <bool> is-close: kind == "close";
+    accessible-role: button;
+    accessible-label: kind == "close" ? "Fechar" : kind == "max" ? "Maximizar" : "Minimizar";
+    accessible-action-default => { root.clicked(); }
+    private property <color> tint: ta.has-hover && is-close ? white : Theme.fg-2;
+    width: 46px;
+    background: ta.has-hover ? (is-close ? #c42b1c : Theme.hover) : transparent;
+    animate background { duration: 100ms; easing: ease-out; }
+    if root.kind == "min": Rectangle {
+        width: 10px;
+        height: 1.4px;
+        background: root.tint;
+    }
+    if root.kind == "max": Rectangle {
+        width: 10px;
+        height: 10px;
+        border-radius: 2px;
+        border-width: 1.4px;
+        border-color: root.tint;
+    }
+    if root.kind == "close": Path {
+        width: 10px;
+        height: 10px;
+        viewbox-width: 10;
+        viewbox-height: 10;
+        commands: "M 0 0 L 10 10 M 10 0 L 0 10";
+        stroke: root.tint;
+        stroke-width: 1.4px;
+        stroke-line-cap: round;
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+/// Barra de título da janela sem moldura: símbolo do IF, "ATALAIA" e o contexto (`title`).
+/// O Rust trata `drag`, `minimize`, `maximize` e `close`.
+export component TitleBar inherits Rectangle {
+    in property <string> title;
+    in property <bool> show-maximize: true;
+    /// Mostra o botão de configurações antes dos controles da janela.
+    in property <bool> show-config: false;
+    /// Largura da coluna verde por baixo da barra (0 = sem coluna): a marca fica branca sobre ela.
+    in property <length> sobre-faixa: 0;
+    callback config();
+    callback drag();
+    callback minimize();
+    callback maximize();
+    callback close();
+    height: 40px;
+    accessible-role: window-title-bar;
+
+    TouchArea {
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left { root.drag(); }
+        }
+        double-clicked => { if root.show-maximize { root.maximize(); } }
+    }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        spacing: 0;
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+            VerticalLayout { alignment: center; MarcaIF { m: 4.4px; mono: root.sobre-faixa > 0; } }
+            VerticalLayout { alignment: center; Rectangle { width: 1px; height: 16px; background: root.sobre-faixa > 0 ? #ffffff40 : Theme.divisor; } }
+            Text {
+                text: "ATALAIA";
+                color: root.sobre-faixa > 0 ? #ffffff : Theme.fg;
+                font-family: Theme.font-display;
+                font-size: 12.5px;
+                font-weight: 700;
+                letter-spacing: 0.6px;
+                vertical-alignment: center;
+            }
+            if root.title != "": Text {
+                text: root.title;
+                color: root.sobre-faixa > 0 ? #ffffffbf : Theme.fg-2;
+                font-size: Theme.fs-small;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        HorizontalLayout {
+            spacing: 4px;
+            padding-right: 4px;
+            @children
+        }
+        if root.show-config: HorizontalLayout {
+            padding-right: 6px;
+            VerticalLayout { alignment: center; IconButton { icon: Icons.settings; size: 28px; dica: "Configurações (Ctrl+,)"; clicked => { root.config(); } } }
+        }
+        WinControl { kind: "min"; clicked => { root.minimize(); } }
+        if root.show-maximize: WinControl { kind: "max"; clicked => { root.maximize(); } }
+        WinControl { kind: "close"; clicked => { root.close(); } }
+    }
+}

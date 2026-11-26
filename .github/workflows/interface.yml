@@ -1,0 +1,67 @@
+name: interface
+
+# Painel do professor, app do aluno e agente compilados no Windows, com os testes da interface.
+# Os executáveis ficam como artefato da execução: é o pacote para testar numa VM ou no laboratório.
+# Numa tag vX.Y.Z, o pacote também vai para a release do GitHub (item 7.1 d do edital).
+on:
+  push:
+    branches: [develop, "feature/**"]
+    tags: ["v*"]
+    paths: ["crates/**", "ui/**", "agente/**", ".cargo/**", "Cargo.toml", "Cargo.lock", ".github/workflows/interface.yml"]
+  pull_request:
+    paths: ["crates/**", "ui/**", "agente/**", ".cargo/**", "Cargo.toml", "Cargo.lock", ".github/workflows/interface.yml"]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            agente -> target
+      - name: testes do núcleo, do SUAP e do painel
+        run: cargo test -p atalaia-core -p atalaia-suap -p atalaia
+      - name: painel, app do aluno, instalador e teste do SUAP
+        run: cargo build --release -p atalaia -p atalaia-aluno -p atalaia-instalador -p atalaia-suap
+      - name: agente
+        run: cargo build --release --manifest-path agente/Cargo.toml
+      - name: pacote
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force pacote | Out-Null
+          Copy-Item target/release/atalaia.exe, target/release/atalaia-aluno.exe, target/release/atalaia-instalador.exe, target/release/atalaia-suap.exe, agente/target/release/atalaia-agente.exe pacote/
+          Copy-Item crates/aluno/web/bloqueado.html pacote/
+          git rev-parse --short HEAD | Out-File pacote/commit.txt
+      - name: sem depender do Visual C++ Redistributable
+        shell: pwsh
+        run: |
+          foreach ($f in Get-ChildItem pacote/*.exe) {
+            $texto = [System.Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($f.FullName))
+            if ($texto -match '(?i)vcruntime140|msvcp140') { throw "$($f.Name) depende do Visual C++ Redistributable" }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: atalaia-windows-${{ github.sha }}
+          path: pacote/
+          retention-days: 14
+      - name: zip da release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: Compress-Archive -Path pacote/* -DestinationPath atalaia-windows-x64.zip
+      - name: release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            atalaia-windows-x64.zip
+            pacote/atalaia.exe
+            pacote/atalaia-instalador.exe
+            pacote/atalaia-agente.exe
+            pacote/atalaia-aluno.exe
+            pacote/atalaia-suap.exe

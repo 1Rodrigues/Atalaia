@@ -1,0 +1,12 @@
+[package]
+name = "atalaia-suap"
+version = "0.3.0"
+edition = "2024"
+description = "Cliente do SUAP do IFRN para o Atalaia: entrada do professor e registro das respostas da API"
+license = "MIT"
+
+[dependencies]
+serde_json = "1"
+ureq = { version = "2.12", features = ["json"] }
+chrono.workspace = true
+rpassword = "7"

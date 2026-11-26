@@ -1,0 +1,34 @@
+name: central
+
+# A central em Rust (crates/central) contra o agente de verdade. No Linux o agente usa a camada
+# de desenvolvimento e o teste roda a avaliação inteira; no Windows confere a compilação e os
+# testes de unidade.
+on:
+  push:
+    branches: [develop, "feature/**"]
+    paths: ["crates/central/**", "agente/**", "Cargo.toml", "Cargo.lock", ".github/workflows/central.yml"]
+  pull_request:
+    paths: ["crates/central/**", "agente/**", "Cargo.toml", "Cargo.lock", ".github/workflows/central.yml"]
+  workflow_dispatch:
+
+jobs:
+  central:
+    strategy:
+      fail-fast: false
+      matrix:
+        sistema: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.sistema }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            agente -> target
+      - name: agente
+        run: cargo build --manifest-path agente/Cargo.toml
+      - name: testes da central
+        run: cargo test -p atalaia-central
+      - name: biblioteca da sessão do aluno
+        run: cargo test --manifest-path agente/sessao/Cargo.toml

@@ -1,0 +1,233 @@
+// Transmissão da tela do professor (simulada): um "slide" com editor de código desenhado em Slint.
+
+import { Theme, Icons, Icon } from "components.slint";
+
+struct Tok { t: string, c: int }
+struct Linha { recuo: int, toks: [Tok] }
+
+/// Tela simulada do professor. É a imagem de outra tela, então tem paleta própria (IDE escura)
+/// e não segue o tema do aluno. Tudo é proporcional a `u` (1u = 1px numa tela de 1280×800).
+export component TelaProfessor inherits Rectangle {
+    in property <string> fonte-mono: "Consolas";
+    in property <string> professor;
+    private property <length> u: min(self.width / 1280, self.height / 800);
+    private property <[color]> cores: [#d6deeb, #c792ea, #82aaff, #c3e88d, #ffcb6b, #7fdbca, #637777];
+    private property <[Linha]> codigo: [
+        { recuo: 0, toks: [{ t: "public class ", c: 1 }, { t: "Cachorro ", c: 4 }, { t: "extends ", c: 1 }, { t: "Animal ", c: 4 }, { t: "{", c: 0 }] },
+        { recuo: 1, toks: [{ t: "private ", c: 1 }, { t: "String ", c: 2 }, { t: "raca;", c: 0 }] },
+        { recuo: 0, toks: [] },
+        { recuo: 1, toks: [{ t: "public ", c: 1 }, { t: "Cachorro", c: 5 }, { t: "(", c: 0 }, { t: "String ", c: 2 }, { t: "nome, ", c: 0 }, { t: "String ", c: 2 }, { t: "raca) {", c: 0 }] },
+        { recuo: 2, toks: [{ t: "super", c: 1 }, { t: "(nome);", c: 0 }] },
+        { recuo: 2, toks: [{ t: "this", c: 1 }, { t: ".raca = raca;", c: 0 }] },
+        { recuo: 1, toks: [{ t: "}", c: 0 }] },
+        { recuo: 0, toks: [] },
+        { recuo: 1, toks: [{ t: "@Override", c: 4 }] },
+        { recuo: 1, toks: [{ t: "public ", c: 1 }, { t: "String ", c: 2 }, { t: "emitirSom", c: 5 }, { t: "() {", c: 0 }] },
+        { recuo: 2, toks: [{ t: "return ", c: 1 }, { t: "\"Au au!\"", c: 3 }, { t: ";", c: 0 }] },
+        { recuo: 1, toks: [{ t: "}", c: 0 }] },
+        { recuo: 0, toks: [{ t: "}", c: 0 }] },
+    ];
+    private property <[string]> topicos: [
+        "extends cria uma relação “é um” entre as classes",
+        "super(...) chama o construtor da classe mãe",
+        "@Override redefine um comportamento herdado",
+    ];
+
+    background: #0e1014;
+    clip: true;
+
+    // Brilho suave de fundo (quadrado, termina na cor do fundo bem antes da borda)
+    Rectangle {
+        width: max(root.width, root.height) * 1.4;
+        height: self.width;
+        x: root.width * 0.25 - self.width / 2;
+        y: root.height * 0.35 - self.height / 2;
+        background: @radial-gradient(circle, #1a2b22 0%, #121a18 22%, #0e1014 48%, #0e1014 100%);
+    }
+
+    palco := Rectangle {
+        width: 1280 * root.u;
+        height: 800 * root.u;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+
+        // Coluna do slide
+        VerticalLayout {
+            x: 72 * root.u;
+            y: 0;
+            width: 470 * root.u;
+            height: parent.height;
+            alignment: center;
+            spacing: 0;
+            Text {
+                text: "POO · AULA 12";
+                color: #3bb54f;
+                font-size: 15 * root.u;
+                font-weight: 650;
+                letter-spacing: 1.6 * root.u;
+            }
+            Rectangle { height: 18 * root.u; }
+            Text {
+                text: "Revisão: Herança em Java";
+                color: #f3f4f6;
+                font-family: Theme.font-display;
+                font-size: 54 * root.u;
+                font-weight: 680;
+                letter-spacing: -1.6 * root.u;
+                wrap: word-wrap;
+            }
+            Rectangle { height: 34 * root.u; }
+            for tp in root.topicos: HorizontalLayout {
+                spacing: 14 * root.u;
+                padding-bottom: 18 * root.u;
+                VerticalLayout {
+                    alignment: start;
+                    padding-top: 9 * root.u;
+                    Rectangle { width: 7 * root.u; height: 7 * root.u; border-radius: self.width / 2; background: #3bb54f; }
+                }
+                Text { text: tp; color: #a9adb6; font-size: 20 * root.u; wrap: word-wrap; }
+            }
+            Rectangle { height: 22 * root.u; }
+            Text { text: root.professor + " · IFRN"; color: #5d616a; font-size: 14 * root.u; }
+        }
+
+        // Editor
+        Rectangle {
+            x: 592 * root.u;
+            y: 120 * root.u;
+            width: 624 * root.u;
+            height: 560 * root.u;
+            border-radius: 16 * root.u;
+            background: #161920;
+            drop-shadow-blur: 40 * root.u;
+            drop-shadow-offset-y: 16 * root.u;
+            drop-shadow-color: #00000070;
+            clip: true;
+
+            // Abas
+            Rectangle {
+                x: 0;
+                y: 0;
+                height: 46 * root.u;
+                background: #111318;
+                HorizontalLayout {
+                    alignment: start;
+                    padding-left: 10 * root.u;
+                    padding-top: 8 * root.u;
+                    spacing: 4 * root.u;
+                    Rectangle {
+                        width: 132 * root.u;
+                        Text { text: "Animal.java"; color: #6b6f78; font-size: 14 * root.u; }
+                    }
+                    Rectangle {
+                        width: 150 * root.u;
+                        border-top-left-radius: 9 * root.u;
+                        border-top-right-radius: 9 * root.u;
+                        background: #161920;
+                        Text { text: "Cachorro.java"; color: #e6e8ec; font-size: 14 * root.u; font-weight: 550; }
+                    }
+                }
+            }
+
+            // Linha atual destacada
+            Rectangle {
+                x: 0;
+                y: (66 + 8 * 34) * root.u;
+                height: 34 * root.u;
+                background: #ffffff0a;
+            }
+
+            for linha[i] in root.codigo: HorizontalLayout {
+                x: 0;
+                y: (66 + i * 34) * root.u;
+                height: 34 * root.u;
+                alignment: start;
+                spacing: 0;
+                Text {
+                    width: 56 * root.u;
+                    text: i + 1;
+                    color: i == 8 ? #a9adb6 : #474b54;
+                    font-family: root.fonte-mono;
+                    font-size: 16 * root.u;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
+                Rectangle { width: (22 + linha.recuo * 34) * root.u; }
+                for tok in linha.toks: Text {
+                    text: tok.t;
+                    color: root.cores[tok.c];
+                    font-family: root.fonte-mono;
+                    font-size: 17 * root.u;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}
+
+/// Aviso flutuante sobre a transmissão. Fica sobre a tela simulada (escura), então usa cores fixas.
+export component ChipTransmissao inherits Rectangle {
+    in property <string> texto;
+    in property <string> detalhe;
+    private property <float> t: 0;
+    animate t { duration: 300ms; easing: ease-out-quart; }
+    init => { t = 1; }
+    width: lay.preferred-width;
+    height: 34px;
+    border-radius: 12px;
+    background: #16171ae0;
+    opacity: t;
+    drop-shadow-blur: 18px;
+    drop-shadow-offset-y: 4px;
+    drop-shadow-color: #00000060;
+    lay := HorizontalLayout {
+        padding-left: 13px;
+        padding-right: 15px;
+        spacing: 8px;
+        VerticalLayout { alignment: center; Icon { source: Icons.screen-share; tint: #3bb54f; width: 15px; height: 15px; } }
+        Text { text: root.texto; color: #f3f4f6; font-size: Theme.fs-small; font-weight: 600; vertical-alignment: center; }
+        if root.detalhe != "": Text { text: "·"; color: #6b6e76; font-size: Theme.fs-small; vertical-alignment: center; }
+        if root.detalhe != "": Text { text: root.detalhe; color: #a4a7ae; font-size: Theme.fs-small; font-weight: 550; vertical-alignment: center; }
+    }
+}
+
+/// Transmissão em tela cheia com entrada bloqueada.
+export component TransmissaoCheia inherits Rectangle {
+    in property <string> fonte-mono;
+    in property <string> professor;
+    private property <float> t: 0;
+    animate t { duration: 400ms; easing: ease-out-quart; }
+    init => { t = 1; }
+    background: #0e1014;
+    TouchArea { }
+    TelaProfessor { fonte-mono: root.fonte-mono; professor: root.professor; opacity: root.t; }
+    ChipTransmissao {
+        x: (root.width - self.width) / 2;
+        y: 18px - (1 - root.t) * 10px;
+        texto: "Transmissão do professor";
+        detalhe: "entrada bloqueada";
+    }
+}
+
+component Alca inherits TouchArea {
+    in property <string> direcao;
+    callback redimensionar(string);
+    pointer-event(e) => {
+        if e.kind == PointerEventKind.down && e.button == PointerEventButton.left { root.redimensionar(root.direcao); }
+    }
+}
+
+/// Alças invisíveis nas bordas para redimensionar a janela sem moldura.
+export component AlcasRedimensionar inherits Rectangle {
+    callback redimensionar(string);
+    private property <length> e: 6px;
+    private property <length> c: 14px;
+    Alca { direcao: "n"; x: root.c; y: 0; width: root.width - 2 * root.c; height: root.e; mouse-cursor: ns-resize; redimensionar(d) => { root.redimensionar(d); } }
+    Alca { direcao: "s"; x: root.c; y: root.height - root.e; width: root.width - 2 * root.c; height: root.e; mouse-cursor: ns-resize; redimensionar(d) => { root.redimensionar(d); } }
+    Alca { direcao: "w"; x: 0; y: root.c; width: root.e; height: root.height - 2 * root.c; mouse-cursor: ew-resize; redimensionar(d) => { root.redimensionar(d); } }
+    Alca { direcao: "e"; x: root.width - root.e; y: root.c; width: root.e; height: root.height - 2 * root.c; mouse-cursor: ew-resize; redimensionar(d) => { root.redimensionar(d); } }
+    Alca { direcao: "nw"; x: 0; y: 0; width: root.c; height: root.e; mouse-cursor: nwse-resize; redimensionar(d) => { root.redimensionar(d); } }
+    Alca { direcao: "nw"; x: 0; y: 0; width: root.e; height: root.c; mouse-cursor: nwse-resize; redimensionar(d) => { root.redimensionar(d); } }
+    Alca { direcao: "sw"; x: 0; y: root.height - root.c; width: root.c; height: root.c; mouse-cursor: nesw-resize; redimensionar(d) => { root.redimensionar(d); } }
+    Alca { direcao: "se"; x: root.width - root.c; y: root.height - root.c; width: root.c; height: root.c; mouse-cursor: nwse-resize; redimensionar(d) => { root.redimensionar(d); } }
+}

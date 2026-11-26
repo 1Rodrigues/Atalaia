@@ -239,3 +239,19 @@ async def test_programa_que_se_passa_pelo_auxiliar_e_recusado(painel, pasta_agen
     assert not nucleo.auxiliar.conectado
     nucleo.parar()
     await asyncio.wait_for(tarefa, 10)
+
+
+async def test_lista_de_sites_permitidos_chega_ao_agente_e_muda_na_hora(painel, agente):
+    """O professor escolhe "somente sites permitidos" ao iniciar e edita a lista durante a prova."""
+    central = painel.central
+    await aguardar(lambda: central.maquinas and unica(painel).conectada)
+    await central.iniciar_sessao("Prova com consulta", "ADS 3", "Prof. Teste", 60,
+                                 {"internet": "permitidos", "dominios_liberados": ["docs.python.org"]}, None)
+    await aguardar(lambda: agente.detector.iniciado == 1)
+    await aguardar(lambda: (agente.sessao or {}).get("politica", {}).get("internet") == "permitidos")
+    assert agente.sessao["politica"]["dominios_liberados"] == ["docs.python.org"]
+
+    nova = {**central.sessao["politica"], "dominios_liberados": ["docs.python.org", "beecrowd.com.br"]}
+    await central.atualizar_politica(nova)
+    await aguardar(lambda: "beecrowd.com.br" in agente.sessao["politica"]["dominios_liberados"])
+    assert agente.sessao["politica"]["internet"] == "permitidos"

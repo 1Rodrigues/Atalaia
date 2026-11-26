@@ -1,0 +1,15 @@
+[package]
+name = "atalaia-aluno"
+version = "0.3.0"
+edition = "2024"
+
+build = "build.rs"
+
+[dependencies]
+slint.workspace = true
+atalaia-core.workspace = true
+atalaia-sessao = { path = "../../agente/sessao" }
+chrono.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true

@@ -1,3 +1,6 @@
+/target
+**/target/
+*.csv
 __pycache__/
 *.pyc
 .pytest_cache/
@@ -20,5 +23,4 @@ bench/interface/electron/package-lock.json
 bench/interface/pywebview/.venv/
 bench/interface/wry/target/
 bench/interface/egui/target/
-**/target/
 bench/burlas/bin/

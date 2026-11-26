@@ -1,0 +1,150 @@
+//! Formato das mensagens no canal nomeado entre o núcleo e o app do aluno: um objeto JSON por
+//! linha, com o tipo em `"t"`. Os dois lados usam estas funções, para o formato nunca divergir.
+//!
+//! | Direção | `t` | Campos |
+//! |---|---|---|
+//! | núcleo → aluno | `sessao` | `estado, disciplina, turma, professor, inicio, limite` |
+//! | núcleo → aluno | `aluno` | `matricula, nome` |
+//! | núcleo → aluno | `mensagem` | `texto, de` |
+//! | núcleo → aluno | `bloquear_tela` | `bloquear, texto` |
+//! | núcleo → aluno | `chamado_atendido`, `encerrar` | — |
+//! | núcleo → aluno | `site_bloqueado` | `dominio` |
+//! | aluno → núcleo | `ciente`, `chamar`, `cancelar_chamado`, `terminei`, `nao_sou_eu` | — |
+//! | aluno → núcleo | `identificar` | `matricula` |
+
+use crate::{DoAluno, ParaTela};
+use serde_json::{json, Value};
+
+impl ParaTela {
+    pub fn para_json(&self) -> Value {
+        match self {
+            ParaTela::Sessao { estado, disciplina, turma, professor, inicio, limite } => json!({
+                "t": "sessao", "estado": estado, "disciplina": disciplina, "turma": turma,
+                "professor": professor, "inicio": inicio, "limite": limite,
+            }),
+            ParaTela::Aluno { matricula, nome } => json!({"t": "aluno", "matricula": matricula, "nome": nome}),
+            ParaTela::Mensagem { texto, de } => json!({"t": "mensagem", "texto": texto, "de": de}),
+            ParaTela::BloquearTela { bloquear, texto } => json!({"t": "bloquear_tela", "bloquear": bloquear, "texto": texto}),
+            ParaTela::ChamadoAtendido => json!({"t": "chamado_atendido"}),
+            ParaTela::SiteBloqueado { dominio } => json!({"t": "site_bloqueado", "dominio": dominio}),
+            ParaTela::Encerrar => json!({"t": "encerrar"}),
+        }
+    }
+
+    /// `None` para tipo desconhecido ou campo obrigatório faltando: o app ignora a linha.
+    pub fn de_json(valor: &Value) -> Option<ParaTela> {
+        let texto = |campo: &str| valor[campo].as_str().unwrap_or_default().to_string();
+        Some(match valor["t"].as_str()? {
+            "sessao" => ParaTela::Sessao {
+                estado: valor["estado"].as_str()?.to_string(),
+                disciplina: texto("disciplina"),
+                turma: texto("turma"),
+                professor: texto("professor"),
+                inicio: valor["inicio"].as_f64().unwrap_or_default(),
+                limite: valor["limite"].as_f64(),
+            },
+            "aluno" => ParaTela::Aluno { matricula: valor["matricula"].as_str()?.to_string(), nome: texto("nome") },
+            "mensagem" => ParaTela::Mensagem { texto: valor["texto"].as_str()?.to_string(), de: texto("de") },
+            "bloquear_tela" => ParaTela::BloquearTela { bloquear: valor["bloquear"].as_bool()?, texto: texto("texto") },
+            "chamado_atendido" => ParaTela::ChamadoAtendido,
+            "site_bloqueado" => ParaTela::SiteBloqueado { dominio: texto("dominio") },
+            "encerrar" => ParaTela::Encerrar,
+            _ => return None,
+        })
+    }
+}
+
+impl DoAluno {
+    pub fn codigo(&self) -> &'static str {
+        match self {
+            DoAluno::Ciente => "ciente",
+            DoAluno::Chamar => "chamar",
+            DoAluno::CancelarChamado => "cancelar_chamado",
+            DoAluno::Terminei => "terminei",
+            DoAluno::NaoSouEu => "nao_sou_eu",
+            DoAluno::Identificar { .. } => "identificar",
+        }
+    }
+
+    pub fn para_json(&self) -> Value {
+        match self {
+            DoAluno::Identificar { matricula } => json!({"t": self.codigo(), "matricula": matricula}),
+            _ => json!({"t": self.codigo()}),
+        }
+    }
+
+    pub fn de_json(valor: &Value) -> Option<DoAluno> {
+        Some(match valor["t"].as_str()? {
+            "ciente" => DoAluno::Ciente,
+            "chamar" => DoAluno::Chamar,
+            "cancelar_chamado" => DoAluno::CancelarChamado,
+            "terminei" => DoAluno::Terminei,
+            "nao_sou_eu" => DoAluno::NaoSouEu,
+            "identificar" => {
+                // Só dígitos, como a matrícula do SUAP: nada mais passa do app para o núcleo.
+                let matricula = valor["matricula"].as_str()?.trim();
+                if !(4..=20).contains(&matricula.len()) || !matricula.bytes().all(|b| b.is_ascii_digit()) {
+                    return None;
+                }
+                DoAluno::Identificar { matricula: matricula.to_string() }
+            }
+            _ => return None,
+        })
+    }
+
+    /// Evento que o núcleo grava quando o aluno faz isto: (tipo, gravidade, descrição).
+    pub fn evento(&self) -> (&'static str, &'static str, &'static str) {
+        match self {
+            DoAluno::Ciente => ("aviso_aceito", "info", "Estudante leu o aviso de monitoramento"),
+            DoAluno::Chamar => ("chamado", "info", "Estudante chamou o professor"),
+            DoAluno::CancelarChamado => ("chamado_cancelado", "info", "Estudante cancelou o chamado"),
+            DoAluno::Terminei => ("entrega", "info", "Estudante avisou que terminou a avaliação"),
+            DoAluno::NaoSouEu => ("nao_sou_eu", "aviso", "Estudante disse que o nome mostrado não é o dele"),
+            DoAluno::Identificar { .. } => ("matricula_informada", "info", "Estudante informou a matrícula no app"),
+        }
+    }
+
+    /// Detalhes do evento: só a matrícula digitada, quando houver.
+    pub fn detalhes(&self) -> Value {
+        match self {
+            DoAluno::Identificar { matricula } => json!({"matricula": matricula}),
+            _ => json!({}),
+        }
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn ida_e_volta() {
+        let todas = [
+            ParaTela::Sessao { estado: "pausada".into(), disciplina: "POO".into(), turma: "TADS 2".into(),
+                               professor: "Prof".into(), inicio: 1.5, limite: Some(9.0) },
+            ParaTela::Aluno { matricula: "20231094040001".into(), nome: "Ana Lima".into() },
+            ParaTela::Mensagem { texto: "Faltam 10 min".into(), de: "Prof".into() },
+            ParaTela::BloquearTela { bloquear: true, texto: "Avaliação pausada".into() },
+            ParaTela::ChamadoAtendido,
+            ParaTela::SiteBloqueado { dominio: "chatgpt.com".into() },
+            ParaTela::Encerrar,
+        ];
+        for p in todas {
+            assert_eq!(ParaTela::de_json(&p.para_json()), Some(p));
+        }
+        for a in [DoAluno::Ciente, DoAluno::Chamar, DoAluno::CancelarChamado, DoAluno::Terminei, DoAluno::NaoSouEu,
+                  DoAluno::Identificar { matricula: "20251094010000".into() }] {
+            assert_eq!(DoAluno::de_json(&a.para_json()), Some(a));
+        }
+    }
+
+    #[test]
+    fn linha_estranha_e_ignorada() {
+        assert_eq!(ParaTela::de_json(&json!({"t": "outra"})), None);
+        assert_eq!(ParaTela::de_json(&json!({"t": "aluno"})), None);
+        assert_eq!(ParaTela::de_json(&json!("texto")), None);
+        assert_eq!(DoAluno::de_json(&json!({"t": "apagar_tudo"})), None);
+        assert_eq!(DoAluno::de_json(&json!({"t": "identificar", "matricula": "1; drop"})), None);
+        assert_eq!(DoAluno::de_json(&json!({"t": "identificar"})), None);
+    }
+}

@@ -1,0 +1,227 @@
+// Instalador do agente: o técnico cola (ou abre) o código de pareamento, escolhe o laboratório
+// e clica no PC na planta. O instalador chama `atalaia-agente instalar` com o lugar escolhido.
+
+import { Theme, Button, TextField, Icon, Icons } from "components.slint";
+import { AssinaturaSetor } from "marca.slint";
+
+export { Theme }
+
+/// Um passo numerado da coluna da esquerda.
+component Passo inherits VerticalLayout {
+    in property <int> numero;
+    in property <string> titulo;
+    in property <bool> feito;
+    spacing: 8px;
+    HorizontalLayout {
+        spacing: 8px;
+        Rectangle {
+            width: 20px;
+            height: 20px;
+            border-radius: 10px;
+            background: root.feito ? Theme.accent : Theme.surface-2;
+            if root.feito: Icon { source: Icons.check; tint: Theme.fg-on-accent; width: 12px; height: 12px; }
+            if !root.feito: Text { text: root.numero; color: Theme.fg-2; font-size: Theme.fs-caption; font-weight: 650; }
+        }
+        Text { text: root.titulo; color: Theme.fg; font-size: Theme.fs-body; font-weight: 620; vertical-alignment: center; }
+    }
+    @children
+}
+
+export component App inherits Window {
+    title: "Instalar o agente do Atalaia";
+    preferred-width: 900px;
+    preferred-height: 620px;
+    min-width: 640px;
+    min-height: 520px;
+    background: Theme.bg;
+    default-font-family: Theme.font;
+
+    // Código de pareamento: 0 vazio, 1 válido, 2 inválido.
+    in-out property <string> codigo;
+    in property <int> codigo-estado;
+    in property <string> origem-labs: "Laboratórios de fábrica";
+    in property <[string]> labs;
+    in-out property <int> lab: 0;
+    in property <string> lab-nome;
+    in property <string> prefixo;
+    in property <int> fileiras;
+    in property <int> esquerda;
+    in property <int> direita;
+    /// Fileira a fileira: índice da máquina, -1 lugar sem PC, -2 nem é lugar (meio do U).
+    in property <[int]> celulas;
+    in-out property <int> escolhido: -1;
+    /// 0 nada, 1 instalando, 2 instalado, 3 erro.
+    in property <int> resultado;
+    in property <string> mensagem;
+
+    callback codigo-editado(string);
+    callback abrir-arquivo();
+    callback escolher-lab(int);
+    callback instalar();
+
+    private property <bool> pronto: root.codigo-estado == 1 && root.escolhido >= 0 && root.resultado != 1;
+
+    HorizontalLayout {
+        padding: 24px;
+        spacing: 24px;
+
+        // ---------------------------------------------------- passos
+        VerticalLayout {
+            width: 300px;
+            spacing: 22px;
+            AssinaturaSetor { tamanho: 28px; nome: "Instalar o agente neste PC"; }
+
+            Passo {
+                numero: 1;
+                titulo: "Código de pareamento";
+                feito: root.codigo-estado == 1;
+                TextField {
+                    nome: "Código de pareamento";
+                    text <=> root.codigo;
+                    placeholder: "ATL1-…";
+                    invalid: root.codigo-estado == 2;
+                    edited(t) => { root.codigo-editado(t); }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Button { text: "Abrir arquivo…"; compact: true; icon: Icons.file-down; has-icon: true; clicked => { root.abrir-arquivo(); } }
+                    Text {
+                        text: root.codigo-estado == 2 ? "Código inválido" : root.codigo-estado == 1 ? "Código conferido" : "";
+                        color: root.codigo-estado == 2 ? Theme.warn : Theme.fg-3;
+                        font-size: Theme.fs-small;
+                        vertical-alignment: center;
+                    }
+                }
+                Text {
+                    text: "O arquivo atalaia-pareamento.txt sai do painel do professor: Configurações → Conta → Laboratório → Salvar.";
+                    color: Theme.fg-3;
+                    font-size: Theme.fs-small;
+                    wrap: word-wrap;
+                }
+            }
+
+            Passo {
+                numero: 2;
+                titulo: "Laboratório";
+                feito: root.escolhido >= 0;
+                Text { text: root.origem-labs; color: Theme.fg-3; font-size: Theme.fs-small; }
+                for nome[i] in root.labs: Rectangle {
+                    height: 34px;
+                    border-radius: Theme.r-sm;
+                    background: i == root.lab ? Theme.surface-3 : ta.has-hover ? Theme.hover : transparent;
+                    accessible-role: button;
+                    accessible-label: nome;
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        Text { text: nome; color: Theme.fg; font-size: Theme.fs-body; font-weight: i == root.lab ? 600 : 450; vertical-alignment: center; overflow: elide; }
+                    }
+                    ta := TouchArea { mouse-cursor: pointer; clicked => { root.escolher-lab(i); } }
+                }
+            }
+
+            Rectangle { vertical-stretch: 1; }
+        }
+
+        // ---------------------------------------------------- planta e instalar
+        VerticalLayout {
+          horizontal-stretch: 1;
+          spacing: 14px;
+          Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.r-panel;
+            background: Theme.surface-2;
+
+            planta := Rectangle {
+                x: 20px;
+                y: 20px;
+                width: parent.width - 40px;
+                height: parent.height - 40px;
+                private property <int> cols: root.esquerda + root.direita;
+                private property <length> g: 6px;
+                private property <length> k: root.esquerda > 0 && root.direita > 0 ? 24px : 0px;
+                private property <length> cw: min(96px, (self.width - (cols - 1) * g - k) / max(1, cols));
+                private property <length> ch: clamp((self.height - 56px - (root.fileiras - 1) * g) / max(1, root.fileiras), 30px, 52px);
+                private property <length> esq-w: root.esquerda > 0 ? root.esquerda * (cw + g) - g : 0px;
+                private property <length> total-w: cols * cw + (cols - 1) * g + k - (k > 0 ? g : 0px);
+                private property <length> x0: max(0px, (self.width - total-w) / 2);
+
+                Text {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    text: root.lab-nome + " · mesa do professor";
+                    color: Theme.fg-3;
+                    font-size: Theme.fs-small;
+                    horizontal-alignment: center;
+                }
+                Rectangle {
+                    x: planta.x0;
+                    y: 22px;
+                    width: planta.total-w;
+                    height: 6px;
+                    border-radius: 3px;
+                    background: Theme.fg-3.with-alpha(0.25);
+                }
+                for f in root.fileiras: Rectangle {
+                    x: planta.x0;
+                    y: 48px + f * (planta.ch + planta.g);
+                    width: planta.total-w;
+                    height: planta.ch;
+                    for c in planta.cols: cel := Rectangle {
+                        private property <int> idx: root.celulas[f * planta.cols + c];
+                        private property <bool> sel: self.idx >= 0 && self.idx == root.escolhido;
+                        x: c < root.esquerda ? c * (planta.cw + planta.g)
+                            : planta.esq-w + planta.k + (c - root.esquerda) * (planta.cw + planta.g) - (planta.k > 0 ? planta.g : 0px)
+                              + (root.esquerda > 0 && planta.k == 0 ? planta.g : 0px);
+                        width: planta.cw;
+                        height: planta.ch;
+                        visible: self.idx != -2;
+                        border-radius: Theme.r-sm;
+                        background: self.idx < 0 ? transparent : self.sel ? Theme.accent : t.has-hover ? Theme.hover : Theme.bg;
+                        border-width: self.idx < 0 ? 1px : 0;
+                        border-color: Theme.divisor;
+                        accessible-role: button;
+                        accessible-label: self.idx < 0 ? "" : root.prefixo + "-PC" + (self.idx + 1);
+                        accessible-enabled: self.idx >= 0;
+                        if cel.idx >= 0: Text {
+                            text: "PC " + (cel.idx < 9 ? "0" : "") + (cel.idx + 1);
+                            color: cel.sel ? Theme.fg-on-accent : Theme.fg;
+                            font-size: Theme.fs-small;
+                            font-weight: cel.sel ? 650 : 500;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        t := TouchArea {
+                            enabled: cel.idx >= 0;
+                            mouse-cursor: pointer;
+                            clicked => { root.escolhido = cel.idx; }
+                        }
+                    }
+                }
+            }
+          }
+          Passo {
+            numero: 3;
+            titulo: root.escolhido >= 0 ? "Instalar em " + root.prefixo + "-PC" + (root.escolhido < 9 ? "0" : "") + (root.escolhido + 1) : "Escolha o PC na planta";
+            feito: root.resultado == 2;
+            HorizontalLayout {
+                spacing: 12px;
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.mensagem != "" ? root.mensagem : "O lugar escolhido é onde a máquina aparece no painel do professor.";
+                    color: root.resultado == 3 ? Theme.warn : root.mensagem != "" ? Theme.fg-2 : Theme.fg-3;
+                    font-size: Theme.fs-small;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                }
+                Button {
+                    text: root.resultado == 1 ? "Instalando…" : "Instalar";
+                    kind: "primary";
+                    enabled: root.pronto;
+                    clicked => { root.instalar(); }
+                }
+            }
+          }
+        }
+    }
+}
