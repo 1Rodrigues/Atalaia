@@ -256,6 +256,15 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     });
 
+    // Abre maximizado: em 1280x800 e 1366x768 o botão "Instalar" ficava abaixo da tela.
+    {
+        let fraco = app.as_weak();
+        slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+            if let Some(app) = fraco.upgrade() {
+                app.window().set_maximized(true);
+            }
+        });
+    }
     app.run()
 }
 
