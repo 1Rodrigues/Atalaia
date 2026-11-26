@@ -400,6 +400,21 @@ impl Sala {
             .collect();
     }
 
+/// Painel reaberto com a avaliação ainda correndo nas máquinas: volta ao ponto em que ela
+    /// está (tempo decorrido sem as pausas, duração com o tempo acrescentado).
+    pub fn retomar_em_andamento(&mut self, inicio: DateTime<Local>, decorrido_seg: u64, duracao_min: u32, pausada: bool) {
+        if self.fase != FaseSessao::Preparando {
+            return;
+        }
+        self.fase = if pausada { FaseSessao::Pausada } else { FaseSessao::EmAndamento };
+        self.inicio = Some(inicio);
+        self.decorrido_seg = decorrido_seg;
+        self.duracao_min = duracao_min.max(1);
+        self.fila_entrada.clear();
+        self.registrar(None, TipoEvento::SessaoRetomada, Severidade::Info, "Painel reaberto",
+                       "A avaliação seguiu nas máquinas e foi retomada aqui");
+    }
+
     pub fn pausar(&mut self) {
         if self.fase == FaseSessao::EmAndamento {
             self.fase = FaseSessao::Pausada;

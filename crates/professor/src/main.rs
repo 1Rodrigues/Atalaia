@@ -652,8 +652,10 @@ impl Estado {
             .unwrap_or_else(|| lab::padrao().remove(0));
         let mut sala = Sala::nova_em(turma, lab);
         sala.bloqueio_ativo = self.prefs.liga("bloqueio");
+        let mut retomada = false;
         if let Some(av) = &mut self.ao_vivo {
             av.abrir(&mut sala);
+            retomada = av.retomar(&mut sala);
         }
         let titulo = sala.titulo.clone();
         self.sala = Some(sala);
@@ -668,7 +670,13 @@ impl Estado {
         s.set_ver_faltando(false);
         s.set_filtro_feed(self.prefs.get("filtro"));
         s.set_modal(0);
-        s.set_tela(3);
+        if retomada {
+            // A avaliação seguiu nas máquinas: direto para o painel, sem a preparação.
+            s.set_tela(1);
+            self.info("play", "Avaliação retomada", "Ela seguiu nas máquinas enquanto o painel esteve fechado");
+        } else {
+            s.set_tela(3);
+        }
     }
 
     /// Lista de laboratórios e qual é o da sala.
@@ -772,19 +780,9 @@ impl Estado {
             self.info("info", "Painel em demonstração", "Sem a central ligada, não há código de pareamento");
             return;
         };
-        let codigo = av.central.codigo_pareamento();
-        let endereco = av.central.endereco_local().unwrap_or_else(|| "<IP deste computador>".into());
-        let lab = self.sala.as_ref().map(|s| s.lab.prefixo.clone()).unwrap_or_else(|| "LAB1".into());
-        let texto = format!(
-            "Código de pareamento do Atalaia\r\n\r\n{codigo}\r\n\r\n\
-             Em cada computador do laboratório, num terminal de administrador:\r\n\r\n\
-             atalaia-agente instalar --codigo {codigo} --laboratorio {lab} --pc <número do PC>\r\n\r\n\
-             O agente acha o painel sozinho na rede. Se não achar, acrescente --painel {endereco}:{porta}\r\n\r\n\
-             Ou abra este arquivo no atalaia-instalador, que mostra a planta e chama o comando.\r\n\r\n\
-             --- laboratórios (para o instalador) ---\r\n{labs}",
-            porta = av.central.porta(),
-            labs = lab::escrever(&self.labs).replace('\n', "\r\n"),
-        );
+        let lab = self.sala.as_ref().map(|s| s.lab.prefixo.clone());
+        let texto = texto_pareamento(&av.central.codigo_pareamento(), av.central.endereco_local(), av.central.porta(),
+                                     lab.as_deref(), &self.labs);
         let Some(caminho) = rfd::FileDialog::new()
             .set_title("Salvar código de pareamento")
             .set_file_name("atalaia-pareamento.txt")
@@ -1050,7 +1048,54 @@ fn escolher_arquivo(titulo: &str, so_json: bool) -> Option<(String, String)> {
     Some((nome, texto.trim_start_matches('\u{feff}').to_string()))
 }
 
+/// Conteúdo do `atalaia-pareamento.txt`: o código, o comando de instalação e os laboratórios
+/// (o `atalaia-instalador` lê esta última parte para mostrar a planta).
+fn texto_pareamento(codigo: &str, endereco: Option<String>, porta: u16, lab: Option<&str>, labs: &[lab::Laboratorio]) -> String {
+    let endereco = endereco.unwrap_or_else(|| "<IP deste computador>".into());
+    // Sem laboratório escolhido, o técnico troca o marcador pelo prefixo (a lista vai junto).
+    let prefixos: Vec<&str> = labs.iter().map(|l| l.prefixo.as_str()).collect();
+    let lab = lab.map(str::to_string).unwrap_or_else(|| format!("<{}>", prefixos.join(" ou ")));
+    format!(
+        "Código de pareamento do Atalaia\r\n\r\n{codigo}\r\n\r\n\
+         Em cada computador do laboratório, num terminal de administrador:\r\n\r\n\
+         atalaia-agente instalar --codigo {codigo} --laboratorio {lab} --pc <número do PC>\r\n\r\n\
+         O agente acha o painel sozinho na rede. Se não achar, acrescente --painel {endereco}:{porta}\r\n\r\n\
+         Ou abra este arquivo no atalaia-instalador, que mostra a planta e chama o comando.\r\n\r\n\
+         --- laboratórios (para o instalador) ---\r\n{labs}",
+        labs = lab::escrever(labs).replace('\n', "\r\n"),
+    )
+}
+
+/// `atalaia --pareamento ARQUIVO`: grava o arquivo de pareamento sem abrir o painel (técnico que
+/// prepara a instalação dos agentes). O código é o mesmo que o painel mostra.
+fn gravar_pareamento(arquivo: &str, laboratorio: Option<&str>) -> Result<(), String> {
+    let pasta = atalaia_central::pasta_padrao();
+    let codigo = atalaia_central::codigo_da_pasta(&pasta)?;
+    let labs_arquivo = config::arquivo_labs();
+    let labs = labs_arquivo.as_ref().and_then(|a| std::fs::read_to_string(a).ok()).map(|t| lab::ler(&t)).unwrap_or_else(lab::padrao);
+    let laboratorio = laboratorio.map(|l| l.trim().to_uppercase());
+    if let Some(l) = &laboratorio {
+        if !labs.iter().any(|x| x.prefixo.eq_ignore_ascii_case(l)) {
+            let prefixos: Vec<&str> = labs.iter().map(|x| x.prefixo.as_str()).collect();
+            return Err(format!("laboratório {l} não existe; use um destes: {}", prefixos.join(", ")));
+        }
+    }
+    let texto = texto_pareamento(&codigo, atalaia_central::endereco_local(), atalaia_central::PORTA_AGENTES,
+                                 laboratorio.as_deref(), &labs);
+    std::fs::write(arquivo, texto).map_err(|e| format!("{arquivo}: {e}"))
+}
+
 fn main() -> Result<(), slint::PlatformError> {
+    let argumentos: Vec<String> = std::env::args().collect();
+    if let Some(i) = argumentos.iter().position(|a| a == "--pareamento") {
+        let arquivo = argumentos.get(i + 1).filter(|a| !a.starts_with("--")).map(String::as_str).unwrap_or("atalaia-pareamento.txt");
+        let laboratorio = argumentos.iter().position(|a| a == "--laboratorio").and_then(|j| argumentos.get(j + 1));
+        if let Err(erro) = gravar_pareamento(arquivo, laboratorio.map(String::as_str)) {
+            eprintln!("atalaia: {erro}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
     let ui = App::new()?;
     let s = ui.global::<Sessao>();
 
@@ -1979,7 +2024,12 @@ fn main() -> Result<(), slint::PlatformError> {
     // A escala do monitor só existe com a janela aberta: o tamanho escolhido entra logo depois.
     {
         let f = ui.as_weak();
-        Timer::single_shot(Duration::ZERO, move || { if let Some(u) = f.upgrade() { aplicar_escala(&u); } });
+        Timer::single_shot(Duration::ZERO, move || {
+            if let Some(u) = f.upgrade() {
+                aplicar_escala(&u);
+                caber_na_tela(&u, 20);
+            }
+        });
     }
     ui.run()
 }
@@ -2043,6 +2093,38 @@ thread_local! {
 
 /// Aplica o tamanho escolhido: a escala do monitor (do winit) vezes o das configurações.
 /// Antes de a janela existir não há escala do monitor; `main` chama de novo depois.
+/// Tela menor que o tamanho preferido do painel (1024×768, projetor, 1366×768 com a barra de
+/// tarefas): a janela abre maximizada em vez de passar da borda. Nas maiores, abre centralizada.
+fn caber_na_tela(ui: &App, tentativas: u32) {
+    use slint::winit_030::WinitWindowAccessor;
+    let janela = ui.window();
+    let Some((origem, area)) = janela
+        .with_winit_window(|w| w.current_monitor().or_else(|| w.primary_monitor()).map(|m| (m.position(), m.size())))
+        .flatten()
+    else {
+        // A janela do sistema ainda não existe no primeiro quadro: tenta de novo em seguida.
+        if tentativas > 0 {
+            let f = ui.as_weak();
+            Timer::single_shot(Duration::from_millis(100), move || {
+                if let Some(u) = f.upgrade() {
+                    caber_na_tela(&u, tentativas - 1);
+                }
+            });
+        }
+        return;
+    };
+    let escala = janela.scale_factor();
+    let (largura, altura) = (ui.get_largura_preferida() * escala, ui.get_altura_preferida() * escala);
+    // Folga para a barra de tarefas e as bordas.
+    if largura + 32.0 > area.width as f32 || altura + 80.0 > area.height as f32 {
+        janela.set_maximized(true);
+    } else {
+        let x = origem.x + ((area.width as f32 - largura) / 2.0) as i32;
+        let y = origem.y + ((area.height as f32 - altura) / 2.0).max(0.0) as i32;
+        janela.set_position(slint::PhysicalPosition::new(x, y));
+    }
+}
+
 fn aplicar_escala(ui: &App) {
     use slint::winit_030::WinitWindowAccessor;
     let Some(base) = ui.window().with_winit_window(|w| w.scale_factor() as f32) else { return };
