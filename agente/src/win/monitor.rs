@@ -47,6 +47,29 @@ struct Conhecido {
 /// Endereço bloqueado conhecido: (domínio, categoria, rede compartilhada?).
 type Enderecos = Arc<Mutex<HashMap<IpAddr, (String, String, bool)>>>;
 
+/// Nomes que o próprio agente acabou de consultar para achar os endereços dos domínios
+/// bloqueados. Quem aparece fazendo a consulta (no ETW e no cache de DNS) é o serviço de DNS do
+/// Windows (svchost), não o agente: sem isto, cada avaliação começava com um alerta crítico para
+/// cada domínio da lista. Um acesso de verdade nesse intervalo continua visível pela conexão com
+/// o endereço bloqueado.
+#[derive(Clone, Default)]
+struct ConsultasProprias(Arc<Mutex<HashMap<String, Instant>>>);
+
+impl ConsultasProprias {
+    const JANELA: Duration = Duration::from_secs(60);
+
+    fn anotar(&self, nome: &str) {
+        self.0.lock().unwrap().insert(nome.trim_end_matches('.').to_lowercase(), Instant::now());
+    }
+
+    /// `nome` já normalizado (minúsculas, sem o ponto final).
+    fn recente(&self, nome: &str) -> bool {
+        let mut m = self.0.lock().unwrap();
+        m.retain(|_, quando| quando.elapsed() < Self::JANELA);
+        m.contains_key(nome)
+    }
+}
+
 #[link(name = "dnsapi")]
 extern "system" {
     fn DnsGetCacheDataTable(tabela: *mut *mut EntradaDeCache) -> i32;
@@ -115,17 +138,18 @@ fn resolver(nome: &str) -> (Vec<IpAddr>, bool) {
 
 /// Descobre, em segundo plano, os endereços dos domínios bloqueados (para reconhecer acesso pelo
 /// IP ou com DNS cifrado). Refaz a cada 10 minutos, porque os endereços mudam.
-fn manter_enderecos(contexto: Contexto, enderecos: Enderecos) {
+fn manter_enderecos(contexto: Contexto, enderecos: Enderecos, proprias: ConsultasProprias) {
     loop {
         let dominios = contexto.politica().dominios_bloqueados();
         let fila = Arc::new(Mutex::new(dominios));
         let trabalhadores: Vec<_> = (0..6).map(|_| {
-            let (fila, enderecos, contexto) = (fila.clone(), enderecos.clone(), contexto.clone());
+            let (fila, enderecos, contexto, proprias) = (fila.clone(), enderecos.clone(), contexto.clone(), proprias.clone());
             std::thread::spawn(move || loop {
                 let Some((dominio, categoria)) = fila.lock().unwrap().pop() else { break };
                 if contexto.parando() {
                     break;
                 }
+                proprias.anotar(&dominio);
                 let (ips, compartilhada) = resolver(&dominio);
                 let mut mapa = enderecos.lock().unwrap();
                 for ip in ips {
@@ -150,6 +174,7 @@ struct Monitor {
     conhecidos: HashMap<u32, Conhecido>,
     nome_do_ip: HashMap<IpAddr, String>,
     bloqueados: Enderecos,
+    proprias: ConsultasProprias,
     eu: u32,
 }
 
@@ -220,6 +245,9 @@ impl Monitor {
             return;
         }
         let nome = nome.trim_end_matches('.').to_lowercase();
+        if self.proprias.recente(&nome) {
+            return;
+        }
         let politica = self.contexto.politica();
         let quem = if pid == 0 { None } else { self.conhecer(pid) };
         let programa = quem.as_ref().map(|c| c.nome.clone()).unwrap_or_else(|| "programa não identificado".into());
@@ -402,12 +430,13 @@ pub fn detector() -> Box<dyn Detector> {
             }
         }
         let bloqueados: Enderecos = Arc::new(Mutex::new(HashMap::new()));
+        let proprias = ConsultasProprias::default();
         let resolvedor = {
-            let (c, b) = (contexto.clone(), bloqueados.clone());
-            std::thread::Builder::new().name("enderecos".into()).spawn(move || manter_enderecos(c, b)).ok()
+            let (c, b, p) = (contexto.clone(), bloqueados.clone(), proprias.clone());
+            std::thread::Builder::new().name("enderecos".into()).spawn(move || manter_enderecos(c, b, p)).ok()
         };
         let mut m = Monitor { avaliador: Avaliador { emissor: contexto.emissor.clone() }, contexto: contexto.clone(),
-                              conhecidos: HashMap::new(), nome_do_ip: HashMap::new(), bloqueados, eu: std::process::id() };
+                              conhecidos: HashMap::new(), nome_do_ip: HashMap::new(), bloqueados, proprias, eu: std::process::id() };
 
         // Retrato inicial: o que já estava aberto quando a avaliação começou.
         let retrato = processo::retrato();
@@ -484,6 +513,16 @@ mod testes {
         assert_eq!(raiz_do_dominio("api.chat.openai.com"), "openai.com");
         assert_eq!(raiz_do_dominio("suap.ifrn.edu.br"), "ifrn.edu.br");
         assert_eq!(raiz_do_dominio("localhost"), "localhost");
+    }
+
+    #[test]
+    fn consultas_do_proprio_agente_nao_viram_alerta() {
+        let p = ConsultasProprias::default();
+        p.anotar("ChatGPT.com.");
+        assert!(p.recente("chatgpt.com"));
+        assert!(!p.recente("gemini.google.com"));
+        p.0.lock().unwrap().insert("poe.com".into(), Instant::now() - ConsultasProprias::JANELA - Duration::from_secs(1));
+        assert!(!p.recente("poe.com"), "passada a janela, a consulta volta a contar");
     }
 }
 
