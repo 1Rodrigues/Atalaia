@@ -1,155 +1,135 @@
 # Instalação do Atalaia nos computadores do IFRN
 
-Há dois programas: o **painel** (um, no computador do professor) e o **agente** (um em cada
-computador do laboratório). Os pacotes prontos estão na página de *Releases* do repositório:
+Há dois lados:
 
-- `atalaia-windows-amd64.zip` — `atalaia-painel.exe`, `atalaia-agente.exe` e os scripts `.ps1`
-- `atalaia-linux-x86_64.tar.gz` — `atalaia-painel`, `atalaia-agente` e os scripts `.sh`
+- **Painel do professor** (`atalaia.exe`), no computador da mesa do professor. A central que recebe os
+  agentes roda dentro dele: não há servidor à parte.
+- **Agente** (`atalaia-agente.exe` + `atalaia-aluno.exe`), em cada computador do laboratório. Quem
+  instala é o `atalaia-instalador.exe`, escolhendo o PC na planta.
 
-Não é preciso instalar Python nem ter internet em nenhuma das máquinas.
+Este roteiro foi seguido do zero em duas máquinas Windows 10 Enterprise 22H2 recém-instaladas
+(PROFESSOR e LAB1-PC07, numa rede local só entre as duas), em 26/11/2026. O vídeo desse teste
+mostra cada passo.
+
+## O pacote
+
+O artefato `atalaia-windows-<commit>` do workflow **interface** (Actions do GitHub), ou o zip da
+versão publicada, traz:
+
+| Arquivo | Para quê | Onde vai |
+|---|---|---|
+| `atalaia.exe` | Painel do professor (com a central) | PC do professor |
+| `atalaia-instalador.exe` | Instala o agente escolhendo o PC na planta | Pendrive do técnico |
+| `atalaia-agente.exe` | Agente (serviços do Windows) | Pendrive → `C:\Program Files\Atalaia` |
+| `atalaia-aluno.exe` | Janela do aluno durante a avaliação | Pendrive → `C:\Program Files\Atalaia` |
+| `bloqueado.html` | Página "Este site é bloqueado pelo Atalaia" | (o agente grava a sua cópia) |
+| `atalaia-suap.exe` | Opcional: testa a conta do SUAP (`docs/suap.md`) | — |
+
+Nada mais precisa ser instalado: nem Python, nem o Visual C++ Redistributable (desde `9a490dd` os
+executáveis levam o runtime dentro).
 
 ## Antes de começar
 
 | Item | Requisito |
 |---|---|
-| Sistemas | Windows 10/11 (64 bits) ou Linux com systemd (testado em Ubuntu 22.04/24.04) |
-| Rede | Professor e estudantes na mesma rede local |
-| Portas no computador do professor | 8443/TCP (agentes) e 48555/UDP (descoberta) — o instalador do painel abre no firewall |
-| Portas nos computadores dos estudantes | nenhuma de entrada |
-| Permissão | Administrador (Windows) ou root (Linux) para instalar; o uso do painel é com conta comum |
-| Contas dos estudantes | Conta comum, sem privilégio de administrador |
+| Sistema | Windows 10 ou 11, 64 bits |
+| Rede | Professor e laboratório na mesma rede local |
+| Portas no PC do professor | 8443/TCP (agentes) e 48555/UDP (descoberta), de entrada |
+| Portas nos PCs do laboratório | Nenhuma de entrada |
+| Administrador | Uma vez no PC do professor (liberar o painel no firewall do Windows) e em cada PC do laboratório (instalar o agente) |
+| Contas dos alunos | Conta comum; o nome de usuário do Windows é a matrícula |
 
-## 1. Painel, no computador do professor
+> **Firewall e proxy.** O Atalaia não usa firewall nem proxy para bloquear nada: um site proibido é
+> registrado e a aba é fechada pelo próprio navegador (UI Automation). O único contato com firewall é
+> o **firewall do próprio Windows** no PC do professor, que pergunta uma vez se o painel pode receber
+> as conexões dos agentes (passo 1.2). Nos PCs do laboratório não há regra nenhuma.
 
-**Windows** — PowerShell como administrador, na pasta do pacote:
+## 1. No computador do professor
 
-```powershell
-Set-ExecutionPolicy -Scope Process Bypass      # libera scripts só nesta janela
-.\instalar-painel.ps1
+1. Copie `atalaia.exe` para o computador (ou rode direto do pendrive).
+   Se o arquivo veio de um zip baixado da internet, o Windows pode avisar "O Windows protegeu o
+   computador": clique em **Mais informações → Executar assim mesmo**. Os executáveis ainda não são
+   assinados.
+2. Abra o `atalaia.exe`. Na primeira vez, aparece o **Alerta de Segurança do Windows** (firewall).
+   Clique em **Permitir acesso**. Se o professor não for administrador, o Windows pede a senha de um
+   administrador (o técnico digita).
+   - **Não clique em Cancelar.** Cancelar cria uma regra que *bloqueia* o painel, e nenhuma máquina
+     aparece. Para desfazer: Painel de Controle → Firewall do Windows Defender → Permitir um aplicativo
+     → marque `atalaia`.
+   - Para deixar pronto sem a pergunta, o técnico pode criar a regra antes, num terminal de
+     administrador:
+     `netsh advfirewall firewall add rule name="Atalaia" dir=in action=allow program="C:\caminho\atalaia.exe"`
+3. Entre com a matrícula e a senha do SUAP. Sem internet, use **Entrar sem o SUAP** e digite o nome.
+4. Escolha a turma (ou **Criar turma**, colando "matrícula nome" por linha) e clique em
+   **Preparar avaliação**. Em **Laboratório**, confira o laboratório da avaliação. Depois, clique em
+   **Abrir o painel**.
+5. Gere o código de pareamento: **Configurações** (engrenagem) → **Conta e SUAP** → **Laboratório** →
+   **Código de pareamento** → **Salvar**. Salve `atalaia-pareamento.txt` **no pendrive, na mesma pasta
+   do `atalaia-instalador.exe`**. O código é a chave da sala: trate como senha.
+
+## 2. Em cada computador do laboratório
+
+Com uma conta de administrador (o técnico):
+
+1. Conecte o pendrive com a pasta: `atalaia-instalador.exe`, `atalaia-agente.exe`,
+   `atalaia-aluno.exe` e `atalaia-pareamento.txt`.
+2. Abra o `atalaia-instalador.exe`. Ele acha o arquivo de pareamento ao lado e mostra **Código
+   conferido** (ou use **Abrir arquivo…**).
+3. Escolha o **laboratório** e clique no **PC** na planta. Embaixo aparece "Instalar em LAB03-PC07".
+4. Clique em **Instalar**. O Windows pergunta (UAC) se o `atalaia-agente.exe`, de "fornecedor
+   desconhecido", pode fazer alterações: **Sim**.
+5. Pronto: "Agente instalado em LAB03, PC 7". Com o painel aberto, a máquina aparece na planta do
+   professor em poucos segundos, no lugar escolhido.
+
+Repita em cada PC com o mesmo pendrive, trocando só o PC na planta. O instalador não faz outra
+pergunta, e o agente acha o painel sozinho na rede (UDP 48555).
+
+Se a rede do laboratório bloquear broadcast, instale pelo terminal de administrador informando o IP
+do professor (o comando pronto, com o IP, está no próprio `atalaia-pareamento.txt`):
+
+```
+atalaia-agente.exe instalar --codigo ATL1-... --laboratorio LAB03 --pc 7 --painel 10.0.0.5:8443
 ```
 
-**Linux**:
+## 3. O aluno
 
-```sh
-sudo ./instalar-painel.sh
-```
+O aluno entra no Windows com a própria conta (usuário = matrícula). Nada do Atalaia aparece até o
+professor clicar em **Iniciar avaliação**. Aí a janela do Atalaia abre sozinha:
 
-Abra **Atalaia - Painel do Professor**. O navegador abre em `http://127.0.0.1:8080`
-(a interface só responde no próprio computador). Clique em **Instalar agentes** e copie o
-**código de pareamento** (`ATL1-...`). Ele é a chave da sala: trate como senha.
+1. "Você é Ana Beatriz Lima?" → **Sou eu** (ou **Não sou eu**, que avisa o professor).
+2. O aviso do que é acompanhado → **Estou ciente**.
+3. Fica só a pílula "Monitorado · POO · 00:02:19" no canto da tela.
 
-> O código também pode ser obtido sem abrir a interface: `atalaia-painel --codigo`.
+No painel, a máquina passa a mostrar o nome do aluno, e a linha do tempo registra "Estudante
+identificou-se" e "Estudante leu o aviso de monitoramento".
 
-## 2. Agente, em cada computador do laboratório
+## Conferir e remover
 
-**Windows** — PowerShell como administrador:
-
-```powershell
-Set-ExecutionPolicy -Scope Process Bypass
-.\instalar-agente.ps1 -Codigo "ATL1-..."
-```
-
-**Linux**:
-
-```sh
-sudo ./instalar-agente.sh --codigo "ATL1-..."
-```
-
-O agente procura o painel sozinho na rede local. Se a rede do laboratório bloquear broadcast,
-informe o IP do computador do professor (ele aparece na janela **Instalar agentes**):
-
-```powershell
-.\instalar-agente.ps1 -Codigo "ATL1-..." -Painel 10.0.0.5
-```
-```sh
-sudo ./instalar-agente.sh --codigo "ATL1-..." --painel 10.0.0.5
-```
-
-Ao final o instalador mostra a situação do agente. Com o painel aberto, a máquina aparece na
-sala em poucos segundos.
-
-**Laboratórios com imagem clonada**: instale o agente na imagem-mestre normalmente. Cada clone
-é identificado pela instalação **mais o nome do computador**, então máquinas com nomes diferentes
-aparecem separadas no painel.
-
-**Instalação em lote**: os scripts não fazem perguntas; podem ser disparados por GPO, PDQ,
-Ansible ou um laço de `ssh`/`Invoke-Command`.
-
-### O que o instalador do agente cria
-
-| Windows | Linux |
+| | |
 |---|---|
-| `C:\Program Files\Atalaia\atalaia-agente.exe` | `/opt/atalaia/atalaia-agente` |
-| `C:\ProgramData\Atalaia\agente\` (só SYSTEM e Administradores) | `/var/lib/atalaia-agente/` (só root) |
-| Tarefas agendadas `Atalaia Nucleo` e `Atalaia Vigia` (conta SYSTEM, ao ligar) | Serviços `atalaia-agente` e `atalaia-vigia` (systemd) |
-| Tarefa agendada `Atalaia Auxiliar` (na sessão do usuário, ao entrar) | `/etc/xdg/autostart/atalaia-auxiliar.desktop` |
+| Situação do agente | `"C:\Program Files\Atalaia\atalaia-agente.exe" estado` |
+| Programa | `C:\Program Files\Atalaia\` (agente, app do aluno, página de bloqueio) |
+| Dados | `C:\ProgramData\Atalaia\agente\` (só SYSTEM e Administradores) |
+| Serviços | `AtalaiaNucleo` e `AtalaiaVigia` (conta SYSTEM, início automático) |
+| Remover | `"C:\Program Files\Atalaia\atalaia-agente.exe" desinstalar` (administrador) |
+| Dados do painel | `%LOCALAPPDATA%\Atalaia\painel` (registro das avaliações, certificado, capturas) |
 
-Nada além disso: nenhum driver, nenhuma chave de registro, nenhuma regra de firewall, nenhuma
-alteração de DNS ou proxy nas máquinas dos estudantes.
+Nenhum driver, nenhuma regra de firewall, nenhuma mudança de DNS, `hosts` ou proxy nos PCs do
+laboratório.
 
-## 3. Conferir
+## Problemas encontrados no teste em Windows limpo (e já corrigidos)
 
-No computador do estudante:
-
-```
-atalaia-agente estado
-```
-
-Mostra se núcleo e vigia estão vivos, se há avaliação em andamento e quantas ocorrências
-aguardam entrega. No painel, a máquina deve aparecer como **Normal**.
-
-Teste rápido: inicie uma avaliação de teste no painel, abra um navegador numa máquina de
-estudante e veja o alerta chegar.
-
-## 4. Remover
-
-**Agente** (remove programa, serviços/tarefas e dados; não deixa resíduos):
-
-```powershell
-.\desinstalar-agente.ps1
-```
-```sh
-sudo ./desinstalar-agente.sh
-```
-
-**Painel** (os registros das avaliações são mantidos, a menos que se peça para apagar):
-
-```powershell
-.\desinstalar-painel.ps1 [-ApagarDados]
-```
-```sh
-sudo ./desinstalar-painel.sh [--apagar-dados]
-```
-
-## Onde ficam os dados do painel
-
-| Sistema | Pasta |
-|---|---|
-| Windows | `%LOCALAPPDATA%\Atalaia\painel` |
-| Linux | `~/.local/share/atalaia-painel` |
-
-Contém `atalaia.db` (registro das avaliações), o certificado do painel e as capturas de tela.
-Para levar o painel a outro computador sem refazer o pareamento dos agentes, copie essa pasta.
-Para invalidar um código de pareamento que vazou, apague a pasta (ou só o certificado e o banco)
-e reinstale os agentes com o novo código.
+| Sintoma | Causa | Correção |
+|---|---|---|
+| "VCRUNTIME140.dll não foi encontrado" ao abrir qualquer `.exe` | Faltava o Visual C++ Redistributable | `9a490dd`: runtime dentro do executável; o CI confere |
+| Janela do painel e do instalador maior que a tela (1280x800); "Instalar" e Configurações fora da tela | Tamanho inicial de 1440x900 | `4e7577c` e `e7a47ba`: abrem maximizados (Win+↑ nas versões anteriores) |
+| Ao iniciar a avaliação, 23 alertas críticos "Acessou serviço de IA … (pelo svchost.exe)" sem ninguém abrir navegador | O agente consulta os domínios da lista para saber os IPs, e o serviço de DNS do Windows aparecia como quem acessou | `e127e39`: o agente ignora por 60 s os nomes que ele mesmo consultou |
 
 ## Problemas comuns
 
 | Sintoma | O que verificar |
 |---|---|
-| Máquina não aparece no painel | Painel aberto? Mesma rede? Firewall do professor liberando 8443/TCP e 48555/UDP? Tente instalar com `-Painel IP` |
-| Aparece e some | Dois computadores com o mesmo nome e a mesma imagem clonada: renomeie um deles |
-| "Leitura de nomes de sites indisponível" no histórico | O agente não está rodando como serviço do sistema (root/SYSTEM); a tabela de conexões continua valendo |
-| Captura de tela indisponível | Ninguém logado na máquina, ou o auxiliar ainda não iniciou (vale a partir do próximo login) |
-| Aviso de monitoramento não aparece (Linux) | Falta o pacote `python3-tk` na geração do executável, ou sessão sem ambiente gráfico; a identificação pode ser feita pelo professor no painel |
-| Porta 8080 ocupada no professor | `atalaia-painel --porta 8090` |
-
-## Gerar os executáveis a partir do código-fonte
-
-```sh
-pip install -e ".[dev]"
-python empacotamento/construir.py --pacote
-```
-
-Gera, em `dist/`, o pacote do sistema em que o comando rodou (rode no Windows para os `.exe`).
-A integração contínua faz isso para Windows e Linux a cada versão marcada (`git tag v1.0.0`).
+| Máquina não aparece no painel | Painel aberto? Firewall do Windows no PC do professor liberado (passo 1.2; Cancelar bloqueia)? Mesma rede? Tente `--painel IP:8443` |
+| "Código inválido" no instalador | O `atalaia-pareamento.txt` é de outro painel, ou foi editado. Salve de novo |
+| Janela do aluno não aparece | Ela só abre com a avaliação iniciada e com alguém logado no PC |
+| Aparece e some | Dois PCs com o mesmo nome e a mesma imagem clonada: renomeie um deles |
