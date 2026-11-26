@@ -44,7 +44,7 @@ pub enum ParaTela {
 }
 
 /// O que o aluno fez no app. Vai para o núcleo, que transforma em evento.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DoAluno {
     /// Leu o aviso de monitoramento ("Estou ciente").
     Ciente,
@@ -54,6 +54,9 @@ pub enum DoAluno {
     Terminei,
     /// "Não sou eu": a máquina está com o nome de outra pessoa.
     NaoSouEu,
+    /// Matrícula digitada pelo aluno, quando a conta do Windows não é a dele (conta genérica do
+    /// laboratório). A central confere com a lista e responde com `aluno`.
+    Identificar { matricula: String },
 }
 
 /// Ligação do app com o núcleo do agente.

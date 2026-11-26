@@ -48,6 +48,9 @@ pub fn conectar() -> Sessao {
     std::thread::spawn(move || {
         for acao in recebe_aluno {
             eprintln!("[sessão simulada] aluno: {}", acao.codigo());
+            if let DoAluno::Identificar { matricula } = &acao {
+                let _ = para_tela.send(ParaTela::Aluno { matricula: matricula.clone(), nome: String::new() });
+            }
             if acao == DoAluno::Chamar {
                 let tela = para_tela.clone();
                 std::thread::spawn(move || {

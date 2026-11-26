@@ -107,9 +107,14 @@ fn avaliacao_completa_com_o_agente_de_verdade() {
     central.marcar_vistos(&maquina.id).unwrap();
     assert_eq!(central.maquinas()[0].situacao, Situacao::Normal);
 
-    // O agente se identifica com o usuário logado.
-    assert!(esperar(10, || central.eventos(&sessao.id).unwrap().iter().any(|e| e.tipo == "identificacao")),
-            "sem identificação");
+    // O agente informa a conta logada. Conta que não é matrícula (a do teste, ou a genérica do
+    // laboratório) não vira estudante: o app do aluno pede a matrícula.
+    let usuario = std::env::var("USER").unwrap_or_default();
+    assert!(esperar(10, || central.maquinas()[0].resumo["usuario"] == usuario.as_str()), "conta logada não chegou");
+    if !atalaia_central::parece_matricula(&usuario) {
+        assert!(!central.eventos(&sessao.id).unwrap().iter().any(|e| e.tipo == "identificacao"),
+                "conta genérica identificada como estudante");
+    }
 
     // Comando com resposta.
     let processos = central.listar_processos(&maquina.id);
