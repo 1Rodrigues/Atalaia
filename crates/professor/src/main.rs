@@ -53,6 +53,14 @@ enum Desfazer {
 
 /// Segundos que a entrada simulada no SUAP leva.
 const ESPERA_SUAP: u8 = 1;
+
+/// A entrada no SUAP de verdade e o registro (sem dados pessoais) do que ele respondeu.
+type RespostaSuap = (Result<atalaia_suap::Coleta, (atalaia_suap::Falha, Vec<atalaia_suap::Chamada>)>, serde_json::Value);
+
+/// `ATALAIA_SUAP=simulado`: a entrada antiga, que aceita qualquer matrícula (demonstração sem internet).
+fn suap_simulado() -> bool {
+    std::env::var("ATALAIA_SUAP").is_ok_and(|v| v == "simulado")
+}
 /// Duração da queda de conexão simulada.
 const QUEDA_SEG: u32 = 8;
 
@@ -82,6 +90,8 @@ pub struct Estado {
     retorno: Option<i32>,
     /// Segundos até o SUAP "responder" na entrada simulada.
     espera_suap: Option<u8>,
+    /// Entrada no SUAP de verdade em andamento: a resposta chega por aqui.
+    suap_real: Option<std::sync::mpsc::Receiver<RespostaSuap>>,
     /// Nome completo de quem entrou (do SUAP ou digitado).
     professor_nome: String,
     /// Queda de conexão simulada: (segundos sem conexão, segundos até voltar, eventos guardados).
@@ -942,6 +952,48 @@ impl Estado {
         s.set_outras(ModelRc::new(VecModel::from(self.outras.iter().map(turma_ui).collect::<Vec<_>>())));
     }
 
+    /// O SUAP de verdade respondeu. Entrando, o registro do que veio (sem senha, tokens nem
+    /// dados pessoais) fica em Documentos/Atalaia para a equipe conferir o formato das
+    /// respostas para uma conta de professor. As turmas continuam as de demonstração.
+    fn resposta_suap(&mut self, ui: &App, (r, registro): RespostaSuap) {
+        let s = ui.global::<Sessao>();
+        let gravar = |registro: &serde_json::Value| {
+            let texto = serde_json::to_string_pretty(registro).unwrap_or_default();
+            exportar::gravar(&atalaia_suap::nome_do_registro(), "json", texto.as_bytes())
+        };
+        match r {
+            Ok(c) => {
+                if !c.nome.is_empty() {
+                    self.professor_nome = c.nome.split_whitespace().collect::<Vec<_>>().join(" ");
+                    let primeiro = self.professor_nome.split_whitespace().next().unwrap_or("").to_string();
+                    s.set_professor(format!("Prof. {primeiro}").into());
+                }
+                s.set_login_fase(0);
+                s.set_login_senha("".into());
+                s.set_tela(0);
+                let quem = if c.servidor() { "Conta de servidor" } else if c.tipo_usuario.is_empty() { "Conta do SUAP" } else { c.tipo_usuario.as_str() };
+                let diarios = match c.diarios.len() {
+                    0 => "nenhum diário".to_string(),
+                    1 => "1 diário".to_string(),
+                    n => format!("{n} diários"),
+                };
+                self.info("user", &format!("{quem} · {diarios}"), "As turmas desta versão ainda são de demonstração");
+                self.exportado(gravar(&registro));
+            }
+            Err((atalaia_suap::Falha::Credenciais, _)) => {
+                s.set_login_fase(2);
+                s.set_login_senha("".into());
+            }
+            Err((falha, _)) => {
+                s.set_login_fase(3);
+                // Resposta estranha (não falta de internet): o registro ajuda a entender.
+                if matches!(falha, atalaia_suap::Falha::Resposta(_)) {
+                    self.exportado(gravar(&registro));
+                }
+            }
+        }
+    }
+
     /// Entrada sem o SUAP: só o nome do professor; as turmas são criadas à mão.
     pub fn entrar_sem_suap(&mut self, ui: &App, nome: &str) {
         let nome = nome.trim();
@@ -1088,6 +1140,7 @@ fn main() -> Result<(), slint::PlatformError> {
         historico_pendente: false,
         retorno: None,
         espera_suap: None,
+        suap_real: None,
         professor_nome: suap::PROFESSOR.to_string(),
         queda: None,
         labs: labs_arquivo.as_ref().and_then(|a| std::fs::read_to_string(a).ok()).map(|t| lab::ler(&t)).unwrap_or_else(lab::padrao),
@@ -1165,18 +1218,32 @@ fn main() -> Result<(), slint::PlatformError> {
         }};
     }
 
-    // ---- entrar (SUAP simulado)
+    // ---- entrar no SUAP
     ligar!(on_entrar, |e, u| {
         let s = u.global::<Sessao>();
-        // Simulação: matrícula só com dígitos e senha com 4+ caracteres passam.
         let mat = s.get_login_matricula().trim().to_string();
-        let ok = !mat.is_empty() && mat.chars().all(|c| c.is_ascii_digit()) && s.get_login_senha().chars().count() >= 4;
         s.set_login_fase(1);
-        e.espera_suap = Some(if ok { ESPERA_SUAP } else { ESPERA_SUAP + 100 });
+        if suap_simulado() {
+            // Simulação: matrícula só com dígitos e senha com 4+ caracteres passam.
+            let ok = !mat.is_empty() && mat.chars().all(|c| c.is_ascii_digit()) && s.get_login_senha().chars().count() >= 4;
+            e.espera_suap = Some(if ok { ESPERA_SUAP } else { ESPERA_SUAP + 100 });
+            return;
+        }
+        // SUAP de verdade, fora da linha da janela; a resposta chega no tique.
+        let senha = s.get_login_senha().to_string();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let base = atalaia_suap::base_padrao();
+            let r = atalaia_suap::coletar(&base, &mat, &senha);
+            let registro = atalaia_suap::registro(&base, &r);
+            let _ = tx.send((r, registro));
+        });
+        e.suap_real = Some(rx);
     });
     ligar!(on_cancelar_entrada, |e, u| {
         u.global::<Sessao>().set_login_fase(0);
         e.espera_suap = None;
+        e.suap_real = None;
     });
     ligar!(on_sair, |e, u| { e.sair(&u); });
     ligar!(on_entrar_manual, |e, u| {
@@ -1913,6 +1980,10 @@ fn main() -> Result<(), slint::PlatformError> {
         simulador.start(TimerMode::Repeated, Duration::from_secs(1), move || {
             let Some(u) = fraco.upgrade() else { return };
             let mut e = estado.borrow_mut();
+            if let Some(resposta) = e.suap_real.as_ref().and_then(|rx| rx.try_recv().ok()) {
+                e.suap_real = None;
+                e.resposta_suap(&u, resposta);
+            }
             // Entrada simulada: o SUAP "responde" depois de alguns segundos.
             if let Some(n) = e.espera_suap {
                 if n == 101 {

@@ -21,17 +21,17 @@ jobs:
           workspaces: |
             . -> target
             agente -> target
-      - name: testes do núcleo e do painel
-        run: cargo test -p atalaia-core -p atalaia
-      - name: painel, app do aluno e instalador
-        run: cargo build --release -p atalaia -p atalaia-aluno -p atalaia-instalador
+      - name: testes do núcleo, do SUAP e do painel
+        run: cargo test -p atalaia-core -p atalaia-suap -p atalaia
+      - name: painel, app do aluno, instalador e teste do SUAP
+        run: cargo build --release -p atalaia -p atalaia-aluno -p atalaia-instalador -p atalaia-suap
       - name: agente
         run: cargo build --release --manifest-path agente/Cargo.toml
       - name: pacote
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force pacote | Out-Null
-          Copy-Item target/release/atalaia.exe, target/release/atalaia-aluno.exe, target/release/atalaia-instalador.exe, agente/target/release/atalaia-agente.exe pacote/
+          Copy-Item target/release/atalaia.exe, target/release/atalaia-aluno.exe, target/release/atalaia-instalador.exe, target/release/atalaia-suap.exe, agente/target/release/atalaia-agente.exe pacote/
           Copy-Item crates/aluno/web/bloqueado.html pacote/
           git rev-parse --short HEAD | Out-File pacote/commit.txt
       - uses: actions/upload-artifact@v4

@@ -1,4 +1,4 @@
-// Entrar com a matrícula e a senha do SUAP (simulado): parado → entrando → pronto ou erro.
+// Entrar com a matrícula e a senha do SUAP: parado → entrando → pronto ou erro.
 
 import { Theme, Icons, Icon, Button, TextField, FaixaInstitucional } from "components.slint";
 import { Sessao } from "estado.slint";
@@ -130,7 +130,7 @@ export component Entrar inherits Rectangle {
                         }
                         Rectangle { height: 12px; }
                         Text {
-                            text: "A mesma matrícula e senha que você usa no SUAP.";
+                            text: "A mesma matrícula e senha que você usa no SUAP. Nesta versão de teste, o Atalaia grava em Documentos/Atalaia o que o SUAP respondeu, sem a senha e sem dados pessoais.";
                             color: Theme.fg-3;
                             font-size: Theme.fs-small;
                             horizontal-alignment: center;

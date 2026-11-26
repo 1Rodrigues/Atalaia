@@ -33,7 +33,7 @@ merge foi feito com `--allow-unrelated-histories`, e o mesmo vai valer para leva
   página "Este site é bloqueado pelo Atalaia".
 - **Lugar da máquina:** escolhido na instalação (laboratório e número do PC), com a planta de
   referência. A central usa esse lugar, e o professor pode mover.
-- **SUAP continua simulado** por enquanto. O real fica para quando tivermos uma conta de professor para testar.
+- **SUAP:** a entrada do professor já usa o SUAP real e grava um registro das respostas sem dados pessoais. As turmas seguem simuladas até vermos o formato numa conta de professor (ver `docs/suap.md`).
 - **Pausa:** congela o cronômetro e cobre a tela dos alunos com "Avaliação pausada", para ninguém
   seguir fazendo a prova com o tempo parado. Os detectores continuam ligados, para a pausa não
   virar uma brecha. Retomar libera as telas.
@@ -79,7 +79,8 @@ Tudo o que roda no Windows do aluno, nesta ordem.
 - [x] App do aluno ligado à `atalaia-sessao` (testado com `ATALAIA_SESSAO_SIMULADA=1`; sem agente, abre a demonstração)
 - [x] Instalador (`crates/instalador`): lê o `atalaia-pareamento.txt` ao lado ou aberto, mostra as plantas do painel e chama `atalaia-agente instalar` com elevação
 - [x] Painel: mover a máquina de assento ("Mudar de lugar na planta" nos detalhes), imagem da captura nos detalhes, botão "Conferir registro" no relatório
-- [ ] SUAP real (**adiado**; segue simulado)
+- [x] Entrada no SUAP real, com registro das respostas (`crates/suap`)
+- [ ] Turmas reais do SUAP (falta ver o formato numa conta de professor; `docs/suap.md`)
 
 ## Ordem
 
@@ -130,7 +131,7 @@ Regras:
 
 ## Em aberto
 
-- **SUAP real:** adiado. Falta uma conta de professor para testar o login e as turmas.
+- **Turmas do SUAP:** a entrada já é real. Falta o registro de uma conta de professor para montar as turmas (`docs/suap.md`).
 - **Planta na instalação:** sem servidor, o instalador mostra os laboratórios de fábrica. Mostrar
   os lugares já ocupados só dá se o painel estiver ligado na rede (descoberta UDP).
 - **Programas em lista de permitidos** como padrão (combinado antes): ainda falta no agente.
