@@ -2,8 +2,36 @@
 
 Painel do professor e aplicativo do aluno para acompanhar os computadores do laboratório durante avaliações práticas. Proposta para o **I Desafio NADIC** (IFRN – Campus Pau dos Ferros, Edital 01/2026).
 
-> **Integração em andamento.**
-> O painel do professor já liga a central (`crates/central`) ao abrir e mostra as máquinas de verdade: os agentes de `agente/` (Rust, Windows) se conectam a ele pela rede. O app do aluno e o SUAP ainda são simulados. Para ver o painel com a sala simulada, use `ATALAIA_SIMULADO=1`. O protótipo em Python (`atalaia/painel`) fica só como referência. O plano e a divisão de tarefas estão em [`docs/INTEGRACAO.md`](docs/INTEGRACAO.md).
+## Instalar no laboratório (versão 0.3.0)
+
+Baixe **`atalaia-windows-x64.zip`** na [release v0.3.0](https://github.com/1Rodrigues/Atalaia/releases/tag/v0.3.0) e descompacte num pendrive. Windows 10 ou 11, 64 bits; não precisa instalar mais nada. O passo a passo completo, com os problemas comuns, está em [`docs/instalacao.md`](docs/instalacao.md).
+
+### 1. Computador do professor
+
+1. **Copie o `atalaia.exe` para o computador** (a área de trabalho serve) e abra de lá. Não rode do pendrive: quando o pendrive sai, o Windows fecha o painel.
+2. Na primeira vez, o Windows mostra o **Alerta de Segurança do Windows** (firewall): clique em **Permitir acesso** (se o professor não for administrador, o técnico digita a senha). **Não clique em Cancelar**: isso bloqueia o painel e nenhuma máquina aparece.
+3. Entre com a matrícula e a senha do SUAP. Sem internet, use **Entrar sem o SUAP** e digite o nome.
+4. Escolha a turma (ou **Criar turma**, colando "matrícula nome" por linha), confira o laboratório em **Preparar avaliação** e clique em **Abrir o painel**.
+5. Gere o código: **Configurações** (engrenagem) → **Conta e SUAP** → **Código de pareamento** → **Salvar**. Grave o `atalaia-pareamento.txt` **no pendrive, na mesma pasta do `atalaia-instalador.exe`**.
+
+Deixe o painel aberto enquanto instala os PCs: é nele que as máquinas aparecem.
+
+### 2. Cada computador do laboratório
+
+Com uma conta de **administrador** (técnico):
+
+1. Abra o `atalaia-instalador.exe` no pendrive (na pasta precisam estar `atalaia-agente.exe`, `atalaia-aluno.exe` e o `atalaia-pareamento.txt`). Ele mostra **Código conferido** sozinho; se não, use **Abrir arquivo…**.
+2. Escolha o **laboratório** e clique no **PC** na planta (embaixo aparece "Instalar em LAB03-PC07").
+3. Clique em **Instalar**. O Windows pergunta se o `atalaia-agente.exe` ("fornecedor desconhecido") pode fazer alterações: **Sim**.
+4. Aparece "Agente instalado em …" e, em segundos, a máquina surge no painel do professor, no lugar escolhido.
+
+Repita em cada PC trocando só o PC na planta. Antes da prova, **tire o pendrive** (pendrive conectado gera alerta).
+
+### 3. O aluno
+
+Entra no Windows com a própria conta. Nada aparece até o professor clicar em **Iniciar avaliação**; então a janela do Atalaia abre: **Sou eu** → **Estou ciente**, e fica só a pílula "Monitorado" no canto da tela.
+
+> Se o Windows mostrar "O Windows protegeu o computador" ao abrir um `.exe` baixado: **Mais informações → Executar assim mesmo** (os executáveis ainda não são assinados). O Atalaia não usa firewall nem proxy para bloquear sites; a única pergunta de firewall é a do passo 1.2.
 
 ## O que tem
 
