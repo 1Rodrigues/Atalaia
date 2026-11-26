@@ -256,16 +256,32 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     });
 
-    // Abre maximizado: em 1280x800 e 1366x768 o botão "Instalar" ficava abaixo da tela.
+    // Em 1280x800 e 1366x768 o botão "Instalar" ficava abaixo da tela: maximiza.
     {
         let fraco = app.as_weak();
         slint::Timer::single_shot(std::time::Duration::ZERO, move || {
             if let Some(app) = fraco.upgrade() {
-                app.window().set_maximized(true);
+                maximizar(&app, 20);
             }
         });
     }
     app.run()
+}
+
+/// Maximiza quando a janela do sistema já existe. No primeiro quadro ela ainda não existe, e
+/// maximizar cedo demais deixava a janela "maximizada" pela metade no Windows.
+fn maximizar(app: &App, tentativas: u32) {
+    use slint::winit_030::WinitWindowAccessor;
+    if app.window().with_winit_window(|_| ()).is_some() {
+        app.window().set_maximized(true);
+    } else if tentativas > 0 {
+        let fraco = app.as_weak();
+        slint::Timer::single_shot(std::time::Duration::from_millis(100), move || {
+            if let Some(app) = fraco.upgrade() {
+                maximizar(&app, tentativas - 1);
+            }
+        });
+    }
 }
 
 #[cfg(test)]
