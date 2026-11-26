@@ -1,9 +1,16 @@
 //! Regras sem dependência do sistema, usadas pelo lado Windows e testadas em qualquer lugar:
 //! palavras nos títulos, domínio da barra de endereço, base64 e o endereço da página de bloqueio.
 
+/// Fim do título da página de bloqueio (`bloqueado.html`): "chatgpt.com · Bloqueado pelo Atalaia".
+pub const TITULO_DA_PAGINA_DE_BLOQUEIO: &str = "Bloqueado pelo Atalaia";
+
 /// Primeira palavra da lista que aparece no título como palavra inteira ("ChatGPT" casa com
 /// "ChatGPT - Google Chrome", mas "ia" não casa com "Mariana"). Mesma regra do núcleo.
 pub fn palavra_em(titulo: &str, palavras: &[String]) -> Option<String> {
+    // A página que o próprio Atalaia abriu no lugar do site não é o site.
+    if titulo.contains(TITULO_DA_PAGINA_DE_BLOQUEIO) {
+        return None;
+    }
     let titulo = titulo.to_lowercase();
     palavras.iter().find(|p| !p.is_empty() && contem_palavra(&titulo, &p.to_lowercase())).cloned()
 }
@@ -132,6 +139,7 @@ mod testes {
         assert_eq!(palavra_em("ChatGPT - Google Chrome", &lista).as_deref(), Some("ChatGPT"));
         assert_eq!(palavra_em("Mariana - Documentos", &lista), None);
         assert_eq!(palavra_em("Usando IA na prova", &lista).as_deref(), Some("ia"));
+        assert_eq!(palavra_em("chatgpt.com · Bloqueado pelo Atalaia - Microsoft Edge", &lista), None);
         assert!(eh_editor(r"C:\Program Files\Microsoft VS Code\Code.exe") && !eh_editor("chrome.exe"));
         assert!(eh_navegador("msedge.exe") && eh_navegador("Firefox.EXE") && !eh_navegador("notepad.exe"));
     }

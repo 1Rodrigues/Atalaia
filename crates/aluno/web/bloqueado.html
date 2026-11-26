@@ -11,11 +11,12 @@
     sigla       sigla da turma, na linha de baixo      &sigla=POO
     inicio      hora em que a avaliação começou        &inicio=07:02
 -->
-<html lang="pt-BR">
+<html lang="pt-BR" translate="no">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+<meta name="google" content="notranslate">
 <title>Bloqueado pelo Atalaia</title>
 <style>
   :root {
@@ -176,7 +177,7 @@
     document.getElementById("site").textContent = site;
     document.title = site + " · Bloqueado pelo Atalaia";
   }
-  if (disciplina) document.getElementById("de-disciplina").textContent = " de " + disciplina;
+  if (disciplina) document.getElementById("de-disciplina").textContent = " “" + disciplina + "”";
   if (sigla) {
     document.getElementById("sigla").textContent = sigla;
     if (inicio) document.getElementById("desde").textContent = " desde " + inicio;
