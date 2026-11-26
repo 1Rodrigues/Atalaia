@@ -46,11 +46,13 @@ executáveis levam o runtime dentro).
 
 ## 1. No computador do professor
 
-1. Copie `atalaia.exe` para o computador (ou rode direto do pendrive).
+1. Copie `atalaia.exe` para o computador (a área de trabalho serve). **Não rode direto do pendrive:**
+   quando o pendrive sai para ir ao laboratório, o Windows fecha o painel, e nenhuma máquina aparece.
    Se o arquivo veio de um zip baixado da internet, o Windows pode avisar "O Windows protegeu o
    computador": clique em **Mais informações → Executar assim mesmo**. Os executáveis ainda não são
    assinados.
-2. Abra o `atalaia.exe`. Na primeira vez, aparece o **Alerta de Segurança do Windows** (firewall).
+2. Abra o `atalaia.exe` (na primeira vez demora uns 30 s: o antivírus do Windows confere o
+   arquivo novo). Se a janela passar da tela, maximize com **Win+↑**. Na primeira vez, aparece o **Alerta de Segurança do Windows** (firewall).
    Clique em **Permitir acesso**. Se o professor não for administrador, o Windows pede a senha de um
    administrador (o técnico digita).
    - **Não clique em Cancelar.** Cancelar cria uma regra que *bloqueia* o painel, e nenhuma máquina
@@ -73,7 +75,8 @@ Com uma conta de administrador (o técnico):
 
 1. Conecte o pendrive com a pasta: `atalaia-instalador.exe`, `atalaia-agente.exe`,
    `atalaia-aluno.exe` e `atalaia-pareamento.txt`.
-2. Abra o `atalaia-instalador.exe`. Ele acha o arquivo de pareamento ao lado e mostra **Código
+2. Abra o `atalaia-instalador.exe` (se o botão **Instalar** não aparecer, clique duas vezes no título
+   da janela). Ele acha o arquivo de pareamento ao lado e mostra **Código
    conferido** (ou use **Abrir arquivo…**).
 3. Escolha o **laboratório** e clique no **PC** na planta. Embaixo aparece "Instalar em LAB03-PC07".
 4. Clique em **Instalar**. O Windows pergunta (UAC) se o `atalaia-agente.exe`, de "fornecedor
@@ -122,8 +125,13 @@ laboratório.
 | Sintoma | Causa | Correção |
 |---|---|---|
 | "VCRUNTIME140.dll não foi encontrado" ao abrir qualquer `.exe` | Faltava o Visual C++ Redistributable | `9a490dd`: runtime dentro do executável; o CI confere |
-| Janela do painel e do instalador maior que a tela (1280x800); "Instalar" e Configurações fora da tela | Tamanho inicial de 1440x900 | `4e7577c` e `e7a47ba`: abrem maximizados (Win+↑ nas versões anteriores) |
+| Janela do painel e do instalador maior que a tela (1280x800); "Instalar" e Configurações fora da tela | Tamanho inicial de 1440x900 | **Ainda pendente.** `4e7577c` e `e7a47ba` tentaram abrir maximizado, mas no Windows não funcionou (o painel abre no tamanho antigo; o instalador abre "maximizado" pela metade). Por ora: Win+↑ no painel, clique duplo no título do instalador |
+| Painel fechou sozinho depois que o pendrive foi para o laboratório | O `atalaia.exe` estava rodando do pendrive | Orientação: copiar para o computador (passo 1.1) |
 | Ao iniciar a avaliação, 23 alertas críticos "Acessou serviço de IA … (pelo svchost.exe)" sem ninguém abrir navegador | O agente consulta os domínios da lista para saber os IPs, e o serviço de DNS do Windows aparecia como quem acessou | `e127e39`: o agente ignora por 60 s os nomes que ele mesmo consultou |
+
+No teste, depois das correções, a avaliação começou com dois alertas, ambos verdadeiros: o pendrive
+ainda estava espetado no PC do laboratório ("Armazenamento removível já conectado") e o PC era uma
+máquina virtual. Tire o pendrive antes de começar.
 
 ## Problemas comuns
 
