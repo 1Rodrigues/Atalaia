@@ -5,9 +5,9 @@ name: interface
 on:
   push:
     branches: [develop, "feature/**"]
-    paths: ["crates/**", "ui/**", "agente/**", "Cargo.toml", "Cargo.lock", ".github/workflows/interface.yml"]
+    paths: ["crates/**", "ui/**", "agente/**", ".cargo/**", "Cargo.toml", "Cargo.lock", ".github/workflows/interface.yml"]
   pull_request:
-    paths: ["crates/**", "ui/**", "agente/**", "Cargo.toml", "Cargo.lock", ".github/workflows/interface.yml"]
+    paths: ["crates/**", "ui/**", "agente/**", ".cargo/**", "Cargo.toml", "Cargo.lock", ".github/workflows/interface.yml"]
   workflow_dispatch:
 
 jobs:
@@ -34,6 +34,13 @@ jobs:
           Copy-Item target/release/atalaia.exe, target/release/atalaia-aluno.exe, target/release/atalaia-instalador.exe, target/release/atalaia-suap.exe, agente/target/release/atalaia-agente.exe pacote/
           Copy-Item crates/aluno/web/bloqueado.html pacote/
           git rev-parse --short HEAD | Out-File pacote/commit.txt
+      - name: sem depender do Visual C++ Redistributable
+        shell: pwsh
+        run: |
+          foreach ($f in Get-ChildItem pacote/*.exe) {
+            $texto = [System.Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($f.FullName))
+            if ($texto -match '(?i)vcruntime140|msvcp140') { throw "$($f.Name) depende do Visual C++ Redistributable" }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: atalaia-windows-${{ github.sha }}

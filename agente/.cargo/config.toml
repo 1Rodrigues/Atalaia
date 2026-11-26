@@ -1,0 +1,4 @@
+# No Windows, o runtime do C (VCRUNTIME140.dll) vai dentro do executável: num Windows recém-instalado,
+# sem o Visual C++ Redistributable, os programas do Atalaia abrem do mesmo jeito.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
