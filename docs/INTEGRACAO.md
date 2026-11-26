@@ -12,7 +12,7 @@ o `[x]` no mesmo commit.
 | Repositório | `github.com/1Rodrigues/Atalaia` |
 | Branch de trabalho | `feature/prototipo-interface` (**os dois trabalham nela**) |
 | Ponto de partida | commit `c1988a1`, o merge que trouxe o agente para a branch da interface |
-| Interface | última tag `v0.2.0-prototipo.2` (`9920f06`); crates em `0.1.0` |
+| Interface | `v0.3.0` (26/11): crates e agente em `0.3.0`, na `main` |
 | Agente | `0.2.0`, vindo de `feature/sites-permitidos` (`b0f18e3`, PR #3), com o histórico preservado |
 | Painel Python | `atalaia/painel`, mantido só como referência até a central em Rust ficar pronta |
 | Próxima versão | `v0.3.0`: primeira em que a interface conversa com o agente de verdade |
