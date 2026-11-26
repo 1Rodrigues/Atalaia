@@ -36,7 +36,10 @@ export component Entrada inherits Rectangle {
     in property <string> curso-turma;
     /// Ligado ao agente: quem está na máquina vem do login do Windows, sem digitar a matrícula.
     in property <bool> ao-vivo;
+    /// Ao vivo, a conta do Windows não é a do aluno (conta do laboratório): ele digita a matrícula.
+    in property <bool> pedir-matricula;
     callback editada(string);
+    callback informar(string);
     callback sou-eu();
     callback nao-sou-eu();
     callback voltar();
@@ -73,21 +76,27 @@ export component Entrada inherits Rectangle {
             }
             Rectangle { height: 28px; }
             Text {
-                text: root.ao-vivo ? "Sua conta no computador" : "Matrícula";
+                text: root.ao-vivo && !root.pedir-matricula ? "Sua conta no computador" : "Matrícula";
                 color: Theme.fg-2;
                 font-size: Theme.fs-small;
                 font-weight: 550;
             }
             Rectangle { height: 7px; }
             campo := TextField { nome: "Matrícula";
-                visible: !root.ao-vivo;
-                height: root.ao-vivo ? 0px : 48px;
+                visible: !root.ao-vivo || root.pedir-matricula;
+                height: self.visible ? 48px : 0px;
                 border-radius: Theme.r-card;
                 font-size: 18px;
                 placeholder: "Digite sua matrícula";
                 input-type: InputType.number;
                 edited(t) => { root.editada(t); }
-                accepted => { if root.busca == 1 { root.sou-eu(); } }
+                accepted => {
+                    if root.busca == 1 {
+                        root.sou-eu();
+                    } else if root.ao-vivo && root.pedir-matricula {
+                        root.informar(self.text);
+                    }
+                }
             }
 
             Rectangle {
@@ -98,7 +107,9 @@ export component Entrada inherits Rectangle {
                     x: 0;
                     y: 10px;
                     width: parent.width;
-                    text: root.ao-vivo ? "Conectando ao Atalaia deste computador…" : "Use os 14 dígitos da sua matrícula do SUAP.";
+                    text: !root.ao-vivo ? "Use os 14 dígitos da sua matrícula do SUAP."
+                        : root.pedir-matricula ? "Digite sua matrícula do SUAP e tecle Enter."
+                        : "Conectando ao Atalaia deste computador…";
                     color: Theme.fg-3;
                     font-size: Theme.fs-small;
                     opacity: (1 - root.achou) * (1 - root.nao-achou);

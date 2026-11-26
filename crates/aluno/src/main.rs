@@ -28,6 +28,14 @@ use slint::{ComponentHandle, Timer, TimerMode};
 
 slint::include_modules!();
 
+/// Ao vivo, sem o nome do aluno nesse tempo, o app pede a matrícula.
+const ESPERA_IDENTIFICACAO: Duration = Duration::from_secs(20);
+
+/// Matrícula do SUAP (só dígitos), não uma conta genérica do laboratório.
+fn parece_matricula(texto: &str) -> bool {
+    (8..=20).contains(&texto.len()) && texto.bytes().all(|b| b.is_ascii_digit())
+}
+
 /// Tamanho de uma matrícula do SUAP (simulado).
 const DIGITOS_MATRICULA: usize = 14;
 const PC: &str = "LAB03-PC14";
@@ -104,6 +112,10 @@ pub struct Ctx {
     bloqueio: Cell<bool>,
     /// Mensagem do professor que chegou quando a pílula não estava na tela.
     mensagem_pendente: RefCell<Option<String>>,
+    /// Ao vivo: matrícula que o aluno digitou (conta do Windows que não é a dele).
+    digitada: RefCell<Option<String>>,
+    /// Quando o app abriu: sem resposta do agente em [`ESPERA_IDENTIFICACAO`], pede a matrícula.
+    aberto_em: Instant,
     t_relogio: Timer,
     t_expandir: Timer,
     t_recolher: Timer,
@@ -187,6 +199,14 @@ impl Ctx {
 
     fn tique(self: &Rc<Self>) {
         self.receber();
+        if self.ligacao.is_some()
+            && self.modo.get() == Modo::Entrada
+            && self.achado.borrow().is_none()
+            && !self.app().get_pedir_matricula()
+            && self.aberto_em.elapsed() > ESPERA_IDENTIFICACAO
+        {
+            self.pedir_matricula();
+        }
         if self.modo.get() != Modo::Encerrada && self.inicio.get().is_some() {
             self.app().set_segundos(self.segundos() as i32);
         }
@@ -472,6 +492,31 @@ impl Ctx {
     }
 
     /// Recolhe o que o agente mandou e mostra.
+    /// Ao vivo: mostra o campo da matrícula (conta do laboratório, "Não sou eu" ou sem resposta).
+    fn pedir_matricula(&self) {
+        let app = self.app();
+        *self.achado.borrow_mut() = None;
+        *self.digitada.borrow_mut() = None;
+        app.set_matricula("".into());
+        app.set_pedir_matricula(true);
+        app.set_busca(0);
+        app.set_passo(0);
+        app.invoke_focar();
+    }
+
+    /// Ao vivo: o aluno digitou a matrícula e teclou Enter. O agente leva à central, que responde
+    /// com o nome da lista (`ParaTela::Aluno`).
+    fn informar_matricula(&self, texto: &str) {
+        let matricula: String = texto.chars().filter(|c| c.is_ascii_digit()).collect();
+        if !(4..=20).contains(&matricula.len()) {
+            self.app().set_busca(2);
+            return;
+        }
+        *self.digitada.borrow_mut() = Some(matricula.clone());
+        self.app().set_busca(0);
+        self.enviar(DoAluno::Identificar { matricula });
+    }
+
     fn receber(self: &Rc<Self>) {
         let Some(ligacao) = &self.ligacao else { return };
         let novidades: Vec<ParaTela> = std::iter::from_fn(|| ligacao.proxima()).collect();
@@ -523,6 +568,20 @@ impl Ctx {
                 }
             }
             ParaTela::Aluno { matricula, nome } => {
+                let digitada = self.digitada.borrow().clone();
+                match digitada {
+                    // Resposta atrasada ao login do Windows: vale a matrícula digitada.
+                    Some(d) if d != matricula => return,
+                    Some(_) => {}
+                    // Conta do laboratório (como "aluno"), não a matrícula: o aluno digita a dele.
+                    None if !parece_matricula(&matricula) => {
+                        if modo == Modo::Entrada {
+                            self.pedir_matricula();
+                        }
+                        return;
+                    }
+                    None => {}
+                }
                 let turma = Turma {
                     disciplina: app.get_disciplina().to_string(),
                     sigla: app.get_sigla().to_string(),
@@ -643,6 +702,8 @@ fn main() -> Result<(), slint::PlatformError> {
         pausada: Cell::new(false),
         bloqueio: Cell::new(false),
         mensagem_pendente: RefCell::new(None),
+        digitada: RefCell::new(None),
+        aberto_em: Instant::now(),
         t_relogio: Timer::default(),
         t_expandir: Timer::default(),
         t_recolher: Timer::default(),
@@ -662,6 +723,10 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         }
     });
+    app.on_matricula_informada({
+        let ctx = ctx.clone();
+        move |t| ctx.informar_matricula(&t)
+    });
     app.on_sou_eu({
         let ctx = ctx.clone();
         move || {
@@ -674,10 +739,9 @@ fn main() -> Result<(), slint::PlatformError> {
         move || {
             let app = ctx.app();
             if ctx.ligacao.is_some() {
-                // O professor é avisado e confere; o aluno segue para o aviso.
+                // O professor é avisado; o aluno digita a própria matrícula.
                 ctx.enviar(DoAluno::NaoSouEu);
-                app.set_passo(1);
-                app.invoke_focar();
+                ctx.pedir_matricula();
                 return;
             }
             app.set_matricula("".into());

@@ -148,7 +148,10 @@ impl Com {
         }
         let Some(pagina) = pagina_de_bloqueio() else { return };
         let endereco = comum::endereco_da_pagina(&pagina, site, &regras.disciplina, &regras.inicio);
-        let _ = std::process::Command::new(&janela.caminho).arg(endereco).spawn();
+        if std::process::Command::new(&janela.caminho).arg(endereco).spawn().is_ok() {
+            // A aba nova entra na mesma janela; o fechamento vem depois dela.
+            std::thread::sleep(Duration::from_millis(900));
+        }
     }
 
     /// Comando `fechar_aba` do professor: a aba com este título no navegador `pid`.
@@ -165,11 +168,11 @@ impl Com {
                 continue;
             };
             let dominio = if aba.ativa { self.dominio_da_janela(&janela) } else { None };
+            // A página de bloqueio abre antes: fechar a única aba encerraria o navegador e a
+            // página aberta em seguida se perderia com ele.
+            self.abrir_pagina(&janela, dominio.as_deref().unwrap_or(titulo), regras);
             return match self.fechar(&janela, aba) {
-                Ok(()) => {
-                    self.abrir_pagina(&janela, dominio.as_deref().unwrap_or(titulo), regras);
-                    json!({"ok": true, "programa": janela.programa, "pid": pid, "dominio": dominio})
-                }
+                Ok(()) => json!({"ok": true, "programa": janela.programa, "pid": pid, "dominio": dominio}),
                 Err(erro) => json!({"ok": false, "erro": erro}),
             };
         }
@@ -190,12 +193,11 @@ impl Com {
                 }
                 let Ok(abas) = self.abas_da_janela(&janela) else { continue };
                 let Some(aba) = abas.iter().find(|a| a.ativa) else { continue };
+                // Antes de fechar, para o navegador não sair junto com a última aba.
+                self.abrir_pagina(&janela, &host, regras);
                 return match self.fechar(&janela, aba) {
-                    Ok(()) => {
-                        self.abrir_pagina(&janela, &host, regras);
-                        json!({"ok": true, "programa": janela.programa, "pid": janela.pid, "dominio": host,
-                               "titulo": aba.titulo.chars().take(200).collect::<String>()})
-                    }
+                    Ok(()) => json!({"ok": true, "programa": janela.programa, "pid": janela.pid, "dominio": host,
+                                     "titulo": aba.titulo.chars().take(200).collect::<String>()}),
                     Err(erro) => json!({"ok": false, "erro": erro}),
                 };
             }

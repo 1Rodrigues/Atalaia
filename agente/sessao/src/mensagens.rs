@@ -10,6 +10,7 @@
 //! | núcleo → aluno | `chamado_atendido`, `encerrar` | — |
 //! | núcleo → aluno | `site_bloqueado` | `dominio` |
 //! | aluno → núcleo | `ciente`, `chamar`, `cancelar_chamado`, `terminei`, `nao_sou_eu` | — |
+//! | aluno → núcleo | `identificar` | `matricula` |
 
 use crate::{DoAluno, ParaTela};
 use serde_json::{json, Value};
@@ -54,18 +55,22 @@ impl ParaTela {
 }
 
 impl DoAluno {
-    pub fn codigo(self) -> &'static str {
+    pub fn codigo(&self) -> &'static str {
         match self {
             DoAluno::Ciente => "ciente",
             DoAluno::Chamar => "chamar",
             DoAluno::CancelarChamado => "cancelar_chamado",
             DoAluno::Terminei => "terminei",
             DoAluno::NaoSouEu => "nao_sou_eu",
+            DoAluno::Identificar { .. } => "identificar",
         }
     }
 
-    pub fn para_json(self) -> Value {
-        json!({"t": self.codigo()})
+    pub fn para_json(&self) -> Value {
+        match self {
+            DoAluno::Identificar { matricula } => json!({"t": self.codigo(), "matricula": matricula}),
+            _ => json!({"t": self.codigo()}),
+        }
     }
 
     pub fn de_json(valor: &Value) -> Option<DoAluno> {
@@ -75,18 +80,35 @@ impl DoAluno {
             "cancelar_chamado" => DoAluno::CancelarChamado,
             "terminei" => DoAluno::Terminei,
             "nao_sou_eu" => DoAluno::NaoSouEu,
+            "identificar" => {
+                // Só dígitos, como a matrícula do SUAP: nada mais passa do app para o núcleo.
+                let matricula = valor["matricula"].as_str()?.trim();
+                if !(4..=20).contains(&matricula.len()) || !matricula.bytes().all(|b| b.is_ascii_digit()) {
+                    return None;
+                }
+                DoAluno::Identificar { matricula: matricula.to_string() }
+            }
             _ => return None,
         })
     }
 
     /// Evento que o núcleo grava quando o aluno faz isto: (tipo, gravidade, descrição).
-    pub fn evento(self) -> (&'static str, &'static str, &'static str) {
+    pub fn evento(&self) -> (&'static str, &'static str, &'static str) {
         match self {
             DoAluno::Ciente => ("aviso_aceito", "info", "Estudante leu o aviso de monitoramento"),
             DoAluno::Chamar => ("chamado", "info", "Estudante chamou o professor"),
             DoAluno::CancelarChamado => ("chamado_cancelado", "info", "Estudante cancelou o chamado"),
             DoAluno::Terminei => ("entrega", "info", "Estudante avisou que terminou a avaliação"),
             DoAluno::NaoSouEu => ("nao_sou_eu", "aviso", "Estudante disse que o nome mostrado não é o dele"),
+            DoAluno::Identificar { .. } => ("matricula_informada", "info", "Estudante informou a matrícula no app"),
+        }
+    }
+
+    /// Detalhes do evento: só a matrícula digitada, quando houver.
+    pub fn detalhes(&self) -> Value {
+        match self {
+            DoAluno::Identificar { matricula } => json!({"matricula": matricula}),
+            _ => json!({}),
         }
     }
 }
@@ -110,7 +132,8 @@ mod testes {
         for p in todas {
             assert_eq!(ParaTela::de_json(&p.para_json()), Some(p));
         }
-        for a in [DoAluno::Ciente, DoAluno::Chamar, DoAluno::CancelarChamado, DoAluno::Terminei, DoAluno::NaoSouEu] {
+        for a in [DoAluno::Ciente, DoAluno::Chamar, DoAluno::CancelarChamado, DoAluno::Terminei, DoAluno::NaoSouEu,
+                  DoAluno::Identificar { matricula: "20251094010000".into() }] {
             assert_eq!(DoAluno::de_json(&a.para_json()), Some(a));
         }
     }
@@ -121,5 +144,7 @@ mod testes {
         assert_eq!(ParaTela::de_json(&json!({"t": "aluno"})), None);
         assert_eq!(ParaTela::de_json(&json!("texto")), None);
         assert_eq!(DoAluno::de_json(&json!({"t": "apagar_tudo"})), None);
+        assert_eq!(DoAluno::de_json(&json!({"t": "identificar", "matricula": "1; drop"})), None);
+        assert_eq!(DoAluno::de_json(&json!({"t": "identificar"})), None);
     }
 }

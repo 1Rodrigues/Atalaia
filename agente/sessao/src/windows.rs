@@ -74,7 +74,7 @@ fn conversar(cano: cano::Cano, para_tela: Sender<ParaTela>, do_aluno: Receiver<D
         } else {
             (Vec::new(), None)
         };
-        let acoes: Vec<Value> = do_aluno.try_iter().map(DoAluno::para_json).collect();
+        let acoes: Vec<Value> = do_aluno.try_iter().map(|a| a.para_json()).collect();
         respostas.extend(recebe_resposta.try_iter());
         let estado = json!({"t": "estado", "pid": std::process::id(), "janelas": janelas, "janela": janela,
                             "respostas": std::mem::take(&mut respostas), "do_aluno": acoes});

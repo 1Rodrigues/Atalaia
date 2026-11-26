@@ -74,6 +74,32 @@ impl AoVivo {
         }
     }
 
+    /// Avaliação desta turma que ficou correndo na central (o painel fechou no meio): a sala volta
+    /// ao ponto em que ela está, com quem está em cada máquina e o que já aconteceu.
+    pub fn retomar(&mut self, sala: &mut Sala) -> bool {
+        let Some(sessao) = self.central.sessao() else { return false };
+        if sessao.turma != format!("{} · {}", sala.turma.sigla, sala.turma.disciplina) {
+            return false;
+        }
+        let agora = atalaia_central::agora();
+        let pausa_em_curso = sessao.pausada_em.map_or(0.0, |p| (agora - p).max(0.0));
+        let decorrido = (agora - sessao.inicio - sessao.pausas_seg - pausa_em_curso).max(0.0) as u64;
+        let inicio = Local.timestamp_opt(sessao.inicio as i64, 0).single().unwrap_or_else(Local::now);
+        // O que chegou desde que o painel abriu já está no registro, que é lido inteiro abaixo.
+        let _ = self.central.novidades();
+        sala.titulo = sessao.nome.clone();
+        sala.retomar_em_andamento(inicio, decorrido, sessao.duracao_min, sessao.pausada_em.is_some());
+        self.sessao_id = Some(sessao.id.clone());
+        self.politica_enviada = Some(sessao.politica.clone());
+        for maquina in self.central.maquinas() {
+            self.atualizar_maquina(sala, &maquina);
+        }
+        for evento in self.central.eventos(&sessao.id).unwrap_or_default() {
+            self.aplicar_evento(sala, &evento);
+        }
+        true
+    }
+
     /// Aplica as novidades da central e devolve os ids dos eventos novos da sala (para os avisos).
     pub fn recolher(&mut self, sala: &mut Sala) -> Vec<u64> {
         let mut novos = Vec::new();
@@ -83,7 +109,11 @@ impl AoVivo {
                 Novidade::Evento(evento) => novos.extend(self.aplicar_evento(sala, &evento)),
                 Novidade::Sessao(None) => {
                     // Prazo máximo atingido com a avaliação aberta: a central encerrou sozinha.
-                    if matches!(sala.fase, atalaia_core::FaseSessao::EmAndamento | atalaia_core::FaseSessao::Pausada) {
+                    // O aviso pode ser o fim de uma avaliação anterior (encerrada pelo `iniciar`
+                    // antes desta): só vale se a central não tem mais nenhuma em andamento.
+                    if self.central.sessao().is_none()
+                        && matches!(sala.fase, atalaia_core::FaseSessao::EmAndamento | atalaia_core::FaseSessao::Pausada)
+                    {
                         sala.encerrar();
                     }
                 }
@@ -137,7 +167,9 @@ impl AoVivo {
         let Some(a) = self.posicionar(sala, maquina) else { return };
         // Quem está na máquina: identificação da sessão ou, antes dela, o login do Windows.
         let participante = maquina.participante.clone().unwrap_or_default();
-        let matricula = participante.matricula.or(participante.usuario_so).filter(|m| !m.is_empty());
+        // A conta do Windows só vale quando é a matrícula (contas genéricas como "aluno" não).
+        let matricula = participante.matricula.filter(|m| !m.is_empty())
+            .or(participante.usuario_so.filter(|u| atalaia_central::parece_matricula(u)));
         let em_sessao = matches!(sala.fase, atalaia_core::FaseSessao::EmAndamento | atalaia_core::FaseSessao::Pausada);
         if let (true, Some(matricula)) = (em_sessao, matricula) {
             let aluno = sala.aluno_por_matricula(&matricula, participante.nome.as_deref().unwrap_or(""));
@@ -163,7 +195,8 @@ impl AoVivo {
         // O painel já registra o que o professor faz (iniciar, pausar, mensagem...).
         if evento.maquina_id == "painel"
             || matches!(evento.tipo.as_str(), "captura_tela" | "processos_consultados" | "chamado_atendido"
-                | "monitoramento_iniciado" | "monitoramento_encerrado")
+                | "monitoramento_iniciado" | "monitoramento_encerrado" | "matricula_informada"
+                | "site_consultado")
         {
             return None;
         }
@@ -537,7 +570,7 @@ mod testes {
         let prefixo = sala.lab.prefixo.clone();
         let comando = |args: &[&str]| {
             let mut c = Command::new(&agente);
-            c.args(args).env("ATALAIA_DADOS", pasta.join("agente")).env("HOME", pasta.join("casa"))
+            c.args(args).env("ATALAIA_DADOS", pasta.join("agente")).env("HOME", pasta.join("casa")).env("USER", "20251094010000")
                 .stdout(Stdio::null()).stderr(Stdio::null());
             c
         };

@@ -29,6 +29,7 @@ export component App inherits Window {
     in-out property <string> matricula <=> entrada.matricula;
     in property <int> passo <=> entrada.passo;
     in property <int> busca <=> entrada.busca;
+    in property <bool> pedir-matricula <=> entrada.pedir-matricula;
     in property <string> laboratorio;
 
     // Aluno e sessão
@@ -64,6 +65,8 @@ export component App inherits Window {
     out property <length> demo-altura <=> pop.altura;
 
     callback matricula-editada(string);
+    /// Ao vivo, com a conta do Windows genérica: o aluno digitou a matrícula e teclou Enter.
+    callback matricula-informada(string);
     callback sou-eu();
     callback nao-sou-eu();
     callback voltar();
@@ -138,6 +141,7 @@ export component App inherits Window {
                     curso-turma: root.curso-turma;
                     ao-vivo: root.ao-vivo;
                     editada(t) => { root.matricula-editada(t); }
+                    informar(t) => { root.matricula-informada(t); }
                     sou-eu => { root.sou-eu(); }
                     nao-sou-eu => { root.nao-sou-eu(); }
                     voltar => { root.voltar(); }

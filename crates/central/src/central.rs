@@ -353,6 +353,17 @@ impl Nucleo {
             }
             evento["ts"] = json!(ts.min(agora() + 5.0));    // relógio adiantado não vai para o futuro
             self.gravar(&evento, maquina_id);
+            // Conta do Windows que não é a do estudante (genérica do laboratório): a matrícula
+            // vem digitada no app do aluno e vale como identificação.
+            if fim.is_none() && evento["tipo"] == "matricula_informada" {
+                // O agente já espaça a ação do aluno (uma a cada 2 s) e o balde limita a máquina.
+                let matricula = evento["detalhes"]["matricula"].as_str().unwrap_or("").to_string();
+                if parece_matricula(&matricula) {
+                    if let Some(resposta) = self.identificar(maquina_id, &matricula, "") {
+                        self.enviar(maquina_id, resposta);
+                    }
+                }
+            }
         }
         let avisar = excesso > 0
             && self.maquinas.get_mut(maquina_id).is_some_and(|m| {
@@ -396,6 +407,22 @@ impl Nucleo {
             }
         }
         nome
+    }
+
+    /// Estudante identificado na máquina (pelo login do Windows ou pela matrícula digitada no
+    /// app do aluno): confere com a lista, grava, registra e devolve a resposta `aluno`.
+    pub fn identificar(&mut self, maquina_id: &str, matricula: &str, nome: &str) -> Option<Value> {
+        let sessao_id = self.sessao.as_ref()?.id.clone();
+        let matricula: String = matricula.trim().chars().take(30).collect();
+        let nome: String = nome.trim().chars().take(120).collect();
+        let nome = self.conferir_matricula(maquina_id, &matricula, &nome);
+        let _ = self.banco.identificar(&sessao_id, maquina_id, Some(&matricula), Some(&nome), None);
+        let mostrar = |t: &str| if t.is_empty() { "—".to_string() } else { t.to_string() };
+        self.registrar(maquina_id, "identificacao", INFO,
+                       &format!("Estudante identificou-se: {} (matrícula {})", mostrar(&nome), mostrar(&matricula)),
+                       json!({}));
+        self.emitir_maquina(maquina_id);
+        Some(json!({"t": "aluno", "matricula": matricula, "nome": nome}))
     }
 
     pub fn marcar_desconectada(&mut self, id: &str, descricao: &str) {
@@ -483,6 +510,27 @@ pub struct Central {
     farol: Result<(), String>,
 }
 
+/// Matrícula do SUAP (só dígitos), não uma conta genérica do laboratório.
+pub fn parece_matricula(texto: &str) -> bool {
+    (4..=20).contains(&texto.len()) && texto.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// Código de pareamento da central guardada em `pasta`, sem ligá-la (cria o banco e o
+/// certificado na primeira vez, como `Central::iniciar`).
+pub fn codigo_da_pasta(pasta: &std::path::Path) -> R<String> {
+    std::fs::create_dir_all(pasta).map_err(|e| format!("pasta {}: {e}", pasta.display()))?;
+    let token = Banco::abrir(&pasta.join("atalaia.db"))?.token()?;
+    let certificado = Certificado::garantir(pasta)?;
+    Ok(pareamento::montar_codigo(&token, &certificado.impressao_digital(), crate::PORTA_AGENTES))
+}
+
+/// Endereço deste computador na rede (o da placa que sai para a rede local).
+pub fn endereco_local() -> Option<String> {
+    let soquete = std::net::UdpSocket::bind(("0.0.0.0", 0)).ok()?;
+    soquete.connect(("10.255.255.255", 1)).ok()?;   // não envia nada: só escolhe a placa de saída
+    soquete.local_addr().ok().map(|a| a.ip().to_string()).filter(|ip| ip != "0.0.0.0")
+}
+
 impl Central {
     /// Abre o banco, garante o certificado e liga a escuta dos agentes, o farol e a vigia.
     pub fn iniciar(cfg: Configuracao) -> R<Central> {
@@ -561,9 +609,7 @@ impl Central {
 
     /// Endereço deste computador na rede, para mostrar junto do código.
     pub fn endereco_local(&self) -> Option<String> {
-        let soquete = std::net::UdpSocket::bind(("0.0.0.0", 0)).ok()?;
-        soquete.connect(("10.255.255.255", 1)).ok()?;   // não envia nada: só escolhe a placa de saída
-        soquete.local_addr().ok().map(|a| a.ip().to_string()).filter(|ip| ip != "0.0.0.0")
+        endereco_local()
     }
 
     /// Mudanças desde a última chamada, na ordem em que aconteceram.

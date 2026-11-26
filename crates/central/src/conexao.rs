@@ -286,22 +286,20 @@ fn tratar(nucleo: &mut Nucleo, maquina_id: &str, dados: &Value) -> Option<Value>
             None
         }
         "identificacao" => {
-            let sessao_id = nucleo.sessao.as_ref()?.id.clone();
+            nucleo.sessao.as_ref()?;
             // Em rajada, vale uma: a identificação gera evento e consulta o banco.
             if maquina.ultima_identificacao.is_some_and(|t| t.elapsed() < INTERVALO_IDENTIFICACAO) {
                 return None;
             }
             maquina.ultima_identificacao = Some(Instant::now());
-            let matricula: String = dados["matricula"].as_str().unwrap_or("").trim().chars().take(30).collect();
-            let nome: String = dados["nome"].as_str().unwrap_or("").trim().chars().take(120).collect();
-            let nome = nucleo.conferir_matricula(maquina_id, &matricula, &nome);
-            let _ = nucleo.banco.identificar(&sessao_id, maquina_id, Some(&matricula), Some(&nome), None);
-            let mostrar = |t: &str| if t.is_empty() { "—".to_string() } else { t.to_string() };
-            nucleo.registrar(maquina_id, "identificacao", INFO,
-                             &format!("Estudante identificou-se: {} (matrícula {})", mostrar(&nome), mostrar(&matricula)),
-                             json!({}));
-            nucleo.emitir_maquina(maquina_id);
-            Some(json!({"t": "aluno", "matricula": matricula, "nome": nome}))
+            let matricula = dados["matricula"].as_str().unwrap_or("").trim();
+            // Conta do Windows que não é matrícula (conta genérica do laboratório, como "aluno"):
+            // não identifica ninguém. A resposta sem nome faz o app do aluno pedir a matrícula.
+            if !crate::central::parece_matricula(matricula) {
+                let conta: String = matricula.chars().take(30).collect();
+                return Some(json!({"t": "aluno", "matricula": conta, "nome": ""}));
+            }
+            nucleo.identificar(maquina_id, matricula, dados["nome"].as_str().unwrap_or(""))
         }
         "despedida" => {
             maquina.despedida = Some(dados["motivo"].as_str().unwrap_or("").chars().take(200).collect());

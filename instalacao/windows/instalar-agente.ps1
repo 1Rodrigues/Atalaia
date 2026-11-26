@@ -1,72 +1,59 @@
-<#
-Instala o agente do Atalaia neste computador (Windows 10/11). Rode num PowerShell de administrador:
+﻿<#
+Instala o agente do Atalaia neste computador do laboratório (Windows 10/11). Rode num PowerShell
+de administrador, na pasta do pacote (atalaia-agente.exe e atalaia-aluno.exe lado a lado):
 
-    .\instalar-agente.ps1 -Codigo "ATL1-..." [-Painel 10.0.0.5]
+    powershell -ExecutionPolicy Bypass -File .\instalar-agente.ps1 -Pc 12
+    powershell -ExecutionPolicy Bypass -File .\instalar-agente.ps1 -Pc 12 -Laboratorio LAB03 -Painel 10.0.0.5
 
-O que é criado (e nada além disso - o desinstalador remove tudo):
-    C:\Program Files\Atalaia\atalaia-agente.exe      o programa
-    C:\ProgramData\Atalaia\agente\                   dados (só SYSTEM e Administradores leem)
-    Tarefas agendadas "Atalaia Nucleo", "Atalaia Vigia" (conta SYSTEM, ao ligar o computador)
-    Tarefa agendada   "Atalaia Auxiliar" (na sessão do usuário, ao entrar)
-Nenhuma chave de registro, driver ou regra de firewall é criada nas máquinas dos estudantes.
+O código de pareamento vem de -Codigo "ATL1-..." ou do atalaia-pareamento.txt nesta pasta (ou em
+-Arquivo). -Painel é o IP do computador do professor: sem ele, o agente procura o painel na rede
+(não funciona em redes que bloqueiam broadcast).
+
+O que é criado (o desinstalar-agente.ps1 remove tudo):
+    C:\Program Files\Atalaia\         atalaia-agente.exe, atalaia-aluno.exe, bloqueado.html
+    C:\ProgramData\Atalaia\agente\    dados (só SYSTEM e Administradores leem)
+    Serviços "AtalaiaNucleo" e "AtalaiaVigia" (conta SYSTEM, início automático)
+Nenhuma regra de firewall, driver, DNS ou proxy é alterado nas máquinas dos estudantes.
 #>
 param(
-    [Parameter(Mandatory = $true)][string]$Codigo,
+    [Parameter(Mandatory = $true)][int]$Pc,
+    [string]$Laboratorio = "",
+    [string]$Codigo = "",
+    [string]$Arquivo = "",
     [string]$Painel = ""
 )
 $ErrorActionPreference = "Stop"
-
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
          ).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $admin) { throw "Abra o PowerShell como administrador." }
 
-$origem  = Join-Path $PSScriptRoot "atalaia-agente.exe"
-$destino = Join-Path $env:ProgramFiles "Atalaia"
-$exe     = Join-Path $destino "atalaia-agente.exe"
-$dados   = Join-Path $env:ProgramData "Atalaia\agente"
-if (-not (Test-Path $origem)) { throw "atalaia-agente.exe não está nesta pasta." }
-
-# Reinstalação: para as tarefas antigas antes de trocar o programa.
-foreach ($nome in "Atalaia Vigia", "Atalaia Nucleo", "Atalaia Auxiliar") {
-    Stop-ScheduledTask -TaskName $nome -ErrorAction SilentlyContinue
+$agente = Join-Path $PSScriptRoot "atalaia-agente.exe"
+if (-not (Test-Path $agente)) { throw "atalaia-agente.exe não está nesta pasta." }
+if (-not (Test-Path (Join-Path $PSScriptRoot "atalaia-aluno.exe"))) {
+    Write-Warning "atalaia-aluno.exe não está nesta pasta: o aviso ao aluno será a caixa simples do agente."
 }
-Get-Process atalaia-agente -ErrorAction SilentlyContinue | Stop-Process -Force
-Start-Sleep -Seconds 1
+Get-ChildItem $PSScriptRoot -Filter *.exe | Unblock-File -ErrorAction SilentlyContinue
 
-New-Item -ItemType Directory -Force -Path $destino, $dados | Out-Null
-Copy-Item $origem $exe -Force
-Remove-Item (Join-Path $dados "manutencao") -ErrorAction SilentlyContinue
+if (-not $Codigo) {
+    if (-not $Arquivo) { $Arquivo = Join-Path $PSScriptRoot "atalaia-pareamento.txt" }
+    if (-not (Test-Path $Arquivo)) { throw "Informe -Codigo ATL1-... ou deixe o atalaia-pareamento.txt nesta pasta." }
+    $Codigo = (Get-Content $Arquivo -Encoding UTF8 | Where-Object { $_ -match '^\s*ATL1-' } | Select-Object -First 1).Trim()
+    if (-not $Codigo) { throw "Não achei o código ATL1-... em $Arquivo." }
+    if (-not $Laboratorio) {
+        # Só um prefixo de verdade (LAB03); o marcador "<LAB01 ou LAB02...>" não vale.
+        $linha = Get-Content $Arquivo -Encoding UTF8 | Where-Object { $_ -match '--laboratorio\s+([A-Za-z0-9_-]+)(\s|$)' } | Select-Object -First 1
+        if ($linha -match '--laboratorio\s+([A-Za-z0-9_-]+)(\s|$)') { $Laboratorio = $Matches[1] }
+    }
+}
+if (-not $Laboratorio) { throw "Informe -Laboratorio (por exemplo LAB03)." }
 
-# Pasta de dados: herança desligada, acesso só para SYSTEM e Administradores.
-# (S-1-5-18 = SYSTEM, S-1-5-32-544 = Administradores; os SIDs valem em qualquer idioma.)
-icacls $dados /inheritance:r /grant "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" | Out-Null
-
-$argumentos = @("configurar", "--servico", "--codigo", $Codigo)
+$argumentos = @("instalar", "--codigo", $Codigo, "--laboratorio", $Laboratorio, "--pc", "$Pc")
 if ($Painel) { $argumentos += @("--painel", $Painel) }
-& $exe @argumentos
-if ($LASTEXITCODE -ne 0) { throw "Falha ao configurar o agente (código de pareamento inválido?)." }
+& $agente @argumentos
+if ($LASTEXITCODE -ne 0) { throw "A instalação do agente falhou (veja a mensagem acima)." }
 
-$ajustes = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
-    -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) `
-    -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1)
-$sistema = New-ScheduledTaskPrincipal -UserId "S-1-5-18" -RunLevel Highest
-foreach ($papel in @(@("Atalaia Nucleo", "nucleo"), @("Atalaia Vigia", "vigia"))) {
-    Register-ScheduledTask -TaskName $papel[0] -Force `
-        -Description "Atalaia - monitoramento de avaliações (IFRN/NADIC)" `
-        -Action (New-ScheduledTaskAction -Execute $exe -Argument $papel[1]) `
-        -Trigger (New-ScheduledTaskTrigger -AtStartup) -Principal $sistema -Settings $ajustes | Out-Null
-    Start-ScheduledTask -TaskName $papel[0]
-}
-
-# Auxiliar: roda na sessão de quem entrar (grupo Usuários = S-1-5-32-545), sem privilégios.
-Register-ScheduledTask -TaskName "Atalaia Auxiliar" -Force `
-    -Description "Atalaia - aviso na tela durante avaliações" `
-    -Action (New-ScheduledTaskAction -Execute $exe -Argument "auxiliar") `
-    -Trigger (New-ScheduledTaskTrigger -AtLogOn) `
-    -Principal (New-ScheduledTaskPrincipal -GroupId "S-1-5-32-545" -RunLevel Limited) `
-    -Settings $ajustes | Out-Null
-Start-ScheduledTask -TaskName "Atalaia Auxiliar" -ErrorAction SilentlyContinue
-
-Start-Sleep -Seconds 3
-& $exe estado
-Write-Host "Agente instalado. Ele aparece no painel do professor em alguns segundos."
+Start-Sleep -Seconds 4
+$estadoExe = Join-Path $env:ProgramFiles "Atalaia\atalaia-agente.exe"
+& $estadoExe estado
+Write-Host ""
+Write-Host "Agente instalado como $Laboratorio, PC $Pc. Com o painel aberto, a máquina aparece em alguns segundos."

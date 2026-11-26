@@ -144,6 +144,8 @@ dos Institutos Federais.
   fica no campo com borda vermelha e o motivo logo abaixo. O motivo some quando se volta a digitar.
 - **Responsivo sem cortar:** a janela vai de 960 × 600 (meia tela de 1920 ou um notebook de
   1366 × 768) a telas grandes. Nada se sobrepõe nem fica fora de alcance; o que não cabe rola.
+  - **Abertura:** o painel abre em 1440 × 900, centralizado; se isso não cabe no monitor
+    (1366 × 768, 1024 × 768), abre maximizado em vez de ficar com a borda para fora da tela.
   - **Largura:** abaixo de 1100 px as barras laterais afinam; abaixo de 1180 px o resumo
     "Como vai ficar" da preparação sai (cada linha dele tem a sua seção no trilho); abaixo de
     1300 px a boas-vindas tira a coluna verde. As turmas quebram linha em vez de sair da tela.
@@ -239,6 +241,11 @@ Segue as mesmas regras do painel: avatar neutro, ícones de estado em caixa neut
 no ponto da linha da sessão, com o rótulo sempre neutro) e verde só na ação principal. A
 prévia de "Bloquear telas" no painel é uma miniatura fiel da tela `Bloqueada` do aluno: se uma
 mudar, a outra muda junto.
+
+Identificação: se a conta do Windows é a matrícula, o app pergunta "Você é Fulano?" direto. Em
+conta genérica do laboratório (ou depois de "Não sou eu"), o campo "Matrícula" aparece com o foco
+e o aluno confirma com Enter; a pergunta volta com o nome da turma. Sem resposta do painel em
+20 segundos, o campo também aparece.
 
 ## Hover
 

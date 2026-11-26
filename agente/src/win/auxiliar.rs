@@ -213,7 +213,7 @@ unsafe fn escrever(cano: HANDLE, mensagem: &Value) -> bool {
 /// O que o aluno fez no app vira evento para o professor.
 fn registrar_acao(emissor: &Emissor, acao: DoAluno) {
     let (tipo, gravidade, descricao) = acao.evento();
-    emissor.emitir_espacado(&format!("aluno|{tipo}"), Duration::from_secs(2), tipo, gravidade, descricao, json!({}));
+    emissor.emitir_espacado(&format!("aluno|{tipo}"), Duration::from_secs(2), tipo, gravidade, descricao, acao.detalhes());
 }
 
 fn atender(cano: Alca) {

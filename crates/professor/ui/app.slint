@@ -25,6 +25,9 @@ export component App inherits Window {
     no-frame: true;
     preferred-width: 1440px;
     preferred-height: 900px;
+    // Lidos pelo Rust para decidir se a janela cabe na tela (senão abre maximizada).
+    out property <float> largura-preferida: 1440;
+    out property <float> altura-preferida: 900;
     min-width: 960px;
     min-height: 600px;
     background: Theme.bg;

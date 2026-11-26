@@ -316,6 +316,28 @@ impl Monitor {
                 return;
             }
         }
+        // Serviço do Windows (o antivírus confere a lista de sites, por exemplo) não é o estudante.
+        let de_sistema = self.conhecer(pid).is_some_and(|c| c.de_sistema)
+            || PROGRAMAS_DE_SEGURANCA.iter().any(|p| p.eq_ignore_ascii_case(programa));
+        if de_sistema && !politica::eh_navegador(programa) {
+            return;
+        }
+        // Navegador consultando um nome é prova fraca: ele mesmo pré-carrega e fala com os seus
+        // serviços (o assistente embutido, sugestões). Quem confirma é a aba: achada, ela é fechada
+        // e vira "Aba de X fechada" (alerta); o título da janela em foco também acusa.
+        if via == "dns" && politica::eh_navegador(programa) {
+            if _politica.fechar_abas {
+                fechar_aba_se_preciso(_politica, programa, pid, dominio);
+                e.emitir_espacado(&format!("site|{programa}|{raiz}|consulta"), Duration::from_secs(300), "site_consultado", INFO,
+                    &format!("{programa} procurou {rotulo}: {dominio} (a aba é conferida)"),
+                    json!({"dominio": dominio, "categoria": categoria, "programa": programa, "pid": pid, "via": via}));
+                return;
+            }
+            e.emitir_espacado(&format!("site|{programa}|{raiz}|{AVISO}"), Duration::from_secs(30), "site_bloqueado", AVISO,
+                &format!("Acessou {rotulo}: {dominio} (pelo {programa}; pode ser o próprio navegador)"),
+                json!({"dominio": dominio, "categoria": categoria, "programa": programa, "pid": pid, "via": via}));
+            return;
+        }
         let gravidade = if via == "ip-compartilhado" { AVISO } else { ALERTA };
         if via != "ip-compartilhado" {
             fechar_aba_se_preciso(_politica, programa, pid, dominio);
@@ -370,8 +392,14 @@ impl Monitor {
             Internet::Avisar => (AVISO, "Acessou a internet"),
             Internet::Ignorar => return,
         };
+        // O navegador reaproveita conexões e nomes que já conhecia antes de o monitoramento
+        // começar (aberto antes da avaliação): sem o nome, é só um aviso. Os sites que ele abre
+        // depois passam pela consulta de nome e pelo título da aba.
+        let navegador = politica::eh_navegador(&quem.nome);
+        let gravidade = if navegador && gravidade == ALERTA { AVISO } else { gravidade };
+        let ressalva = if navegador { "; pode ser uma conexão aberta antes do monitoramento" } else { "" };
         e.emitir_espacado(&format!("internet-ip|{}", quem.nome), Duration::from_secs(120), "internet", gravidade,
-            &format!("{verbo} sem consulta de nome visível: {texto_ip}:{porta}{} (pelo {})", if udp { " por UDP" } else { "" }, quem.nome),
+            &format!("{verbo} sem consulta de nome visível: {texto_ip}:{porta}{} (pelo {}{ressalva})", if udp { " por UDP" } else { "" }, quem.nome),
             json!({"ip": texto_ip, "porta": porta, "programa": quem.nome, "pid": pid, "udp": udp}));
     }
 }
@@ -529,6 +557,10 @@ mod testes {
         assert!(!p.recente("poe.com"), "passada a janela, a consulta volta a contar");
     }
 }
+
+/// Antivírus do Windows: conferem nomes de sites por conta própria e podem rodar protegidos (o
+/// dono do processo nem sempre é legível).
+const PROGRAMAS_DE_SEGURANCA: &[&str] = &["MsMpEng.exe", "NisSrv.exe", "MpDefenderCoreService.exe", "MsSense.exe", "SecurityHealthService.exe"];
 
 /// Com `fechar_abas`, a aba do navegador que abriu o site é fechada na sessão do aluno (o app
 /// confere o domínio na barra de endereço; consulta de fundo do navegador não fecha nada).

@@ -41,7 +41,8 @@ serve para filtros e relatórios.
 | `plugin_ia_ativo` | alerta | Plugin de IA em uso numa IDE | `plugin, editor, sinal` (`processo`, `ativacao`, `rede` ou `login`) |
 | `extensao_ia` | aviso / alerta | Extensão de IA instalada (aviso se já estava; alerta se apareceu na prova) | `extensao, nome, onde, caminho, estado` |
 | `extensao_removida` | info | Extensão de IA removida | `extensao, onde` |
-| `site_bloqueado` | alerta / aviso | Acesso a domínio bloqueado | `dominio, categoria, programa, pid, via` (`dns`, `ip` ou `ip-compartilhado`) |
+| `site_bloqueado` | alerta / aviso | Acesso a domínio bloqueado (o navegador só por consulta de nome: aviso, e só quando o agente não fecha abas) | `dominio, categoria, programa, pid, via` (`dns`, `ip` ou `ip-compartilhado`) |
+| `site_consultado` | info | O navegador procurou um domínio bloqueado; a aba é conferida e, achada, vira `aba_fechada` | `dominio, categoria, programa, pid, via` |
 | `internet` | conforme a regra `internet` | Acesso a site fora das listas | `dominio` ou `ip, porta`; `programa, pid` |
 | `site_nao_permitido` | alerta / aviso | Modo `permitidos`: site fora da lista (aviso quando é buscador ou portal acessado pelo navegador) | `dominio, programa, pid, portal` |
 | `dns_cifrado` | aviso | Programa usando DNS cifrado | `dominio` ou `ip`; `programa` |
