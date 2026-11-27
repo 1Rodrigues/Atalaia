@@ -264,6 +264,10 @@ begin
               Space + 'Firewall do Windows liberado para os agentes (portas 8443 e 48555)' + NewLine +
               Space + 'Atalho na área de trabalho, para todos os usuários' + NewLine +
               Space + 'Chave de instalação dos alunos gravada em ' + ExpandConstant('{src}')
+  else if Atualizacao and (ProcurarChave(ExpandConstant('{src}')) <> '') then
+    Result := 'Este computador: computador de aluno (atualização)' + NewLine + NewLine +
+              Space + 'O agente é atualizado e continua no mesmo lugar da planta.' + NewLine +
+              Space + 'Passa a usar a chave do pendrive: ' + ProcurarChave(ExpandConstant('{src}'))
   else if Atualizacao then
     Result := 'Este computador: computador de aluno (atualização)' + NewLine + NewLine +
               Space + 'O agente é atualizado e continua no mesmo lugar da planta.'
@@ -379,6 +383,33 @@ begin
   end;
 end;
 
+{ Atualização de um computador de aluno. Com uma chave ao lado do Setup (por exemplo, depois de
+  "Gerar nova chave" na mesa), o agente passa para a chave dela e guarda o lugar da planta. Sem
+  chave, só volta a rodar com os arquivos novos. }
+procedure AtualizarAluno;
+var
+  Codigo: Integer;
+begin
+  ChaveAluno := ExpandConstant('{param:CHAVE|}');
+  if (ChaveAluno = '') or not FileExists(ChaveAluno) then
+    ChaveAluno := ProcurarChave(ExpandConstant('{src}'));
+  if ChaveAluno <> '' then
+  begin
+    WizardForm.StatusLabel.Caption := 'Ligando o agente à chave de instalação do pendrive...';
+    Codigo := Executar(ExpandConstant('{app}\atalaia-instalador.exe'),
+                       '--direto --manter-lugar --chave "' + ChaveAluno + '"', SW_HIDE);
+    if Codigo = 0 then
+    begin
+      Resultado := 'Agente atualizado para a versão {#Versao} e ligado à chave de instalação do pendrive. ' +
+                   'O computador continua no mesmo lugar da planta.';
+      exit;
+    end;
+    Log('O agente não aceitou a chave (código ' + IntToStr(Codigo) + '); segue com a configuração anterior.');
+  end;
+  ReligarAgente;
+  Resultado := 'Agente atualizado para a versão {#Versao}. O computador continua no mesmo lugar da planta.';
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
@@ -390,10 +421,7 @@ begin
       PrepararMesa;
     end
     else if Atualizacao and FileExists(ExpandConstant('{commonappdata}\Atalaia\agente\config.json')) then
-    begin
-      ReligarAgente;
-      Resultado := 'Agente atualizado para a versão {#Versao}. O computador continua no mesmo lugar da planta.';
-    end
+      AtualizarAluno
     else
       InstalarAluno;
   end;

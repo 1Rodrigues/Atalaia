@@ -6,10 +6,12 @@
 //! chama, ao lado dele, `atalaia-agente instalar --codigo … --laboratorio … --pc …`.
 //!
 //!   atalaia-instalador [ARQUIVO | --chave ARQUIVO] [--procurar-em PASTA] [--direto]
-//!                      [--laboratorio LAB03 --pc 7]
+//!                      [--laboratorio LAB03 --pc 7 | --manter-lugar]
 //!
 //! `--direto`: já roda como administrador (pelo Setup), chama o agente sem pedir o UAC de novo.
 //! Com `--laboratorio` e `--pc`, instala sem abrir a janela (instalação silenciosa do Setup).
+//! Com `--manter-lugar`, também sem janela: liga o agente já instalado à mesa da chave, no mesmo
+//! lugar da planta (atualização com uma chave nova ao lado do Setup, depois de "Gerar nova chave").
 //! Ainda aceita o `atalaia-pareamento.txt` das versões anteriores.
 //! Fora do Windows (desenvolvimento), chama `atalaia-agente configurar` com as mesmas opções.
 
@@ -243,6 +245,27 @@ fn instalar_sem_janela(chave: Option<PathBuf>, laboratorio: &str, pc: &str, dire
     instalar(&chave.codigo, &laboratorio, pc, direto)
 }
 
+/// Liga o agente já instalado à mesa da chave. Sem `--laboratorio`/`--pc`, o agente guarda o lugar
+/// que já tinha na planta.
+fn manter_lugar(chave: Option<PathBuf>, direto: bool) -> Result<String, String> {
+    let chave = ler_chave(&chave.ok_or("não achei a chave de instalação (atalaia-chave.atalaia) ao lado do Setup")?)?;
+    if !direto {
+        return Err("--manter-lugar é para o Setup, que já roda como administrador (use com --direto)".into());
+    }
+    let exe = agente();
+    let comando = if cfg!(windows) { "instalar" } else { "configurar" };
+    let saida = std::process::Command::new(&exe)
+        .args([comando, "--codigo", &chave.codigo])
+        .output()
+        .map_err(|e| format!("não consegui chamar {}: {e}", exe.display()))?;
+    if saida.status.success() {
+        Ok(format!("Agente ligado à chave nova, no mesmo lugar da planta. {}", chave.origem))
+    } else {
+        let texto = format!("{}{}", String::from_utf8_lossy(&saida.stderr), String::from_utf8_lossy(&saida.stdout));
+        Err(format!("O agente não aceitou a chave: {}", texto.trim()))
+    }
+}
+
 fn main() -> Result<(), slint::PlatformError> {
     let argumentos: Vec<String> = std::env::args().skip(1).collect();
     let direto = argumentos.iter().any(|a| a == "--direto");
@@ -253,6 +276,17 @@ fn main() -> Result<(), slint::PlatformError> {
         .or_else(|| argumentos.first().filter(|a| !a.starts_with("--")).cloned())
         .map(PathBuf::from);
     let chave = indicada.or_else(|| chave_ao_lado(&pastas)).filter(|c| c.is_file());
+
+    if argumentos.iter().any(|a| a == "--manter-lugar") {
+        match manter_lugar(chave, direto) {
+            Ok(texto) => println!("{texto}"),
+            Err(erro) => {
+                eprintln!("atalaia-instalador: {erro}");
+                std::process::exit(1);
+            }
+        }
+        return Ok(());
+    }
 
     if let (Some(laboratorio), Some(pc)) = (opcao(&argumentos, "--laboratorio"), opcao(&argumentos, "--pc")) {
         match instalar_sem_janela(chave, &laboratorio, &pc, direto) {
