@@ -143,7 +143,7 @@ Defeitos achados e corrigidos antes da release (`a05cb4b`):
 | Professor novo | Nada |
 | Computador de aluno novo ou formatado | Rodar o Setup nele, com a chave ao lado (passo 2) |
 | Perdeu a chave | Um professor entra com o SUAP na mesa → **Configurações** → **Conta e SUAP** → **Chave de instalação** → **Salvar**. É a mesma chave: os computadores já instalados continuam valendo |
-| A chave vazou | Na mesa, com o SUAP: **Configurações** → **Conta e SUAP** → **Gerar nova chave**. A chave antiga para de valer, e os computadores instalados com ela precisam do Setup de novo com a chave nova |
+| A chave vazou | Na mesa, com o SUAP: **Configurações** → **Conta e SUAP** → **Gerar nova chave**. A chave antiga para de valer. Em cada computador dos alunos, rode o Setup de novo com a chave nova ao lado: ele passa para a chave nova e mantém o lugar na planta (a partir da 0.4.1; na 0.4.0, o Setup por cima não troca a chave) |
 | PC da mesa mudou de IP | Nada: os agentes acham a mesa pela rede sozinhos |
 | PC da mesa formatado | Rodar o Setup como mesa. Ele cria uma identidade nova, então os computadores dos alunos precisam do Setup de novo com a chave nova. Para evitar isso, copie antes a pasta `C:\ProgramData\Atalaia\painel` e devolva-a depois de instalar |
 | Versão nova do Atalaia | Rodar o Setup novo em cada computador, **com a avaliação encerrada**. Ele lembra o tipo, não pergunta a chave nem o lugar na planta, e o agente continua no mesmo PC. Durante a prova, o agente encerra programas que rodam do pendrive, e isso inclui o Setup (vira alerta crítico no painel) |
