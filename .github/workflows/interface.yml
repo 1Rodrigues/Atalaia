@@ -2,8 +2,8 @@ name: interface
 
 # Painel do professor, app do aluno e agente compilados no Windows, com os testes da interface, e o
 # Atalaia-Setup.exe (Inno Setup) com tudo dentro. Os executáveis ficam como artefato da execução: é
-# o pacote para testar numa VM ou no laboratório. Numa tag vX.Y.Z, o Setup e o pacote também vão
-# para a release do GitHub (item 7.1 d do edital).
+# o pacote para testar numa VM ou no laboratório. Numa tag vX.Y.Z, só o Setup vai para a release do
+# GitHub (item 7.1 d do edital): ele já leva o painel, o app do aluno, o instalador e o agente.
 #
 # Assinatura digital: quando existirem os segredos CERTIFICADO_PFX (o .pfx em base64) e
 # CERTIFICADO_SENHA, os .exe e o Setup saem assinados. Sem eles, o passo é pulado.
@@ -86,19 +86,8 @@ jobs:
           name: atalaia-windows-${{ github.sha }}
           path: pacote/
           retention-days: 14
-      - name: zip da release
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: pwsh
-        run: Compress-Archive -Path pacote/* -DestinationPath atalaia-windows-x64.zip
       - name: release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            pacote/Atalaia-Setup-*.exe
-            atalaia-windows-x64.zip
-            pacote/atalaia.exe
-            pacote/atalaia-instalador.exe
-            pacote/atalaia-agente.exe
-            pacote/atalaia-aluno.exe
-            pacote/atalaia-suap.exe
+          files: pacote/Atalaia-Setup-*.exe
