@@ -67,6 +67,9 @@ pub struct Configuracao {
     pub porta_agentes: u16,
     /// `None` desliga a descoberta por UDP.
     pub porta_descoberta: Option<u16>,
+    /// Laboratório desta mesa (o prefixo, como `LAB03`). Com ele, só entram os agentes instalados
+    /// neste laboratório. `None` aceita qualquer um (desenvolvimento e versões anteriores).
+    pub laboratorio: Option<String>,
 }
 
 impl Default for Configuracao {
@@ -75,6 +78,7 @@ impl Default for Configuracao {
             pasta: crate::pasta_padrao(),
             porta_agentes: crate::PORTA_AGENTES,
             porta_descoberta: Some(crate::PORTA_DESCOBERTA),
+            laboratorio: crate::laboratorio_da_mesa(),
         }
     }
 }
@@ -493,6 +497,8 @@ pub(crate) struct Interno {
     pub token: String,
     pub parar: Arc<AtomicBool>,
     pub tls: Arc<rustls::ServerConfig>,
+    /// Só agentes deste laboratório entram (ver [`Configuracao::laboratorio`]).
+    pub laboratorio: Option<String>,
 }
 
 impl Interno {
@@ -562,6 +568,7 @@ impl Central {
             token: token.clone(),
             parar: Arc::new(AtomicBool::new(false)),
             tls: certificado.configuracao_tls()?,
+            laboratorio: cfg.laboratorio.clone().map(|l| l.trim().to_uppercase()).filter(|l| !l.is_empty()),
         });
         let _ = escuta.set_nonblocking(true);
         let para_escuta = interno.clone();
@@ -578,6 +585,14 @@ impl Central {
             Some(porta_udp) => farol::ligar(token, porta, porta_udp, interno.parar.clone()),
             None => Err("descoberta desligada".into()),
         };
+        crate::depurar(|| format!(
+            "central ligada · pasta {} · agentes na porta TCP {porta} · descoberta {} · laboratório {} · {} máquina(s) cadastrada(s) · sessão {}",
+            cfg.pasta.display(),
+            match (&farol, cfg.porta_descoberta) { (Ok(()), Some(p)) => format!("na porta UDP {p}"), (Err(e), _) => format!("DESLIGADA ({e})"), _ => "?".into() },
+            cfg.laboratorio.as_deref().unwrap_or("qualquer um"),
+            interno.nucleo().maquinas.len(),
+            interno.nucleo().sessao.as_ref().map(|s| s.id.clone()).unwrap_or_else(|| "nenhuma".into()),
+        ));
         Ok(Central {
             interno,
             novidades: Mutex::new(novidades),
@@ -635,6 +650,7 @@ impl Central {
 
     // ------------------------------------------------------------------ sessão
     pub fn iniciar_sessao(&self, nova: NovaSessao) -> R<Sessao> {
+        crate::depurar(|| format!("iniciar avaliação: {} · {} ({} na lista, {} min) · política {}", nova.turma, nova.nome, nova.lista.len(), nova.duracao_min, nova.politica));
         let mut nucleo = self.nucleo();
         if nucleo.sessao.is_some() {
             return Err("já existe uma avaliação em andamento".into());
@@ -665,6 +681,7 @@ impl Central {
 
     /// Congela o cronômetro e cobre as telas; os detectores seguem ligados.
     pub fn pausar(&self) -> R<()> {
+        crate::depurar(|| "avaliação pausada".into());
         let mut nucleo = self.nucleo();
         let Some(sessao) = nucleo.sessao.as_mut() else { return Err("não há avaliação em andamento".into()) };
         if sessao.pausada_em.is_some() {
@@ -677,6 +694,7 @@ impl Central {
 
     /// Libera as telas e empurra o prazo máximo pelo tempo que ficou pausada.
     pub fn retomar(&self) -> R<()> {
+        crate::depurar(|| "avaliação retomada".into());
         let mut nucleo = self.nucleo();
         let Some(sessao) = nucleo.sessao.as_mut() else { return Err("não há avaliação em andamento".into()) };
         let Some(desde) = sessao.pausada_em.take() else { return Ok(()) };
@@ -699,6 +717,7 @@ impl Central {
     }
 
     pub fn encerrar_sessao(&self) -> R<Option<Sessao>> {
+        crate::depurar(|| "encerrar avaliação".into());
         self.nucleo().encerrar_sessao(false)
     }
 
@@ -744,13 +763,15 @@ impl Central {
                 return json!({"ok": false, "erro": "falha ao enviar o comando"});
             }
         }
-        match resposta_rx.recv_timeout(espera) {
+        let resposta = match resposta_rx.recv_timeout(espera) {
             Ok(resposta) => resposta,
             Err(_) => {
                 self.nucleo().pendentes.remove(&comando_id);
                 json!({"ok": false, "erro": "o agente não respondeu a tempo"})
             }
-        }
+        };
+        crate::depurar(|| format!("comando {acao} para {maquina_id}: ok={} {}", resposta["ok"], resposta["erro"].as_str().unwrap_or("")));
+        resposta
     }
 
     /// Manda o comando a várias máquinas sem esperar resposta (mensagem, bloqueio de tela).
@@ -976,7 +997,10 @@ fn escutar(interno: Arc<Interno>, escuta: TcpListener) {
                     .spawn(move || conexao::atender(interno, tcp, origem));
             }
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(100)),
-            Err(_) => std::thread::sleep(Duration::from_millis(500)),
+            Err(e) => {
+                crate::depurar(|| format!("escuta: erro ao aceitar conexão: {e}"));
+                std::thread::sleep(Duration::from_millis(500))
+            }
         }
     }
 }

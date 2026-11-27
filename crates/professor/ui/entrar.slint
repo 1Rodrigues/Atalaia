@@ -99,6 +99,7 @@ export component Entrar inherits Rectangle {
                             Text {
                                 horizontal-stretch: 1;
                                 text: Sessao.login-fase == 2 ? "Matrícula ou senha incorretas. Confira e tente de novo."
+                                    : Sessao.login-fase == 4 ? "Esta conta do SUAP não é de professor. O painel é para professores e para a equipe do Atalaia."
                                     : "Não foi possível falar com o SUAP. Confira a internet do laboratório e tente de novo.";
                                 color: Theme.fg;
                                 font-size: Theme.fs-small;

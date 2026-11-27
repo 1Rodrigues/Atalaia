@@ -576,8 +576,10 @@ export component Preparar inherits Rectangle {
                         spacing: 18px;
                         HorizontalLayout {
                             spacing: 12px;
-                            TituloSecao { horizontal-stretch: 1; titulo: "Laboratório"; texto: "Edite se alguma máquina estiver fora do lugar."; }
-                            VerticalLayout {
+                            TituloSecao { horizontal-stretch: 1; titulo: "Laboratório";
+                                texto: Sessao.lab-fixo != "" ? "Este computador é a mesa do " + Sessao.lab-fixo + ". Edite se alguma máquina estiver fora do lugar."
+                                    : "Edite se alguma máquina estiver fora do lugar."; }
+                            if Sessao.lab-fixo == "": VerticalLayout {
                                 alignment: start;
                                 Button { nome: "Novo laboratório"; text: root.compacta ? "" : "Novo laboratório"; icon: Icons.plus; has-icon: true; compact: true; clicked => { Sessao.editar-lab(-1); } }
                             }
@@ -802,7 +804,8 @@ export component ModalLab inherits Modal {
                     edited(t) => { Sessao.ed-prefixo(t); }
                 }
                 Rectangle { height: 5px; }
-                Text { text: (Sessao.ed.prefixo == "" ? "LAB" : Sessao.ed.prefixo) + "-PC01, -PC02…"; color: Theme.fg-3; font-size: Theme.fs-caption; overflow: elide; }
+                Text { text: Sessao.lab-fixo != "" ? "Fixado na instalação deste computador."
+                    : (Sessao.ed.prefixo == "" ? "LAB" : Sessao.ed.prefixo) + "-PC01, -PC02…"; color: Theme.fg-3; font-size: Theme.fs-caption; overflow: elide; }
                 Rectangle { height: 18px; }
                 Rotulo { text: "Máquinas"; }
                 Rectangle { height: 6px; }

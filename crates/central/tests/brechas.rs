@@ -59,7 +59,7 @@ impl Drop for Laboratorio {
 fn laboratorio(nome: &str) -> Laboratorio {
     let pasta = std::env::temp_dir().join(format!("atalaia-brechas-{nome}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&pasta);
-    let central = Central::iniciar(Configuracao { pasta: pasta.clone(), porta_agentes: 0, porta_descoberta: None }).unwrap();
+    let central = Central::iniciar(Configuracao { pasta: pasta.clone(), porta_agentes: 0, porta_descoberta: None, laboratorio: None }).unwrap();
     let codigo = central.codigo_pareamento();
     let dados: Value = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(codigo.trim_start_matches("ATL1-")).unwrap()).unwrap();
     Laboratorio {

@@ -7,7 +7,7 @@ use atalaia_central::{Central, Configuracao};
 use std::time::{Duration, Instant};
 
 fn configuracao(pasta: &std::path::Path, porta_tcp: u16, porta_udp: u16) -> Configuracao {
-    Configuracao { pasta: pasta.to_path_buf(), porta_agentes: porta_tcp, porta_descoberta: Some(porta_udp) }
+    Configuracao { pasta: pasta.to_path_buf(), porta_agentes: porta_tcp, porta_descoberta: Some(porta_udp), laboratorio: None }
 }
 
 #[test]

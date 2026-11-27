@@ -12,6 +12,7 @@ pub mod banco;
 pub mod cadeia;
 pub mod certificado;
 pub mod chave;
+pub mod diagnostico;
 mod conexao;
 mod farol;
 pub mod pareamento;
@@ -78,6 +79,29 @@ pub fn pasta_da_mesa() -> Option<std::path::PathBuf> {
     }
     let base = std::env::var_os("ProgramData").map(std::path::PathBuf::from).unwrap_or_else(|| r"C:\ProgramData".into());
     Some(base.join("Atalaia").join("painel"))
+}
+
+/// Arquivo, na pasta da mesa, com o laboratório deste PC da mesa (o prefixo, como `LAB03`).
+pub const ARQUIVO_LABORATORIO: &str = "laboratorio.txt";
+
+/// Laboratório escolhido na instalação deste PC da mesa (`None` fora de uma mesa instalada).
+pub fn laboratorio_da_mesa() -> Option<String> {
+    let pasta = pasta_da_mesa()?;
+    let texto = std::fs::read_to_string(pasta.join(ARQUIVO_LABORATORIO)).ok()?;
+    let prefixo = texto.lines().next()?.trim().to_uppercase();
+    (!prefixo.is_empty()).then_some(prefixo)
+}
+
+/// Grava o laboratório deste PC da mesa.
+pub fn fixar_laboratorio(pasta: &std::path::Path, prefixo: &str) -> Result<(), String> {
+    std::fs::create_dir_all(pasta).map_err(|e| format!("pasta {}: {e}", pasta.display()))?;
+    std::fs::write(pasta.join(ARQUIVO_LABORATORIO), format!("{}\r\n", prefixo.trim().to_uppercase()))
+        .map_err(|e| format!("{}: {e}", pasta.join(ARQUIVO_LABORATORIO).display()))
+}
+
+/// Linha no registro de depuração da central (só com o modo de depuração ligado).
+pub(crate) fn depurar(texto: impl FnOnce() -> String) {
+    atalaia_core::depuracao::anotar_com("central", texto);
 }
 
 /// Gera um segredo novo para a central em `pasta` e devolve o código de pareamento novo.

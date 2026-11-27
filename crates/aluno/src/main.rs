@@ -472,6 +472,7 @@ impl Ctx {
     // ------------------------------------------------------------ Ao vivo (agente)
 
     fn enviar(&self, acao: DoAluno) {
+        atalaia_core::depuracao::anotar_com("aluno", || format!("para o agente: {acao:?}"));
         if let Some(ligacao) = &self.ligacao {
             ligacao.enviar(acao);
         }
@@ -526,6 +527,7 @@ impl Ctx {
     }
 
     fn aplicar(self: &Rc<Self>, novidade: ParaTela) {
+        atalaia_core::depuracao::anotar_com("aluno", || format!("do agente: {novidade:?}"));
         let app = self.app();
         let modo = self.modo.get();
         match novidade {
@@ -649,6 +651,7 @@ impl Ctx {
 }
 
 fn main() -> Result<(), slint::PlatformError> {
+    atalaia_core::depuracao::anotar_partida("aluno", env!("CARGO_PKG_VERSION"));
     let app = App::new()?;
 
     match std::env::var("ATALAIA_TEMA").as_deref() {
@@ -665,8 +668,12 @@ fn main() -> Result<(), slint::PlatformError> {
         None
     } else {
         match atalaia_sessao::conectar() {
-            Ok(ligacao) => Some(ligacao),
+            Ok(ligacao) => {
+                atalaia_core::depuracao::anotar("aluno", "ligado ao agente");
+                Some(ligacao)
+            }
             Err(motivo) => {
+                atalaia_core::depuracao::anotar("aluno", &format!("sem agente ({motivo}); abrindo a demonstração"));
                 eprintln!("atalaia-aluno: sem agente ({motivo}); abrindo a demonstração");
                 None
             }

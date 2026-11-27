@@ -6,6 +6,7 @@
 mod ao_vivo;
 mod cenas;
 mod config;
+mod simulacao;
 #[path = "../../../ui/janela.rs"]
 mod janela;
 mod visao;
@@ -107,6 +108,15 @@ pub struct Estado {
     modo_manual: bool,
     /// Central ligada: máquinas de verdade. `None` = demonstração com a sala simulada.
     ao_vivo: Option<ao_vivo::AoVivo>,
+    /// Laboratório deste PC da mesa (escolhido no Setup). Com ele, `labs` só tem esse laboratório
+    /// e a central só aceita os computadores instalados nele.
+    lab_fixo: Option<String>,
+    /// Matrícula digitada na entrada com o SUAP (para conferir se é da equipe do Atalaia).
+    login_matricula: String,
+    /// Equipe do Atalaia e turmas simuladas (`simulacao.json` no modo de depuração).
+    simulacao: simulacao::Simulacao,
+    /// Quem entrou é da equipe do Atalaia (turmas simuladas, mesmo com o SUAP de verdade).
+    da_equipe: bool,
 }
 
 impl Estado {
@@ -122,6 +132,7 @@ impl Estado {
     }
 
     fn toast_com_acao(&mut self, severidade: i32, icone: &str, titulo: &str, corpo: &str, acao: &str) -> i32 {
+        depurar(|| format!("aviso na tela [{severidade}] {titulo} · {corpo}"));
         let id = self.prox_toast;
         self.prox_toast += 1;
         let escala = match self.prefs.get("duracao_avisos") {
@@ -230,6 +241,10 @@ impl Estado {
                     format!("{} · {endereco}:{}", plural(conectadas, "conectada", "conectadas"), av.central.porta())
                 }
                 None => "Demonstração".into(),
+            },
+            "lab_mesa" => match &self.lab_fixo {
+                Some(lab) => format!("Mesa do {lab}"),
+                None => "Sem laboratório fixo".into(),
             },
             "suap" if self.modo_manual => "Sem SUAP".into(),
             "sincronizar" if self.modo_manual => "Entrar com o SUAP".into(),
@@ -622,8 +637,9 @@ impl Estado {
         s.set_login_fase(0);
         s.set_login_manual(false);
         // Quem entrou sem o SUAP volta à entrada normal: a próxima pessoa usa o SUAP.
-        if self.modo_manual {
+        if self.modo_manual || self.da_equipe {
             self.modo_manual = false;
+            self.da_equipe = false;
             self.turmas = suap::turmas_de_hoje();
             s.set_turmas(ModelRc::new(VecModel::from(self.turmas.iter().map(turma_ui).collect::<Vec<_>>())));
             let primeiro = suap::PROFESSOR.split_whitespace().next().unwrap_or(suap::PROFESSOR);
@@ -704,7 +720,21 @@ impl Estado {
             if let Some(pasta) = a.parent() {
                 let _ = std::fs::create_dir_all(pasta);
             }
-            let _ = std::fs::write(a, lab::escrever(&self.labs));
+            // PC da mesa: a lista só mostra o laboratório dele, mas o arquivo guarda os outros.
+            let labs = match &self.lab_fixo {
+                Some(_) => {
+                    let mut todos = std::fs::read_to_string(a).map(|t| lab::ler(&t)).unwrap_or_else(|_| lab::padrao());
+                    for l in &self.labs {
+                        match todos.iter().position(|x| x.prefixo.eq_ignore_ascii_case(&l.prefixo)) {
+                            Some(i) => todos[i] = l.clone(),
+                            None => todos.push(l.clone()),
+                        }
+                    }
+                    todos
+                }
+                None => self.labs.clone(),
+            };
+            let _ = std::fs::write(a, lab::escrever(&labs));
         }
     }
 
@@ -797,19 +827,22 @@ impl Estado {
         };
         let chave = atalaia_central::chave::ChaveInstalacao {
             codigo: av.central.codigo_pareamento(),
+            laboratorio: self.lab_fixo.clone().unwrap_or_default(),
             computador: atalaia_central::chave::nome_do_computador(),
             criada: Local::now().format("%d/%m/%Y %H:%M").to_string(),
             labs: lab::escrever(&self.labs),
         };
         let Some(caminho) = rfd::FileDialog::new()
             .set_title("Salvar a chave de instalação (ao lado do Atalaia-Setup.exe)")
-            .set_file_name(atalaia_central::chave::NOME_ARQUIVO)
+            .set_file_name(atalaia_central::chave::nome_arquivo(&chave))
             .add_filter("Chave do Atalaia", &[atalaia_central::chave::EXTENSAO])
             .save_file()
         else {
             return;
         };
-        self.exportado(atalaia_central::chave::gravar(&chave, &caminho).map_err(std::io::Error::other));
+        let gravada = atalaia_central::chave::gravar(&chave, &caminho);
+        depurar(|| format!("salvar chave de instalação ({}): {gravada:?}", chave.laboratorio));
+        self.exportado(gravada.map_err(std::io::Error::other));
     }
 
     /// Segredo novo: as chaves antigas param de valer. A central religa com o segredo novo e a
@@ -944,6 +977,12 @@ impl Estado {
 
     /// Abre o editor com uma cópia do laboratório `i` (ou um novo, com `i < 0`).
     pub fn editar_lab(&mut self, ui: &App, i: i32) {
+        if let (Some(fixo), true) = (&self.lab_fixo, i < 0) {
+            let fixo = fixo.clone();
+            self.info("monitor", &format!("Este computador é a mesa do {fixo}"),
+                      "O laboratório foi escolhido na instalação. Para outro laboratório, rode o Setup de novo");
+            return;
+        }
         let rascunho = match self.labs.get(i.max(0) as usize).filter(|_| i >= 0) {
             Some(l) => (Some(i as usize), l.clone()),
             None => {
@@ -1008,7 +1047,26 @@ impl Estado {
             let texto = serde_json::to_string_pretty(registro).unwrap_or_default();
             exportar::gravar(&atalaia_suap::nome_do_registro(), "json", texto.as_bytes())
         };
+        let matricula = self.login_matricula.clone();
+        depurar(|| {
+            let chamadas = match &r { Ok(c) => &c.chamadas, Err((_, ch)) => ch };
+            let mut t = format!("SUAP respondeu para a matrícula {matricula}: {}", match &r {
+                Ok(c) => format!("entrou · tipo \"{}\" · servidor {} · {} vínculo(s) · {} diário(s)", c.tipo_usuario, c.servidor(), c.vinculos.len(), c.diarios.len()),
+                Err((f, _)) => format!("falhou · {f}"),
+            });
+            for ch in chamadas {
+                let corpo = ch.corpo.to_string();
+                let corpo: String = corpo.chars().take(400).collect();
+                t.push_str(&format!("\n  {} {} → {} em {} ms · {corpo}", ch.metodo, ch.caminho, ch.status, ch.ms));
+            }
+            t
+        });
         match r {
+            Ok(c) if !c.servidor() && !simulacao::da_equipe(&matricula, &self.simulacao) => {
+                // Conta de aluno (ou outra) que não é da equipe: o painel é só para professores.
+                s.set_login_fase(4);
+                s.set_login_senha("".into());
+            }
             Ok(c) => {
                 if !c.nome.is_empty() {
                     self.professor_nome = c.nome.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -1024,7 +1082,16 @@ impl Estado {
                     1 => "1 diário".to_string(),
                     n => format!("{n} diários"),
                 };
-                self.info("user", &format!("{quem} · {diarios}"), "As turmas desta versão ainda são de demonstração");
+                if !c.servidor() {
+                    // Equipe do Atalaia: nome real, turmas simuladas (com a equipe dentro).
+                    self.da_equipe = true;
+                    self.turmas = simulacao::turmas_da_equipe(&self.simulacao, &matricula, &self.professor_nome);
+                    s.set_turmas(ModelRc::new(VecModel::from(self.turmas.iter().map(turma_ui).collect::<Vec<_>>())));
+                    let origem = if self.simulacao.turmas.is_empty() { "turmas de demonstração" } else { "turmas do simulacao.json" };
+                    self.info("user", "Equipe do Atalaia", &format!("Entrou com o SUAP de verdade; {origem}"));
+                } else {
+                    self.info("user", &format!("{quem} · {diarios}"), "As turmas desta versão ainda são de demonstração");
+                }
                 self.exportado(gravar(&registro));
             }
             Err((atalaia_suap::Falha::Credenciais, _)) => {
@@ -1189,19 +1256,41 @@ fn gravar_pareamento(arquivo: &str, laboratorio: Option<&str>) -> Result<(), Str
 /// `atalaia --preparar-mesa [--chave-em PASTA]`: o Setup chama na instalação do PC da mesa do
 /// professor, como administrador. Cria a central na pasta do computador (ou aproveita a que já
 /// existe, numa atualização) e grava a chave de instalação dos alunos em PASTA.
-fn preparar_mesa(destino: Option<&str>) -> Result<std::path::PathBuf, String> {
+/// Instalação do PC da mesa (pelo Setup): fixa o laboratório deste computador, cria a central na
+/// pasta do computador e grava a chave de instalação do laboratório (`atalaia-chave-LAB03.atalaia`).
+fn preparar_mesa(destino: Option<&str>, laboratorio: Option<&str>) -> Result<std::path::PathBuf, String> {
     let pasta = atalaia_central::pasta_da_mesa().ok_or("só o Windows tem a pasta da mesa")?;
     std::fs::create_dir_all(&pasta).map_err(|e| format!("{}: {e}", pasta.display()))?;
-    let labs_arquivo = pasta.join("laboratorios.txt");
-    let labs = match std::fs::read_to_string(&labs_arquivo) {
-        Ok(texto) => lab::ler(&texto),
-        Err(_) => {
-            let labs = lab::padrao();
-            let _ = std::fs::write(&labs_arquivo, lab::escrever(&labs));
-            labs
+    if let Some(lab) = laboratorio.map(str::trim).filter(|l| !l.is_empty()) {
+        let aceito = lab.chars().count() <= 32 && lab.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+        if !aceito {
+            return Err(format!("laboratório \"{lab}\": use só letras, números, - e _ (ex.: LAB03)"));
         }
+        atalaia_central::fixar_laboratorio(&pasta, lab)?;
+    }
+    let fixo = atalaia_central::laboratorio_da_mesa();
+    let labs_arquivo = pasta.join("laboratorios.txt");
+    let mut labs = match std::fs::read_to_string(&labs_arquivo) {
+        Ok(texto) => lab::ler(&texto),
+        Err(_) => lab::padrao(),
     };
-    let chave = atalaia_central::chave::da_pasta(&pasta, &lab::escrever(&labs), &Local::now().format("%d/%m/%Y %H:%M").to_string())?;
+    // A chave leva a planta só do laboratório da mesa (que entra no arquivo, se for novo).
+    let da_chave = match &fixo {
+        Some(prefixo) => {
+            let meu = lab::so_o_da_mesa(labs.clone(), prefixo);
+            if !labs.iter().any(|l| l.prefixo.eq_ignore_ascii_case(prefixo)) {
+                let mut novo = meu[0].clone();
+                novo.id = labs.iter().map(|l| l.id).max().unwrap_or(0) + 1;
+                labs.push(novo);
+            }
+            meu
+        }
+        None => labs.clone(),
+    };
+    let _ = std::fs::write(&labs_arquivo, lab::escrever(&labs));
+    let chave = atalaia_central::chave::da_pasta(&pasta, fixo.as_deref().unwrap_or(""), &lab::escrever(&da_chave),
+                                                 &Local::now().format("%d/%m/%Y %H:%M").to_string())?;
+    depurar(|| format!("preparar mesa: laboratório {} · chave para {:?}", fixo.as_deref().unwrap_or("nenhum"), destino));
     let mut tentativas: Vec<std::path::PathBuf> = destino.map(std::path::PathBuf::from).into_iter().collect();
     // Pasta sem permissão de escrita (CD, pendrive travado): a área de trabalho pública.
     if let Some(publico) = std::env::var_os("PUBLIC") {
@@ -1217,13 +1306,25 @@ fn preparar_mesa(destino: Option<&str>) -> Result<std::path::PathBuf, String> {
     Err(ultimo_erro)
 }
 
+/// Linha no registro de depuração do painel (só com o modo de depuração ligado).
+fn depurar(texto: impl FnOnce() -> String) {
+    atalaia_core::depuracao::anotar_com("painel", texto);
+}
+
 fn main() -> Result<(), slint::PlatformError> {
     let argumentos: Vec<String> = std::env::args().collect();
+    atalaia_core::depuracao::anotar_partida("painel", env!("CARGO_PKG_VERSION"));
+    if argumentos.iter().any(|a| a == "--diagnostico") {
+        println!("{}", atalaia_central::diagnostico::rodar(env!("CARGO_PKG_VERSION")));
+        return Ok(());
+    }
     if argumentos.iter().any(|a| a == "--preparar-mesa") {
         let destino = argumentos.iter().position(|a| a == "--chave-em").and_then(|j| argumentos.get(j + 1));
-        match preparar_mesa(destino.map(String::as_str)) {
+        let laboratorio = argumentos.iter().position(|a| a == "--laboratorio").and_then(|j| argumentos.get(j + 1));
+        match preparar_mesa(destino.map(String::as_str), laboratorio.map(String::as_str)) {
             Ok(arquivo) => println!("Chave de instalação: {}", arquivo.display()),
             Err(erro) => {
+                depurar(|| format!("preparar mesa falhou: {erro}"));
                 eprintln!("atalaia: {erro}");
                 std::process::exit(1);
             }
@@ -1257,6 +1358,15 @@ fn main() -> Result<(), slint::PlatformError> {
     s.set_turmas(ModelRc::new(VecModel::from(turmas.iter().map(turma_ui).collect::<Vec<_>>())));
 
     let labs_arquivo = if std::env::var_os("ATALAIA_CENA").is_none() { config::arquivo_labs() } else { None };
+    let lab_fixo = if std::env::var_os("ATALAIA_CENA").is_none() { atalaia_central::laboratorio_da_mesa() } else { None };
+    let mut labs = labs_arquivo.as_ref().and_then(|a| std::fs::read_to_string(a).ok()).map(|t| lab::ler(&t)).unwrap_or_else(lab::padrao);
+    if let Some(fixo) = &lab_fixo {
+        labs = lab::so_o_da_mesa(labs, fixo);
+    }
+    s.set_lab_fixo(lab_fixo.clone().unwrap_or_default().into());
+    depurar(|| format!("partida do painel · laboratório da mesa {} · laboratórios {:?} · pasta da central {}",
+        lab_fixo.as_deref().unwrap_or("nenhum"), labs.iter().map(|l| l.prefixo.clone()).collect::<Vec<_>>(),
+        atalaia_central::pasta_padrao().display()));
     let estado = Rc::new(RefCell::new(Estado {
         turmas,
         sala: None,
@@ -1279,12 +1389,16 @@ fn main() -> Result<(), slint::PlatformError> {
         suap_real: None,
         professor_nome: suap::PROFESSOR.to_string(),
         queda: None,
-        labs: labs_arquivo.as_ref().and_then(|a| std::fs::read_to_string(a).ok()).map(|t| lab::ler(&t)).unwrap_or_else(lab::padrao),
+        labs,
         labs_arquivo,
         editando: None,
         outras: Vec::new(),
         modo_manual: false,
         ao_vivo: None,
+        lab_fixo,
+        login_matricula: String::new(),
+        simulacao: simulacao::carregar(),
+        da_equipe: false,
     }));
     {
         let mut e = estado.borrow_mut();
@@ -1293,8 +1407,13 @@ fn main() -> Result<(), slint::PlatformError> {
         let simulado = std::env::var_os("ATALAIA_CENA").is_some() || std::env::var("ATALAIA_SIMULADO").is_ok_and(|v| v == "1");
         if !simulado {
             match ao_vivo::AoVivo::ligar() {
-                Ok(av) => e.ao_vivo = Some(av),
+                Ok(av) => {
+                    depurar(|| format!("central ligada · código para a porta {} · farol {:?} · endereço {}",
+                        av.central.porta(), av.central.farol(), av.central.endereco_local().unwrap_or_default()));
+                    e.ao_vivo = Some(av)
+                }
                 Err(erro) => {
+                    depurar(|| format!("central NÃO ligou: {erro}"));
                     e.toast(1, "wifi-off", "Sem conexão com os agentes", &format!("{erro}. O painel segue em demonstração."));
                 }
             }
@@ -1366,6 +1485,8 @@ fn main() -> Result<(), slint::PlatformError> {
             return;
         }
         // SUAP de verdade, fora da linha da janela; a resposta chega no tique.
+        e.login_matricula = mat.clone();
+        depurar(|| format!("entrar no SUAP ({}) com a matrícula {mat}", atalaia_suap::base_padrao()));
         let senha = s.get_login_senha().to_string();
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
@@ -1434,6 +1555,10 @@ fn main() -> Result<(), slint::PlatformError> {
         e.editor_ui(&u);
     });
     ligar!(on_ed_prefixo, |e, u, t| {
+        if let Some(fixo) = &e.lab_fixo {
+            u.global::<Sessao>().set_ed_prefixo_texto(fixo.as_str().into());
+            return;
+        }
         if let Some((_, l)) = &mut e.editando {
             l.prefixo = t.trim().to_uppercase().replace(' ', "");
         }
@@ -2191,6 +2316,18 @@ fn main() -> Result<(), slint::PlatformError> {
             if let Some(u) = f.upgrade() {
                 aplicar_escala(&u);
                 caber_na_tela(&u, 20);
+            }
+        });
+    }
+    // Modo de depuração com matrícula e senha no simulacao.json: entra sozinho.
+    if let Some((matricula, senha)) = estado.borrow().simulacao.entrar.clone() {
+        depurar(|| format!("simulacao.json: entrada automática com a matrícula {matricula}"));
+        s.set_login_matricula(matricula.into());
+        s.set_login_senha(senha.into());
+        let f = ui.as_weak();
+        Timer::single_shot(Duration::from_millis(800), move || {
+            if let Some(u) = f.upgrade() {
+                u.global::<Sessao>().invoke_entrar();
             }
         });
     }

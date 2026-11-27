@@ -109,7 +109,7 @@ export component App inherits Window {
                     Button { text: root.codigo-estado == 1 ? "Trocar chave…" : "Abrir chave…"; compact: true; icon: Icons.file-down; has-icon: true; clicked => { root.abrir-arquivo(); } }
                 }
                 if root.codigo-estado != 1: Text {
-                    text: "A chave (atalaia-chave.atalaia) é criada na instalação do PC da mesa do professor. Deixe-a na mesma pasta do Atalaia-Setup.exe.";
+                    text: "Cada laboratório tem a sua chave (atalaia-chave-LAB03.atalaia), criada na instalação do PC da mesa daquele laboratório. Deixe as chaves na mesma pasta do Atalaia-Setup.exe.";
                     color: Theme.fg-3;
                     font-size: Theme.fs-small;
                     wrap: word-wrap;
