@@ -33,6 +33,7 @@ recém-instaladas. Cada execução é um roteiro automático de cliques que:
 | 9 | Validação: PC 08 instalado com a release 0.4.0 e atualizado com o Setup corrigido; avaliação com o relógio do PC 13 h à frente | **Passou.** Atualização sem perguntas, PC de volta ao painel, pílula com `00:00:12` |
 | 10 | Reiniciar o PC do aluno no meio da prova (`shutdown /r`) | **Passou** (abaixo) |
 | 11 | "Gerar nova chave" (com o SUAP simulado) e reinstalar o PC com a chave nova | **Passou com dois defeitos**, corrigidos em `83f903f` e `01c85dc` (abaixo) |
+| 12 | Desinstalar pelo Painel de Controle (Programas e Recursos) | **Passou.** Aparece como "Atalaia · Equipe Atalaia (IFRN) · 0.4.0", pede o UAC e remove os serviços, `C:\Program Files\Atalaia` e `C:\ProgramData\Atalaia` |
 
 O teste 1 a 4 rodou do zero quatro vezes, primeiro com o Setup do CI e depois com o da release
 v0.4.0. O roteiro leva cerca de 6 minutos.
@@ -118,7 +119,6 @@ A partir das 06:10 de 27/11, os jobs do workflow `interface` não começam mais.
 ## Ainda não testado
 - Reinício da mesa no meio da avaliação.
 - Duas mesas (dois laboratórios) na mesma rede. Precisa de três VMs ou mais memória.
-- Desinstalação pelas Configurações do Windows.
 
 ## Onde estão os arquivos
 - Prints, logs e vídeos: `~/VMs/atalaia/rel/0.4.0/`, no PC de teste, fora do repositório.
