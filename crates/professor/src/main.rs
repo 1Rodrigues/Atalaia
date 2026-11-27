@@ -828,10 +828,16 @@ impl Estado {
         if let Err(erro) = atalaia_central::trocar_segredo(&pasta) {
             self.toast(2, "triangle-alert", "A chave não mudou", &erro);
         }
-        // A escuta antiga leva até meio segundo para soltar a porta.
+        // A escuta e o farol antigos levam até meio segundo para soltar as portas. Sem o farol
+        // (UDP 48555), os agentes não acham a mesa: só vale a central que subiu com os dois.
         let mut tentativa = 0;
         self.ao_vivo = loop {
             match ao_vivo::AoVivo::ligar() {
+                Ok(av) if av.central.farol().is_err() && tentativa < 15 => {
+                    drop(av);
+                    tentativa += 1;
+                    std::thread::sleep(Duration::from_millis(200));
+                }
                 Ok(av) => break Some(av),
                 Err(_) if tentativa < 15 => {
                     tentativa += 1;
