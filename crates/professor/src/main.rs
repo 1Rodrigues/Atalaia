@@ -240,7 +240,8 @@ impl Estado {
     fn dica_config(&self, it: &config::Item) -> String {
         match it.id {
             "sincronizar" if self.modo_manual => "Sem o SUAP, as turmas não vêm sozinhas.".into(),
-            "pareamento" if self.ao_vivo.is_none() => "Só com a central ligada (fora da demonstração).".into(),
+            "chave" | "nova_chave" if self.ao_vivo.is_none() => "Só com a central ligada (fora da demonstração).".into(),
+            "chave" | "nova_chave" if self.modo_manual => "Só para quem entrou com o SUAP.".into(),
             _ => it.dica.into(),
         }
     }
@@ -281,7 +282,8 @@ impl Estado {
                     unidade: unidade.into(),
                     texto: self.texto_config(it).into(),
                     perigo: it.perigo,
-                    habilitado: !precisa_turma || com_turma,
+                    habilitado: (!precisa_turma || com_turma)
+                        && !(matches!(it.id, "chave" | "nova_chave") && (self.modo_manual || self.ao_vivo.is_none())),
                     grupo: if primeiro { g.into() } else { SharedString::new() },
                     posicao: match (primeiro, ultimo) {
                         (true, true) => 0,
@@ -782,26 +784,67 @@ impl Estado {
         }
     }
 
-    /// Opções e laboratórios num JSON, para levar a outro computador.
-    /// Grava o código de pareamento e o comando de instalação num arquivo de texto (para levar
-    /// num pendrive aos PCs do laboratório).
-    fn salvar_pareamento(&mut self) {
+    /// Chave de instalação dos computadores dos alunos (vai ao lado do Atalaia-Setup.exe).
+    /// Só para quem entrou com o SUAP.
+    fn salvar_chave(&mut self) {
+        if self.modo_manual {
+            self.info("info", "Entre com o SUAP", "A chave de instalação só sai para quem entrou com o SUAP");
+            return;
+        }
         let Some(av) = &self.ao_vivo else {
-            self.info("info", "Painel em demonstração", "Sem a central ligada, não há código de pareamento");
+            self.info("info", "Painel em demonstração", "Sem a central ligada, não há chave de instalação");
             return;
         };
-        let lab = self.sala.as_ref().map(|s| s.lab.prefixo.clone());
-        let texto = texto_pareamento(&av.central.codigo_pareamento(), av.central.endereco_local(), av.central.porta(),
-                                     lab.as_deref(), &self.labs);
+        let chave = atalaia_central::chave::ChaveInstalacao {
+            codigo: av.central.codigo_pareamento(),
+            computador: atalaia_central::chave::nome_do_computador(),
+            criada: Local::now().format("%d/%m/%Y %H:%M").to_string(),
+            labs: lab::escrever(&self.labs),
+        };
         let Some(caminho) = rfd::FileDialog::new()
-            .set_title("Salvar código de pareamento")
-            .set_file_name("atalaia-pareamento.txt")
-            .add_filter("Texto", &["txt"])
+            .set_title("Salvar a chave de instalação (ao lado do Atalaia-Setup.exe)")
+            .set_file_name(atalaia_central::chave::NOME_ARQUIVO)
+            .add_filter("Chave do Atalaia", &[atalaia_central::chave::EXTENSAO])
             .save_file()
         else {
             return;
         };
-        self.exportado(std::fs::write(&caminho, texto).map(|()| caminho));
+        self.exportado(atalaia_central::chave::gravar(&chave, &caminho).map_err(std::io::Error::other));
+    }
+
+    /// Segredo novo: as chaves antigas param de valer. A central religa com o segredo novo e a
+    /// chave nova já sai para salvar.
+    fn gerar_nova_chave(&mut self) {
+        if self.modo_manual || self.ao_vivo.is_none() {
+            self.salvar_chave();
+            return;
+        }
+        if self.sala.is_some() {
+            self.info("info", "Feche a turma antes", "A chave nova desconecta os computadores instalados com a antiga");
+            return;
+        }
+        let pasta = atalaia_central::pasta_padrao();
+        self.ao_vivo = None;
+        if let Err(erro) = atalaia_central::trocar_segredo(&pasta) {
+            self.toast(2, "triangle-alert", "A chave não mudou", &erro);
+        }
+        // A escuta antiga leva até meio segundo para soltar a porta.
+        let mut tentativa = 0;
+        self.ao_vivo = loop {
+            match ao_vivo::AoVivo::ligar() {
+                Ok(av) => break Some(av),
+                Err(_) if tentativa < 15 => {
+                    tentativa += 1;
+                    std::thread::sleep(Duration::from_millis(200));
+                }
+                Err(erro) => {
+                    self.toast(1, "wifi-off", "Sem conexão com os agentes", &format!("{erro}. Abra o Atalaia de novo."));
+                    break None;
+                }
+            }
+        };
+        self.info("lock", "Chave nova gerada", "Salve e instale de novo os computadores dos alunos com ela");
+        self.salvar_chave();
     }
 
     fn exportar_config(&mut self) {
@@ -1137,8 +1180,50 @@ fn gravar_pareamento(arquivo: &str, laboratorio: Option<&str>) -> Result<(), Str
     std::fs::write(arquivo, texto).map_err(|e| format!("{arquivo}: {e}"))
 }
 
+/// `atalaia --preparar-mesa [--chave-em PASTA]`: o Setup chama na instalação do PC da mesa do
+/// professor, como administrador. Cria a central na pasta do computador (ou aproveita a que já
+/// existe, numa atualização) e grava a chave de instalação dos alunos em PASTA.
+fn preparar_mesa(destino: Option<&str>) -> Result<std::path::PathBuf, String> {
+    let pasta = atalaia_central::pasta_da_mesa().ok_or("só o Windows tem a pasta da mesa")?;
+    std::fs::create_dir_all(&pasta).map_err(|e| format!("{}: {e}", pasta.display()))?;
+    let labs_arquivo = pasta.join("laboratorios.txt");
+    let labs = match std::fs::read_to_string(&labs_arquivo) {
+        Ok(texto) => lab::ler(&texto),
+        Err(_) => {
+            let labs = lab::padrao();
+            let _ = std::fs::write(&labs_arquivo, lab::escrever(&labs));
+            labs
+        }
+    };
+    let chave = atalaia_central::chave::da_pasta(&pasta, &lab::escrever(&labs), &Local::now().format("%d/%m/%Y %H:%M").to_string())?;
+    let mut tentativas: Vec<std::path::PathBuf> = destino.map(std::path::PathBuf::from).into_iter().collect();
+    // Pasta sem permissão de escrita (CD, pendrive travado): a área de trabalho pública.
+    if let Some(publico) = std::env::var_os("PUBLIC") {
+        tentativas.push(std::path::PathBuf::from(publico).join("Desktop"));
+    }
+    let mut ultimo_erro = "sem pasta para gravar a chave".to_string();
+    for pasta in tentativas {
+        match atalaia_central::chave::gravar(&chave, &pasta) {
+            Ok(arquivo) => return Ok(arquivo),
+            Err(erro) => ultimo_erro = erro,
+        }
+    }
+    Err(ultimo_erro)
+}
+
 fn main() -> Result<(), slint::PlatformError> {
     let argumentos: Vec<String> = std::env::args().collect();
+    if argumentos.iter().any(|a| a == "--preparar-mesa") {
+        let destino = argumentos.iter().position(|a| a == "--chave-em").and_then(|j| argumentos.get(j + 1));
+        match preparar_mesa(destino.map(String::as_str)) {
+            Ok(arquivo) => println!("Chave de instalação: {}", arquivo.display()),
+            Err(erro) => {
+                eprintln!("atalaia: {erro}");
+                std::process::exit(1);
+            }
+        }
+        return Ok(());
+    }
     if let Some(i) = argumentos.iter().position(|a| a == "--pareamento") {
         let arquivo = argumentos.get(i + 1).filter(|a| !a.starts_with("--")).map(String::as_str).unwrap_or("atalaia-pareamento.txt");
         let laboratorio = argumentos.iter().position(|a| a == "--laboratorio").and_then(|j| argumentos.get(j + 1));
@@ -1979,7 +2064,8 @@ fn main() -> Result<(), slint::PlatformError> {
                 e.sair(&u);
             }
             "exportar_config" => e.exportar_config(),
-            "pareamento" => e.salvar_pareamento(),
+            "chave" => e.salvar_chave(),
+            "nova_chave" => e.gerar_nova_chave(),
             "importar_config" => e.importar(&u, "config"),
             "restaurar" => {
                 let antes = e.prefs.clone();
