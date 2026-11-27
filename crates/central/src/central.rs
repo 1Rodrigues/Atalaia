@@ -585,13 +585,18 @@ impl Central {
             Some(porta_udp) => farol::ligar(token, porta, porta_udp, interno.parar.clone()),
             None => Err("descoberta desligada".into()),
         };
+        // Um cadeado de cada vez: dois `nucleo()` na mesma expressão travariam a central.
+        let (cadastradas, sessao_ativa) = {
+            let nucleo = interno.nucleo();
+            (nucleo.maquinas.len(), nucleo.sessao.as_ref().map(|s| s.id.clone()).unwrap_or_else(|| "nenhuma".into()))
+        };
         crate::depurar(|| format!(
             "central ligada · pasta {} · agentes na porta TCP {porta} · descoberta {} · laboratório {} · {} máquina(s) cadastrada(s) · sessão {}",
             cfg.pasta.display(),
             match (&farol, cfg.porta_descoberta) { (Ok(()), Some(p)) => format!("na porta UDP {p}"), (Err(e), _) => format!("DESLIGADA ({e})"), _ => "?".into() },
             cfg.laboratorio.as_deref().unwrap_or("qualquer um"),
-            interno.nucleo().maquinas.len(),
-            interno.nucleo().sessao.as_ref().map(|s| s.id.clone()).unwrap_or_else(|| "nenhuma".into()),
+            cadastradas,
+            sessao_ativa,
         ));
         Ok(Central {
             interno,

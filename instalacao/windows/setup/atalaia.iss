@@ -392,8 +392,9 @@ begin
               Space + 'Chaves de laboratório: na pasta ' + ExtractFileDir(ChaveAluno) + NewLine +
               Space + 'Em seguida, você escolhe a sala e a cadeira deste computador.';
 #ifdef Depuracao
-  Result := Result + NewLine + NewLine + 'Modo de depuração: registros na pasta "Atalaia depuração" da área de trabalho, ' +
-            'com o diagnóstico de rede a cada 5 minutos.';
+  Result := Result + NewLine + NewLine + 'Modo de depuração:' + NewLine +
+            Space + 'Registros na pasta "Atalaia depuração" da área de trabalho' + NewLine +
+            Space + 'Diagnóstico de rede na partida do Windows e a cada 5 minutos';
 #endif
 end;
 
