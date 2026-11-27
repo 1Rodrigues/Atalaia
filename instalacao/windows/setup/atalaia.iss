@@ -101,6 +101,8 @@ var
   ChaveAluno: String;        { caminho da chave encontrada para o computador de aluno }
   ArquivoChaveMesa: String;  { onde a chave da mesa foi gravada }
   Resultado: String;         { frase da tela final }
+  AgenteParado: Boolean;     { o Setup parou um agente que já rodava }
+  Copiou: Boolean;           { chegou ao fim da cópia dos arquivos }
 
 function EhMesa: Boolean;
 begin
@@ -252,13 +254,6 @@ begin
   end;
 end;
 
-{ Também na instalação silenciosa, que não passa pelas páginas. }
-function PrepareToInstall(var NeedsRestart: Boolean): String;
-begin
-  Result := '';
-  if EhAluno and not Atualizacao and not GarantirChave then
-    Result := 'Não achei a chave de instalação (atalaia-chave.atalaia) na pasta do Setup.';
-end;
 
 function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo,
   MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
@@ -365,14 +360,30 @@ begin
   end;
 end;
 
+{ Antes de copiar: confere a chave (também na instalação silenciosa, que não passa pelas páginas)
+  e, com um agente rodando (atualização, ou instalado por uma versão antiga sem o Setup), para o
+  agente. Aqui, e não em ssInstall, porque logo depois desta função o Setup procura arquivos em
+  uso e perguntaria se pode fechar "Atalaia - agente de avaliação" e o vigia. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  if EhAluno and not Atualizacao and not GarantirChave then
+  begin
+    Result := 'Não achei a chave de instalação (atalaia-chave.atalaia) na pasta do Setup.';
+    exit;
+  end;
+  if EhAluno and FileExists(ExpandConstant('{app}\atalaia-agente.exe')) then
+  begin
+    PararAgente;
+    AgenteParado := True;
+  end;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  { Agente rodando (atualização, ou instalado por uma versão antiga sem o Setup): para antes de
-    trocar os arquivos, que o Windows mantém travados enquanto o serviço roda. }
-  if (CurStep = ssInstall) and EhAluno and FileExists(ExpandConstant('{app}\atalaia-agente.exe')) then
-    PararAgente;
   if CurStep = ssPostInstall then
   begin
+    Copiou := True;
     if EhMesa then
     begin
       LiberarFirewall;
@@ -386,6 +397,13 @@ begin
     else
       InstalarAluno;
   end;
+end;
+
+{ Cancelado depois de parar o agente: ele volta a funcionar como estava. }
+procedure DeinitializeSetup;
+begin
+  if AgenteParado and not Copiou and FileExists(ExpandConstant('{commonappdata}\Atalaia\agente\config.json')) then
+    ReligarAgente;
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
