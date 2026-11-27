@@ -15,7 +15,7 @@ o `[x]` no mesmo commit.
 | Interface | `v0.4.0` (27/11): `Atalaia-Setup.exe` e chave de instalação por laboratório; crates e agente em `0.4.0` |
 | Agente | `0.2.0`, vindo de `feature/sites-permitidos` (`b0f18e3`, PR #3), com o histórico preservado |
 | Painel Python | `atalaia/painel`, mantido só como referência até a central em Rust ficar pronta |
-| Versões | `v0.3.0` (26/11): primeira em que a interface conversa com o agente de verdade. `v0.4.0` (27/11): instala-se o laboratório, não o professor. `v0.4.1` (27/11): uma mesa por laboratório, modo de depuração e equipe com turmas simuladas |
+| Versões | `v0.3.0` (26/11): primeira em que a interface conversa com o agente de verdade. `v0.4.0` (27/11): instala-se o laboratório, não o professor. `v0.4.1` (27/11): uma mesa por laboratório, modo de depuração e equipe com turmas simuladas. `v0.4.2` (27/11): a pílula do aluno não recolhe sobre os botões |
 
 As linhas de `main`/`develop`, do agente e da interface não tinham ancestral comum. Por isso o
 merge foi feito com `--allow-unrelated-histories`, e o mesmo vai valer para levar a branch à
@@ -80,6 +80,7 @@ Tudo o que roda no Windows do aluno, nesta ordem.
 - [x] Instalador (`crates/instalador`): lê o `atalaia-pareamento.txt` ao lado ou aberto, mostra as plantas do painel e chama `atalaia-agente instalar` com elevação
 - [x] 0.4.0: `Atalaia-Setup.exe` (Inno Setup, `instalacao/windows/setup/atalaia.iss`) para mesa ou aluno; central da mesa em `%ProgramData%\Atalaia\painel`; chave de instalação cifrada (`crates/central/src/chave.rs`) ao lado do Setup; "Chave de instalação" e "Gerar nova chave" nas Configurações, só com o SUAP. O agente não mudou
 - [x] 0.4.1: a mesa escolhe o laboratório no Setup e a central recusa agentes de outro laboratório (código 4403); chave por laboratório (`atalaia-chave-LAB03.atalaia`), várias no mesmo pendrive; no aluno, sala e cadeira. `Atalaia-Setup-…-depuracao.exe` com registros e diagnóstico de rede (`crates/core/src/depuracao.rs`, `crates/central/src/diagnostico.rs`). Equipe do Atalaia entra com o SUAP de verdade e turmas simuladas (`crates/professor/src/simulacao.rs`). O agente não mudou (só a versão)
+- [x] 0.4.2: a pílula do aluno continua aberta com o mouse sobre **Chamar professor** e **Terminei** (o conteúdo fica dentro da área de hover, `crates/aluno/ui/pilula.slint`). O agente e o painel não mudaram (só a versão)
 - [x] Painel: mover a máquina de assento ("Mudar de lugar na planta" nos detalhes), imagem da captura nos detalhes, botão "Conferir registro" no relatório
 - [x] Entrada no SUAP real, com registro das respostas (`crates/suap`)
 - [ ] Turmas reais do SUAP (falta ver o formato numa conta de professor; `docs/suap.md`)

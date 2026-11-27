@@ -110,265 +110,267 @@ export component Pilula inherits Rectangle {
             opacity: 0.55;
         }
 
+        // O conteúdo fica DENTRO da área de hover: assim o ponteiro sobre os botões (que têm a
+        // própria TouchArea) continua contando como "dentro" e a pílula não recolhe.
         TouchArea {
             changed has-hover => { root.hover(self.has-hover); }
-        }
 
-        Rectangle {
-            border-radius: root.raio;
-            clip: true;
-
-            cab := LinhaSessao {
-                x: 0;
-                y: 0;
-                width: self.preferred-width;
-                height: root.alt-cab;
-                padding-left: 14px;
-                padding-right: 15px;
-                rotulo: root.alerta ? "Site bloqueado" : root.chamado ? "Professor chamado" : "Monitorado";
-                sigla: root.sigla;
-                segundos: root.segundos;
-                cor-ponto: root.alerta ? Theme.warn : root.chamado ? Theme.info : Theme.ok;
-                // A cor fica só no ponto; o rótulo é sempre neutro, como no painel do professor.
-                cor-rotulo: Theme.fg;
-            }
-
-            // Conteúdo sempre na largura final: só a "janela" de recorte anima.
             Rectangle {
-                x: 0;
-                y: root.alt-cab;
-                width: root.largura-cartao;
-                height: root.altura-expandida - root.alt-cab;
+                border-radius: root.raio;
+                clip: true;
 
-                info := VerticalLayout {
-                    visible: root.visao == 0;
-                    padding: 14px;
-                    padding-top: 8px;
-                    spacing: 12px;
-                    alignment: start;
-                    Batida {
-                        t: root.t1;
-                        subida: 6px;
-                        HorizontalLayout {
-                            spacing: 11px;
-                            Avatar { initials: root.iniciais; size: 38px; }
-                            VerticalLayout {
-                                alignment: center;
-                                spacing: 1px;
-                                Text {
-                                    text: root.nome;
-                                    color: Theme.fg;
-                                    font-size: Theme.fs-title;
-                                    font-weight: 620;
-                                    letter-spacing: -0.2px;
-                                    overflow: elide;
-                                }
-                                Text { text: root.matricula; color: Theme.fg-2; font-size: Theme.fs-small; overflow: elide; }
-                            }
-                        }
-                    }
-                    Batida {
-                        t: root.t2;
-                        subida: 4px;
-                        Rectangle {
-                            height: 34px;
-                            border-radius: Theme.r-control;
-                            background: Theme.hover;
+                cab := LinhaSessao {
+                    x: 0;
+                    y: 0;
+                    width: self.preferred-width;
+                    height: root.alt-cab;
+                    padding-left: 14px;
+                    padding-right: 15px;
+                    rotulo: root.alerta ? "Site bloqueado" : root.chamado ? "Professor chamado" : "Monitorado";
+                    sigla: root.sigla;
+                    segundos: root.segundos;
+                    cor-ponto: root.alerta ? Theme.warn : root.chamado ? Theme.info : Theme.ok;
+                    // A cor fica só no ponto; o rótulo é sempre neutro, como no painel do professor.
+                    cor-rotulo: Theme.fg;
+                }
+
+                // Conteúdo sempre na largura final: só a "janela" de recorte anima.
+                Rectangle {
+                    x: 0;
+                    y: root.alt-cab;
+                    width: root.largura-cartao;
+                    height: root.altura-expandida - root.alt-cab;
+
+                    info := VerticalLayout {
+                        visible: root.visao == 0;
+                        padding: 14px;
+                        padding-top: 8px;
+                        spacing: 12px;
+                        alignment: start;
+                        Batida {
+                            t: root.t1;
+                            subida: 6px;
                             HorizontalLayout {
-                                padding-left: 11px;
-                                padding-right: 11px;
-                                spacing: 7px;
-                                VerticalLayout { alignment: center; Icon { source: Icons.monitor; width: 14px; height: 14px; tint: Theme.fg-3; } }
-                                Text { text: root.pc; color: Theme.fg-2; font-size: Theme.fs-small; font-weight: 550; vertical-alignment: center; overflow: elide; }
-                                Rectangle { horizontal-stretch: 1; }
-                                VerticalLayout { alignment: center; Icon { source: Icons.clock; width: 14px; height: 14px; tint: Theme.fg-3; } }
-                                Text { text: "Iniciada às " + root.inicio; color: Theme.fg-2; font-size: Theme.fs-small; font-weight: 550; vertical-alignment: center; }
-                            }
-                        }
-                    }
-                    Batida {
-                        t: root.t3;
-                        HorizontalLayout {
-                            spacing: 8px;
-                            Button {
-                                horizontal-stretch: 1;
-                                compact: true;
-                                text: root.chamado ? "Cancelar chamado" : "Chamar professor";
-                                icon: Icons.hand;
-                                has-icon: true;
-                                clicked => { root.chamar(); }
-                            }
-                            Button {
-                                horizontal-stretch: 1;
-                                compact: true;
-                                text: "Terminei";
-                                icon: Icons.circle-check;
-                                has-icon: true;
-                                clicked => { root.terminar(); }
-                            }
-                        }
-                    }
-                    Batida {
-                        t: root.t3;
-                        Text {
-                            text: root.chamado ? "O professor vê o seu chamado no painel." : "Ativo só durante a avaliação. Desliga sozinho ao final.";
-                            color: Theme.fg-3;
-                            font-size: Theme.fs-caption;
-                            wrap: word-wrap;
-                        }
-                    }
-                }
-
-                confirma := VerticalLayout {
-                    visible: root.visao == 3;
-                    padding: 14px;
-                    padding-top: 8px;
-                    spacing: 12px;
-                    alignment: start;
-                    Batida {
-                        t: root.t1;
-                        subida: 6px;
-                        HorizontalLayout {
-                            spacing: 11px;
-                            VerticalLayout {
-                                alignment: start;
-                                IconeSuave { icone: Icons.circle-check; lado: 34px; }
-                            }
-                            VerticalLayout {
-                                spacing: 3px;
-                                Text { text: "Avisar que terminou?"; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; }
-                                Text {
-                                    text: "O professor vê que você terminou e o monitoramento desta máquina é desligado. Salve o trabalho antes.";
-                                    color: Theme.fg-2;
-                                    font-size: Theme.fs-small;
-                                    wrap: word-wrap;
+                                spacing: 11px;
+                                Avatar { initials: root.iniciais; size: 38px; }
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 1px;
+                                    Text {
+                                        text: root.nome;
+                                        color: Theme.fg;
+                                        font-size: Theme.fs-title;
+                                        font-weight: 620;
+                                        letter-spacing: -0.2px;
+                                        overflow: elide;
+                                    }
+                                    Text { text: root.matricula; color: Theme.fg-2; font-size: Theme.fs-small; overflow: elide; }
                                 }
                             }
                         }
-                    }
-                    Batida {
-                        t: root.t2;
-                        subida: 4px;
-                        HorizontalLayout {
-                            spacing: 8px;
-                            alignment: end;
-                            Button { text: "Voltar"; kind: "ghost"; compact: true; clicked => { root.cancelar-termino(); } }
-                            Button { text: "Terminei"; kind: "primary"; compact: true; clicked => { root.confirmar-termino(); } }
-                        }
-                    }
-                }
-
-                atendido := VerticalLayout {
-                    visible: root.visao == 4;
-                    padding: 14px;
-                    padding-top: 8px;
-                    alignment: start;
-                    Batida {
-                        t: root.t1;
-                        subida: 6px;
-                        HorizontalLayout {
-                            spacing: 11px;
-                            VerticalLayout {
-                                alignment: start;
-                                IconeSuave { icone: Icons.hand; lado: 34px; }
-                            }
-                            VerticalLayout {
-                                spacing: 2px;
-                                alignment: center;
-                                Text { text: root.professor + " está a caminho"; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; overflow: elide; }
-                                Text { text: "O seu chamado foi visto."; color: Theme.fg-2; font-size: Theme.fs-small; }
-                            }
-                        }
-                    }
-                }
-
-                aviso := VerticalLayout {
-                    visible: root.visao == 1;
-                    padding: 14px;
-                    padding-top: 8px;
-                    alignment: start;
-                    Batida {
-                        t: root.t1;
-                        subida: 6px;
-                        HorizontalLayout {
-                            spacing: 11px;
-                            VerticalLayout {
-                                alignment: start;
-                                IconeSuave { icone: Icons.globe; lado: 34px; }
-                            }
-                            VerticalLayout {
-                                spacing: 2px;
-                                alignment: center;
-                                // O domínio vem abreviado no meio pelo Rust; `elide` é só a rede de segurança.
-                                Text {
-                                    text: root.site;
-                                    color: Theme.fg;
-                                    font-size: Theme.fs-body;
-                                    font-weight: 600;
-                                    overflow: elide;
-                                }
-                                Text {
-                                    text: "Não permitido. O professor foi notificado.";
-                                    color: Theme.fg-2;
-                                    font-size: Theme.fs-small;
-                                    wrap: word-wrap;
+                        Batida {
+                            t: root.t2;
+                            subida: 4px;
+                            Rectangle {
+                                height: 34px;
+                                border-radius: Theme.r-control;
+                                background: Theme.hover;
+                                HorizontalLayout {
+                                    padding-left: 11px;
+                                    padding-right: 11px;
+                                    spacing: 7px;
+                                    VerticalLayout { alignment: center; Icon { source: Icons.monitor; width: 14px; height: 14px; tint: Theme.fg-3; } }
+                                    Text { text: root.pc; color: Theme.fg-2; font-size: Theme.fs-small; font-weight: 550; vertical-alignment: center; overflow: elide; }
+                                    Rectangle { horizontal-stretch: 1; }
+                                    VerticalLayout { alignment: center; Icon { source: Icons.clock; width: 14px; height: 14px; tint: Theme.fg-3; } }
+                                    Text { text: "Iniciada às " + root.inicio; color: Theme.fg-2; font-size: Theme.fs-small; font-weight: 550; vertical-alignment: center; }
                                 }
                             }
                         }
-                    }
-                }
-
-                msg := VerticalLayout {
-                    visible: root.visao == 2;
-                    padding: 14px;
-                    padding-top: 8px;
-                    spacing: 12px;
-                    alignment: start;
-                    Batida {
-                        t: root.t1;
-                        subida: 6px;
-                        HorizontalLayout {
-                            spacing: 11px;
-                            VerticalLayout {
-                                alignment: start;
-                                IconeSuave { icone: Icons.message-square; lado: 34px; }
+                        Batida {
+                            t: root.t3;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Button {
+                                    horizontal-stretch: 1;
+                                    compact: true;
+                                    text: root.chamado ? "Cancelar chamado" : "Chamar professor";
+                                    icon: Icons.hand;
+                                    has-icon: true;
+                                    clicked => { root.chamar(); }
+                                }
+                                Button {
+                                    horizontal-stretch: 1;
+                                    compact: true;
+                                    text: "Terminei";
+                                    icon: Icons.circle-check;
+                                    has-icon: true;
+                                    clicked => { root.terminar(); }
+                                }
                             }
-                            VerticalLayout {
-                                spacing: 3px;
-                                Text { text: root.professor; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; overflow: elide; }
-                                // Mensagens longas rolam dentro de uma altura máxima: o cartão nunca passa da tela
-                                // e o texto continua legível por inteiro.
-                                rolagem := Flickable {
-                                    height: min(texto-msg.preferred-height, root.alt-max-msg);
-                                    content-height: texto-msg.preferred-height;
-                                    texto-msg := Text {
-                                        x: 0;
-                                        y: 0;
-                                        width: rolagem.width;
-                                        height: self.preferred-height;
-                                        text: root.mensagem;
+                        }
+                        Batida {
+                            t: root.t3;
+                            Text {
+                                text: root.chamado ? "O professor vê o seu chamado no painel." : "Ativo só durante a avaliação. Desliga sozinho ao final.";
+                                color: Theme.fg-3;
+                                font-size: Theme.fs-caption;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+
+                    confirma := VerticalLayout {
+                        visible: root.visao == 3;
+                        padding: 14px;
+                        padding-top: 8px;
+                        spacing: 12px;
+                        alignment: start;
+                        Batida {
+                            t: root.t1;
+                            subida: 6px;
+                            HorizontalLayout {
+                                spacing: 11px;
+                                VerticalLayout {
+                                    alignment: start;
+                                    IconeSuave { icone: Icons.circle-check; lado: 34px; }
+                                }
+                                VerticalLayout {
+                                    spacing: 3px;
+                                    Text { text: "Avisar que terminou?"; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; }
+                                    Text {
+                                        text: "O professor vê que você terminou e o monitoramento desta máquina é desligado. Salve o trabalho antes.";
                                         color: Theme.fg-2;
+                                        font-size: Theme.fs-small;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                            }
+                        }
+                        Batida {
+                            t: root.t2;
+                            subida: 4px;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: end;
+                                Button { text: "Voltar"; kind: "ghost"; compact: true; clicked => { root.cancelar-termino(); } }
+                                Button { text: "Terminei"; kind: "primary"; compact: true; clicked => { root.confirmar-termino(); } }
+                            }
+                        }
+                    }
+
+                    atendido := VerticalLayout {
+                        visible: root.visao == 4;
+                        padding: 14px;
+                        padding-top: 8px;
+                        alignment: start;
+                        Batida {
+                            t: root.t1;
+                            subida: 6px;
+                            HorizontalLayout {
+                                spacing: 11px;
+                                VerticalLayout {
+                                    alignment: start;
+                                    IconeSuave { icone: Icons.hand; lado: 34px; }
+                                }
+                                VerticalLayout {
+                                    spacing: 2px;
+                                    alignment: center;
+                                    Text { text: root.professor + " está a caminho"; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; overflow: elide; }
+                                    Text { text: "O seu chamado foi visto."; color: Theme.fg-2; font-size: Theme.fs-small; }
+                                }
+                            }
+                        }
+                    }
+
+                    aviso := VerticalLayout {
+                        visible: root.visao == 1;
+                        padding: 14px;
+                        padding-top: 8px;
+                        alignment: start;
+                        Batida {
+                            t: root.t1;
+                            subida: 6px;
+                            HorizontalLayout {
+                                spacing: 11px;
+                                VerticalLayout {
+                                    alignment: start;
+                                    IconeSuave { icone: Icons.globe; lado: 34px; }
+                                }
+                                VerticalLayout {
+                                    spacing: 2px;
+                                    alignment: center;
+                                    // O domínio vem abreviado no meio pelo Rust; `elide` é só a rede de segurança.
+                                    Text {
+                                        text: root.site;
+                                        color: Theme.fg;
                                         font-size: Theme.fs-body;
+                                        font-weight: 600;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: "Não permitido. O professor foi notificado.";
+                                        color: Theme.fg-2;
+                                        font-size: Theme.fs-small;
                                         wrap: word-wrap;
                                     }
                                 }
                             }
                         }
                     }
-                    Batida {
-                        t: root.t2;
-                        subida: 4px;
-                        HorizontalLayout {
-                            spacing: 8px;
-                            Text {
-                                text: rolagem.content-height > rolagem.height + 1px ? "Role para ler tudo" : "";
-                                color: Theme.fg-3;
-                                font-size: Theme.fs-caption;
-                                vertical-alignment: center;
-                                horizontal-stretch: 1;
-                                overflow: elide;
+
+                    msg := VerticalLayout {
+                        visible: root.visao == 2;
+                        padding: 14px;
+                        padding-top: 8px;
+                        spacing: 12px;
+                        alignment: start;
+                        Batida {
+                            t: root.t1;
+                            subida: 6px;
+                            HorizontalLayout {
+                                spacing: 11px;
+                                VerticalLayout {
+                                    alignment: start;
+                                    IconeSuave { icone: Icons.message-square; lado: 34px; }
+                                }
+                                VerticalLayout {
+                                    spacing: 3px;
+                                    Text { text: root.professor; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; overflow: elide; }
+                                    // Mensagens longas rolam dentro de uma altura máxima: o cartão nunca passa da tela
+                                    // e o texto continua legível por inteiro.
+                                    rolagem := Flickable {
+                                        height: min(texto-msg.preferred-height, root.alt-max-msg);
+                                        content-height: texto-msg.preferred-height;
+                                        texto-msg := Text {
+                                            x: 0;
+                                            y: 0;
+                                            width: rolagem.width;
+                                            height: self.preferred-height;
+                                            text: root.mensagem;
+                                            color: Theme.fg-2;
+                                            font-size: Theme.fs-body;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+                                }
                             }
-                            Button { text: "Ok"; kind: "primary"; compact: true; min-width: 64px; clicked => { root.ok(); } }
+                        }
+                        Batida {
+                            t: root.t2;
+                            subida: 4px;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text {
+                                    text: rolagem.content-height > rolagem.height + 1px ? "Role para ler tudo" : "";
+                                    color: Theme.fg-3;
+                                    font-size: Theme.fs-caption;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                }
+                                Button { text: "Ok"; kind: "primary"; compact: true; min-width: 64px; clicked => { root.ok(); } }
+                            }
                         }
                     }
                 }
