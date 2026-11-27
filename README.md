@@ -2,25 +2,28 @@
 
 Painel do professor e aplicativo do aluno para acompanhar os computadores do laboratório durante avaliações práticas. Proposta para o **I Desafio NADIC** (IFRN – Campus Pau dos Ferros, Edital 01/2026).
 
-## Instalar no laboratório (versão 0.4.0)
+## Instalar no laboratório (versão 0.4.1)
 
-Baixe o **`Atalaia-Setup-0.4.0.exe`** na [release v0.4.0](https://github.com/1Rodrigues/Atalaia/releases/tag/v0.4.0) e copie para um pendrive. É um arquivo só, com instalação passo a passo, para os dois tipos de computador. Windows 10 ou 11, 64 bits. O guia completo, com suporte e problemas comuns, está em [`docs/instalacao.md`](docs/instalacao.md).
+Baixe o **`Atalaia-Setup-0.4.1.exe`** na [release v0.4.1](https://github.com/1Rodrigues/Atalaia/releases/tag/v0.4.1) e copie para um pendrive. É um arquivo só, com instalação passo a passo, para os dois tipos de computador. Windows 10 ou 11, 64 bits. O guia completo, com suporte, modo de depuração e problemas comuns, está em [`docs/instalacao.md`](docs/instalacao.md).
 
-**Instala-se o laboratório, não o professor.** O PC da mesa guarda a identidade do laboratório, e qualquer professor que sentar nele só entra com o SUAP. Trocar de professor não exige mexer em nada.
+**Um laboratório = uma mesa = uma chave.** O PC da mesa é instalado para um laboratório e guarda a identidade dele; qualquer professor que sentar nele só entra com o SUAP. Cada computador de aluno é instalado numa sala e numa cadeira e só fala com a mesa daquela sala.
 
 ### 1. PC da mesa do professor (uma vez por laboratório)
 
 1. Rode o Setup **do pendrive** → UAC: **Sim** → **Avançar**.
-2. Escolha **PC da mesa do professor do laboratório** → **Avançar** → **Instalar**.
-3. O Setup libera o firewall, cria o atalho **Atalaia** e grava a **chave de instalação** (`atalaia-chave.atalaia`) no pendrive, ao lado dele. **Concluir.**
+2. Escolha **PC da mesa do professor do laboratório** → **Avançar**.
+3. Escolha o **laboratório** desta mesa (LAB03, por exemplo) → **Avançar** → **Instalar**.
+4. O Setup libera o firewall, cria o atalho **Atalaia** e grava a **chave do laboratório** (`atalaia-chave-LAB03.atalaia`) no pendrive, ao lado dele. **Concluir.**
+
+Com o mesmo pendrive na mesa de cada laboratório, as chaves ficam todas juntas.
 
 ### 2. Cada computador de aluno
 
-1. Com o mesmo pendrive (Setup e chave na mesma pasta), rode o Setup → UAC: **Sim** → **Avançar**.
-2. Escolha **Computador de aluno** → **Avançar** → **Instalar**.
-3. Na planta, que já mostra **Chave encontrada**, escolha o laboratório e clique no PC → **Instalar** → **Concluir**.
+1. Com o mesmo pendrive (Setup e chaves na mesma pasta), rode o Setup → UAC: **Sim** → **Avançar**.
+2. **Computador de aluno** já vem marcado → **Avançar** → **Instalar**.
+3. Escolha a **sala** (aparecem os laboratórios com chave no pendrive) e clique na **cadeira** → **Instalar** → **Concluir**.
 
-Pronto: o computador aparece no painel da mesa, no lugar escolhido, e não precisa ser tocado de novo. Antes da prova, **tire o pendrive** (pendrive conectado gera alerta).
+Pronto: o computador aparece no painel da mesa daquela sala, no lugar escolhido, e não precisa ser tocado de novo. Antes da prova, **tire o pendrive** (pendrive conectado gera alerta).
 
 ### 3. O professor
 

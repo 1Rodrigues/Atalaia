@@ -1,12 +1,16 @@
 # Instalação do Atalaia nos computadores do IFRN
 
-A partir da versão 0.4.0 existe **um arquivo só**: o `Atalaia-Setup-0.4.0.exe`. É o mesmo Setup nos
-dois tipos de computador. Na segunda tela, ele pergunta qual dos dois é:
+Existe **um arquivo só**: o `Atalaia-Setup-0.4.1.exe`. É o mesmo Setup nos dois tipos de
+computador. Na segunda tela, ele pergunta qual dos dois é:
 
-- **PC da mesa do professor**: instala o painel (`atalaia.exe`), com a central que recebe os agentes
-  (não há servidor à parte). Cria a **chave de instalação** do laboratório.
-- **Computador de aluno**: instala o agente e o app do aluno. Usa a chave de instalação, que ele acha
-  sozinho ao lado do Setup.
+- **Computador de aluno** (o padrão): instala o agente e o app do aluno. O técnico escolhe a **sala**
+  e a **cadeira** deste computador. Usa a chave do laboratório, que ele acha sozinho ao lado do Setup.
+- **PC da mesa do professor**: escolhe o **laboratório** desta mesa e instala o painel (`atalaia.exe`),
+  com a central que recebe os agentes (não há servidor à parte). Cria a **chave do laboratório**
+  (`atalaia-chave-LAB03.atalaia`).
+
+Também existe o `Atalaia-Setup-0.4.1-depuracao.exe`, igual ao normal mais os registros de tudo, para
+os testes (veja [Modo de depuração](#modo-de-depuração)).
 
 ## A ideia: instala-se o laboratório, não o professor
 
@@ -16,7 +20,9 @@ dois tipos de computador. Na segunda tela, ele pergunta qual dos dois é:
 | O professor não instala nada | Senta na mesa, abre o Atalaia pelo atalho e entra com o SUAP. Qualquer professor, em qualquer dia |
 | Trocar de professor não exige nada | Os computadores dos alunos não são tocados |
 | O técnico só volta quando muda o hardware | Laboratório novo, PC novo ou PC formatado |
-| Laboratórios não se misturam | Cada PC de aluno conhece só a mesa do seu laboratório (a chave de cada mesa é diferente) |
+| Um laboratório = uma mesa = uma chave | Na instalação, o PC da mesa escolhe o laboratório dele (LAB03, por exemplo) e cria a chave desse laboratório |
+| Laboratórios não se misturam | Cada PC de aluno é instalado numa sala e numa cadeira, e só fala com a mesa daquela sala. A mesa recusa um PC instalado em outro laboratório |
+| Um pendrive para o campus todo | As chaves de vários laboratórios cabem no mesmo pendrive, ao lado do Setup. No PC do aluno, aparecem como as salas que dá para escolher |
 
 ## Antes de começar
 
@@ -25,7 +31,7 @@ dois tipos de computador. Na segunda tela, ele pergunta qual dos dois é:
 | Sistema | Windows 10 ou 11, 64 bits. Nada mais para instalar (nem Python, nem Visual C++ Redistributable) |
 | Rede | Mesa do professor e computadores dos alunos **na mesma rede local** (a mesma faixa de IP). Não precisa ser cabo, mas o Wi-Fi do campus costuma ser outra rede |
 | Administrador | O técnico, uma vez em cada computador (o Setup pede o UAC no início) |
-| Pendrive | Com o `Atalaia-Setup-0.4.0.exe`. A chave de instalação vai para a mesma pasta |
+| Pendrive | Com o `Atalaia-Setup-0.4.1.exe`. As chaves dos laboratórios vão para a mesma pasta |
 | Contas dos alunos | Conta comum; o nome de usuário do Windows é a matrícula |
 
 > **Congelamento de imagem.** Se os computadores do laboratório voltam a uma imagem a cada
@@ -35,18 +41,25 @@ dois tipos de computador. Na segunda tela, ele pergunta qual dos dois é:
 
 ## 1. PC da mesa do professor (uma vez por laboratório)
 
-1. Copie o `Atalaia-Setup-0.4.0.exe` para o pendrive e rode o Setup **do pendrive**. Assim a chave
-   de instalação já fica no pendrive, ao lado dele.
+1. Copie o `Atalaia-Setup-0.4.1.exe` para o pendrive e rode o Setup **do pendrive**. Assim a chave
+   do laboratório já fica no pendrive, ao lado dele.
 2. O Windows pergunta se o Setup pode fazer alterações (UAC): **Sim**.
 3. **Avançar** na tela de boas-vindas.
-4. Em **O que é este computador?**, escolha **PC da mesa do professor do laboratório** → **Avançar**
-   → **Instalar**.
-5. Na tela final, o Setup mostra onde gravou a chave: `atalaia-chave.atalaia`, no pendrive. Deixe
-   marcado **Abrir o Atalaia agora** e clique em **Concluir**.
+4. Em **O que é este computador?**, escolha **PC da mesa do professor do laboratório** (o padrão é
+   computador de aluno) → **Avançar**.
+5. Em **Qual é o laboratório desta mesa?**, escolha o laboratório (ou **Outro laboratório** e digite
+   o prefixo, como `LAB07`) → **Avançar** → **Instalar**.
+6. Na tela final, o Setup mostra onde gravou a chave: `atalaia-chave-LAB03.atalaia`, no pendrive.
+   Deixe marcado **Abrir o Atalaia agora** e clique em **Concluir**.
+
+O laboratório fica fixo nesta mesa: no painel, **Preparar avaliação** → **Laboratório** mostra só ele
+(dá para corrigir a planta, mas não criar outro laboratório). Para mudar de laboratório, rode o Setup
+de novo e escolha **PC da mesa** com outro laboratório; os PCs do laboratório antigo deixam de entrar.
 
 <p>
-  <img src="imagens/instalacao/1-setup-tipo.png" width="420" alt="Setup: O que é este computador? PC da mesa do professor ou computador de aluno">
-  <img src="imagens/instalacao/2-setup-final-mesa.png" width="420" alt="Setup da mesa concluído, com o caminho da chave de instalação no pendrive">
+  <img src="imagens/instalacao/1-setup-tipo.png" width="420" alt="Setup: O que é este computador? Computador de aluno (padrão) ou PC da mesa do professor">
+  <img src="imagens/instalacao/1b-setup-laboratorio-da-mesa.png" width="420" alt="Setup da mesa: qual é o laboratório desta mesa?">
+  <img src="imagens/instalacao/2-setup-final-mesa.png" width="420" alt="Setup da mesa concluído, com o caminho da chave do LAB03 no pendrive">
 </p>
 
 O Setup também:
@@ -56,23 +69,24 @@ O Setup também:
 Não precisa de PowerShell.
 
 **Guarde o pendrive com a chave.** Ela serve para instalar todos os computadores dos alunos deste
-laboratório, hoje e no futuro. A chave vai cifrada, mas trate-a como uma senha: com ela, um
+laboratório, hoje e no futuro. Repita o passo 1 na mesa de cada laboratório com o mesmo pendrive: cada
+mesa grava a sua chave ao lado das outras. A chave vai cifrada, mas trate-a como uma senha: com ela, um
 computador passa a se ligar a este painel.
 
 ## 2. Cada computador de aluno
 
-Com o mesmo pendrive (o `Atalaia-Setup-0.4.0.exe` e o `atalaia-chave.atalaia` na mesma pasta):
+Com o mesmo pendrive (o `Atalaia-Setup-0.4.1.exe` e as chaves dos laboratórios na mesma pasta):
 
 1. Rode o Setup do pendrive → UAC: **Sim** → **Avançar**.
-2. Escolha **Computador de aluno** → **Avançar** → **Instalar**.
-3. Abre a planta do laboratório, com **Chave encontrada** e o nome da mesa que gerou a chave.
-   Escolha o **laboratório** e clique no **PC**. Embaixo aparece "Instalar em LAB03-PC07".
+2. **Computador de aluno** já vem marcado → **Avançar** → **Instalar**.
+3. Abre a planta, com **Chave encontrada**. Em **Laboratório** aparecem só as salas que têm chave no
+   pendrive. Escolha a **sala** e clique na **cadeira** (o PC). Embaixo aparece "Instalar em LAB03-PC07".
 4. Clique em **Instalar** e depois em **Concluir**.
 5. Tela final do Setup: "Este computador já aparece no painel do professor" → **Concluir**.
 
 <p>
-  <img src="imagens/instalacao/3-setup-resumo-aluno.png" width="420" alt="Resumo do Setup do aluno, com a chave encontrada no pendrive">
-  <img src="imagens/instalacao/4-planta-chave-encontrada.png" width="420" alt="Planta do laboratório com a chave encontrada, da mesa PROFESSOR">
+  <img src="imagens/instalacao/3-setup-resumo-aluno.png" width="420" alt="Resumo do Setup do aluno, com a pasta das chaves no pendrive">
+  <img src="imagens/instalacao/4-planta-chave-encontrada.png" width="420" alt="Planta com a chave do LAB03 encontrada e o PC 07 escolhido">
 </p>
 
 O painel do professor não precisa estar aberto durante a instalação. A máquina aparece na planta
@@ -85,16 +99,20 @@ Antes da prova, **tire o pendrive**: pendrive conectado gera alerta.
 Num terminal de administrador, na pasta do pendrive:
 
 ```
-Atalaia-Setup-0.4.0.exe /VERYSILENT /TIPO=mesa
-Atalaia-Setup-0.4.0.exe /VERYSILENT /TIPO=aluno /LAB=LAB03 /PC=7
+Atalaia-Setup-0.4.1.exe /VERYSILENT /TIPO=mesa /LAB=LAB03
+Atalaia-Setup-0.4.1.exe /VERYSILENT /TIPO=aluno /LAB=LAB03 /PC=7
 ```
 
-`/CHAVE=D:\outra-pasta\atalaia-chave.atalaia` indica a chave quando ela não está ao lado do Setup.
+Na mesa, o `/LAB=` é obrigatório na primeira instalação. No aluno, o Setup usa a chave do `LAB03` que
+estiver ao lado dele. `/CHAVE=D:\outra-pasta\atalaia-chave-LAB03.atalaia` indica a chave quando ela
+não está ao lado do Setup.
 
 ## 3. O professor, no dia a dia
 
 1. Abre o **Atalaia** pelo atalho da área de trabalho da mesa.
 2. Entra com a matrícula e a senha do SUAP. Sem internet, usa **Entrar sem o SUAP** e digita o nome.
+   O painel é para professores: uma conta do SUAP que não é de servidor é recusada, a não ser as da
+   equipe do Atalaia (abaixo).
 3. Escolhe a turma (ou **Criar turma**, colando "matrícula nome" por linha), confere o laboratório em
    **Preparar avaliação** e clica em **Abrir o painel**.
 
@@ -104,6 +122,22 @@ Outra conta do Windows na mesma mesa vê o mesmo laboratório, com os PCs já co
 abaixo é do teste de 27/11, com a conta Tecnico depois da conta Professor:
 
 <img src="imagens/instalacao/6-outra-conta-mesmo-laboratorio.png" width="640" alt="Outra conta do Windows na mesma mesa: LAB03-PC07 já conectado">
+
+### Equipe do Atalaia (testes)
+
+Ninguém da equipe tem conta de professor no SUAP. As matrículas da equipe (`20251094040011`,
+`20251094040004` e `20251094040030`) entram com a senha de verdade do SUAP: o painel mostra o nome
+real e usa **turmas simuladas**, com a equipe dentro delas (para testar o app do aluno com a própria
+matrícula).
+
+No modo de depuração, o arquivo `simulacao.json` (na pasta **Atalaia depuração** da área de trabalho,
+criado na primeira vez que o painel abre) muda isso:
+
+| Campo | Para que serve |
+|---|---|
+| `entrar` | Matrícula e senha do SUAP para o painel entrar sozinho ao abrir. A senha fica em texto puro: apague depois dos testes |
+| `equipe` | Outras matrículas que entram com turmas simuladas |
+| `turmas` | Troca as turmas de demonstração. Cada turma: `sigla`, `disciplina`, `curso`, `horario`, `duracao_min` e `alunos` (`matricula` e `nome`) |
 
 ## 4. O aluno
 
@@ -117,6 +151,9 @@ professor clicar em **Iniciar avaliação**. Aí a janela do Atalaia abre sozinh
 <img src="imagens/instalacao/5-painel-em-andamento.png" width="640" alt="Painel da mesa com a avaliação em andamento e Ana Lima no PC 07">
 
 ## Teste em Windows limpo (27/11/2026)
+
+A 0.4.1 foi testada do mesmo jeito, com a mesa no LAB03: veja o [relatório da 0.4.1](relatorio-testes-0.4.1.md)
+e o vídeo `atalaia-instalacao-0.4.1.mp4` da release. O texto abaixo é o teste da 0.4.0.
 
 O roteiro acima foi seguido de ponta a ponta com o `Atalaia-Setup-0.4.0.exe` da release em dois
 Windows 10 recém-instalados: a mesa e o LAB1-PC07. O vídeo da release mostra a execução, feita por
@@ -136,12 +173,39 @@ Defeitos achados e corrigidos antes da release (`a05cb4b`):
 - o resumo do aluno mostrava a chave vazia;
 - a opção "Computador de aluno" não vinha marcada com a chave ao lado.
 
+## Modo de depuração
+
+O `Atalaia-Setup-0.4.1-depuracao.exe` instala o mesmo Atalaia e liga os registros. Use nos testes,
+não nos laboratórios em uso. Ele cria a pasta **Atalaia depuração** na área de trabalho de todos os
+usuários, com um arquivo por parte e por computador (dá para juntar as pastas de vários PCs num
+pendrive sem um sobrescrever o outro):
+
+| Arquivo | O que tem |
+|---|---|
+| `PROFESSOR painel.log` | Partida do painel, entrada no SUAP (cada chamada, com status e tempo, sem senha nem token), avisos da tela, chaves salvas |
+| `PROFESSOR central.log` | Portas abertas, cada pergunta da descoberta (de qual IP), cada conexão de agente (aceita, pareamento inválido, de outro laboratório), eventos recebidos, comandos e início/fim da avaliação |
+| `LAB1-PC07 instalador.log` | Chaves achadas no pendrive e o resultado da instalação do agente |
+| `LAB1-PC07 aluno.log` | Tudo o que o app do aluno recebe do agente e manda para ele |
+| `LAB1-PC07 agente.log` | Cópia do registro do próprio agente (partidas, paradas, falhas) |
+| `<PC> diagnostico.log` | Retrato da rede, na partida do Windows e a cada 5 minutos (abaixo) |
+| `<PC> setup <data>.log` | O registro do próprio Setup |
+
+O diagnóstico (`atalaia.exe --diagnostico` na mesa, `atalaia-instalador.exe --diagnostico` no aluno,
+agendado como SYSTEM) anota: `ipconfig /all`, rotas, ARP, Wi-Fi, quem escuta nas portas 8443 e 48555,
+o estado do firewall e as regras do Atalaia, os serviços do agente, DNS e conexão com o SUAP e a
+descoberta da mesa feita do mesmo jeito que o agente faz (quem respondeu, e se a assinatura é da mesa
+deste PC ou de outra). Na mesa, também se o painel está escutando. Nunca entram o segredo do
+laboratório, tokens ou senhas.
+
+Desinstalar remove as tarefas agendadas e desliga o modo; a pasta de registros fica.
+
 ## Suporte
 
 | Situação | O que fazer |
 |---|---|
 | Professor novo | Nada |
-| Computador de aluno novo ou formatado | Rodar o Setup nele, com a chave ao lado (passo 2) |
+| Computador de aluno novo ou formatado | Rodar o Setup nele, com a chave do laboratório ao lado (passo 2) |
+| Laboratório novo | Rodar o Setup como PC da mesa na mesa dele, com outro laboratório, e depois nos PCs dos alunos |
 | Perdeu a chave | Um professor entra com o SUAP na mesa → **Configurações** → **Conta e SUAP** → **Chave de instalação** → **Salvar**. É a mesma chave: os computadores já instalados continuam valendo |
 | A chave vazou | Na mesa, com o SUAP: **Configurações** → **Conta e SUAP** → **Gerar nova chave**. A chave antiga para de valer. Em cada computador dos alunos, rode o Setup de novo com a chave nova ao lado: ele passa para a chave nova e mantém o lugar na planta (a partir da 0.4.1; na 0.4.0, o Setup por cima não troca a chave) |
 | PC da mesa mudou de IP | Nada: os agentes acham a mesa pela rede sozinhos |
@@ -203,8 +267,9 @@ passo fica desligado enquanto o segredo não existir.
 
 | Sintoma | O que verificar |
 |---|---|
-| Máquina não aparece no painel | Atalaia aberto na mesa? Mesma rede (os três primeiros números do IP iguais, no `ipconfig`)? A chave usada é desta mesa? |
-| "Não achei a chave de instalação" no Setup do aluno | O `atalaia-chave.atalaia` precisa estar na mesma pasta do Setup. Ou clique em **Cancelar** na mensagem para procurar o arquivo |
+| Máquina não aparece no painel | Atalaia aberto na mesa? Mesma rede (os três primeiros números do IP iguais, no `ipconfig`)? O PC foi instalado na sala desta mesa? Com o Setup de depuração, o `central.log` da mesa diz por que um PC foi recusado |
+| "Não achei nenhuma chave de laboratório" no Setup do aluno | A chave (`atalaia-chave-LAB03.atalaia`) precisa estar na mesma pasta do Setup. Ou clique em **Cancelar** na mensagem para procurar o arquivo |
+| A sala do PC não aparece na lista | Falta a chave daquele laboratório no pendrive: instale (ou rode o Setup de novo) na mesa dele com o pendrive conectado |
 | "A chave de instalação foi alterada ou não é do Atalaia" | O arquivo foi editado ou se corrompeu. Salve de novo na mesa (Configurações → Chave de instalação) |
 | Depois de "Gerar nova chave", um PC sumiu do painel | Esperado: ele foi instalado com a chave antiga. Rode o Setup nele com a chave nova |
 | Janela do aluno não aparece | Ela só abre com a avaliação iniciada e com alguém logado no PC |
@@ -219,5 +284,9 @@ Na 0.3.0 não havia Setup:
 Cada professor tinha a própria identidade, guardada no seu perfil do Windows. Por isso, trocar de
 professor obrigava a instalar de novo os computadores dos alunos.
 
-O instalador da 0.4.0 ainda aceita o `atalaia-pareamento.txt`. Num computador de aluno da 0.3.0, o
+Na 0.4.0, a chave (`atalaia-chave.atalaia`) não tinha laboratório e valia para qualquer sala. A 0.4.1
+ainda aceita essa chave quando não há nenhuma chave de laboratório no pendrive. Ao atualizar uma mesa da
+0.4.0, o Setup pergunta o laboratório dela.
+
+O instalador ainda aceita o `atalaia-pareamento.txt`. Num computador de aluno da 0.3.0, o
 Setup instala por cima, com a chave da mesa nova e o lugar escolhido de novo na planta.

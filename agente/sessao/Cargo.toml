@@ -1,6 +1,6 @@
 [package]
 name = "atalaia-sessao"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2021"
 description = "Parte do agente que roda na sessão do estudante, usada pelo app do aluno"
 license = "MIT"

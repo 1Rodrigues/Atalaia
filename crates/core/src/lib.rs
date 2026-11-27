@@ -1,6 +1,7 @@
 //! Núcleo do protótipo Atalaia: dados simulados, estado da sala e simulador de eventos.
 //! Mock: nada aqui acessa rede, SUAP real ou processos; só `exportar` grava arquivos.
 
+pub mod depuracao;
 pub mod exportar;
 pub mod historico;
 pub mod importar;

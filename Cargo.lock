@@ -441,7 +441,7 @@ dependencies = [
 
 [[package]]
 name = "atalaia"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "atalaia-central",
  "atalaia-core",
@@ -456,7 +456,7 @@ dependencies = [
 
 [[package]]
 name = "atalaia-aluno"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "atalaia-core",
  "atalaia-sessao",
@@ -468,9 +468,11 @@ dependencies = [
 
 [[package]]
 name = "atalaia-central"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
+ "atalaia-core",
  "base64 0.22.1",
+ "chrono",
  "rcgen",
  "ring",
  "rusqlite",
@@ -481,7 +483,7 @@ dependencies = [
 
 [[package]]
 name = "atalaia-core"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "chrono",
  "rand 0.8.8",
@@ -490,11 +492,12 @@ dependencies = [
 
 [[package]]
 name = "atalaia-instalador"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "atalaia-central",
  "atalaia-core",
  "rfd",
+ "serde_json",
  "slint",
  "slint-build",
  "winresource",
@@ -502,7 +505,7 @@ dependencies = [
 
 [[package]]
 name = "atalaia-sessao"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "jpeg-encoder",
  "serde_json",
@@ -511,7 +514,7 @@ dependencies = [
 
 [[package]]
 name = "atalaia-suap"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "chrono",
  "rpassword",

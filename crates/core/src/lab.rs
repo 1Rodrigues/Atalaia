@@ -252,6 +252,23 @@ pub fn padrao() -> Vec<Laboratorio> {
     ]
 }
 
+/// Laboratórios de um PC da mesa: só o dele, achado pelo prefixo entre os cadastrados, ou entre
+/// os de fábrica. Um prefixo que não existe vira um laboratório novo em fileiras (o professor
+/// ajusta a planta no editor).
+pub fn so_o_da_mesa(labs: Vec<Laboratorio>, prefixo: &str) -> Vec<Laboratorio> {
+    let prefixo = prefixo.trim().to_uppercase();
+    let achado = labs
+        .into_iter()
+        .find(|l| l.prefixo.eq_ignore_ascii_case(&prefixo))
+        .or_else(|| padrao().into_iter().find(|l| l.prefixo.eq_ignore_ascii_case(&prefixo)));
+    vec![achado.unwrap_or_else(|| {
+        let mut novo = fileiras(1, "", Mesa::Esquerda);
+        novo.nome = format!("Laboratório {prefixo}");
+        novo.prefixo = prefixo;
+        novo
+    })]
+}
+
 /// Uma linha por laboratório: `id|nome|prefixo|fileiras|esquerda|direita|f.c,f.c|formato|mesa`.
 pub fn escrever(labs: &[Laboratorio]) -> String {
     labs.iter()
@@ -405,5 +422,19 @@ mod testes {
         assert!(l.esquerda >= 4);
         l.mudar_formato(Formato::Fileiras);
         assert!(l.esquerda > 0 && l.direita > 0);
+    }
+}
+
+#[cfg(test)]
+mod testes_da_mesa {
+    use super::*;
+
+    #[test]
+    fn mesa_fica_so_com_o_seu_laboratorio() {
+        let labs = so_o_da_mesa(padrao(), "lab03");
+        assert_eq!(labs.len(), 1);
+        assert_eq!(labs[0].prefixo, "LAB03");
+        let novo = so_o_da_mesa(padrao(), "INFO7");
+        assert_eq!((novo[0].prefixo.as_str(), novo[0].nome.as_str()), ("INFO7", "Laboratório INFO7"));
     }
 }

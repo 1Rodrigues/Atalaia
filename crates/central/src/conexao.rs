@@ -91,7 +91,11 @@ fn validar_resumo(resumo: &Value) -> Value {
 #[allow(clippy::result_large_err)]
 pub fn atender(interno: Arc<Interno>, tcp: TcpStream, origem: SocketAddr) {
     // Antes da prova do segredo, qualquer um da rede chega aqui: limita quantos esperam.
-    let Some(mut vaga) = Vaga::pedir(&interno, origem.ip()) else { return };
+    let Some(mut vaga) = Vaga::pedir(&interno, origem.ip()) else {
+        crate::depurar(|| format!("conexão de {origem} recusada: conexões demais esperando o pareamento"));
+        return;
+    };
+    crate::depurar(|| format!("conexão TCP de {origem}"));
     let _ = tcp.set_nonblocking(false);
     let _ = tcp.set_nodelay(true);
     let _ = tcp.set_read_timeout(Some(PRAZO_OLA));
@@ -110,7 +114,13 @@ pub fn atender(interno: Arc<Interno>, tcp: TcpStream, origem: SocketAddr) {
         max_frame_size: Some(TAMANHO_MAXIMO),
         ..WebSocketConfig::default()
     };
-    let Ok(mut ws) = tungstenite::accept_hdr_with_config(fluxo, so_agente, Some(config)) else { return };
+    let mut ws = match tungstenite::accept_hdr_with_config(fluxo, so_agente, Some(config)) {
+        Ok(ws) => ws,
+        Err(e) => {
+            crate::depurar(|| format!("{origem}: TLS/WebSocket não fechou ({e})"));
+            return;
+        }
+    };
 
     let Some((maquina_id, conexao, saida)) = apertar_maos(&interno, &mut ws, origem) else { return };
     vaga.liberar();
@@ -170,7 +180,10 @@ pub fn atender(interno: Arc<Interno>, tcp: TcpStream, origem: SocketAddr) {
             Some(motivo) => format!("Agente avisou antes de sair: {motivo}"),
             None => "Conexão caiu de repente (agente encerrado, máquina desligada ou rede cortada)".to_string(),
         };
+        crate::depurar(|| format!("{maquina_id} ({origem}) desconectou: {descricao}"));
         nucleo.marcar_desconectada(&maquina_id, &descricao);
+    } else {
+        crate::depurar(|| format!("{maquina_id} ({origem}): conexão antiga encerrada (já havia outra)"));
     }
 }
 
@@ -180,9 +193,13 @@ fn apertar_maos(interno: &Interno, ws: &mut Linha, origem: SocketAddr)
                 -> Option<(String, u64, mpsc::Receiver<Value>)> {
     let desafio = pareamento::aleatorio_hex(16);
     ws.send(Message::Text(json!({"t": "desafio", "nonce": desafio, "v": VERSAO_PROTOCOLO}).to_string())).ok()?;
-    let ola = ler_json(ws)?;
+    let Some(ola) = ler_json(ws) else {
+        crate::depurar(|| format!("{origem}: não mandou o olá a tempo"));
+        return None;
+    };
     let maquina_id = ola["maquina_id"].as_str().unwrap_or("").to_string();
     if !formato_maquina(&maquina_id) {
+        crate::depurar(|| format!("{origem}: olá com identificação inválida"));
         fechar(ws, CloseCode::Library(4400), "mensagem invalida");
         return None;
     }
@@ -191,6 +208,9 @@ fn apertar_maos(interno: &Interno, ws: &mut Linha, origem: SocketAddr)
     if ola["t"] != "ola" || ola["v"].as_i64() != Some(VERSAO_PROTOCOLO) || maquina_id.is_empty()
         || maquina_id == crate::central::MAQUINA_PAINEL || !assinatura_ok
     {
+        crate::depurar(|| format!(
+            "{origem} ({maquina_id}, {}): pareamento inválido (assinatura {}, protocolo {}). A chave deste PC é de outra mesa ou de antes de \"Gerar nova chave\"",
+            ola["hostname"].as_str().unwrap_or("?"), if assinatura_ok { "certa" } else { "errada" }, ola["v"]));
         fechar(ws, CloseCode::Library(4401), "pareamento invalido");
         return None;
     }
@@ -203,6 +223,18 @@ fn apertar_maos(interno: &Interno, ws: &mut Linha, origem: SocketAddr)
         let lab: String = lab.trim().chars().take(32).collect();
         (!lab.is_empty() && (1..=9999).contains(&pc)).then_some((lab, pc as u32))
     });
+    // Mesa de um laboratório: só entram os computadores instalados nele.
+    if let (Some(fixo), Some((lab, pc))) = (&interno.laboratorio, &local) {
+        if !lab.eq_ignore_ascii_case(fixo) {
+            crate::depurar(|| format!("{origem} ({hostname}): recusado, é do {lab} (PC {pc}) e esta mesa é do {fixo}"));
+            fechar(ws, CloseCode::Library(4403), "outro laboratorio");
+            return None;
+        }
+    }
+    crate::depurar(|| format!(
+        "{origem}: entrou {hostname} ({maquina_id}) · {} · agente {versao} · {so} · usuário {}",
+        local.as_ref().map(|(l, p)| format!("{l} PC {p}")).unwrap_or_else(|| "sem lugar na planta".into()),
+        if usuario.is_empty() { "nenhum" } else { usuario.as_str() }));
     let recursos: Vec<String> = ola["recursos"]
         .as_array()
         .map(|lista| lista.iter().filter_map(|r| r.as_str()).map(|r| r.chars().take(40).collect()).take(40).collect())
@@ -272,6 +304,8 @@ fn tratar(nucleo: &mut Nucleo, maquina_id: &str, dados: &Value) -> Option<Value>
         }
         "eventos" => {
             let lote = dados["lote"].as_array().cloned().unwrap_or_default();
+            crate::depurar(|| lote.iter().map(|e| format!("{maquina_id} evento {} [{}] {}",
+                e["tipo"].as_str().unwrap_or("?"), e["nivel"].as_str().unwrap_or("?"), e["descricao"].as_str().unwrap_or(""))).collect::<Vec<_>>().join("\n"));
             let ids = nucleo.receber_eventos(maquina_id, &lote);
             Some(json!({"t": "recebido", "ids": ids}))
         }
