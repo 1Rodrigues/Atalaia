@@ -1,0 +1,397 @@
+; Atalaia-Setup.exe: um instalador só, passo a passo, para os dois tipos de computador do laboratório.
+;
+;   PC da mesa do professor  -> painel (atalaia.exe), firewall liberado, central na pasta do computador
+;                               e a chave de instalação gravada ao lado do Setup.
+;   Computador de aluno      -> agente, app do aluno e a planta para escolher o lugar do PC. A chave
+;                               de instalação é encontrada sozinha ao lado do Setup.
+;
+; Compilar (Windows, Inno Setup 6):
+;   iscc /DVersao=0.4.0 /DPacote=..\..\..\pacote instalacao\windows\setup\atalaia.iss
+;
+; Instalação silenciosa (técnico com muitos PCs):
+;   Atalaia-Setup.exe /VERYSILENT /TIPO=mesa
+;   Atalaia-Setup.exe /VERYSILENT /TIPO=aluno /LAB=LAB03 /PC=7 [/CHAVE=D:\atalaia-chave.atalaia]
+
+#ifndef Versao
+  #define Versao "0.0.0"
+#endif
+#ifndef Pacote
+  #define Pacote "..\..\..\pacote"
+#endif
+#ifndef Saida
+  #define Saida "..\..\..\saida"
+#endif
+
+[Setup]
+AppId={{6E0B7C1A-3F2D-4B8E-9A51-A7A1A1A1A001}
+AppName=Atalaia
+AppVersion={#Versao}
+AppVerName=Atalaia {#Versao}
+AppPublisher=Equipe Atalaia (IFRN)
+AppPublisherURL=https://github.com/1Rodrigues/Atalaia
+AppSupportURL=https://github.com/1Rodrigues/Atalaia/blob/main/docs/instalacao.md
+DefaultDirName={autopf}\Atalaia
+DisableWelcomePage=no
+DisableDirPage=yes
+DisableProgramGroupPage=yes
+UsePreviousAppDir=yes
+PrivilegesRequired=admin
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0
+OutputDir={#Saida}
+OutputBaseFilename=Atalaia-Setup-{#Versao}
+SetupIconFile=atalaia.ico
+UninstallDisplayIcon={app}\atalaia.ico
+UninstallDisplayName=Atalaia
+WizardStyle=modern
+WizardImageFile=assistente-100.bmp,assistente-200.bmp
+WizardSmallImageFile=assistente-pequeno-100.bmp,assistente-pequeno-200.bmp
+Compression=lzma2/max
+SolidCompression=yes
+CloseApplications=yes
+RestartApplications=no
+ShowLanguageDialog=no
+VersionInfoVersion={#Versao}.0
+VersionInfoProductName=Atalaia
+VersionInfoDescription=Instalador do Atalaia
+VersionInfoCompany=Equipe Atalaia (IFRN)
+VersionInfoCopyright=Licença MIT
+
+[Languages]
+Name: "ptbr"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
+
+[Messages]
+ptbr.WelcomeLabel1=Instalar o Atalaia {#Versao}
+ptbr.WelcomeLabel2=O Atalaia acompanha avaliações práticas nos laboratórios do IFRN.%n%nEste instalador serve para os dois tipos de computador:%n%n•  o PC da mesa do professor, que fica com o painel;%n•  os computadores dos alunos, que ficam com o agente.%n%nInstale primeiro o PC da mesa: ele cria a chave de instalação que os computadores dos alunos usam.
+ptbr.FinishedHeadingLabel=Atalaia instalado
+
+[Files]
+; PC da mesa do professor
+Source: "{#Pacote}\atalaia.exe"; DestDir: "{app}"; Flags: ignoreversion; Check: EhMesa
+; Computador de aluno
+Source: "{#Pacote}\atalaia-agente.exe"; DestDir: "{app}"; Flags: ignoreversion; Check: EhAluno
+Source: "{#Pacote}\atalaia-aluno.exe"; DestDir: "{app}"; Flags: ignoreversion; Check: EhAluno
+Source: "{#Pacote}\atalaia-instalador.exe"; DestDir: "{app}"; Flags: ignoreversion; Check: EhAluno
+Source: "{#Pacote}\bloqueado.html"; DestDir: "{app}"; Flags: ignoreversion; Check: EhAluno
+; Os dois
+Source: "atalaia.ico"; DestDir: "{app}"; Flags: ignoreversion
+
+[Dirs]
+; A central da mesa fica na pasta do computador: todo professor que entrar no Windows desta mesa
+; usa o mesmo laboratório. Fica depois de desinstalar, para uma reinstalação não invalidar a chave.
+Name: "{commonappdata}\Atalaia\painel"; Permissions: users-modify; Flags: uninsneveruninstall; Check: EhMesa
+
+[Icons]
+Name: "{autoprograms}\Atalaia"; Filename: "{app}\atalaia.exe"; IconFilename: "{app}\atalaia.ico"; Check: EhMesa
+Name: "{autodesktop}\Atalaia"; Filename: "{app}\atalaia.exe"; IconFilename: "{app}\atalaia.ico"; Check: EhMesa
+
+[Run]
+Filename: "{app}\atalaia.exe"; Description: "Abrir o Atalaia agora"; Flags: postinstall nowait skipifsilent runasoriginaluser; Check: EhMesa
+
+[Code]
+const
+  SERVICO_NUCLEO = 'AtalaiaNucleo';
+  SERVICO_VIGIA = 'AtalaiaVigia';
+
+var
+  PaginaTipo: TInputOptionWizardPage;
+  Tipo: String;              { 'mesa' ou 'aluno' }
+  Atualizacao: Boolean;      { o Setup já rodou neste computador }
+  ChaveAluno: String;        { caminho da chave encontrada para o computador de aluno }
+  ArquivoChaveMesa: String;  { onde a chave da mesa foi gravada }
+  Resultado: String;         { frase da tela final }
+
+function EhMesa: Boolean;
+begin
+  Result := Tipo = 'mesa';
+end;
+
+function EhAluno: Boolean;
+begin
+  Result := Tipo = 'aluno';
+end;
+
+function Executar(const Programa, Parametros: String; Janela: Integer): Integer;
+var
+  Codigo: Integer;
+begin
+  if not Exec(Programa, Parametros, ExpandConstant('{app}'), Janela, ewWaitUntilTerminated, Codigo) then
+    Codigo := -1;
+  Result := Codigo;
+end;
+
+procedure Silencioso(const Programa, Parametros: String);
+begin
+  Executar(Programa, Parametros, SW_HIDE);
+end;
+
+{ Chave ao lado do Setup: o nome padrão ou qualquer *.atalaia (a mais nova não importa aqui: o
+  instalador escolhe de novo, com o mesmo critério). }
+function ProcurarChave(const Pasta: String): String;
+var
+  Busca: TFindRec;
+begin
+  Result := '';
+  if FileExists(AddBackslash(Pasta) + 'atalaia-chave.atalaia') then
+  begin
+    Result := AddBackslash(Pasta) + 'atalaia-chave.atalaia';
+    exit;
+  end;
+  if FindFirst(AddBackslash(Pasta) + '*.atalaia', Busca) then
+  begin
+    try
+      Result := AddBackslash(Pasta) + Busca.Name;
+    finally
+      FindClose(Busca);
+    end;
+  end;
+end;
+
+function InitializeSetup: Boolean;
+var
+  Anterior: String;
+begin
+  Result := True;
+  Tipo := Lowercase(ExpandConstant('{param:TIPO|}'));
+  Anterior := GetPreviousData('Tipo', '');
+  Atualizacao := Anterior <> '';
+  if (Tipo <> 'mesa') and (Tipo <> 'aluno') then
+    Tipo := Anterior;
+end;
+
+procedure InitializeWizard;
+var
+  Explicacao: TNewStaticText;
+begin
+  PaginaTipo := CreateInputOptionPage(wpWelcome,
+    'O que é este computador?',
+    'O Atalaia instala uma parte diferente em cada tipo de computador.',
+    'Escolha o tipo deste computador:',
+    True, False);
+  PaginaTipo.Add('PC da mesa do professor do laboratório');
+  PaginaTipo.Add('Computador de aluno');
+  PaginaTipo.CheckListBox.Height := ScaleY(52);
+  Explicacao := TNewStaticText.Create(PaginaTipo);
+  Explicacao.Parent := PaginaTipo.Surface;
+  Explicacao.Left := 0;
+  Explicacao.Top := PaginaTipo.CheckListBox.Top + PaginaTipo.CheckListBox.Height + ScaleY(18);
+  Explicacao.Width := PaginaTipo.SurfaceWidth;
+  Explicacao.AutoSize := False;
+  Explicacao.WordWrap := True;
+  Explicacao.Height := ScaleY(140);
+  Explicacao.Caption :=
+    'PC da mesa do professor: instala o painel e cria a chave de instalação dos computadores dos alunos. ' +
+    'Qualquer professor que entrar no Windows deste computador usa o Atalaia com a conta do SUAP.' + #13#10#13#10 +
+    'Computador de aluno: instala o agente. Precisa da chave de instalação (atalaia-chave.atalaia) ' +
+    'na mesma pasta deste Setup.' + #13#10#13#10 +
+    'Para atualizar depois, é só rodar um Setup mais novo: ele lembra a escolha.';
+  if Tipo = 'aluno' then
+    PaginaTipo.SelectedValueIndex := 1
+  else
+    PaginaTipo.SelectedValueIndex := 0;
+end;
+
+procedure RegisterPreviousData(Chave: Integer);
+begin
+  SetPreviousData(Chave, 'Tipo', Tipo);
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  { Numa atualização, a escolha já foi feita. }
+  Result := (PageID = PaginaTipo.ID) and Atualizacao and ((Tipo = 'mesa') or (Tipo = 'aluno'));
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  Pasta: String;
+begin
+  Result := True;
+  if CurPageID = PaginaTipo.ID then
+  begin
+    if PaginaTipo.SelectedValueIndex = 1 then Tipo := 'aluno' else Tipo := 'mesa';
+  end;
+  { Antes de copiar qualquer coisa: o computador de aluno precisa da chave (menos numa atualização,
+    em que o agente já está configurado). }
+  if (CurPageID = wpReady) and EhAluno and not Atualizacao then
+  begin
+    ChaveAluno := ExpandConstant('{param:CHAVE|}');
+    if (ChaveAluno = '') or not FileExists(ChaveAluno) then
+      ChaveAluno := ProcurarChave(ExpandConstant('{src}'));
+    if ChaveAluno = '' then
+    begin
+      if WizardSilent then
+      begin
+        Log('Sem chave de instalação ao lado do Setup.');
+        Result := False;
+        exit;
+      end;
+      Pasta := ExpandConstant('{src}');
+      if MsgBox('Não achei a chave de instalação (atalaia-chave.atalaia) na pasta do Setup.' + #13#10#13#10 +
+                'Ela é criada na instalação do PC da mesa do professor. Copie-a para a mesma pasta deste Setup ' +
+                '(o pendrive, por exemplo) e clique em OK, ou clique em Cancelar para procurar o arquivo.',
+                mbInformation, MB_OKCANCEL) = IDOK then
+        ChaveAluno := ProcurarChave(Pasta)
+      else if GetOpenFileName('Abrir a chave de instalação', ChaveAluno, Pasta,
+                              'Chave do Atalaia (*.atalaia)|*.atalaia|Todos os arquivos|*.*', 'atalaia') then
+        { ChaveAluno já veio preenchida }
+      else
+        ChaveAluno := '';
+      if ChaveAluno = '' then
+      begin
+        MsgBox('Sem a chave de instalação, o computador de aluno não tem como se ligar ao painel do professor.',
+               mbError, MB_OK);
+        Result := False;
+      end;
+    end;
+  end;
+end;
+
+function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo,
+  MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
+begin
+  if EhMesa then
+    Result := 'Este computador: PC da mesa do professor' + NewLine + NewLine +
+              Space + 'Painel do Atalaia em ' + ExpandConstant('{app}') + NewLine +
+              Space + 'Firewall do Windows liberado para os agentes (portas 8443 e 48555)' + NewLine +
+              Space + 'Atalho na área de trabalho, para todos os usuários' + NewLine +
+              Space + 'Chave de instalação dos alunos gravada em ' + ExpandConstant('{src}')
+  else if Atualizacao then
+    Result := 'Este computador: computador de aluno (atualização)' + NewLine + NewLine +
+              Space + 'O agente é atualizado e continua no mesmo lugar da planta.'
+  else
+    Result := 'Este computador: computador de aluno' + NewLine + NewLine +
+              Space + 'Agente e app do aluno em ' + ExpandConstant('{app}') + NewLine +
+              Space + 'Chave de instalação: ' + ChaveAluno + NewLine +
+              Space + 'Em seguida, você escolhe o lugar deste computador na planta.';
+end;
+
+{ Atualização de um computador de aluno: o agente para (em manutenção, para o vigia não
+  religar nem avisar o painel como ataque) antes de os arquivos serem trocados. }
+procedure PararAgente;
+var
+  Dados: String;
+begin
+  Dados := ExpandConstant('{commonappdata}\Atalaia\agente');
+  if DirExists(Dados) then
+    SaveStringToFile(Dados + '\manutencao', 'atualizando', False);
+  Silencioso(ExpandConstant('{sys}\sc.exe'), 'stop ' + SERVICO_VIGIA);
+  Silencioso(ExpandConstant('{sys}\sc.exe'), 'stop ' + SERVICO_NUCLEO);
+  Sleep(2000);
+  Silencioso(ExpandConstant('{sys}\taskkill.exe'), '/F /IM atalaia-aluno.exe');
+  Silencioso(ExpandConstant('{sys}\taskkill.exe'), '/F /IM atalaia-agente.exe');
+  Sleep(500);
+end;
+
+procedure ReligarAgente;
+begin
+  DeleteFile(ExpandConstant('{commonappdata}\Atalaia\agente\manutencao'));
+  Silencioso(ExpandConstant('{sys}\sc.exe'), 'start ' + SERVICO_NUCLEO);
+  Silencioso(ExpandConstant('{sys}\sc.exe'), 'start ' + SERVICO_VIGIA);
+end;
+
+procedure LiberarFirewall;
+var
+  Exe: String;
+begin
+  Exe := ExpandConstant('{app}\atalaia.exe');
+  { Some com qualquer regra antiga deste programa, inclusive um "bloquear" de quando alguém
+    clicou em Cancelar no aviso do Windows. }
+  Silencioso(ExpandConstant('{sys}\netsh.exe'), 'advfirewall firewall delete rule name=all program="' + Exe + '"');
+  Silencioso(ExpandConstant('{sys}\netsh.exe'), 'advfirewall firewall add rule name="Atalaia - painel (agentes)" ' +
+    'dir=in action=allow protocol=TCP localport=8443 program="' + Exe + '" profile=any');
+  Silencioso(ExpandConstant('{sys}\netsh.exe'), 'advfirewall firewall add rule name="Atalaia - painel (descoberta)" ' +
+    'dir=in action=allow protocol=UDP localport=48555 program="' + Exe + '" profile=any');
+end;
+
+procedure PrepararMesa;
+var
+  Codigo: Integer;
+begin
+  WizardForm.StatusLabel.Caption := 'Criando a chave de instalação dos computadores dos alunos...';
+  Codigo := Executar(ExpandConstant('{app}\atalaia.exe'), '--preparar-mesa --chave-em "' + ExpandConstant('{src}') + '"', SW_HIDE);
+  ArquivoChaveMesa := '';
+  if FileExists(ExpandConstant('{src}\atalaia-chave.atalaia')) then
+    ArquivoChaveMesa := ExpandConstant('{src}\atalaia-chave.atalaia')
+  else if FileExists(ExpandConstant('{commondesktop}\atalaia-chave.atalaia')) then
+    ArquivoChaveMesa := ExpandConstant('{commondesktop}\atalaia-chave.atalaia');
+  if (Codigo = 0) and (ArquivoChaveMesa <> '') then
+    Resultado := 'O painel está pronto. Qualquer professor que entrar no Windows deste computador abre o Atalaia ' +
+                 'pelo atalho da área de trabalho e entra com o SUAP.' + #13#10#13#10 +
+                 'A chave de instalação dos alunos foi gravada em:' + #13#10 + ArquivoChaveMesa + #13#10#13#10 +
+                 'Deixe-a junto deste Setup (no pendrive) e rode o Setup em cada computador dos alunos.'
+  else
+    Resultado := 'O painel foi instalado, mas a chave de instalação não foi criada (código ' + IntToStr(Codigo) + '). ' +
+                 'Abra o Atalaia, entre com o SUAP e use Configurações → Conta e SUAP → Chave de instalação.';
+end;
+
+procedure InstalarAluno;
+var
+  Codigo: Integer;
+  Parametros, Lab, Pc: String;
+begin
+  Lab := ExpandConstant('{param:LAB|}');
+  Pc := ExpandConstant('{param:PC|}');
+  Parametros := '--direto --procurar-em "' + ExpandConstant('{src}') + '"';
+  if ChaveAluno <> '' then
+    Parametros := Parametros + ' --chave "' + ChaveAluno + '"';
+  if (Lab <> '') and (Pc <> '') then
+    Parametros := Parametros + ' --laboratorio "' + Lab + '" --pc ' + Pc;
+  WizardForm.StatusLabel.Caption := 'Escolha o lugar deste computador na planta (janela do Atalaia)...';
+  Codigo := Executar(ExpandConstant('{app}\atalaia-instalador.exe'), Parametros, SW_SHOWNORMAL);
+  if Codigo = 0 then
+    Resultado := 'Este computador já aparece no painel do professor. Não precisa fazer mais nada nele: ' +
+                 'troca de professor ou de turma não pede nova instalação.'
+  else
+  begin
+    Resultado := 'O agente não foi instalado (a janela da planta fechou antes de terminar, código ' + IntToStr(Codigo) + '). ' +
+                 'Rode o Setup de novo.';
+    { Havia um agente antigo, parado para a troca dos arquivos: ele volta a funcionar. }
+    if FileExists(ExpandConstant('{commonappdata}\Atalaia\agente\config.json')) then
+      ReligarAgente;
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  { Agente rodando (atualização, ou instalado por uma versão antiga sem o Setup): para antes de
+    trocar os arquivos, que o Windows mantém travados enquanto o serviço roda. }
+  if (CurStep = ssInstall) and EhAluno and FileExists(ExpandConstant('{app}\atalaia-agente.exe')) then
+    PararAgente;
+  if CurStep = ssPostInstall then
+  begin
+    if EhMesa then
+    begin
+      LiberarFirewall;
+      PrepararMesa;
+    end
+    else if Atualizacao and FileExists(ExpandConstant('{commonappdata}\Atalaia\agente\config.json')) then
+    begin
+      ReligarAgente;
+      Resultado := 'Agente atualizado para a versão {#Versao}. O computador continua no mesmo lugar da planta.';
+    end
+    else
+      InstalarAluno;
+  end;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (CurPageID = wpFinished) and (Resultado <> '') then
+    WizardForm.FinishedLabel.Caption := Resultado;
+end;
+
+{ Desinstalação: o agente remove os próprios serviços e dados; a mesa tira as regras do firewall.
+  A central da mesa (%ProgramData%\Atalaia\painel) fica: reinstalar não invalida a chave. }
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Codigo: Integer;
+begin
+  if CurUninstallStep <> usUninstall then exit;
+  if FileExists(ExpandConstant('{app}\atalaia-agente.exe')) then
+    Exec(ExpandConstant('{app}\atalaia-agente.exe'), 'desinstalar', ExpandConstant('{sys}'), SW_HIDE, ewWaitUntilTerminated, Codigo);
+  if FileExists(ExpandConstant('{app}\atalaia.exe')) then
+    Exec(ExpandConstant('{sys}\netsh.exe'), 'advfirewall firewall delete rule name=all program="' + ExpandConstant('{app}\atalaia.exe') + '"',
+         ExpandConstant('{sys}'), SW_HIDE, ewWaitUntilTerminated, Codigo);
+end;
