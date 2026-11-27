@@ -232,7 +232,7 @@ export global Sessao {
     in property <bool> via-teclado: false;
 
     // ---- entrar (SUAP)
-    in property <int> login-fase: 0;          // 0 parado, 1 entrando, 2 matrícula ou senha errada, 3 sem conexão
+    in property <int> login-fase: 0;          // 0 parado, 1 entrando, 2 matrícula ou senha errada, 3 sem conexão, 4 conta que não é de professor
     in-out property <string> login-matricula;
     in-out property <string> login-senha;
     callback entrar();
@@ -282,6 +282,8 @@ export global Sessao {
     /// No painel, antes de iniciar: volta à preparação.
     callback voltar-preparacao();
     in property <[LabData]> labs;
+    /// Laboratório deste PC da mesa (escolhido no Setup); vazio = qualquer laboratório.
+    in property <string> lab-fixo;
     in property <int> lab-atual;              // posição em `labs`
     callback escolher-lab(int);
     /// Abre o editor: a posição em `labs`, ou -1 para um laboratório novo.

@@ -147,6 +147,7 @@ pub const ITENS: &[Item] = &[
     info("professor", 5, "Conta", "Professor", ""),
     info("campus", 5, "Conta", "Campus", "Pau dos Ferros"),
     acao("sair", 5, "Conta", "Sair da conta", "Com uma avaliação em andamento, encerre antes.", "Sair", false, "logout desconectar trocar conta"),
+    info("lab_mesa", 5, "Laboratório", "Este computador", ""),
     info("agentes", 5, "Laboratório", "Agentes", ""),
     acao("chave", 5, "Laboratório", "Chave de instalação", "Para instalar o Atalaia em mais computadores dos alunos. Vai ao lado do Atalaia-Setup.exe.", "Salvar", false, "chave instalar agente pareamento laboratorio setup pendrive"),
     acao("nova_chave", 5, "Laboratório", "Gerar nova chave", "Use se a chave vazou ou se perdeu.", "Gerar", true, "chave nova trocar revogar pareamento seguranca")

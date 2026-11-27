@@ -13,7 +13,10 @@ use std::time::Duration;
 /// Liga o farol numa thread. Se a porta estiver ocupada, devolve o erro e a central segue sem
 /// ele (aí o IP do painel precisa ser informado na instalação dos agentes).
 pub fn ligar(token: String, porta_agentes: u16, porta: u16, parar: Arc<AtomicBool>) -> Result<(), String> {
-    let soquete = UdpSocket::bind(("0.0.0.0", porta)).map_err(|e| format!("farol na porta {porta}: {e}"))?;
+    let soquete = UdpSocket::bind(("0.0.0.0", porta)).map_err(|e| {
+        crate::depurar(|| format!("farol: não consegui abrir a porta UDP {porta}: {e}"));
+        format!("farol na porta {porta}: {e}")
+    })?;
     let _ = soquete.set_read_timeout(Some(Duration::from_millis(500)));
     std::thread::Builder::new()
         .name("atalaia-farol".into())
@@ -21,8 +24,13 @@ pub fn ligar(token: String, porta_agentes: u16, porta: u16, parar: Arc<AtomicBoo
             let mut buffer = [0u8; 512];
             while !parar.load(Ordering::Acquire) {
                 let Ok((lidos, origem)) = soquete.recv_from(&mut buffer) else { continue };
-                if let Some(resposta) = responder(&token, porta_agentes, &buffer[..lidos]) {
-                    let _ = soquete.send_to(resposta.as_bytes(), origem);
+                match responder(&token, porta_agentes, &buffer[..lidos]) {
+                    Some(resposta) => {
+                        let enviado = soquete.send_to(resposta.as_bytes(), origem);
+                        crate::depurar(|| format!("farol: {origem} perguntou onde está o painel; resposta {}",
+                            match enviado { Ok(_) => "enviada".to_string(), Err(e) => format!("NÃO enviada ({e})") }));
+                    }
+                    None => crate::depurar(|| format!("farol: {lidos} bytes de {origem} que não são uma pergunta do Atalaia")),
                 }
             }
         })

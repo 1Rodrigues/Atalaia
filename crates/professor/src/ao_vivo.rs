@@ -564,7 +564,7 @@ mod testes {
         };
         let pasta = std::env::temp_dir().join(format!("atalaia-painel-teste-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&pasta);
-        let mut av = AoVivo::com(Configuracao { pasta: pasta.join("painel"), porta_agentes: 0, porta_descoberta: None }).unwrap();
+        let mut av = AoVivo::com(Configuracao { pasta: pasta.join("painel"), porta_agentes: 0, porta_descoberta: None, laboratorio: None }).unwrap();
         let turma = atalaia_core::suap::turmas_de_hoje().remove(0);
         let mut sala = Sala::nova(turma);
         let prefixo = sala.lab.prefixo.clone();

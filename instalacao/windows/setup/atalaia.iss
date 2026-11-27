@@ -1,16 +1,23 @@
 ; Atalaia-Setup.exe: um instalador só, passo a passo, para os dois tipos de computador do laboratório.
 ;
-;   PC da mesa do professor  -> painel (atalaia.exe), firewall liberado, central na pasta do computador
-;                               e a chave de instalação gravada ao lado do Setup.
-;   Computador de aluno      -> agente, app do aluno e a planta para escolher o lugar do PC. A chave
-;                               de instalação é encontrada sozinha ao lado do Setup.
+; Um laboratório = um PC da mesa = uma chave.
+;   PC da mesa do professor  -> escolhe o laboratório desta mesa; painel (atalaia.exe), firewall
+;                               liberado, central na pasta do computador e a chave do laboratório
+;                               (atalaia-chave-LAB03.atalaia) gravada ao lado do Setup.
+;   Computador de aluno      -> (o padrão) agente, app do aluno e a escolha da sala e da cadeira. As
+;                               chaves ao lado do Setup dizem quais salas aparecem; o PC só fala com a
+;                               mesa do laboratório dele.
 ;
 ; Compilar (Windows, Inno Setup 6):
-;   iscc /DVersao=0.4.0 /DPacote=..\..\..\pacote instalacao\windows\setup\atalaia.iss
+;   iscc /DVersao=0.4.1 /DPacote=..\..\..\pacote instalacao\windows\setup\atalaia.iss
+;   iscc /DVersao=0.4.1 /DDepuracao /DPacote=... atalaia.iss     -> Atalaia-Setup-0.4.1-depuracao.exe
+;
+; Depuração: registros de tudo (painel, central, instalador, app do aluno, agente e diagnóstico de
+; rede a cada 5 minutos) na pasta "Atalaia depuração" da área de trabalho pública.
 ;
 ; Instalação silenciosa (técnico com muitos PCs):
-;   Atalaia-Setup.exe /VERYSILENT /TIPO=mesa
-;   Atalaia-Setup.exe /VERYSILENT /TIPO=aluno /LAB=LAB03 /PC=7 [/CHAVE=D:\atalaia-chave.atalaia]
+;   Atalaia-Setup.exe /VERYSILENT /TIPO=mesa /LAB=LAB03
+;   Atalaia-Setup.exe /VERYSILENT /TIPO=aluno /LAB=LAB03 /PC=7 [/CHAVE=D:\atalaia-chave-LAB03.atalaia]
 
 #ifndef Versao
   #define Versao "0.0.0"
@@ -40,7 +47,12 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 OutputDir={#Saida}
+#ifdef Depuracao
+OutputBaseFilename=Atalaia-Setup-{#Versao}-depuracao
+SetupLogging=yes
+#else
 OutputBaseFilename=Atalaia-Setup-{#Versao}
+#endif
 SetupIconFile=atalaia.ico
 UninstallDisplayIcon={app}\atalaia.ico
 UninstallDisplayName=Atalaia
@@ -62,8 +74,12 @@ VersionInfoCopyright=Licença MIT
 Name: "ptbr"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 
 [Messages]
+#ifdef Depuracao
+ptbr.WelcomeLabel1=Instalar o Atalaia {#Versao} (depuração)
+#else
 ptbr.WelcomeLabel1=Instalar o Atalaia {#Versao}
-ptbr.WelcomeLabel2=O Atalaia acompanha avaliações práticas nos laboratórios do IFRN.%n%nEste instalador serve para os dois tipos de computador:%n%n•  o PC da mesa do professor, que fica com o painel;%n•  os computadores dos alunos, que ficam com o agente.%n%nInstale primeiro o PC da mesa: ele cria a chave de instalação que os computadores dos alunos usam.
+#endif
+ptbr.WelcomeLabel2=O Atalaia acompanha avaliações práticas nos laboratórios do IFRN.%n%nEste instalador serve para os dois tipos de computador:%n%n•  os computadores dos alunos, que ficam com o agente;%n•  o PC da mesa do professor, que fica com o painel de um laboratório.%n%nEm cada laboratório, instale primeiro o PC da mesa: ele cria a chave de instalação daquele laboratório, que os computadores dos alunos usam.
 ptbr.FinishedHeadingLabel=Atalaia instalado
 
 [Files]
@@ -81,6 +97,10 @@ Source: "atalaia.ico"; DestDir: "{app}"; Flags: ignoreversion
 ; A central da mesa fica na pasta do computador: todo professor que entrar no Windows desta mesa
 ; usa o mesmo laboratório. Fica depois de desinstalar, para uma reinstalação não invalidar a chave.
 Name: "{commonappdata}\Atalaia\painel"; Permissions: users-modify; Flags: uninsneveruninstall; Check: EhMesa
+#ifdef Depuracao
+; Registros de todas as partes, na área de trabalho de todos os usuários.
+Name: "{commondesktop}\Atalaia depuração"; Permissions: users-modify; Flags: uninsneveruninstall
+#endif
 
 [Icons]
 Name: "{autoprograms}\Atalaia"; Filename: "{app}\atalaia.exe"; IconFilename: "{app}\atalaia.ico"; Check: EhMesa
@@ -96,11 +116,16 @@ const
 
 var
   PaginaTipo: TInputOptionWizardPage;
+  PaginaLab: TInputOptionWizardPage;
+  OutroLab: TNewEdit;
   Tipo: String;              { 'mesa' ou 'aluno' }
+  Lab: String;               { laboratório do PC da mesa (prefixo, como LAB03) }
   Atualizacao: Boolean;      { o Setup já rodou neste computador }
   ChaveAluno: String;        { caminho da chave encontrada para o computador de aluno }
   ArquivoChaveMesa: String;  { onde a chave da mesa foi gravada }
   Resultado: String;         { frase da tela final }
+  AgenteParado: Boolean;     { o Setup parou um agente que já rodava }
+  Copiou: Boolean;           { chegou ao fim da cópia dos arquivos }
 
 function EhMesa: Boolean;
 begin
@@ -148,6 +173,47 @@ begin
   end;
 end;
 
+{ Laboratórios que já vêm cadastrados (os mesmos de atalaia_core::lab::padrao). }
+const
+  QTD_LABS = 5;
+
+function PrefixoLab(I: Integer): String;
+begin
+  case I of
+    0: Result := 'LAB01';
+    1: Result := 'LAB02';
+    2: Result := 'LAB03';
+    3: Result := 'LAB04';
+    4: Result := 'REDES';
+  else
+    Result := '';
+  end;
+end;
+
+function NomeLab(I: Integer): String;
+begin
+  case I of
+    4: Result := 'Laboratório de Redes';
+  else
+    Result := 'Laboratório ' + Copy(PrefixoLab(I), 4, 2);
+  end;
+end;
+
+{ Prefixo aceito: 1 a 32 letras, números, - ou _. }
+function LabValido(const L: String): Boolean;
+var
+  I: Integer;
+  C: Char;
+begin
+  Result := (Length(L) >= 1) and (Length(L) <= 32);
+  for I := 1 to Length(L) do
+  begin
+    C := L[I];
+    if not (((C >= 'A') and (C <= 'Z')) or ((C >= '0') and (C <= '9')) or (C = '-') or (C = '_')) then
+      Result := False;
+  end;
+end;
+
 function InitializeSetup: Boolean;
 var
   Anterior: String;
@@ -158,19 +224,29 @@ begin
   Atualizacao := Anterior <> '';
   if (Tipo <> 'mesa') and (Tipo <> 'aluno') then
     Tipo := Anterior;
+  Lab := Uppercase(Trim(ExpandConstant('{param:LAB|}')));
+  if Lab = '' then
+    Lab := GetPreviousData('Lab', '');
+  { Mesa sem janela: o laboratório precisa vir no /LAB (ou de uma instalação anterior). }
+  if WizardSilent and (Tipo = 'mesa') and not LabValido(Lab) then
+  begin
+    Log('PC da mesa sem /LAB=: informe o laboratório desta mesa, como /LAB=LAB03.');
+    Result := False;
+  end;
 end;
 
 procedure InitializeWizard;
 var
   Explicacao: TNewStaticText;
+  I: Integer;
 begin
   PaginaTipo := CreateInputOptionPage(wpWelcome,
     'O que é este computador?',
     'O Atalaia instala uma parte diferente em cada tipo de computador.',
     'Escolha o tipo deste computador:',
     True, False);
-  PaginaTipo.Add('PC da mesa do professor do laboratório');
   PaginaTipo.Add('Computador de aluno');
+  PaginaTipo.Add('PC da mesa do professor do laboratório');
   PaginaTipo.CheckListBox.Height := ScaleY(52);
   Explicacao := TNewStaticText.Create(PaginaTipo);
   Explicacao.Parent := PaginaTipo.Surface;
@@ -181,30 +257,58 @@ begin
   Explicacao.WordWrap := True;
   Explicacao.Height := ScaleY(140);
   Explicacao.Caption :=
-    'PC da mesa do professor: instala o painel e cria a chave de instalação dos computadores dos alunos. ' +
+    'Computador de aluno: instala o agente. Você escolhe a sala e a cadeira deste computador. ' +
+    'Precisa da chave do laboratório (atalaia-chave-LAB03.atalaia, por exemplo) na mesma pasta deste Setup.' + #13#10#13#10 +
+    'PC da mesa do professor: instala o painel de um laboratório e cria a chave dele. ' +
     'Qualquer professor que entrar no Windows deste computador usa o Atalaia com a conta do SUAP.' + #13#10#13#10 +
-    'Computador de aluno: instala o agente. Precisa da chave de instalação (atalaia-chave.atalaia) ' +
-    'na mesma pasta deste Setup.' + #13#10#13#10 +
     'Para atualizar depois, é só rodar um Setup mais novo: ele lembra a escolha.';
-  { Sem escolha anterior, a chave ao lado do Setup indica um computador de aluno (a mesa é
-    instalada antes, quando a chave ainda não existe). }
-  if (Tipo = '') and (ProcurarChave(ExpandConstant('{src}')) <> '') then
-    Tipo := 'aluno';
-  if Tipo = 'aluno' then
+  { O padrão é o computador de aluno (são muitos); a mesa é escolhida de propósito. }
+  if Tipo = 'mesa' then
     PaginaTipo.SelectedValueIndex := 1
   else
     PaginaTipo.SelectedValueIndex := 0;
+
+  PaginaLab := CreateInputOptionPage(PaginaTipo.ID,
+    'Qual é o laboratório desta mesa?',
+    'Este PC da mesa só fala com os computadores dos alunos deste laboratório.',
+    'Escolha o laboratório:',
+    True, False);
+  for I := 0 to QTD_LABS - 1 do
+    PaginaLab.Add(NomeLab(I) + '  (' + PrefixoLab(I) + ')');
+  PaginaLab.Add('Outro laboratório:');
+  PaginaLab.CheckListBox.Height := ScaleY(22) * (QTD_LABS + 1) + ScaleY(6);
+  OutroLab := TNewEdit.Create(PaginaLab);
+  OutroLab.Parent := PaginaLab.Surface;
+  OutroLab.Left := ScaleX(24);
+  OutroLab.Top := PaginaLab.CheckListBox.Top + PaginaLab.CheckListBox.Height + ScaleY(8);
+  OutroLab.Width := ScaleX(160);
+  OutroLab.MaxLength := 32;
+  OutroLab.CharCase := ecUpperCase;
+  PaginaLab.SelectedValueIndex := 2;
+  for I := 0 to QTD_LABS - 1 do
+    if PrefixoLab(I) = Lab then
+      PaginaLab.SelectedValueIndex := I;
+  if (Lab <> '') and (PaginaLab.SelectedValueIndex = 2) and (Lab <> 'LAB03') then
+  begin
+    PaginaLab.SelectedValueIndex := QTD_LABS;
+    OutroLab.Text := Lab;
+  end;
 end;
 
 procedure RegisterPreviousData(Chave: Integer);
 begin
   SetPreviousData(Chave, 'Tipo', Tipo);
+  if Tipo = 'mesa' then
+    SetPreviousData(Chave, 'Lab', Lab);
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   { Numa atualização, a escolha já foi feita. }
   Result := (PageID = PaginaTipo.ID) and Atualizacao and ((Tipo = 'mesa') or (Tipo = 'aluno'));
+  { O laboratório é só do PC da mesa; numa atualização da mesa, vale o de antes. }
+  if PageID = PaginaLab.ID then
+    Result := (Tipo <> 'mesa') or (Atualizacao and LabValido(Lab));
 end;
 
 { Acha a chave do computador de aluno: /CHAVE=, a pasta do Setup ou, com janela, perguntando.
@@ -226,8 +330,8 @@ begin
     exit;
   end;
   Pasta := ExpandConstant('{src}');
-  if MsgBox('Não achei a chave de instalação (atalaia-chave.atalaia) na pasta do Setup.' + #13#10#13#10 +
-            'Ela é criada na instalação do PC da mesa do professor. Copie-a para a mesma pasta deste Setup ' +
+  if MsgBox('Não achei nenhuma chave de laboratório (atalaia-chave-LAB03.atalaia, por exemplo) na pasta do Setup.' + #13#10#13#10 +
+            'Cada chave é criada na instalação do PC da mesa daquele laboratório. Copie-a para a mesma pasta deste Setup ' +
             '(o pendrive, por exemplo) e clique em OK, ou clique em Cancelar para procurar o arquivo.',
             mbInformation, MB_OKCANCEL) = IDOK then
     ChaveAluno := ProcurarChave(Pasta)
@@ -243,40 +347,55 @@ end;
 function NextButtonClick(CurPageID: Integer): Boolean;
 begin
   Result := True;
+  if (PaginaLab <> nil) and (CurPageID = PaginaLab.ID) then
+  begin
+    if PaginaLab.SelectedValueIndex < QTD_LABS then
+      Lab := PrefixoLab(PaginaLab.SelectedValueIndex)
+    else
+      Lab := Uppercase(Trim(OutroLab.Text));
+    if not LabValido(Lab) then
+    begin
+      MsgBox('Digite o prefixo do laboratório, só com letras, números, - ou _ (ex.: LAB07).', mbError, MB_OK);
+      Result := False;
+    end;
+  end;
   if CurPageID = PaginaTipo.ID then
   begin
-    if PaginaTipo.SelectedValueIndex = 1 then Tipo := 'aluno' else Tipo := 'mesa';
+    if PaginaTipo.SelectedValueIndex = 1 then Tipo := 'mesa' else Tipo := 'aluno';
     { Antes do resumo, para ele já mostrar a chave (numa atualização o agente já está configurado). }
     if EhAluno and not Atualizacao then
       Result := GarantirChave;
   end;
 end;
 
-{ Também na instalação silenciosa, que não passa pelas páginas. }
-function PrepareToInstall(var NeedsRestart: Boolean): String;
-begin
-  Result := '';
-  if EhAluno and not Atualizacao and not GarantirChave then
-    Result := 'Não achei a chave de instalação (atalaia-chave.atalaia) na pasta do Setup.';
-end;
 
 function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo,
   MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
 begin
   if EhMesa then
-    Result := 'Este computador: PC da mesa do professor' + NewLine + NewLine +
+    Result := 'Este computador: PC da mesa do professor do ' + Lab + NewLine + NewLine +
               Space + 'Painel do Atalaia em ' + ExpandConstant('{app}') + NewLine +
+              Space + 'Só os computadores instalados no ' + Lab + ' se ligam a esta mesa' + NewLine +
               Space + 'Firewall do Windows liberado para os agentes (portas 8443 e 48555)' + NewLine +
               Space + 'Atalho na área de trabalho, para todos os usuários' + NewLine +
-              Space + 'Chave de instalação dos alunos gravada em ' + ExpandConstant('{src}')
+              Space + 'Chave do laboratório gravada em ' + ExpandConstant('{src}\atalaia-chave-') + Lab + '.atalaia'
+  else if Atualizacao and (ProcurarChave(ExpandConstant('{src}')) <> '') then
+    Result := 'Este computador: computador de aluno (atualização)' + NewLine + NewLine +
+              Space + 'O agente é atualizado e continua no mesmo lugar da planta.' + NewLine +
+              Space + 'Passa a usar a chave do pendrive: ' + ProcurarChave(ExpandConstant('{src}'))
   else if Atualizacao then
     Result := 'Este computador: computador de aluno (atualização)' + NewLine + NewLine +
               Space + 'O agente é atualizado e continua no mesmo lugar da planta.'
   else
     Result := 'Este computador: computador de aluno' + NewLine + NewLine +
               Space + 'Agente e app do aluno em ' + ExpandConstant('{app}') + NewLine +
-              Space + 'Chave de instalação: ' + ChaveAluno + NewLine +
-              Space + 'Em seguida, você escolhe o lugar deste computador na planta.';
+              Space + 'Chaves de laboratório: na pasta ' + ExtractFileDir(ChaveAluno) + NewLine +
+              Space + 'Em seguida, você escolhe a sala e a cadeira deste computador.';
+#ifdef Depuracao
+  Result := Result + NewLine + NewLine + 'Modo de depuração:' + NewLine +
+            Space + 'Registros na pasta "Atalaia depuração" da área de trabalho' + NewLine +
+            Space + 'Diagnóstico de rede na partida do Windows e a cada 5 minutos';
+#endif
 end;
 
 { Atualização de um computador de aluno: o agente para (em manutenção, para o vigia não
@@ -320,19 +439,22 @@ end;
 procedure PrepararMesa;
 var
   Codigo: Integer;
+  Nome: String;
 begin
-  WizardForm.StatusLabel.Caption := 'Criando a chave de instalação dos computadores dos alunos...';
-  Codigo := Executar(ExpandConstant('{app}\atalaia.exe'), '--preparar-mesa --chave-em "' + ExpandConstant('{src}') + '"', SW_HIDE);
+  WizardForm.StatusLabel.Caption := 'Criando a chave do ' + Lab + '...';
+  Codigo := Executar(ExpandConstant('{app}\atalaia.exe'), '--preparar-mesa --laboratorio ' + Lab +
+                     ' --chave-em "' + ExpandConstant('{src}') + '"', SW_HIDE);
+  Nome := 'atalaia-chave-' + Lab + '.atalaia';
   ArquivoChaveMesa := '';
-  if FileExists(ExpandConstant('{src}\atalaia-chave.atalaia')) then
-    ArquivoChaveMesa := ExpandConstant('{src}\atalaia-chave.atalaia')
-  else if FileExists(ExpandConstant('{commondesktop}\atalaia-chave.atalaia')) then
-    ArquivoChaveMesa := ExpandConstant('{commondesktop}\atalaia-chave.atalaia');
+  if FileExists(ExpandConstant('{src}\') + Nome) then
+    ArquivoChaveMesa := ExpandConstant('{src}\') + Nome
+  else if FileExists(ExpandConstant('{commondesktop}\') + Nome) then
+    ArquivoChaveMesa := ExpandConstant('{commondesktop}\') + Nome;
   if (Codigo = 0) and (ArquivoChaveMesa <> '') then
-    Resultado := 'O painel está pronto. Qualquer professor que entrar no Windows deste computador abre o Atalaia ' +
+    Resultado := 'O painel do ' + Lab + ' está pronto. Qualquer professor que entrar no Windows deste computador abre o Atalaia ' +
                  'pelo atalho da área de trabalho e entra com o SUAP.' + #13#10#13#10 +
-                 'A chave de instalação dos alunos foi gravada em:' + #13#10 + ArquivoChaveMesa + #13#10#13#10 +
-                 'Deixe-a junto deste Setup (no pendrive) e rode o Setup em cada computador dos alunos.'
+                 'A chave do ' + Lab + ' foi gravada em:' + #13#10 + ArquivoChaveMesa + #13#10#13#10 +
+                 'Deixe-a junto deste Setup (no pendrive) e rode o Setup em cada computador dos alunos do ' + Lab + '.'
   else
     Resultado := 'O painel foi instalado, mas a chave de instalação não foi criada (código ' + IntToStr(Codigo) + '). ' +
                  'Abra o Atalaia, entre com o SUAP e use Configurações → Conta e SUAP → Chave de instalação.';
@@ -341,16 +463,18 @@ end;
 procedure InstalarAluno;
 var
   Codigo: Integer;
-  Parametros, Lab, Pc: String;
+  Parametros, LabAluno, Pc: String;
 begin
-  Lab := ExpandConstant('{param:LAB|}');
+  LabAluno := ExpandConstant('{param:LAB|}');
   Pc := ExpandConstant('{param:PC|}');
-  Parametros := '--direto --procurar-em "' + ExpandConstant('{src}') + '"';
-  if ChaveAluno <> '' then
+  { Todas as chaves da pasta: o técnico escolhe a sala entre os laboratórios que têm chave. Uma
+    chave indicada no /CHAVE= vale sozinha. }
+  Parametros := '--direto --procurar-em "' + ExtractFileDir(ChaveAluno) + '"';
+  if ExpandConstant('{param:CHAVE|}') <> '' then
     Parametros := Parametros + ' --chave "' + ChaveAluno + '"';
-  if (Lab <> '') and (Pc <> '') then
-    Parametros := Parametros + ' --laboratorio "' + Lab + '" --pc ' + Pc;
-  WizardForm.StatusLabel.Caption := 'Escolha o lugar deste computador na planta (janela do Atalaia)...';
+  if (LabAluno <> '') and (Pc <> '') then
+    Parametros := Parametros + ' --laboratorio "' + LabAluno + '" --pc ' + Pc;
+  WizardForm.StatusLabel.Caption := 'Escolha a sala e a cadeira deste computador (janela do Atalaia)...';
   Codigo := Executar(ExpandConstant('{app}\atalaia-instalador.exe'), Parametros, SW_SHOWNORMAL);
   if Codigo = 0 then
     Resultado := 'Este computador já aparece no painel do professor. Não precisa fazer mais nada nele: ' +
@@ -365,27 +489,105 @@ begin
   end;
 end;
 
+{ Antes de copiar: confere a chave (também na instalação silenciosa, que não passa pelas páginas)
+  e, com um agente rodando (atualização, ou instalado por uma versão antiga sem o Setup), para o
+  agente. Aqui, e não em ssInstall, porque logo depois desta função o Setup procura arquivos em
+  uso e perguntaria se pode fechar "Atalaia - agente de avaliação" e o vigia. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  if EhAluno and not Atualizacao and not GarantirChave then
+  begin
+    Result := 'Não achei nenhuma chave de laboratório (atalaia-chave-LAB03.atalaia, por exemplo) na pasta do Setup.';
+    exit;
+  end;
+  if EhAluno and FileExists(ExpandConstant('{app}\atalaia-agente.exe')) then
+  begin
+    PararAgente;
+    AgenteParado := True;
+  end;
+end;
+
+{ Atualização de um computador de aluno. Com uma chave ao lado do Setup (por exemplo, depois de
+  "Gerar nova chave" na mesa), o agente passa para a chave dela e guarda o lugar da planta. Sem
+  chave, só volta a rodar com os arquivos novos. }
+procedure AtualizarAluno;
+var
+  Codigo: Integer;
+begin
+  ChaveAluno := ExpandConstant('{param:CHAVE|}');
+  if (ChaveAluno = '') or not FileExists(ChaveAluno) then
+    ChaveAluno := ProcurarChave(ExpandConstant('{src}'));
+  if ChaveAluno <> '' then
+  begin
+    WizardForm.StatusLabel.Caption := 'Ligando o agente à chave de instalação do pendrive...';
+    Codigo := Executar(ExpandConstant('{app}\atalaia-instalador.exe'),
+                       '--direto --manter-lugar --procurar-em "' + ExtractFileDir(ChaveAluno) + '"', SW_HIDE);
+    if Codigo = 0 then
+    begin
+      Resultado := 'Agente atualizado para a versão {#Versao} e ligado à chave de instalação do pendrive. ' +
+                   'O computador continua no mesmo lugar da planta.';
+      exit;
+    end;
+    Log('Sem chave do laboratório deste PC, ou o agente não aceitou (código ' + IntToStr(Codigo) + '); segue com a configuração anterior.');
+  end;
+  ReligarAgente;
+  Resultado := 'Agente atualizado para a versão {#Versao}. O computador continua no mesmo lugar da planta.';
+end;
+
+#ifdef Depuracao
+{ Modo de depuração: o arquivo que liga os registros e o diagnóstico de rede agendado (como SYSTEM,
+  na partida do Windows e a cada 5 minutos). }
+procedure LigarDepuracao;
+var
+  Exe, Tarefa: String;
+begin
+  ForceDirectories(ExpandConstant('{commonappdata}\Atalaia'));
+  SaveStringToFile(ExpandConstant('{commonappdata}\Atalaia\depuracao'), 'ligado pelo Atalaia-Setup {#Versao}-depuracao', False);
+  if EhMesa then
+    Exe := ExpandConstant('{app}\atalaia.exe')
+  else
+    Exe := ExpandConstant('{app}\atalaia-instalador.exe');
+  Tarefa := '/TR "\"' + Exe + '\" --diagnostico" /RU SYSTEM /RL HIGHEST /F';
+  Silencioso(ExpandConstant('{sys}\schtasks.exe'), '/Create /TN "Atalaia diagnostico" /SC MINUTE /MO 5 ' + Tarefa);
+  Silencioso(ExpandConstant('{sys}\schtasks.exe'), '/Create /TN "Atalaia diagnostico na partida" /SC ONSTART /DELAY 0001:00 ' + Tarefa);
+  WizardForm.StatusLabel.Caption := 'Primeiro diagnóstico de rede...';
+  Silencioso(Exe, '--diagnostico');
+end;
+#endif
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  { Agente rodando (atualização, ou instalado por uma versão antiga sem o Setup): para antes de
-    trocar os arquivos, que o Windows mantém travados enquanto o serviço roda. }
-  if (CurStep = ssInstall) and EhAluno and FileExists(ExpandConstant('{app}\atalaia-agente.exe')) then
-    PararAgente;
   if CurStep = ssPostInstall then
   begin
+    Copiou := True;
     if EhMesa then
     begin
       LiberarFirewall;
       PrepararMesa;
     end
     else if Atualizacao and FileExists(ExpandConstant('{commonappdata}\Atalaia\agente\config.json')) then
-    begin
-      ReligarAgente;
-      Resultado := 'Agente atualizado para a versão {#Versao}. O computador continua no mesmo lugar da planta.';
-    end
+      AtualizarAluno
     else
       InstalarAluno;
+#ifdef Depuracao
+    { Depois do firewall e do agente: o primeiro diagnóstico já mostra o computador pronto. }
+    LigarDepuracao;
+#endif
   end;
+end;
+
+{ Cancelado depois de parar o agente: ele volta a funcionar como estava. }
+procedure DeinitializeSetup;
+begin
+  if AgenteParado and not Copiou and FileExists(ExpandConstant('{commonappdata}\Atalaia\agente\config.json')) then
+    ReligarAgente;
+#ifdef Depuracao
+  { O registro do próprio Setup vai junto dos outros. }
+  if ExpandConstant('{log}') <> '' then
+    FileCopy(ExpandConstant('{log}'), ExpandConstant('{commondesktop}\Atalaia depuração\') +
+             GetComputerNameString + ' setup ' + GetDateTimeString('yyyy-mm-dd hh.nn.ss', '-', '.') + '.log', False);
+#endif
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
@@ -406,6 +608,9 @@ var
   Codigo: Integer;
 begin
   if CurUninstallStep <> usUninstall then exit;
+  Exec(ExpandConstant('{sys}\schtasks.exe'), '/Delete /TN "Atalaia diagnostico" /F', ExpandConstant('{sys}'), SW_HIDE, ewWaitUntilTerminated, Codigo);
+  Exec(ExpandConstant('{sys}\schtasks.exe'), '/Delete /TN "Atalaia diagnostico na partida" /F', ExpandConstant('{sys}'), SW_HIDE, ewWaitUntilTerminated, Codigo);
+  DeleteFile(ExpandConstant('{commonappdata}\Atalaia\depuracao'));
   if FileExists(ExpandConstant('{app}\atalaia-agente.exe')) then
     Exec(ExpandConstant('{app}\atalaia-agente.exe'), 'desinstalar', ExpandConstant('{sys}'), SW_HIDE, ewWaitUntilTerminated, Codigo);
   if FileExists(ExpandConstant('{app}\atalaia.exe')) then
