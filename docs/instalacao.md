@@ -1,99 +1,96 @@
 # Instalação do Atalaia nos computadores do IFRN
 
-Há dois lados:
+A partir da versão 0.4.0 existe **um arquivo só**: o `Atalaia-Setup-0.4.0.exe`. É o mesmo Setup nos
+dois tipos de computador. Na segunda tela, ele pergunta qual dos dois é:
 
-- **Painel do professor** (`atalaia.exe`), no computador da mesa do professor. A central que recebe os
-  agentes roda dentro dele: não há servidor à parte.
-- **Agente** (`atalaia-agente.exe` + `atalaia-aluno.exe`), em cada computador do laboratório. Quem
-  instala é o `atalaia-instalador.exe`, escolhendo o PC na planta.
+- **PC da mesa do professor**: instala o painel (`atalaia.exe`), com a central que recebe os agentes
+  (não há servidor à parte). Cria a **chave de instalação** do laboratório.
+- **Computador de aluno**: instala o agente e o app do aluno. Usa a chave de instalação, que ele acha
+  sozinho ao lado do Setup.
 
-Este roteiro foi seguido do zero em duas máquinas Windows 10 Enterprise 22H2 recém-instaladas
-(PROFESSOR e LAB1-PC07, numa rede local só entre as duas), em 26/11/2026. O vídeo desse teste
-mostra cada passo.
+## A ideia: instala-se o laboratório, não o professor
 
-## O pacote
-
-O artefato `atalaia-windows-<commit>` do workflow **interface** (Actions do GitHub), ou o zip da
-versão publicada, traz:
-
-| Arquivo | Para quê | Onde vai |
-|---|---|---|
-| `atalaia.exe` | Painel do professor (com a central) | PC do professor |
-| `atalaia-instalador.exe` | Instala o agente escolhendo o PC na planta | Pendrive do técnico |
-| `atalaia-agente.exe` | Agente (serviços do Windows) | Pendrive → `C:\Program Files\Atalaia` |
-| `atalaia-aluno.exe` | Janela do aluno durante a avaliação | Pendrive → `C:\Program Files\Atalaia` |
-| `bloqueado.html` | Página "Este site é bloqueado pelo Atalaia" | (o agente grava a sua cópia) |
-| `atalaia-suap.exe` | Opcional: testa a conta do SUAP (`docs/suap.md`) | — |
-
-Nada mais precisa ser instalado: nem Python, nem o Visual C++ Redistributable (desde `9a490dd` os
-executáveis levam o runtime dentro).
+| Regra | O que significa |
+|---|---|
+| A unidade de instalação é o laboratório | O PC da mesa guarda a identidade do laboratório na pasta do computador (`C:\ProgramData\Atalaia\painel`), não no perfil de quem entrou no Windows |
+| O professor não instala nada | Senta na mesa, abre o Atalaia pelo atalho e entra com o SUAP. Qualquer professor, em qualquer dia |
+| Trocar de professor não exige nada | Os computadores dos alunos não são tocados |
+| O técnico só volta quando muda o hardware | Laboratório novo, PC novo ou PC formatado |
+| Laboratórios não se misturam | Cada PC de aluno conhece só a mesa do seu laboratório (a chave de cada mesa é diferente) |
 
 ## Antes de começar
 
 | Item | Requisito |
 |---|---|
-| Sistema | Windows 10 ou 11, 64 bits |
-| Rede | Professor e laboratório na mesma rede local |
-| Portas no PC do professor | 8443/TCP (agentes) e 48555/UDP (descoberta), de entrada |
-| Portas nos PCs do laboratório | Nenhuma de entrada |
-| Administrador | Uma vez no PC do professor (liberar o painel no firewall do Windows) e em cada PC do laboratório (instalar o agente) |
+| Sistema | Windows 10 ou 11, 64 bits. Nada mais para instalar (nem Python, nem Visual C++ Redistributable) |
+| Rede | Mesa do professor e computadores dos alunos **na mesma rede local** (a mesma faixa de IP). Não precisa ser cabo, mas o Wi-Fi do campus costuma ser outra rede |
+| Administrador | O técnico, uma vez em cada computador (o Setup pede o UAC no início) |
+| Pendrive | Com o `Atalaia-Setup-0.4.0.exe`. A chave de instalação vai para a mesma pasta |
 | Contas dos alunos | Conta comum; o nome de usuário do Windows é a matrícula |
 
-> **Firewall e proxy.** O Atalaia não usa firewall nem proxy para bloquear nada: um site proibido é
-> registrado e a aba é fechada pelo próprio navegador (UI Automation). O único contato com firewall é
-> o **firewall do próprio Windows** no PC do professor, que pergunta uma vez se o painel pode receber
-> as conexões dos agentes (passo 1.2). Nos PCs do laboratório não há regra nenhuma.
+> **Congelamento de imagem.** Se os computadores do laboratório voltam a uma imagem a cada
+> reinício (Deep Freeze ou parecido), o Atalaia precisa estar na imagem, ou `C:\Program Files\Atalaia`
+> e `C:\ProgramData\Atalaia` precisam ficar fora do congelamento. Senão, a instalação some no
+> próximo reinício.
 
-## 1. No computador do professor
+## 1. PC da mesa do professor (uma vez por laboratório)
 
-1. Copie `atalaia.exe` para o computador (a área de trabalho serve). **Não rode direto do pendrive:**
-   quando o pendrive sai para ir ao laboratório, o Windows fecha o painel, e nenhuma máquina aparece.
-   Se o arquivo veio de um zip baixado da internet, o Windows pode avisar "O Windows protegeu o
-   computador": clique em **Mais informações → Executar assim mesmo**. Os executáveis ainda não são
-   assinados.
-2. Abra o `atalaia.exe` (na primeira vez demora uns 30 s: o antivírus do Windows confere o
-   arquivo novo). Na primeira vez, aparece o **Alerta de Segurança do Windows** (firewall).
-   Clique em **Permitir acesso**. Se o professor não for administrador, o Windows pede a senha de um
-   administrador (o técnico digita).
-   - **Não clique em Cancelar.** Cancelar cria uma regra que *bloqueia* o painel, e nenhuma máquina
-     aparece. Para desfazer: Painel de Controle → Firewall do Windows Defender → Permitir um aplicativo
-     → marque `atalaia`.
-   - Para deixar pronto sem a pergunta, o técnico pode criar a regra antes, num terminal de
-     administrador:
-     `netsh advfirewall firewall add rule name="Atalaia" dir=in action=allow program="C:\caminho\atalaia.exe"`
-3. Entre com a matrícula e a senha do SUAP. Sem internet, use **Entrar sem o SUAP** e digite o nome.
-4. Escolha a turma (ou **Criar turma**, colando "matrícula nome" por linha) e clique em
-   **Preparar avaliação**. Em **Laboratório**, confira o laboratório da avaliação. Depois, clique em
-   **Abrir o painel**.
-5. Gere o código de pareamento: **Configurações** (engrenagem) → **Conta e SUAP** → **Laboratório** →
-   **Código de pareamento** → **Salvar**. Salve `atalaia-pareamento.txt` **no pendrive, na mesma pasta
-   do `atalaia-instalador.exe`**. O código é a chave da sala: trate como senha.
+1. Copie o `Atalaia-Setup-0.4.0.exe` para o pendrive e rode o Setup **do pendrive**. Assim a chave
+   de instalação já fica no pendrive, ao lado dele.
+2. O Windows pergunta se o Setup pode fazer alterações (UAC): **Sim**.
+3. **Avançar** na tela de boas-vindas.
+4. Em **O que é este computador?**, escolha **PC da mesa do professor do laboratório** → **Avançar**
+   → **Instalar**.
+5. Na tela final, o Setup mostra onde gravou a chave: `atalaia-chave.atalaia`, no pendrive. Deixe
+   marcado **Abrir o Atalaia agora** e clique em **Concluir**.
 
-## 2. Em cada computador do laboratório
+O Setup também:
+- libera o painel no firewall do Windows (8443/TCP e 48555/UDP), sem o aviso de "Permitir acesso";
+- cria o atalho **Atalaia** na área de trabalho e no menu Iniciar, para todos os usuários do Windows.
 
-Com uma conta de administrador (o técnico):
+Não precisa de PowerShell.
 
-1. Conecte o pendrive com a pasta: `atalaia-instalador.exe`, `atalaia-agente.exe`,
-   `atalaia-aluno.exe` e `atalaia-pareamento.txt`.
-2. Abra o `atalaia-instalador.exe`. Ele acha o arquivo de pareamento ao lado e mostra **Código
-   conferido** (ou use **Abrir arquivo…**).
-3. Escolha o **laboratório** e clique no **PC** na planta. Embaixo aparece "Instalar em LAB03-PC07".
-4. Clique em **Instalar**. O Windows pergunta (UAC) se o `atalaia-agente.exe`, de "fornecedor
-   desconhecido", pode fazer alterações: **Sim**.
-5. Pronto: "Agente instalado em LAB03, PC 7". Com o painel aberto, a máquina aparece na planta do
-   professor em poucos segundos, no lugar escolhido.
+**Guarde o pendrive com a chave.** Ela serve para instalar todos os computadores dos alunos deste
+laboratório, hoje e no futuro. A chave vai cifrada, mas trate-a como uma senha: com ela, um
+computador passa a se ligar a este painel.
 
-Repita em cada PC com o mesmo pendrive, trocando só o PC na planta. O instalador não faz outra
-pergunta, e o agente acha o painel sozinho na rede (UDP 48555).
+## 2. Cada computador de aluno
 
-Se a rede do laboratório bloquear broadcast, instale pelo terminal de administrador informando o IP
-do professor (o comando pronto, com o IP, está no próprio `atalaia-pareamento.txt`):
+Com o mesmo pendrive (o `Atalaia-Setup-0.4.0.exe` e o `atalaia-chave.atalaia` na mesma pasta):
+
+1. Rode o Setup do pendrive → UAC: **Sim** → **Avançar**.
+2. Escolha **Computador de aluno** → **Avançar** → **Instalar**.
+3. Abre a planta do laboratório, com **Chave encontrada** e o nome da mesa que gerou a chave.
+   Escolha o **laboratório** e clique no **PC**. Embaixo aparece "Instalar em LAB03-PC07".
+4. Clique em **Instalar** e depois em **Concluir**.
+5. Tela final do Setup: "Este computador já aparece no painel do professor" → **Concluir**.
+
+O painel do professor não precisa estar aberto durante a instalação. A máquina aparece na planta
+dele, no lugar escolhido, assim que o Atalaia abrir na mesa.
+
+Antes da prova, **tire o pendrive**: pendrive conectado gera alerta.
+
+### Instalação silenciosa (opcional)
+
+Num terminal de administrador, na pasta do pendrive:
 
 ```
-atalaia-agente.exe instalar --codigo ATL1-... --laboratorio LAB03 --pc 7 --painel 10.0.0.5:8443
+Atalaia-Setup-0.4.0.exe /VERYSILENT /TIPO=mesa
+Atalaia-Setup-0.4.0.exe /VERYSILENT /TIPO=aluno /LAB=LAB03 /PC=7
 ```
 
-## 3. O aluno
+`/CHAVE=D:\outra-pasta\atalaia-chave.atalaia` indica a chave quando ela não está ao lado do Setup.
+
+## 3. O professor, no dia a dia
+
+1. Abre o **Atalaia** pelo atalho da área de trabalho da mesa.
+2. Entra com a matrícula e a senha do SUAP. Sem internet, usa **Entrar sem o SUAP** e digita o nome.
+3. Escolhe a turma (ou **Criar turma**, colando "matrícula nome" por linha), confere o laboratório em
+   **Preparar avaliação** e clica em **Abrir o painel**.
+
+Nada de código, arquivo ou configuração por professor.
+
+## 4. O aluno
 
 O aluno entra no Windows com a própria conta (usuário = matrícula). Nada do Atalaia aparece até o
 professor clicar em **Iniciar avaliação**. Aí a janela do Atalaia abre sozinha:
@@ -102,41 +99,86 @@ professor clicar em **Iniciar avaliação**. Aí a janela do Atalaia abre sozinh
 2. O aviso do que é acompanhado → **Estou ciente**.
 3. Fica só a pílula "Monitorado · POO · 00:02:19" no canto da tela.
 
-No painel, a máquina passa a mostrar o nome do aluno, e a linha do tempo registra "Estudante
-identificou-se" e "Estudante leu o aviso de monitoramento".
+## Suporte
 
-## Conferir e remover
+| Situação | O que fazer |
+|---|---|
+| Professor novo | Nada |
+| Computador de aluno novo ou formatado | Rodar o Setup nele, com a chave ao lado (passo 2) |
+| Perdeu a chave | Um professor entra com o SUAP na mesa → **Configurações** → **Conta e SUAP** → **Chave de instalação** → **Salvar**. É a mesma chave: os computadores já instalados continuam valendo |
+| A chave vazou | Na mesa, com o SUAP: **Configurações** → **Conta e SUAP** → **Gerar nova chave**. A chave antiga para de valer, e os computadores instalados com ela precisam do Setup de novo com a chave nova |
+| PC da mesa mudou de IP | Nada: os agentes acham a mesa pela rede sozinhos |
+| PC da mesa formatado | Rodar o Setup como mesa. Ele cria uma identidade nova, então os computadores dos alunos precisam do Setup de novo com a chave nova. Para evitar isso, copie antes a pasta `C:\ProgramData\Atalaia\painel` e devolva-a depois de instalar |
+| Versão nova do Atalaia | Rodar o Setup novo em cada computador. Ele lembra o tipo, não pergunta a chave nem o lugar na planta, e o agente continua no mesmo PC |
+| Desinstalar | **Configurações do Windows** → **Aplicativos** → **Atalaia** → **Desinstalar** (pede administrador; o aluno não consegue) |
+
+As opções de chave nas Configurações só funcionam para quem entrou com o SUAP. Quem entrou sem o
+SUAP vê as duas desabilitadas.
+
+## Conferir
 
 | | |
 |---|---|
+| Painel (mesa) | `C:\Program Files\Atalaia\atalaia.exe` |
+| Central do laboratório (mesa) | `C:\ProgramData\Atalaia\painel` (registro das avaliações, certificado, segredo, plantas). Fica depois de desinstalar, para uma reinstalação não invalidar a chave |
+| Regras do firewall (mesa) | "Atalaia - painel (agentes)" e "Atalaia - painel (descoberta)" |
+| Programa (aluno) | `C:\Program Files\Atalaia\` (agente, app do aluno, instalador, página de bloqueio) |
+| Dados (aluno) | `C:\ProgramData\Atalaia\agente\` (só SYSTEM e Administradores) |
+| Serviços (aluno) | `AtalaiaNucleo` e `AtalaiaVigia` (conta SYSTEM, início automático) |
 | Situação do agente | `"C:\Program Files\Atalaia\atalaia-agente.exe" estado` |
-| Programa | `C:\Program Files\Atalaia\` (agente, app do aluno, página de bloqueio) |
-| Dados | `C:\ProgramData\Atalaia\agente\` (só SYSTEM e Administradores) |
-| Serviços | `AtalaiaNucleo` e `AtalaiaVigia` (conta SYSTEM, início automático) |
-| Remover | `"C:\Program Files\Atalaia\atalaia-agente.exe" desinstalar` (administrador) |
-| Dados do painel | `%LOCALAPPDATA%\Atalaia\painel` (registro das avaliações, certificado, capturas) |
 
-Nenhum driver, nenhuma regra de firewall, nenhuma mudança de DNS, `hosts` ou proxy nos PCs do
-laboratório.
+Nos computadores dos alunos não entra nenhum driver, regra de firewall, mudança de DNS, `hosts`
+ou proxy.
 
-## Problemas encontrados no teste em Windows limpo (e já corrigidos)
+## Aviso do Windows ao abrir o Setup
 
-| Sintoma | Causa | Correção |
+Os executáveis ainda não têm assinatura digital. Por isso:
+
+- **Baixado da internet:** o SmartScreen mostra "O Windows protegeu o computador". Clique em
+  **Mais informações** → **Executar assim mesmo**.
+- **Copiado para o pendrive:** em geral não há aviso. O SmartScreen olha uma marca que o navegador
+  põe no arquivo baixado, e essa marca se perde ao copiar para um pendrive FAT32 ou exFAT.
+- **UAC:** a pergunta de sempre aparece, com "Fornecedor: desconhecido" em vez de um nome.
+
+### Como tirar o aviso
+
+| Caminho | Custo | Observação |
 |---|---|---|
-| "VCRUNTIME140.dll não foi encontrado" ao abrir qualquer `.exe` | Faltava o Visual C++ Redistributable | `9a490dd`: runtime dentro do executável; o CI confere |
-| Janela do painel e do instalador maior que a tela (1280x800); "Instalar" e Configurações fora da tela | Tamanho inicial de 1440x900, e maximizar antes de a janela do Windows existir não pegava | Na 0.3.0 os dois esperam a janela existir e maximizam quando não cabem (`caber_na_tela` do Matheus e `b0cd4b5`); conferido com os `.exe` da release |
-| Painel fechou sozinho depois que o pendrive foi para o laboratório | O `atalaia.exe` estava rodando do pendrive | Orientação: copiar para o computador (passo 1.1) |
-| Ao iniciar a avaliação, 23 alertas críticos "Acessou serviço de IA … (pelo svchost.exe)" sem ninguém abrir navegador | O agente consulta os domínios da lista para saber os IPs, e o serviço de DNS do Windows aparecia como quem acessou | `e127e39` e `6b71bf5`: o agente ignora por 60 s os nomes que ele mesmo consultou, quando a consulta aparece como do serviço de DNS |
+| [SignPath Foundation](https://signpath.org) | Gratuito para projetos de código aberto | O repositório precisa ser público e com licença aberta (o Atalaia é MIT). Pede-se a adesão, e a assinatura entra no GitHub Actions. O certificado sai em nome da SignPath Foundation |
+| Certum Open Source Code Signing | Dezenas de euros por ano | Certificado em nome de uma pessoa da equipe, com verificação de identidade |
+| Certificado da instituição | — | Vale perguntar à TI do IFRN se há certificado de assinatura de código |
+| Microsoft (Azure Artifact Signing) | Assinatura mensal | Hoje é limitado a alguns países e tipos de organização |
 
-No teste, depois das correções, a avaliação começou com dois alertas, ambos verdadeiros: o pendrive
-ainda estava espetado no PC do laboratório ("Armazenamento removível já conectado") e o PC era uma
-máquina virtual. Tire o pendrive antes de começar.
+Duas coisas para saber:
+- **Assinar não silencia o SmartScreen na hora.** Desde 2024, até um certificado EV precisa juntar
+  reputação, com downloads ao longo de semanas. O que muda na hora é o UAC, que passa a mostrar o
+  nome do fornecedor.
+- **Se o Windows Defender apontar o arquivo como ameaça** (falso positivo), envie o arquivo para
+  análise em <https://www.microsoft.com/wdsi/filesubmission>. A Microsoft costuma liberar em poucos
+  dias.
+
+Quando houver certificado, o workflow `interface` assina os `.exe` e o Setup antes de publicar. O
+passo fica desligado enquanto o segredo não existir.
 
 ## Problemas comuns
 
 | Sintoma | O que verificar |
 |---|---|
-| Máquina não aparece no painel | Painel aberto? Firewall do Windows no PC do professor liberado (passo 1.2; Cancelar bloqueia)? Mesma rede? Tente `--painel IP:8443` |
-| "Código inválido" no instalador | O `atalaia-pareamento.txt` é de outro painel, ou foi editado. Salve de novo |
+| Máquina não aparece no painel | Atalaia aberto na mesa? Mesma rede (os três primeiros números do IP iguais, no `ipconfig`)? A chave usada é desta mesa? |
+| "Não achei a chave de instalação" no Setup do aluno | O `atalaia-chave.atalaia` precisa estar na mesma pasta do Setup. Ou clique em **Cancelar** na mensagem para procurar o arquivo |
+| "A chave de instalação foi alterada ou não é do Atalaia" | O arquivo foi editado ou se corrompeu. Salve de novo na mesa (Configurações → Chave de instalação) |
+| Depois de "Gerar nova chave", um PC sumiu do painel | Esperado: ele foi instalado com a chave antiga. Rode o Setup nele com a chave nova |
 | Janela do aluno não aparece | Ela só abre com a avaliação iniciada e com alguém logado no PC |
 | Aparece e some | Dois PCs com o mesmo nome e a mesma imagem clonada: renomeie um deles |
+
+## Versões anteriores (0.3.0)
+
+Na 0.3.0 não havia Setup:
+- o painel era um `atalaia.exe` solto, liberado no firewall pelo aviso do Windows;
+- o professor gerava o `atalaia-pareamento.txt` nas Configurações e o levava ao `atalaia-instalador.exe`.
+
+Cada professor tinha a própria identidade, guardada no seu perfil do Windows. Por isso, trocar de
+professor obrigava a instalar de novo os computadores dos alunos.
+
+O instalador da 0.4.0 ainda aceita o `atalaia-pareamento.txt`. Num computador de aluno da 0.3.0, o
+Setup instala por cima, com a chave da mesa nova e o lugar escolhido de novo na planta.

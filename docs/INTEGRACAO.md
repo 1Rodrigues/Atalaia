@@ -12,10 +12,10 @@ o `[x]` no mesmo commit.
 | Repositório | `github.com/1Rodrigues/Atalaia` |
 | Branch de trabalho | `feature/prototipo-interface` (**os dois trabalham nela**) |
 | Ponto de partida | commit `c1988a1`, o merge que trouxe o agente para a branch da interface |
-| Interface | `v0.3.0` (26/11): crates e agente em `0.3.0`, na `main` |
+| Interface | `v0.4.0` (27/11): `Atalaia-Setup.exe` e chave de instalação por laboratório; crates e agente em `0.4.0` |
 | Agente | `0.2.0`, vindo de `feature/sites-permitidos` (`b0f18e3`, PR #3), com o histórico preservado |
 | Painel Python | `atalaia/painel`, mantido só como referência até a central em Rust ficar pronta |
-| Próxima versão | `v0.3.0`: primeira em que a interface conversa com o agente de verdade |
+| Versões | `v0.3.0` (26/11): primeira em que a interface conversa com o agente de verdade. `v0.4.0` (27/11): instala-se o laboratório, não o professor |
 
 As linhas de `main`/`develop`, do agente e da interface não tinham ancestral comum. Por isso o
 merge foi feito com `--allow-unrelated-histories`, e o mesmo vai valer para levar a branch à
@@ -78,6 +78,7 @@ Tudo o que roda no Windows do aluno, nesta ordem.
 - [x] Painel e app do aluno compilando no CI do Windows (`.github/workflows/interface.yml`; os `.exe` com o agente ficam como artefato da execução)
 - [x] App do aluno ligado à `atalaia-sessao` (testado com `ATALAIA_SESSAO_SIMULADA=1`; sem agente, abre a demonstração)
 - [x] Instalador (`crates/instalador`): lê o `atalaia-pareamento.txt` ao lado ou aberto, mostra as plantas do painel e chama `atalaia-agente instalar` com elevação
+- [x] 0.4.0: `Atalaia-Setup.exe` (Inno Setup, `instalacao/windows/setup/atalaia.iss`) para mesa ou aluno; central da mesa em `%ProgramData%\Atalaia\painel`; chave de instalação cifrada (`crates/central/src/chave.rs`) ao lado do Setup; "Chave de instalação" e "Gerar nova chave" nas Configurações, só com o SUAP. O agente não mudou
 - [x] Painel: mover a máquina de assento ("Mudar de lugar na planta" nos detalhes), imagem da captura nos detalhes, botão "Conferir registro" no relatório
 - [x] Entrada no SUAP real, com registro das respostas (`crates/suap`)
 - [ ] Turmas reais do SUAP (falta ver o formato numa conta de professor; `docs/suap.md`)
