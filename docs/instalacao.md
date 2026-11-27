@@ -44,6 +44,11 @@ dois tipos de computador. Na segunda tela, ele pergunta qual dos dois é:
 5. Na tela final, o Setup mostra onde gravou a chave: `atalaia-chave.atalaia`, no pendrive. Deixe
    marcado **Abrir o Atalaia agora** e clique em **Concluir**.
 
+<p>
+  <img src="imagens/instalacao/1-setup-tipo.png" width="420" alt="Setup: O que é este computador? PC da mesa do professor ou computador de aluno">
+  <img src="imagens/instalacao/2-setup-final-mesa.png" width="420" alt="Setup da mesa concluído, com o caminho da chave de instalação no pendrive">
+</p>
+
 O Setup também:
 - libera o painel no firewall do Windows (8443/TCP e 48555/UDP), sem o aviso de "Permitir acesso";
 - cria o atalho **Atalaia** na área de trabalho e no menu Iniciar, para todos os usuários do Windows.
@@ -64,6 +69,11 @@ Com o mesmo pendrive (o `Atalaia-Setup-0.4.0.exe` e o `atalaia-chave.atalaia` na
    Escolha o **laboratório** e clique no **PC**. Embaixo aparece "Instalar em LAB03-PC07".
 4. Clique em **Instalar** e depois em **Concluir**.
 5. Tela final do Setup: "Este computador já aparece no painel do professor" → **Concluir**.
+
+<p>
+  <img src="imagens/instalacao/3-setup-resumo-aluno.png" width="420" alt="Resumo do Setup do aluno, com a chave encontrada no pendrive">
+  <img src="imagens/instalacao/4-planta-chave-encontrada.png" width="420" alt="Planta do laboratório com a chave encontrada, da mesa PROFESSOR">
+</p>
 
 O painel do professor não precisa estar aberto durante a instalação. A máquina aparece na planta
 dele, no lugar escolhido, assim que o Atalaia abrir na mesa.
@@ -90,6 +100,11 @@ Atalaia-Setup-0.4.0.exe /VERYSILENT /TIPO=aluno /LAB=LAB03 /PC=7
 
 Nada de código, arquivo ou configuração por professor.
 
+Outra conta do Windows na mesma mesa vê o mesmo laboratório, com os PCs já conectados. O print
+abaixo é do teste de 27/11, com a conta Tecnico depois da conta Professor:
+
+<img src="imagens/instalacao/6-outra-conta-mesmo-laboratorio.png" width="640" alt="Outra conta do Windows na mesma mesa: LAB03-PC07 já conectado">
+
 ## 4. O aluno
 
 O aluno entra no Windows com a própria conta (usuário = matrícula). Nada do Atalaia aparece até o
@@ -98,6 +113,28 @@ professor clicar em **Iniciar avaliação**. Aí a janela do Atalaia abre sozinh
 1. "Você é Ana Beatriz Lima?" → **Sou eu** (ou **Não sou eu**, que avisa o professor).
 2. O aviso do que é acompanhado → **Estou ciente**.
 3. Fica só a pílula "Monitorado · POO · 00:02:19" no canto da tela.
+
+<img src="imagens/instalacao/5-painel-em-andamento.png" width="640" alt="Painel da mesa com a avaliação em andamento e Ana Lima no PC 07">
+
+## Teste em Windows limpo (27/11/2026)
+
+O roteiro acima foi seguido de ponta a ponta com o `Atalaia-Setup-0.4.0.exe` da release em dois
+Windows 10 recém-instalados: a mesa e o LAB1-PC07. O vídeo da release mostra a execução, feita por
+um roteiro automático de cliques (`~/VMs/atalaia/scripts/teste_instalacao.py`) que leva cerca de 6 min.
+
+| Etapa | Resultado |
+|---|---|
+| Setup da mesa a partir do pendrive, conta Professor sem administrador (senha do técnico no UAC) | Passou. Sem aviso do SmartScreen, porque o arquivo veio de pendrive |
+| Painel abre depois do Setup | Passou, sem o aviso de firewall |
+| Setup do aluno com a chave ao lado | Passou. "Computador de aluno" já vem marcado e o resumo mostra a chave |
+| PC aparece no painel no lugar escolhido | Passou, em segundos |
+| Avaliação: identificação, aviso, pílula, encerramento | Passou |
+| Outra conta do Windows na mesa | Passou: o mesmo laboratório, com o PC já conectado |
+
+Defeitos achados e corrigidos antes da release (`a05cb4b`):
+- o texto da tela final da mesa ficava cortado;
+- o resumo do aluno mostrava a chave vazia;
+- a opção "Computador de aluno" não vinha marcada com a chave ao lado.
 
 ## Suporte
 
@@ -114,6 +151,8 @@ professor clicar em **Iniciar avaliação**. Aí a janela do Atalaia abre sozinh
 
 As opções de chave nas Configurações só funcionam para quem entrou com o SUAP. Quem entrou sem o
 SUAP vê as duas desabilitadas.
+
+<img src="imagens/instalacao/7-configuracoes-chave.png" width="480" alt="Configurações, Conta e SUAP: Chave de instalação e Gerar nova chave, desabilitadas sem o SUAP">
 
 ## Conferir
 
