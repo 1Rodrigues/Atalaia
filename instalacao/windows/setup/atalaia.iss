@@ -9,8 +9,8 @@
 ;                               mesa do laboratório dele.
 ;
 ; Compilar (Windows, Inno Setup 6):
-;   iscc /DVersao=0.4.1 /DPacote=..\..\..\pacote instalacao\windows\setup\atalaia.iss
-;   iscc /DVersao=0.4.1 /DDepuracao /DPacote=... atalaia.iss     -> Atalaia-Setup-0.4.1-depuracao.exe
+;   iscc /DVersao=0.4.2 /DPacote=..\..\..\pacote instalacao\windows\setup\atalaia.iss
+;   iscc /DVersao=0.4.2 /DDepuracao /DPacote=... atalaia.iss     -> Atalaia-Setup-0.4.2-depuracao.exe
 ;
 ; Depuração: registros de tudo (painel, central, instalador, app do aluno, agente e diagnóstico de
 ; rede a cada 5 minutos) na pasta "Atalaia depuração" da área de trabalho pública.

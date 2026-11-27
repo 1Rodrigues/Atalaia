@@ -1,6 +1,6 @@
 # Instalação do Atalaia nos computadores do IFRN
 
-Existe **um arquivo só**: o `Atalaia-Setup-0.4.1.exe`. É o mesmo Setup nos dois tipos de
+Existe **um arquivo só**: o `Atalaia-Setup-0.4.2.exe`. É o mesmo Setup nos dois tipos de
 computador. Na segunda tela, ele pergunta qual dos dois é:
 
 - **Computador de aluno** (o padrão): instala o agente e o app do aluno. O técnico escolhe a **sala**
@@ -9,7 +9,7 @@ computador. Na segunda tela, ele pergunta qual dos dois é:
   com a central que recebe os agentes (não há servidor à parte). Cria a **chave do laboratório**
   (`atalaia-chave-LAB03.atalaia`).
 
-Também existe o `Atalaia-Setup-0.4.1-depuracao.exe`, igual ao normal mais os registros de tudo, para
+Também existe o `Atalaia-Setup-0.4.2-depuracao.exe`, igual ao normal mais os registros de tudo, para
 os testes (veja [Modo de depuração](#modo-de-depuração)).
 
 ## A ideia: instala-se o laboratório, não o professor
@@ -31,7 +31,7 @@ os testes (veja [Modo de depuração](#modo-de-depuração)).
 | Sistema | Windows 10 ou 11, 64 bits. Nada mais para instalar (nem Python, nem Visual C++ Redistributable) |
 | Rede | Mesa do professor e computadores dos alunos **na mesma rede local** (a mesma faixa de IP). Não precisa ser cabo, mas o Wi-Fi do campus costuma ser outra rede |
 | Administrador | O técnico, uma vez em cada computador (o Setup pede o UAC no início) |
-| Pendrive | Com o `Atalaia-Setup-0.4.1.exe`. As chaves dos laboratórios vão para a mesma pasta |
+| Pendrive | Com o `Atalaia-Setup-0.4.2.exe`. As chaves dos laboratórios vão para a mesma pasta |
 | Contas dos alunos | Conta comum; o nome de usuário do Windows é a matrícula |
 
 > **Congelamento de imagem.** Se os computadores do laboratório voltam a uma imagem a cada
@@ -41,7 +41,7 @@ os testes (veja [Modo de depuração](#modo-de-depuração)).
 
 ## 1. PC da mesa do professor (uma vez por laboratório)
 
-1. Copie o `Atalaia-Setup-0.4.1.exe` para o pendrive e rode o Setup **do pendrive**. Assim a chave
+1. Copie o `Atalaia-Setup-0.4.2.exe` para o pendrive e rode o Setup **do pendrive**. Assim a chave
    do laboratório já fica no pendrive, ao lado dele.
 2. O Windows pergunta se o Setup pode fazer alterações (UAC): **Sim**.
 3. **Avançar** na tela de boas-vindas.
@@ -75,7 +75,7 @@ computador passa a se ligar a este painel.
 
 ## 2. Cada computador de aluno
 
-Com o mesmo pendrive (o `Atalaia-Setup-0.4.1.exe` e as chaves dos laboratórios na mesma pasta):
+Com o mesmo pendrive (o `Atalaia-Setup-0.4.2.exe` e as chaves dos laboratórios na mesma pasta):
 
 1. Rode o Setup do pendrive → UAC: **Sim** → **Avançar**.
 2. **Computador de aluno** já vem marcado → **Avançar** → **Instalar**.
@@ -99,8 +99,8 @@ Antes da prova, **tire o pendrive**: pendrive conectado gera alerta.
 Num terminal de administrador, na pasta do pendrive:
 
 ```
-Atalaia-Setup-0.4.1.exe /VERYSILENT /TIPO=mesa /LAB=LAB03
-Atalaia-Setup-0.4.1.exe /VERYSILENT /TIPO=aluno /LAB=LAB03 /PC=7
+Atalaia-Setup-0.4.2.exe /VERYSILENT /TIPO=mesa /LAB=LAB03
+Atalaia-Setup-0.4.2.exe /VERYSILENT /TIPO=aluno /LAB=LAB03 /PC=7
 ```
 
 Na mesa, o `/LAB=` é obrigatório na primeira instalação. No aluno, o Setup usa a chave do `LAB03` que
@@ -175,7 +175,7 @@ Defeitos achados e corrigidos antes da release (`a05cb4b`):
 
 ## Modo de depuração
 
-O `Atalaia-Setup-0.4.1-depuracao.exe` instala o mesmo Atalaia e liga os registros. Use nos testes,
+O `Atalaia-Setup-0.4.2-depuracao.exe` instala o mesmo Atalaia e liga os registros. Use nos testes,
 não nos laboratórios em uso. Ele cria a pasta **Atalaia depuração** na área de trabalho de todos os
 usuários, com um arquivo por parte e por computador (dá para juntar as pastas de vários PCs num
 pendrive sem um sobrescrever o outro):

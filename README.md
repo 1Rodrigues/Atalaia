@@ -2,9 +2,9 @@
 
 Painel do professor e aplicativo do aluno para acompanhar os computadores do laboratório durante avaliações práticas. Proposta para o **I Desafio NADIC** (IFRN – Campus Pau dos Ferros, Edital 01/2026).
 
-## Instalar no laboratório (versão 0.4.1)
+## Instalar no laboratório (versão 0.4.2)
 
-Baixe o **`Atalaia-Setup-0.4.1.exe`** na [release v0.4.1](https://github.com/1Rodrigues/Atalaia/releases/tag/v0.4.1) e copie para um pendrive. É um arquivo só, com instalação passo a passo, para os dois tipos de computador. Windows 10 ou 11, 64 bits. O guia completo, com suporte, modo de depuração e problemas comuns, está em [`docs/instalacao.md`](docs/instalacao.md).
+Baixe o **`Atalaia-Setup-0.4.2.exe`** na [release v0.4.2](https://github.com/1Rodrigues/Atalaia/releases/tag/v0.4.2) e copie para um pendrive. É um arquivo só, com instalação passo a passo, para os dois tipos de computador. Windows 10 ou 11, 64 bits. O guia completo, com suporte, modo de depuração e problemas comuns, está em [`docs/instalacao.md`](docs/instalacao.md).
 
 **Um laboratório = uma mesa = uma chave.** O PC da mesa é instalado para um laboratório e guarda a identidade dele; qualquer professor que sentar nele só entra com o SUAP. Cada computador de aluno é instalado numa sala e numa cadeira e só fala com a mesa daquela sala.
 
