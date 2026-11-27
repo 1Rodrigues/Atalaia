@@ -561,9 +561,6 @@ begin
   if CurStep = ssPostInstall then
   begin
     Copiou := True;
-#ifdef Depuracao
-    LigarDepuracao;
-#endif
     if EhMesa then
     begin
       LiberarFirewall;
@@ -573,6 +570,10 @@ begin
       AtualizarAluno
     else
       InstalarAluno;
+#ifdef Depuracao
+    { Depois do firewall e do agente: o primeiro diagnóstico já mostra o computador pronto. }
+    LigarDepuracao;
+#endif
   end;
 end;
 

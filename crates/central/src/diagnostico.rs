@@ -54,7 +54,7 @@ pub fn rodar(versao: &str) -> String {
         secao(&mut t, "serviços do agente");
         comando(&mut t, "sc query AtalaiaNucleo", None);
         comando(&mut t, "sc query AtalaiaVigia", None);
-        comando(&mut t, "tasklist /FI \"IMAGENAME eq atalaia*\"", None);
+        comando(&mut t, "tasklist", Some(&|l: &str| l.to_lowercase().contains("atalaia")));
     }
 
     secao(&mut t, "internet e SUAP");
@@ -91,7 +91,7 @@ fn comando(t: &mut String, linha: &str, filtro: Option<&dyn Fn(&str) -> bool>) {
     };
     match saida {
         Ok(s) => {
-            let texto = format!("{}{}", String::from_utf8_lossy(&s.stdout), String::from_utf8_lossy(&s.stderr));
+            let texto = format!("{}{}", decodificar(&s.stdout), decodificar(&s.stderr));
             let linhas: Vec<&str> = texto.lines().filter(|l| filtro.map_or(!l.trim().is_empty(), |f| f(l))).collect();
             let _ = writeln!(t, "$ {linha}   ({} ms, código {})", inicio.elapsed().as_millis(), s.status.code().unwrap_or(-1));
             if linhas.is_empty() {
@@ -104,6 +104,29 @@ fn comando(t: &mut String, linha: &str, filtro: Option<&dyn Fn(&str) -> bool>) {
         Err(e) => {
             let _ = writeln!(t, "$ {linha}   não rodou: {e}");
         }
+    }
+}
+
+/// Página de código 850 (a do console do Windows em português), de 0x80 a 0xFF.
+const CP850: &str = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑªº¿®¬½¼¡«»░▒▓│┤ÁÂÀ©╣║╗╝¢¥┐└┴┬├─┼ãÃ╚╔╩╦╠═╬¤ðÐÊËÈıÍÎÏ┘┌█▄¦Ì▀ÓßÔÒõÕµþÞÚÛÙýÝ¯´­±‗¾¶§÷¸°¨·¹³²■ ";
+
+/// Saída de um comando: UTF-8 quando for; senão, CP850 (o `ipconfig` redirecionado ignora o
+/// `chcp 65001` e escreve na página do console).
+fn decodificar(bytes: &[u8]) -> String {
+    match std::str::from_utf8(bytes) {
+        Ok(texto) => texto.to_string(),
+        Err(_) => bytes.iter().map(|&b| if b < 0x80 { b as char } else { CP850.chars().nth((b - 0x80) as usize).unwrap_or('?') }).collect(),
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    #[test]
+    fn saida_do_console_em_cp850() {
+        // "Configuração" em CP850: ç = 0x87, ã = 0xC6.
+        let bytes = b"Configura\x87\xc6o";
+        assert_eq!(super::decodificar(bytes), "Configuração");
+        assert_eq!(super::decodificar("já em UTF-8".as_bytes()), "já em UTF-8");
     }
 }
 
@@ -122,7 +145,7 @@ fn regras_do_firewall(t: &mut String) {
     c.args(["/d", "/c", "chcp 65001 >nul & netsh advfirewall firewall show rule name=all verbose"]);
     esconder_janela(&mut c);
     let Ok(saida) = c.output() else { return };
-    let texto = String::from_utf8_lossy(&saida.stdout);
+    let texto = decodificar(&saida.stdout);
     let _ = writeln!(t, "$ netsh advfirewall firewall show rule name=all verbose   (só as regras do Atalaia)");
     let mut achou = false;
     for bloco in texto.replace("\r\n", "\n").split("\n\n") {
@@ -186,6 +209,7 @@ fn mesa(t: &mut String) {
             }
             let respostas = perguntar(&token, &["127.0.0.1".to_string()], Duration::from_millis(1500));
             descrever(t, &respostas, "a própria mesa (127.0.0.1)");
+            // A central anota esta conexão de teste como "TLS/WebSocket não fechou".
             conectar(t, &format!("127.0.0.1:{}", crate::PORTA_AGENTES));
         }
         Err(e) => {
