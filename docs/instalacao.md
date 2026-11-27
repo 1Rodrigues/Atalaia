@@ -57,8 +57,9 @@ O laboratório fica fixo nesta mesa: no painel, **Preparar avaliação** → **L
 de novo e escolha **PC da mesa** com outro laboratório; os PCs do laboratório antigo deixam de entrar.
 
 <p>
-  <img src="imagens/instalacao/1-setup-tipo.png" width="420" alt="Setup: O que é este computador? PC da mesa do professor ou computador de aluno">
-  <img src="imagens/instalacao/2-setup-final-mesa.png" width="420" alt="Setup da mesa concluído, com o caminho da chave de instalação no pendrive">
+  <img src="imagens/instalacao/1-setup-tipo.png" width="420" alt="Setup: O que é este computador? Computador de aluno (padrão) ou PC da mesa do professor">
+  <img src="imagens/instalacao/1b-setup-laboratorio-da-mesa.png" width="420" alt="Setup da mesa: qual é o laboratório desta mesa?">
+  <img src="imagens/instalacao/2-setup-final-mesa.png" width="420" alt="Setup da mesa concluído, com o caminho da chave do LAB03 no pendrive">
 </p>
 
 O Setup também:
@@ -84,8 +85,8 @@ Com o mesmo pendrive (o `Atalaia-Setup-0.4.1.exe` e as chaves dos laboratórios 
 5. Tela final do Setup: "Este computador já aparece no painel do professor" → **Concluir**.
 
 <p>
-  <img src="imagens/instalacao/3-setup-resumo-aluno.png" width="420" alt="Resumo do Setup do aluno, com a chave encontrada no pendrive">
-  <img src="imagens/instalacao/4-planta-chave-encontrada.png" width="420" alt="Planta do laboratório com a chave encontrada, da mesa PROFESSOR">
+  <img src="imagens/instalacao/3-setup-resumo-aluno.png" width="420" alt="Resumo do Setup do aluno, com a pasta das chaves no pendrive">
+  <img src="imagens/instalacao/4-planta-chave-encontrada.png" width="420" alt="Planta com a chave do LAB03 encontrada e o PC 07 escolhido">
 </p>
 
 O painel do professor não precisa estar aberto durante a instalação. A máquina aparece na planta
@@ -150,6 +151,9 @@ professor clicar em **Iniciar avaliação**. Aí a janela do Atalaia abre sozinh
 <img src="imagens/instalacao/5-painel-em-andamento.png" width="640" alt="Painel da mesa com a avaliação em andamento e Ana Lima no PC 07">
 
 ## Teste em Windows limpo (27/11/2026)
+
+A 0.4.1 foi testada do mesmo jeito, com a mesa no LAB03: veja o [relatório da 0.4.1](relatorio-testes-0.4.1.md)
+e o vídeo `atalaia-instalacao-0.4.1.mp4` da release. O texto abaixo é o teste da 0.4.0.
 
 O roteiro acima foi seguido de ponta a ponta com o `Atalaia-Setup-0.4.0.exe` da release em dois
 Windows 10 recém-instalados: a mesa e o LAB1-PC07. O vídeo da release mostra a execução, feita por

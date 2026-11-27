@@ -27,6 +27,11 @@ Setups saíram do Inno Setup 6 no Wine.
   <img src="imagens/testes-0.4.1/planta-so-com-o-lab03.png" width="420" alt="Instalador do aluno: só o LAB03, PC 07 instalado">
 </p>
 
+A rodada completa com o `Atalaia-Setup-0.4.1.exe` normal (mesa no LAB03, aluno no PC 07,
+avaliação com identificação, aviso, pílula e encerramento) foi gravada pelo roteiro automático e
+passou do começo ao fim. É o vídeo `atalaia-instalacao-0.4.1.mp4` da release, com a música
+Tobu – Candyland [NCS Release].
+
 ## Defeitos achados e corrigidos
 
 - **Painel travava ao abrir com o modo de depuração** (`b24feff`).
