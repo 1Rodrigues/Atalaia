@@ -159,7 +159,7 @@ impl Nucleo {
     /// O app do aluno mostra a sessão e cobre a tela na pausa ou no bloqueio do professor.
     fn mostrar_na_tela(&self, ativa: &Ativa) {
         let pausada = ativa.pausada_desde.is_some();
-        plataforma::para_tela(&tela_da_sessao(&ativa.bruta, if pausada { "pausada" } else { "iniciada" }));
+        plataforma::para_tela(&tela_da_sessao(&ativa.bruta, if pausada { "pausada" } else { "iniciada" }, self.desvio()));
         let professor = self.tela_bloqueada.lock().unwrap().clone();
         plataforma::para_tela(&match (pausada, professor) {
             (true, _) => ParaTela::BloquearTela { bloquear: true, texto: "Avaliação pausada".into() },
@@ -170,7 +170,7 @@ impl Nucleo {
 
     fn encerrar(ativa: Option<Ativa>) {
         let Some(mut ativa) = ativa else { return };
-        plataforma::para_tela(&tela_da_sessao(&ativa.bruta, "encerrada"));
+        plataforma::para_tela(&tela_da_sessao(&ativa.bruta, "encerrada", 0.0));
         ativa.emissor.emitir("monitoramento_encerrado", INFO, "Monitoramento encerrado nesta máquina", json!({}));
         ativa.parar.store(true, Ordering::Release);
         for detector in ativa.detectores.iter_mut() {
@@ -353,10 +353,15 @@ impl Nucleo {
 }
 
 /// O que o app do aluno mostra da sessão. A central manda o nome da avaliação em `nome`.
-fn tela_da_sessao(bruta: &Value, estado: &str) -> ParaTela {
+///
+/// `inicio` e `limite` vêm no relógio do painel; o app do aluno conta o tempo pelo relógio deste
+/// computador. Com os relógios desacertados (visto no teste em VMs: 13 h de diferença), a pílula
+/// mostrava "13:55:42" de prova. Por isso as horas vão convertidas para o relógio local.
+fn tela_da_sessao(bruta: &Value, estado: &str, desvio: f64) -> ParaTela {
     let texto = |campo: &str| bruta[campo].as_str().unwrap_or("").to_string();
+    let local = |hora: f64| if hora > 0.0 { hora - desvio } else { hora };
     ParaTela::Sessao { estado: estado.to_string(), disciplina: texto("nome"), turma: texto("turma"), professor: texto("professor"),
-                       inicio: bruta["inicio"].as_f64().unwrap_or_default(), limite: bruta["limite"].as_f64() }
+                       inicio: local(bruta["inicio"].as_f64().unwrap_or_default()), limite: bruta["limite"].as_f64().map(local) }
 }
 
 /// O professor só encerra programa do estudante: nada do sistema, de outra conta ou do agente.
@@ -527,6 +532,18 @@ impl Ouvinte for Nucleo {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn pilula_conta_pelo_relogio_deste_computador() {
+        // Painel 13 h atrás deste computador: desvio = painel - local = -46800 s.
+        let bruta = json!({"nome": "POO", "turma": "TADS", "professor": "Prof", "inicio": 1000.0, "limite": 6400.0});
+        let ParaTela::Sessao { inicio, limite, .. } = tela_da_sessao(&bruta, "iniciada", -46_800.0) else { panic!() };
+        assert_eq!(inicio, 47_800.0);
+        assert_eq!(limite, Some(53_200.0));
+        // Sem hora (0), continua sem hora.
+        let ParaTela::Sessao { inicio, .. } = tela_da_sessao(&json!({}), "iniciada", -46_800.0) else { panic!() };
+        assert_eq!(inicio, 0.0);
+    }
 
     #[test]
     fn pausa_pelo_campo_da_central() {
