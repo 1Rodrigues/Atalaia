@@ -1,6 +1,6 @@
 [package]
 name = "atalaia-central"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2021"
 description = "Central do Atalaia: recebe os agentes do laboratório e guarda o registro da avaliação"
 license = "MIT"

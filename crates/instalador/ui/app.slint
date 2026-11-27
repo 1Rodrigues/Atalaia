@@ -1,5 +1,6 @@
-// Instalador do agente: o técnico cola (ou abre) o código de pareamento, escolhe o laboratório
-// e clica no PC na planta. O instalador chama `atalaia-agente instalar` com o lugar escolhido.
+// Última etapa do Setup num computador de aluno: a chave de instalação vem do lado do Setup,
+// o técnico escolhe o laboratório e clica no PC na planta. O instalador chama
+// `atalaia-agente instalar` com o lugar escolhido.
 
 import { Theme, Button, TextField, Icon, Icons } from "components.slint";
 import { AssinaturaSetor } from "marca.slint";
@@ -28,7 +29,8 @@ component Passo inherits VerticalLayout {
 }
 
 export component App inherits Window {
-    title: "Instalar o agente do Atalaia";
+    icon: @image-url("atalaia-icone.png");
+    title: "Instalar o Atalaia neste computador de aluno";
     preferred-width: 900px;
     preferred-height: 620px;
     min-width: 640px;
@@ -36,9 +38,12 @@ export component App inherits Window {
     background: Theme.bg;
     default-font-family: Theme.font;
 
-    // Código de pareamento: 0 vazio, 1 válido, 2 inválido.
+    // Chave de instalação: 0 não achada, 1 conferida, 2 inválida.
     in-out property <string> codigo;
     in property <int> codigo-estado;
+    in property <string> chave-origem;
+    /// Aberto pelo Atalaia-Setup.exe: no fim, o botão fecha a janela e o Setup termina.
+    in property <bool> pelo-setup;
     in property <string> origem-labs: "Laboratórios de fábrica";
     in property <[string]> labs;
     in-out property <int> lab: 0;
@@ -54,8 +59,8 @@ export component App inherits Window {
     in property <int> resultado;
     in property <string> mensagem;
 
-    callback codigo-editado(string);
     callback abrir-arquivo();
+    callback fechar();
     callback escolher-lab(int);
     callback instalar();
 
@@ -69,31 +74,42 @@ export component App inherits Window {
         VerticalLayout {
             width: 300px;
             spacing: 22px;
-            AssinaturaSetor { tamanho: 28px; nome: "Instalar o agente neste PC"; }
+            AssinaturaSetor { tamanho: 28px; nome: "Computador de aluno"; }
 
             Passo {
                 numero: 1;
-                titulo: "Código de pareamento";
+                titulo: "Chave de instalação";
                 feito: root.codigo-estado == 1;
-                TextField {
-                    nome: "Código de pareamento";
-                    text <=> root.codigo;
-                    placeholder: "ATL1-…";
-                    invalid: root.codigo-estado == 2;
-                    edited(t) => { root.codigo-editado(t); }
-                }
-                HorizontalLayout {
-                    spacing: 8px;
-                    Button { text: "Abrir arquivo…"; compact: true; icon: Icons.file-down; has-icon: true; clicked => { root.abrir-arquivo(); } }
-                    Text {
-                        text: root.codigo-estado == 2 ? "Código inválido" : root.codigo-estado == 1 ? "Código conferido" : "";
-                        color: root.codigo-estado == 2 ? Theme.warn : Theme.fg-3;
-                        font-size: Theme.fs-small;
-                        vertical-alignment: center;
+                Rectangle {
+                    border-radius: Theme.r-sm;
+                    background: root.codigo-estado == 2 ? Theme.warn.with-alpha(0.12) : Theme.surface-2;
+                    HorizontalLayout {
+                        padding: 10px;
+                        spacing: 10px;
+                        Icon {
+                            source: root.codigo-estado == 1 ? Icons.circle-check : root.codigo-estado == 2 ? Icons.triangle-alert : Icons.lock;
+                            tint: root.codigo-estado == 1 ? Theme.accent : root.codigo-estado == 2 ? Theme.warn : Theme.fg-3;
+                            width: 18px;
+                            height: 18px;
+                            y: 2px;
+                        }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: root.codigo-estado == 1 ? "Chave encontrada. " + root.chave-origem
+                                : root.codigo-estado == 2 ? root.chave-origem
+                                : "Nenhuma chave ao lado do instalador.";
+                            color: root.codigo-estado == 2 ? Theme.warn : Theme.fg-2;
+                            font-size: Theme.fs-small;
+                            wrap: word-wrap;
+                        }
                     }
                 }
-                Text {
-                    text: "O arquivo atalaia-pareamento.txt sai do painel do professor: Configurações → Conta → Laboratório → Salvar.";
+                HorizontalLayout {
+                    alignment: start;
+                    Button { text: root.codigo-estado == 1 ? "Trocar chave…" : "Abrir chave…"; compact: true; icon: Icons.file-down; has-icon: true; clicked => { root.abrir-arquivo(); } }
+                }
+                if root.codigo-estado != 1: Text {
+                    text: "A chave (atalaia-chave.atalaia) é criada na instalação do PC da mesa do professor. Deixe-a na mesma pasta do Atalaia-Setup.exe.";
                     color: Theme.fg-3;
                     font-size: Theme.fs-small;
                     wrap: word-wrap;
@@ -214,11 +230,16 @@ export component App inherits Window {
                     wrap: word-wrap;
                     vertical-alignment: center;
                 }
-                Button {
-                    text: root.resultado == 1 ? "Instalando…" : "Instalar";
-                    kind: "primary";
+                if !(root.pelo-setup && root.resultado == 2): Button {
+                    text: root.resultado == 1 ? "Instalando…" : root.resultado == 2 ? "Instalar de novo" : "Instalar";
+                    kind: root.resultado == 2 ? "secondary" : "primary";
                     enabled: root.pronto;
                     clicked => { root.instalar(); }
+                }
+                if root.pelo-setup && root.resultado == 2: Button {
+                    text: "Concluir";
+                    kind: "primary";
+                    clicked => { root.fechar(); }
                 }
             }
           }

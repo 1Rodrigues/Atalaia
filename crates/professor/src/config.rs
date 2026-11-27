@@ -148,7 +148,9 @@ pub const ITENS: &[Item] = &[
     info("campus", 5, "Conta", "Campus", "Pau dos Ferros"),
     acao("sair", 5, "Conta", "Sair da conta", "Com uma avaliação em andamento, encerre antes.", "Sair", false, "logout desconectar trocar conta"),
     info("agentes", 5, "Laboratório", "Agentes", ""),
-    acao("pareamento", 5, "Laboratório", "Código de pareamento", "Salva o código e o comando para instalar o agente em cada PC.", "Salvar", false, "parear instalar agente codigo laboratorio"),
+    acao("chave", 5, "Laboratório", "Chave de instalação", "Para instalar o Atalaia em mais computadores dos alunos. Vai ao lado do Atalaia-Setup.exe.", "Salvar", false, "chave instalar agente pareamento laboratorio setup pendrive"),
+    acao("nova_chave", 5, "Laboratório", "Gerar nova chave", "Use se a chave vazou ou se perdeu.", "Gerar", true, "chave nova trocar revogar pareamento seguranca")
+        .aviso("Os computadores instalados com a chave antiga só voltam depois de instalados com a nova."),
     info("suap", 5, "SUAP", "Conexão", "Conectado"),
     acao("sincronizar", 5, "SUAP", "Turmas de hoje", "Busca de novo as turmas e os alunos no SUAP.", "Sincronizar", false, "atualizar turmas suap"),
     // ---- atalhos
@@ -168,7 +170,7 @@ pub const ITENS: &[Item] = &[
     atalho("at_selecao", "Grade", "Selecionar vários alunos", &["Ctrl", "Clique"]),
     atalho("at_navegar", "Grade", "Ir para o próximo controle", &["Tab"]),
     // ---- sobre (desafio, equipe e créditos ficam no modal "Sobre o Atalaia")
-    info("versao", 7, "Atalaia", "Versão", "0.1.0 · protótipo"),
+    info("versao", 7, "Atalaia", "Versão", concat!(env!("CARGO_PKG_VERSION"), " · protótipo")),
     acao("sobre", 7, "Atalaia", "Desafio, equipe e créditos", "", "Ver", false, "creditos equipe desafio nadic licenca fonte icones"),
     acao("exportar_config", 7, "Configurações", "Exportar configurações", "Grava as opções e os laboratórios num arquivo JSON, para levar a outro computador.", "Exportar", false, "backup salvar json arquivo copiar levar"),
     acao("importar_config", 7, "Configurações", "Importar configurações", "Lê um arquivo JSON exportado por outro Atalaia.", "Importar", false, "restaurar backup json arquivo carregar")
@@ -297,6 +299,10 @@ fn valido(it: &Item, v: i32) -> Option<i32> {
 
 /// Laboratórios cadastrados, ao lado das preferências.
 pub fn arquivo_labs() -> Option<PathBuf> {
+    // No PC da mesa de um laboratório, a planta é do computador, igual para todo professor.
+    if let Some(mesa) = atalaia_central::pasta_da_mesa().filter(|p| p.is_dir()) {
+        return Some(mesa.join("laboratorios.txt"));
+    }
     Some(arquivo()?.with_file_name("laboratorios.txt"))
 }
 

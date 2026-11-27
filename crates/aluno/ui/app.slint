@@ -13,6 +13,7 @@ import { PopoverDemo, SobreposicaoDemo } from "demo.slint";
 export { Theme }
 
 export component App inherits Window {
+    icon: @image-url("atalaia-icone.png");
     /// "entrada" | "pilula" | "bloqueada" | "transmissao-cheia" | "transmissao-janela" | "encerrada"
     in property <string> tela: "entrada";
     in property <bool> maximizada;

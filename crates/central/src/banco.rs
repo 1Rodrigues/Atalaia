@@ -207,6 +207,14 @@ impl Banco {
         Ok(token)
     }
 
+    /// Troca o segredo do laboratório: as chaves de instalação antigas deixam de valer, e os
+    /// PCs instalados com elas só voltam depois de instalados com a chave nova.
+    pub fn trocar_token(&self) -> R<String> {
+        let token = pareamento::novo_token();
+        self.salvar_config("token", &json!(token))?;
+        Ok(token)
+    }
+
     pub fn politica(&self) -> Value {
         politica::normalizar(&self.config("politica").unwrap_or_else(politica::padrao))
     }
