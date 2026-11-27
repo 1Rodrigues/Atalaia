@@ -1,9 +1,16 @@
-//! Instalador do agente do Atalaia num PC do laboratório.
+//! Instalador do Atalaia num computador de aluno: a última etapa do `Atalaia-Setup.exe`.
 //!
-//! O técnico cola o código de pareamento (ou abre o `atalaia-pareamento.txt` salvo no painel do
-//! professor, que também traz os laboratórios cadastrados), escolhe o laboratório e clica no PC
-//! na planta. O instalador chama, ao lado dele, `atalaia-agente instalar --codigo … --laboratorio
-//! … --pc …` — no Windows com elevação (UAC), porque o agente instala dois serviços.
+//! A chave de instalação (`atalaia-chave.atalaia`, gerada na instalação do PC da mesa do
+//! professor) fica ao lado do Setup; o instalador acha sozinho. Ela traz o código de pareamento
+//! e os laboratórios. O técnico escolhe o laboratório e clica no PC na planta, e o instalador
+//! chama, ao lado dele, `atalaia-agente instalar --codigo … --laboratorio … --pc …`.
+//!
+//!   atalaia-instalador [ARQUIVO | --chave ARQUIVO] [--procurar-em PASTA] [--direto]
+//!                      [--laboratorio LAB03 --pc 7]
+//!
+//! `--direto`: já roda como administrador (pelo Setup), chama o agente sem pedir o UAC de novo.
+//! Com `--laboratorio` e `--pc`, instala sem abrir a janela (instalação silenciosa do Setup).
+//! Ainda aceita o `atalaia-pareamento.txt` das versões anteriores.
 //! Fora do Windows (desenvolvimento), chama `atalaia-agente configurar` com as mesmas opções.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -56,6 +63,44 @@ fn base64url(texto: &str) -> Option<Vec<u8>> {
     Some(saida)
 }
 
+/// O que sai de um arquivo de chave (ou do pareamento antigo): o código para o agente, os
+/// laboratórios (quando vêm) e uma frase para o técnico conferir de onde a chave veio.
+struct Chave {
+    codigo: String,
+    labs: Option<Vec<Laboratorio>>,
+    origem: String,
+}
+
+fn ler_chave(caminho: &std::path::Path) -> Result<Chave, String> {
+    let bytes = std::fs::read(caminho).map_err(|e| format!("não consegui ler {}: {e}", caminho.display()))?;
+    let texto = String::from_utf8_lossy(&bytes);
+    if texto.contains(atalaia_central::chave::PREFIXO) {
+        let chave = atalaia_central::chave::decifrar(&texto)?;
+        let labs = (!chave.labs.trim().is_empty()).then(|| lab::ler(&chave.labs)).filter(|l| !l.is_empty());
+        return Ok(Chave {
+            codigo: chave.codigo,
+            labs,
+            origem: format!("Da mesa {}, gerada em {}.", chave.computador, chave.criada),
+        });
+    }
+    match achar_codigo(&texto) {
+        Some(codigo) if codigo_valido(&codigo) => Ok(Chave {
+            codigo,
+            labs: labs_do_arquivo(&texto),
+            origem: "Código de pareamento de uma versão anterior.".into(),
+        }),
+        _ => Err("este arquivo não é uma chave de instalação do Atalaia".into()),
+    }
+}
+
+/// Onde procurar a chave quando ninguém disse qual: a pasta do Setup (`--procurar-em`) e a
+/// pasta deste programa. Também vale o pareamento antigo ao lado.
+fn chave_ao_lado(pastas: &[PathBuf]) -> Option<PathBuf> {
+    pastas.iter().find_map(|p| {
+        atalaia_central::chave::procurar(p).or_else(|| Some(p.join("atalaia-pareamento.txt")).filter(|a| a.is_file()))
+    })
+}
+
 /// Laboratórios que vêm depois da marca no arquivo de pareamento.
 fn labs_do_arquivo(texto: &str) -> Option<Vec<Laboratorio>> {
     let (_, depois) = texto.split_once(MARCA_LABS)?;
@@ -81,9 +126,21 @@ fn laboratorio_aceito(prefixo: &str) -> bool {
 }
 
 /// Chama o agente. `Ok` com o que mostrar ao técnico.
-fn instalar(codigo: &str, laboratorio: &str, pc: u32) -> Result<String, String> {
+fn instalar(codigo: &str, laboratorio: &str, pc: u32, direto: bool) -> Result<String, String> {
     let exe = agente();
     let pc = pc.to_string();
+    if cfg!(windows) && direto {
+        let saida = std::process::Command::new(&exe)
+            .args(["instalar", "--codigo", codigo, "--laboratorio", laboratorio, "--pc", &pc])
+            .output()
+            .map_err(|e| format!("não consegui chamar {}: {e}", exe.display()))?;
+        return if saida.status.success() {
+            Ok(format!("Pronto: {laboratorio}, PC {pc}. A máquina aparece no painel do professor em alguns segundos."))
+        } else {
+            let texto = format!("{}{}", String::from_utf8_lossy(&saida.stderr), String::from_utf8_lossy(&saida.stdout));
+            Err(format!("O agente não instalou: {}", texto.trim()))
+        };
+    }
     if cfg!(windows) {
         // Elevação pelo PowerShell: o UAC pergunta uma vez. Os valores já foram conferidos
         // (código em base64url, laboratório só com letras, números, espaço, - e _).
@@ -122,8 +179,12 @@ fn instalar(codigo: &str, laboratorio: &str, pc: u32) -> Result<String, String> 
     }
 }
 
+/// O agente instalou: a janela fecha com código 0 e o Setup mostra sucesso; senão, código 2.
+static INSTALADO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 struct Estado {
     labs: Vec<Laboratorio>,
+    direto: bool,
 }
 
 fn mostrar_lab(app: &App, estado: &Estado, i: usize) {
@@ -140,23 +201,24 @@ fn mostrar_lab(app: &App, estado: &Estado, i: usize) {
     app.set_mensagem("".into());
 }
 
-/// Lê o código e os laboratórios do arquivo salvo pelo painel.
-fn abrir_pareamento(app: &App, estado: &Rc<RefCell<Estado>>, caminho: &std::path::Path) {
-    let Ok(texto) = std::fs::read_to_string(caminho) else {
-        app.set_codigo_estado(2);
-        return;
-    };
-    match achar_codigo(&texto) {
-        Some(codigo) if codigo_valido(&codigo) => {
-            app.set_codigo(codigo.into());
+/// Lê a chave e mostra de onde ela veio; os laboratórios dela substituem os de fábrica.
+fn abrir_chave(app: &App, estado: &Rc<RefCell<Estado>>, caminho: &std::path::Path) {
+    match ler_chave(caminho) {
+        Ok(chave) => {
+            app.set_codigo(chave.codigo.into());
             app.set_codigo_estado(1);
+            app.set_chave_origem(chave.origem.into());
+            if let Some(labs) = chave.labs {
+                estado.borrow_mut().labs = labs;
+                app.set_origem_labs("Laboratórios do painel do professor".into());
+                mostrar_labs(app, &estado.borrow());
+            }
         }
-        _ => app.set_codigo_estado(2),
-    }
-    if let Some(labs) = labs_do_arquivo(&texto) {
-        estado.borrow_mut().labs = labs;
-        app.set_origem_labs("Laboratórios do painel do professor".into());
-        mostrar_labs(app, &estado.borrow());
+        Err(erro) => {
+            app.set_codigo("".into());
+            app.set_codigo_estado(2);
+            app.set_chave_origem(erro.into());
+        }
     }
 }
 
@@ -166,28 +228,52 @@ fn mostrar_labs(app: &App, estado: &Estado) {
     mostrar_lab(app, estado, 0);
 }
 
+fn opcao(argumentos: &[String], nome: &str) -> Option<String> {
+    argumentos.iter().position(|a| a == nome).and_then(|i| argumentos.get(i + 1)).filter(|v| !v.starts_with("--")).cloned()
+}
+
+/// Instalação sem janela: `--laboratorio` e `--pc` vieram na linha de comando.
+fn instalar_sem_janela(chave: Option<PathBuf>, laboratorio: &str, pc: &str, direto: bool) -> Result<String, String> {
+    let chave = ler_chave(&chave.ok_or("não achei a chave de instalação (atalaia-chave.atalaia) ao lado do Setup")?)?;
+    let laboratorio = laboratorio.trim().to_uppercase();
+    if !laboratorio_aceito(&laboratorio) {
+        return Err(format!("laboratório \"{laboratorio}\" com caracteres que o agente não aceita"));
+    }
+    let pc: u32 = pc.trim().parse().ok().filter(|n| (1..=999).contains(n)).ok_or("--pc precisa ser um número de 1 a 999")?;
+    instalar(&chave.codigo, &laboratorio, pc, direto)
+}
+
 fn main() -> Result<(), slint::PlatformError> {
+    let argumentos: Vec<String> = std::env::args().skip(1).collect();
+    let direto = argumentos.iter().any(|a| a == "--direto");
+    let mut pastas: Vec<PathBuf> = opcao(&argumentos, "--procurar-em").map(PathBuf::from).into_iter().collect();
+    pastas.extend(std::env::current_exe().ok().and_then(|e| e.parent().map(PathBuf::from)));
+    // A chave vem pela linha de comando (arrastada sobre o instalador, "Abrir com") ou está ao lado.
+    let indicada = opcao(&argumentos, "--chave")
+        .or_else(|| argumentos.first().filter(|a| !a.starts_with("--")).cloned())
+        .map(PathBuf::from);
+    let chave = indicada.or_else(|| chave_ao_lado(&pastas)).filter(|c| c.is_file());
+
+    if let (Some(laboratorio), Some(pc)) = (opcao(&argumentos, "--laboratorio"), opcao(&argumentos, "--pc")) {
+        match instalar_sem_janela(chave, &laboratorio, &pc, direto) {
+            Ok(texto) => println!("{texto}"),
+            Err(erro) => {
+                eprintln!("atalaia-instalador: {erro}");
+                std::process::exit(1);
+            }
+        }
+        return Ok(());
+    }
+
     let app = App::new()?;
     match std::env::var("ATALAIA_TEMA").as_deref() {
         Ok("claro") => app.global::<Theme>().set_modo(0),
         Ok("escuro") => app.global::<Theme>().set_modo(1),
         _ => {}
     }
-    let estado = Rc::new(RefCell::new(Estado { labs: lab::padrao() }));
+    app.set_pelo_setup(direto);
+    let estado = Rc::new(RefCell::new(Estado { labs: lab::padrao(), direto }));
     mostrar_labs(&app, &estado.borrow());
-
-    app.on_codigo_editado({
-        let fraco = app.as_weak();
-        move |texto| {
-            let Some(app) = fraco.upgrade() else { return };
-            let estado_codigo = match achar_codigo(&texto) {
-                Some(c) if codigo_valido(&c) => 1,
-                _ if texto.trim().is_empty() => 0,
-                _ => 2,
-            };
-            app.set_codigo_estado(estado_codigo);
-        }
-    });
 
     app.on_abrir_arquivo({
         let fraco = app.as_weak();
@@ -195,20 +281,21 @@ fn main() -> Result<(), slint::PlatformError> {
         move || {
             let Some(app) = fraco.upgrade() else { return };
             if let Some(caminho) = rfd::FileDialog::new()
-                .set_title("Abrir o código de pareamento")
-                .add_filter("Texto", &["txt"])
+                .set_title("Abrir a chave de instalação")
+                .add_filter("Chave do Atalaia", &[atalaia_central::chave::EXTENSAO, "txt"])
                 .pick_file()
             {
-                abrir_pareamento(&app, &estado, &caminho);
+                abrir_chave(&app, &estado, &caminho);
             }
         }
     });
 
-    // O arquivo vem pela linha de comando (arrastado sobre o instalador, "Abrir com") ou está na
-    // mesma pasta (o pendrive do técnico com o instalador, o agente e o código).
-    let ao_lado = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.join("atalaia-pareamento.txt")));
-    if let Some(caminho) = std::env::args_os().nth(1).map(PathBuf::from).or(ao_lado).filter(|c| c.exists()) {
-        abrir_pareamento(&app, &estado, &caminho);
+    app.on_fechar(|| {
+        let _ = slint::quit_event_loop();
+    });
+
+    if let Some(caminho) = &chave {
+        abrir_chave(&app, &estado, caminho);
     }
 
     app.on_escolher_lab({
@@ -234,15 +321,17 @@ fn main() -> Result<(), slint::PlatformError> {
                 return;
             }
             let pc = app.get_escolhido() as u32 + 1;
+            let direto = estado.borrow().direto;
             app.set_resultado(1);
-            app.set_mensagem("Instalando… confirme a pergunta do Windows.".into());
+            app.set_mensagem(if direto { "Instalando…" } else { "Instalando… confirme a pergunta do Windows." }.into());
             let fraco = app.as_weak();
             std::thread::spawn(move || {
-                let resultado = instalar(&codigo, &l.prefixo, pc);
+                let resultado = instalar(&codigo, &l.prefixo, pc, direto);
                 let _ = slint::invoke_from_event_loop(move || {
                     let Some(app) = fraco.upgrade() else { return };
                     match resultado {
                         Ok(texto) => {
+                            INSTALADO.store(true, std::sync::atomic::Ordering::Release);
                             app.set_resultado(2);
                             app.set_mensagem(texto.into());
                         }
@@ -265,7 +354,11 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         });
     }
-    app.run()
+    app.run()?;
+    if !INSTALADO.load(std::sync::atomic::Ordering::Acquire) {
+        std::process::exit(2);
+    }
+    Ok(())
 }
 
 /// Maximiza quando a janela do sistema já existe. No primeiro quadro ela ainda não existe, e
@@ -303,6 +396,29 @@ mod testes {
         assert_eq!(lidos.len(), 2);
         assert_eq!(lidos[0].prefixo, lab::padrao()[0].prefixo);
         assert!(labs_do_arquivo("sem marca").is_none());
+    }
+
+    #[test]
+    fn le_a_chave_de_instalacao_e_o_pareamento_antigo() {
+        let pasta = std::env::temp_dir().join(format!("atalaia-instalador-{}", std::process::id()));
+        std::fs::create_dir_all(&pasta).unwrap();
+        assert!(chave_ao_lado(std::slice::from_ref(&pasta)).is_none());
+        let codigo = "ATL1-eyJ0IjoiYWJjIiwiZiI6IjAxMjMiLCJwIjo4NDQzfQ".to_string();
+        let original = atalaia_central::chave::ChaveInstalacao {
+            codigo: codigo.clone(),
+            computador: "MESA-LAB03".into(),
+            criada: "27/11/2026 14:03".into(),
+            labs: lab::escrever(&lab::padrao()[..2]),
+        };
+        let arquivo = atalaia_central::chave::gravar(&original, &pasta).unwrap();
+        assert_eq!(chave_ao_lado(std::slice::from_ref(&pasta)).unwrap(), arquivo);
+        let lida = ler_chave(&arquivo).unwrap();
+        assert_eq!(lida.codigo, codigo);
+        assert_eq!(lida.labs.unwrap().len(), 2);
+        assert!(lida.origem.contains("MESA-LAB03"));
+        std::fs::write(pasta.join("outro.txt"), "nada aqui").unwrap();
+        assert!(ler_chave(&pasta.join("outro.txt")).is_err());
+        std::fs::remove_dir_all(&pasta).unwrap();
     }
 
     #[test]

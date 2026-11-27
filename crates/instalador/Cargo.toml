@@ -1,8 +1,8 @@
 [package]
 name = "atalaia-instalador"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
-description = "Instala o agente do Atalaia num PC do laboratório, com o lugar escolhido na planta"
+description = "Instala o Atalaia num computador de aluno, com a chave de instalação e o lugar escolhido na planta"
 license = "MIT"
 
 build = "build.rs"
@@ -10,7 +10,9 @@ build = "build.rs"
 [dependencies]
 slint.workspace = true
 atalaia-core.workspace = true
+atalaia-central = { path = "../central" }
 rfd = "0.15"
 
 [build-dependencies]
 slint-build.workspace = true
+winresource = "0.1"
