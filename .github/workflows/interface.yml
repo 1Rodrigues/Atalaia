@@ -1,15 +1,19 @@
 name: interface
 
-# Painel do professor, app do aluno e agente compilados no Windows, com os testes da interface.
-# Os executáveis ficam como artefato da execução: é o pacote para testar numa VM ou no laboratório.
-# Numa tag vX.Y.Z, o pacote também vai para a release do GitHub (item 7.1 d do edital).
+# Painel do professor, app do aluno e agente compilados no Windows, com os testes da interface, e o
+# Atalaia-Setup.exe (Inno Setup) com tudo dentro. Os executáveis ficam como artefato da execução: é
+# o pacote para testar numa VM ou no laboratório. Numa tag vX.Y.Z, o Setup e o pacote também vão
+# para a release do GitHub (item 7.1 d do edital).
+#
+# Assinatura digital: quando existirem os segredos CERTIFICADO_PFX (o .pfx em base64) e
+# CERTIFICADO_SENHA, os .exe e o Setup saem assinados. Sem eles, o passo é pulado.
 on:
   push:
     branches: [develop, "feature/**"]
     tags: ["v*"]
-    paths: ["crates/**", "ui/**", "agente/**", ".cargo/**", "Cargo.toml", "Cargo.lock", ".github/workflows/interface.yml"]
+    paths: ["crates/**", "ui/**", "agente/**", ".cargo/**", "instalacao/windows/setup/**", "Cargo.toml", "Cargo.lock", ".github/workflows/interface.yml"]
   pull_request:
-    paths: ["crates/**", "ui/**", "agente/**", ".cargo/**", "Cargo.toml", "Cargo.lock", ".github/workflows/interface.yml"]
+    paths: ["crates/**", "ui/**", "agente/**", ".cargo/**", "instalacao/windows/setup/**", "Cargo.toml", "Cargo.lock", ".github/workflows/interface.yml"]
   workflow_dispatch:
 
 jobs:
@@ -17,6 +21,8 @@ jobs:
     runs-on: windows-latest
     permissions:
       contents: write
+    env:
+      TEM_CERTIFICADO: ${{ secrets.CERTIFICADO_PFX != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -25,8 +31,8 @@ jobs:
           workspaces: |
             . -> target
             agente -> target
-      - name: testes do núcleo, do SUAP e do painel
-        run: cargo test -p atalaia-core -p atalaia-suap -p atalaia
+      - name: testes do núcleo, do SUAP, do painel, da central e do instalador
+        run: cargo test -p atalaia-core -p atalaia-suap -p atalaia -p atalaia-central -p atalaia-instalador
       - name: painel, app do aluno, instalador e teste do SUAP
         run: cargo build --release -p atalaia -p atalaia-aluno -p atalaia-instalador -p atalaia-suap
       - name: agente
@@ -45,6 +51,36 @@ jobs:
             $texto = [System.Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($f.FullName))
             if ($texto -match '(?i)vcruntime140|msvcp140') { throw "$($f.Name) depende do Visual C++ Redistributable" }
           }
+      - name: assinar os executáveis
+        if: env.TEM_CERTIFICADO == 'true'
+        shell: pwsh
+        env:
+          CERTIFICADO_PFX: ${{ secrets.CERTIFICADO_PFX }}
+          CERTIFICADO_SENHA: ${{ secrets.CERTIFICADO_SENHA }}
+        run: |
+          [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\atalaia.pfx", [Convert]::FromBase64String($env:CERTIFICADO_PFX))
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
+          "SIGNTOOL=$($signtool.FullName)" | Out-File -Append $env:GITHUB_ENV
+          & $signtool.FullName sign /f "$env:RUNNER_TEMP\atalaia.pfx" /p $env:CERTIFICADO_SENHA /fd sha256 /tr http://timestamp.digicert.com /td sha256 (Get-ChildItem pacote/*.exe).FullName
+          if ($LASTEXITCODE -ne 0) { throw "signtool falhou" }
+      - name: Atalaia-Setup.exe
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; }
+          $versao = (Select-String -Path crates/professor/Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          & $iscc /Q "/DVersao=$versao" "/DPacote=$PWD\pacote" "/DSaida=$PWD\saida" instalacao\windows\setup\atalaia.iss
+          if ($LASTEXITCODE -ne 0) { throw "o Inno Setup não compilou o Setup" }
+          Copy-Item saida/Atalaia-Setup-*.exe pacote/
+      - name: assinar o Setup
+        if: env.TEM_CERTIFICADO == 'true'
+        shell: pwsh
+        env:
+          CERTIFICADO_PFX: ${{ secrets.CERTIFICADO_PFX }}
+          CERTIFICADO_SENHA: ${{ secrets.CERTIFICADO_SENHA }}
+        run: |
+          & $env:SIGNTOOL sign /f "$env:RUNNER_TEMP\atalaia.pfx" /p $env:CERTIFICADO_SENHA /fd sha256 /tr http://timestamp.digicert.com /td sha256 (Get-ChildItem pacote/Atalaia-Setup-*.exe).FullName
+          if ($LASTEXITCODE -ne 0) { throw "signtool falhou" }
       - uses: actions/upload-artifact@v4
         with:
           name: atalaia-windows-${{ github.sha }}
@@ -59,6 +95,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
+            pacote/Atalaia-Setup-*.exe
             atalaia-windows-x64.zip
             pacote/atalaia.exe
             pacote/atalaia-instalador.exe
