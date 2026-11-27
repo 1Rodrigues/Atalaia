@@ -186,6 +186,10 @@ begin
     'Computador de aluno: instala o agente. Precisa da chave de instalação (atalaia-chave.atalaia) ' +
     'na mesma pasta deste Setup.' + #13#10#13#10 +
     'Para atualizar depois, é só rodar um Setup mais novo: ele lembra a escolha.';
+  { Sem escolha anterior, a chave ao lado do Setup indica um computador de aluno (a mesa é
+    instalada antes, quando a chave ainda não existe). }
+  if (Tipo = '') and (ProcurarChave(ExpandConstant('{src}')) <> '') then
+    Tipo := 'aluno';
   if Tipo = 'aluno' then
     PaginaTipo.SelectedValueIndex := 1
   else
@@ -203,49 +207,57 @@ begin
   Result := (PageID = PaginaTipo.ID) and Atualizacao and ((Tipo = 'mesa') or (Tipo = 'aluno'));
 end;
 
-function NextButtonClick(CurPageID: Integer): Boolean;
+{ Acha a chave do computador de aluno: /CHAVE=, a pasta do Setup ou, com janela, perguntando.
+  Devolve False se não houver chave. }
+function GarantirChave: Boolean;
 var
   Pasta: String;
+begin
+  Result := True;
+  if (ChaveAluno <> '') and FileExists(ChaveAluno) then exit;
+  ChaveAluno := ExpandConstant('{param:CHAVE|}');
+  if (ChaveAluno = '') or not FileExists(ChaveAluno) then
+    ChaveAluno := ProcurarChave(ExpandConstant('{src}'));
+  if ChaveAluno <> '' then exit;
+  Result := False;
+  if WizardSilent then
+  begin
+    Log('Sem chave de instalação ao lado do Setup.');
+    exit;
+  end;
+  Pasta := ExpandConstant('{src}');
+  if MsgBox('Não achei a chave de instalação (atalaia-chave.atalaia) na pasta do Setup.' + #13#10#13#10 +
+            'Ela é criada na instalação do PC da mesa do professor. Copie-a para a mesma pasta deste Setup ' +
+            '(o pendrive, por exemplo) e clique em OK, ou clique em Cancelar para procurar o arquivo.',
+            mbInformation, MB_OKCANCEL) = IDOK then
+    ChaveAluno := ProcurarChave(Pasta)
+  else if not GetOpenFileName('Abrir a chave de instalação', ChaveAluno, Pasta,
+                              'Chave do Atalaia (*.atalaia)|*.atalaia|Todos os arquivos|*.*', 'atalaia') then
+    ChaveAluno := '';
+  Result := ChaveAluno <> '';
+  if not Result then
+    MsgBox('Sem a chave de instalação, o computador de aluno não tem como se ligar ao painel do professor.',
+           mbError, MB_OK);
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
 begin
   Result := True;
   if CurPageID = PaginaTipo.ID then
   begin
     if PaginaTipo.SelectedValueIndex = 1 then Tipo := 'aluno' else Tipo := 'mesa';
+    { Antes do resumo, para ele já mostrar a chave (numa atualização o agente já está configurado). }
+    if EhAluno and not Atualizacao then
+      Result := GarantirChave;
   end;
-  { Antes de copiar qualquer coisa: o computador de aluno precisa da chave (menos numa atualização,
-    em que o agente já está configurado). }
-  if (CurPageID = wpReady) and EhAluno and not Atualizacao then
-  begin
-    ChaveAluno := ExpandConstant('{param:CHAVE|}');
-    if (ChaveAluno = '') or not FileExists(ChaveAluno) then
-      ChaveAluno := ProcurarChave(ExpandConstant('{src}'));
-    if ChaveAluno = '' then
-    begin
-      if WizardSilent then
-      begin
-        Log('Sem chave de instalação ao lado do Setup.');
-        Result := False;
-        exit;
-      end;
-      Pasta := ExpandConstant('{src}');
-      if MsgBox('Não achei a chave de instalação (atalaia-chave.atalaia) na pasta do Setup.' + #13#10#13#10 +
-                'Ela é criada na instalação do PC da mesa do professor. Copie-a para a mesma pasta deste Setup ' +
-                '(o pendrive, por exemplo) e clique em OK, ou clique em Cancelar para procurar o arquivo.',
-                mbInformation, MB_OKCANCEL) = IDOK then
-        ChaveAluno := ProcurarChave(Pasta)
-      else if GetOpenFileName('Abrir a chave de instalação', ChaveAluno, Pasta,
-                              'Chave do Atalaia (*.atalaia)|*.atalaia|Todos os arquivos|*.*', 'atalaia') then
-        { ChaveAluno já veio preenchida }
-      else
-        ChaveAluno := '';
-      if ChaveAluno = '' then
-      begin
-        MsgBox('Sem a chave de instalação, o computador de aluno não tem como se ligar ao painel do professor.',
-               mbError, MB_OK);
-        Result := False;
-      end;
-    end;
-  end;
+end;
+
+{ Também na instalação silenciosa, que não passa pelas páginas. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  if EhAluno and not Atualizacao and not GarantirChave then
+    Result := 'Não achei a chave de instalação (atalaia-chave.atalaia) na pasta do Setup.';
 end;
 
 function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo,
@@ -379,7 +391,12 @@ end;
 procedure CurPageChanged(CurPageID: Integer);
 begin
   if (CurPageID = wpFinished) and (Resultado <> '') then
+  begin
     WizardForm.FinishedLabel.Caption := Resultado;
+    { O texto é maior que o padrão: a caixa "Abrir o Atalaia agora" desce junto. }
+    WizardForm.AdjustLabelHeight(WizardForm.FinishedLabel);
+    WizardForm.RunList.Top := WizardForm.FinishedLabel.Top + WizardForm.FinishedLabel.Height + ScaleY(16);
+  end;
 end;
 
 { Desinstalação: o agente remove os próprios serviços e dados; a mesa tira as regras do firewall.
