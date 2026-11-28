@@ -427,6 +427,13 @@ export global Sessao {
     in-out property <string> detalhe-busca;
     in property <string> detalhe-chamado;     // "" sem chamado aberto
     in property <string> detalhe-entrega;     // "" se ainda não terminou
+    /// Pedido de volta à avaliação (o aluno religou, saiu da conta ou foi para outra máquina):
+    /// onde e por quê. "" sem pedido.
+    in property <string> detalhe-pedido;
+    /// O professor já autorizou; falta a máquina reconectar.
+    in property <bool> detalhe-pedido-autorizado;
+    callback autorizar-volta();
+    callback recusar-volta();
     callback marcar-visto();
     callback atender-chamado();
     callback encerrar-processo(int);

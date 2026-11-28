@@ -112,6 +112,9 @@ pub struct Estado {
     config_pendente: bool,
     /// Toasts de chamado com o botão "Atender": (toast, assento).
     atender: Vec<(i32, usize)>,
+    /// Toasts de pedido de volta à avaliação: (toast, assento dos detalhes, pedido). Sem assento
+    /// com o aluno, o botão autoriza direto.
+    ver_pedido: Vec<(i32, Option<usize>, String)>,
     /// Toasts com "Abrir": o arquivo exportado que o botão abre.
     abrir: Vec<(i32, std::path::PathBuf)>,
     /// Avaliações anteriores, da mais recente à mais antiga.
@@ -515,7 +518,7 @@ impl Estado {
         let novos: Vec<(i32, String, String, String)> = ids
             .iter()
             .filter_map(|id| sala.evento(*id))
-            .filter(|e| e.severidade >= minimo)
+            .filter(|e| e.severidade >= minimo && !e_pedido_de_volta(&e.tipo))
             .map(|e| (cod_severidade(e.severidade), e.tipo.icone().to_string(), e.titulo.clone(), e.detalhe.clone()))
             .collect();
         // Chamados: um aviso com "Atender" (o "Nenhum" das configurações também cala estes).
@@ -529,6 +532,8 @@ impl Estado {
                 Some((a, nome, format!("Chamou o professor · {}", sala.assentos[a].pc)))
             })
             .collect();
+        let pedidos_de_volta: Vec<usize> = ids.iter().filter_map(|id| sala.evento(*id))
+            .filter(|e| e_pedido_de_volta(&e.tipo)).filter_map(|e| e.assento).collect();
         let pular = novos.len().saturating_sub(3);
         for (sev, icone, titulo, detalhe) in novos.into_iter().skip(pular) {
             self.toast(sev, &icone, &titulo, &detalhe);
@@ -536,6 +541,43 @@ impl Estado {
         for (a, titulo, pc) in chamados {
             let id = self.toast_com_acao(0, "hand", &titulo, &pc, "Atender");
             self.atender.push((id, a));
+        }
+        // Pedido de volta à avaliação: o professor decide nos detalhes de quem pede (mesmo com
+        // os avisos desligados, como o chamado).
+        let pedidos: Vec<(Option<usize>, String, String, String)> = match &self.ao_vivo {
+            Some(av) => pedidos_de_volta.into_iter().filter_map(|a| {
+                let pedido = av.pedido_feito_no_assento(a)?;
+                let com_aluno = |x: usize| self.sala.as_ref().is_some_and(|s| s.maquinas[x].aluno.is_some());
+                let assento = [Some(a), av.assento_da_maquina(&pedido.maquina_anterior)].into_iter().flatten().find(|&x| com_aluno(x));
+                let nome = if pedido.nome.is_empty() { pedido.matricula.clone() } else { pedido.nome.clone() };
+                let corpo = if pedido.de == pedido.para { format!("{} · mesmo computador", pedido.para) }
+                            else { format!("{} · estava em {}", pedido.para, pedido.de) };
+                Some((assento, format!("{nome} pede para voltar"), corpo, pedido.id))
+            }).collect(),
+            None => Vec::new(),
+        };
+        for (assento, titulo, corpo, pedido) in pedidos {
+            let id = self.toast_com_acao(2, "user", &titulo, &corpo, if assento.is_some() { "Ver" } else { "Autorizar" });
+            self.ver_pedido.push((id, assento, pedido));
+        }
+    }
+
+    /// Decide o pedido de volta à avaliação aberto nos detalhes.
+    fn decidir_volta(&mut self, autorizar: bool) {
+        let Some(pedido) = self.v.pedido.clone() else { return };
+        self.decidir_pedido(&pedido.id, autorizar);
+    }
+
+    fn decidir_pedido(&mut self, pedido_id: &str, autorizar: bool) {
+        let Some(av) = &self.ao_vivo else { return };
+        let nome = av.central.pedidos_de_volta().into_iter().find(|p| p.id == pedido_id)
+            .map(|p| if p.nome.is_empty() { p.matricula } else { p.nome }).unwrap_or_default();
+        let resultado = if autorizar { av.central.autorizar_volta(pedido_id) } else { av.central.recusar_volta(pedido_id) };
+        self.ver_pedido.retain(|(_, _, p)| p != pedido_id);
+        match (resultado, autorizar) {
+            (Ok(()), true) => self.info("check", "Volta autorizada", &format!("{nome} continua a avaliação")),
+            (Ok(()), false) => self.info("x", "Volta recusada", &format!("{nome} vê que precisa chamar o professor")),
+            (Err(erro), _) => { self.toast(2, "triangle-alert", "O pedido não mudou", &erro); }
         }
     }
 
@@ -554,6 +596,7 @@ impl Estado {
             Some(a) => av.recursos_do_assento(a),
             None => Vec::new(),
         });
+        self.v.pedido = self.ao_vivo.as_ref().zip(self.v.detalhe).and_then(|(av, a)| av.pedido_do_assento(a));
         match &self.queda {
             // Sem conexão, o painel fica parado no último estado recebido.
             Some((seg, _, _)) => {
@@ -1390,6 +1433,11 @@ impl Estado {
     }
 }
 
+/// Evento do aluno pedindo para continuar a avaliação (depende da decisão do professor).
+fn e_pedido_de_volta(tipo: &TipoEvento) -> bool {
+    matches!(tipo, TipoEvento::Outro(t) if t == "volta_pedida")
+}
+
 fn saudacao() -> &'static str {
     match Local::now().hour() {
         5..=11 => "Bom dia",
@@ -1608,6 +1656,7 @@ fn main() -> Result<(), slint::PlatformError> {
         config_itens: Rc::new(VecModel::default()),
         config_pendente: false,
         atender: Vec::new(),
+        ver_pedido: Vec::new(),
         abrir: Vec::new(),
         historico: anteriores,
         prox_registro: 1000,
@@ -2105,6 +2154,8 @@ fn main() -> Result<(), slint::PlatformError> {
     });
 
     // ---- detalhes do aluno
+    ligar!(on_autorizar_volta, |e, _u| { e.decidir_volta(true); });
+    ligar!(on_recusar_volta, |e, _u| { e.decidir_volta(false); });
     ligar!(on_marcar_visto, |e, _u| {
         if let Some(a) = e.v.detalhe {
             e.marcar_visto(a);
@@ -2488,6 +2539,15 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     });
     ligar!(on_acao_toast, |e, u, id| {
+        if let Some(pos) = e.ver_pedido.iter().position(|(t, _, _)| *t == id) {
+            let (toast, assento, pedido) = e.ver_pedido.remove(pos);
+            e.dispensar(toast);
+            match assento {
+                Some(a) => e.abrir_detalhes(&u, a, 0),
+                None => e.decidir_pedido(&pedido, true),
+            }
+            return;
+        }
         if let Some(pos) = e.abrir.iter().position(|(t, _)| *t == id) {
             let (toast, caminho) = e.abrir.remove(pos);
             e.dispensar(toast);

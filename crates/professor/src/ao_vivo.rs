@@ -457,6 +457,25 @@ impl AoVivo {
         self.central.maquinas().into_iter().find(|m| m.id == id).map(|m| m.recursos).unwrap_or_default()
     }
 
+    /// Pedido de volta à avaliação ligado ao assento: feito nesta máquina, ou da prova que estava
+    /// nela (o aluno aparece no assento de onde a prova saiu até o professor decidir).
+    pub fn pedido_do_assento(&self, assento: usize) -> Option<atalaia_central::PedidoDeVolta> {
+        let id = self.maquina_do_assento(assento)?;
+        let pedidos = self.central.pedidos_de_volta();
+        pedidos.iter().rev().find(|p| p.maquina_destino == id).or_else(|| pedidos.iter().rev().find(|p| p.maquina_anterior == id))
+            .cloned()
+    }
+
+    /// Pedido de volta feito na máquina deste assento (o mais recente).
+    pub fn pedido_feito_no_assento(&self, assento: usize) -> Option<atalaia_central::PedidoDeVolta> {
+        let id = self.maquina_do_assento(assento)?;
+        self.central.pedidos_de_volta().into_iter().rev().find(|p| p.maquina_destino == id)
+    }
+
+    pub fn assento_da_maquina(&self, maquina_id: &str) -> Option<usize> {
+        self.assento_de.get(maquina_id).copied()
+    }
+
     /// O agente desta máquina sabe fazer `recurso`?
     pub fn sabe(&self, maquina_id: &str, recurso: &str) -> bool {
         self.central.maquinas().iter().any(|m| m.id == maquina_id && m.recursos.iter().any(|r| r == recurso))

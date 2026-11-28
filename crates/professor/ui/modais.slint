@@ -232,6 +232,36 @@ component ModalDetalhes inherits Modal {
                     if Sessao.detalhe-entrega != "": Campo { rotulo: "Terminou"; valor: Sessao.detalhe-entrega; }
                 }
                 Rectangle { vertical-stretch: 1; min-height: 16px; }
+                // Pedido de volta: a prova só continua com a decisão do professor.
+                if Sessao.detalhe-pedido != "": VerticalLayout {
+                    padding-bottom: 10px;
+                    Rectangle {
+                        border-radius: Theme.r-card;
+                        background: Theme.dark ? #303137 : Theme.elevated;
+                        accessible-role: groupbox;
+                        accessible-label: "Pede para voltar à avaliação. " + Sessao.detalhe-pedido;
+                        VerticalLayout {
+                            padding: 12px;
+                            spacing: 10px;
+                            HorizontalLayout {
+                                spacing: 10px;
+                                VerticalLayout { alignment: start; IconeCaixa { icon: Icons.user; size: 30px; tint: Theme.fg-on-accent; fill: Theme.warn; } }
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 1px;
+                                    Text { text: "Pede para voltar à avaliação"; color: Theme.fg; font-size: Theme.fs-small; font-weight: 600; }
+                                    Text { text: Sessao.detalhe-pedido; color: Theme.fg-2; font-size: Theme.fs-caption; wrap: word-wrap; }
+                                }
+                            }
+                            if !Sessao.detalhe-pedido-autorizado: HorizontalLayout {
+                                spacing: 8px;
+                                Button { text: "Recusar"; compact: true; clicked => { Sessao.recusar-volta(); } }
+                                Button { text: "Autorizar"; kind: "primary"; compact: true; horizontal-stretch: 1; clicked => { Sessao.autorizar-volta(); } }
+                            }
+                            if Sessao.detalhe-pedido-autorizado: Button { text: "Cancelar autorização"; compact: true; clicked => { Sessao.recusar-volta(); } }
+                        }
+                    }
+                }
                 // Chamado aberto: o pedido do aluno vem antes das outras ações.
                 if Sessao.detalhe-chamado != "": VerticalLayout {
                     padding-bottom: 10px;
@@ -251,7 +281,8 @@ component ModalDetalhes inherits Modal {
                                     Text { text: Sessao.detalhe-chamado; color: Theme.fg-2; font-size: Theme.fs-caption; overflow: elide; }
                                 }
                             }
-                            Button { text: "Atender"; kind: "primary"; compact: true; clicked => { Sessao.atender-chamado(); } }
+                            // Um verde por vez: o pedido de volta pede decisão primeiro.
+                            Button { text: "Atender"; kind: Sessao.detalhe-pedido != "" && !Sessao.detalhe-pedido-autorizado ? "secondary" : "primary"; compact: true; clicked => { Sessao.atender-chamado(); } }
                         }
                     }
                 }
@@ -276,7 +307,7 @@ component ModalDetalhes inherits Modal {
                     Button {
                         text: "Marcar como visto";
                         // Um verde por vez: com chamado aberto, "Atender" é a ação principal.
-                        kind: Sessao.detalhe-chamado != "" ? "secondary" : "primary";
+                        kind: Sessao.detalhe-chamado != "" || (Sessao.detalhe-pedido != "" && !Sessao.detalhe-pedido-autorizado) ? "secondary" : "primary";
                         icon: Icons.check;
                         has-icon: true;
                         clicked => { Sessao.marcar-visto(); }
