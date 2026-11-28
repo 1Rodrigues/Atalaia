@@ -2,10 +2,13 @@
 //! agente. Aberto pelo agente (`--agente`) na sessão do estudante, o app se liga a ele pela `atalaia-sessao`
 //! (ao vivo): mostra quem está na máquina, o aviso de monitoramento, a pílula, as mensagens, o
 //! bloqueio e a pausa, e manda ao agente o que o aluno faz (ciente, chamar, terminei). Sem o
-//! agente, é a demonstração de sempre, com os estados disparados pelo painel (Ctrl+Shift+D).
-//! `ATALAIA_SESSAO_SIMULADA=1` liga o modo ao vivo a uma sessão de exemplo, sem o agente.
+//! agente, o app só diz que o Atalaia não está ativo nesta máquina.
 //!
-//! Cenas para inspeção visual: `ATALAIA_CENA=<nome>` (ver `cena.rs`), `ATALAIA_TEMA=claro|escuro`
+//! Na versão de demonstração (`--features demonstracao`), sem o agente o app abre a demonstração,
+//! com os estados disparados pelo painel (Ctrl+Shift+D); `ATALAIA_SESSAO_SIMULADA=1` liga o modo
+//! ao vivo a uma sessão de exemplo, sem o agente.
+//!
+//! Cenas para inspeção visual (só na demonstração): `ATALAIA_CENA=<nome>` (ver `cena.rs`), `ATALAIA_TEMA=claro|escuro`
 //! e `ATALAIA_MATRICULA=<matrícula>` para trocar o aluno usado nas cenas. Para testar dados extremos:
 //! `ATALAIA_SITE`, `ATALAIA_MENSAGEM` e `ATALAIA_DECORRIDO=<segundos>`.
 
@@ -14,6 +17,7 @@
 #[path = "../../../ui/janela.rs"]
 #[allow(dead_code)]
 mod janela;
+#[cfg(feature = "demonstracao")]
 mod cena;
 mod geometria;
 
@@ -33,6 +37,10 @@ slint::include_modules!();
 
 /// Ao vivo, sem o nome do aluno nesse tempo, o app pede a matrícula.
 const ESPERA_IDENTIFICACAO: Duration = Duration::from_secs(20);
+
+/// Versão de demonstração: sem o agente, o app abre a demonstração em vez de dizer que o Atalaia
+/// não está ativo.
+const DEMONSTRACAO: bool = cfg!(feature = "demonstracao");
 
 /// Matrícula do SUAP (só dígitos), não uma conta genérica do laboratório.
 fn parece_matricula(texto: &str) -> bool {
@@ -416,7 +424,7 @@ impl Ctx {
     // ------------------------------------------------------------ Demonstração
 
     fn alternar_demo(self: &Rc<Self>) {
-        if self.ligacao.is_some() {
+        if self.ligacao.is_some() || !DEMONSTRACAO {
             return;    // ligado ao agente, quem manda é o professor
         }
         let abrir = !self.demo.get();
@@ -758,8 +766,9 @@ fn main() -> Result<(), slint::PlatformError> {
     // demonstração de sempre. As cenas de captura são sempre a demonstração.
     // O agente abre o app com `--agente`; aberto à mão, nem espera o núcleo (até 10 s).
     let pelo_agente = std::env::args().any(|a| a == "--agente")
-        || std::env::var("ATALAIA_SESSAO_SIMULADA").is_ok_and(|v| v == "1");
-    let ligacao = if std::env::var_os("ATALAIA_CENA").is_some() || !pelo_agente {
+        || (DEMONSTRACAO && std::env::var("ATALAIA_SESSAO_SIMULADA").is_ok_and(|v| v == "1"));
+    let cena = if DEMONSTRACAO { std::env::var("ATALAIA_CENA").ok() } else { None };
+    let ligacao = if cena.is_some() || !pelo_agente {
         None
     } else {
         match atalaia_sessao::conectar() {
@@ -768,8 +777,9 @@ fn main() -> Result<(), slint::PlatformError> {
                 Some(ligacao)
             }
             Err(motivo) => {
-                atalaia_core::depuracao::anotar("aluno", &format!("sem agente ({motivo}); abrindo a demonstração"));
-                eprintln!("atalaia-aluno: sem agente ({motivo}); abrindo a demonstração");
+                let depois = if DEMONSTRACAO { "abrindo a demonstração" } else { "o Atalaia não está ativo" };
+                atalaia_core::depuracao::anotar("aluno", &format!("sem agente ({motivo}); {depois}"));
+                eprintln!("atalaia-aluno: sem agente ({motivo}); {depois}");
                 None
             }
         }
@@ -782,10 +792,14 @@ fn main() -> Result<(), slint::PlatformError> {
         app.set_ao_vivo(true);
         app.set_laboratorio("IFRN".into());
         app.set_pc(maquina.into());
-    } else {
+    } else if DEMONSTRACAO {
         app.set_laboratorio(suap::LABORATORIO.into());
         app.set_pc(PC.into());
+    } else {
+        // Nada de aluno, turma ou laboratório inventados: só o aviso de que não há agente.
+        app.set_inativo(true);
     }
+    app.set_demonstracao(DEMONSTRACAO);
     app.set_fonte_mono(if cfg!(windows) { "Consolas" } else { "monospace" }.into());
 
     let ctx = Rc::new(Ctx {
@@ -823,7 +837,7 @@ fn main() -> Result<(), slint::PlatformError> {
     app.on_matricula_editada({
         let ctx = ctx.clone();
         move |t| {
-            if ctx.ligacao.is_none() {
+            if ctx.ligacao.is_none() && DEMONSTRACAO {
                 ctx.validar(&t)
             }
         }
@@ -970,7 +984,8 @@ fn main() -> Result<(), slint::PlatformError> {
     app.show()?;
     geometria::aplicar(&ctx, true);
     app.invoke_focar();
-    if let Ok(nome) = std::env::var("ATALAIA_CENA") {
+    #[cfg(feature = "demonstracao")]
+    if let Some(nome) = cena {
         // Depois do primeiro quadro, para a janela já existir quando a cena a redimensiona.
         let ctx = ctx.clone();
         Timer::single_shot(Duration::from_millis(200), move || cena::aplicar(&ctx, &nome));

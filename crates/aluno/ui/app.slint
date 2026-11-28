@@ -6,7 +6,7 @@ import { Theme, Icons, TitleBar } from "components.slint";
 import { LinhaSessao } from "comum.slint";
 import { Entrada } from "entrada.slint";
 import { Pilula } from "pilula.slint";
-import { Bloqueada, Encerrada, PaginaBloqueio } from "estados.slint";
+import { Bloqueada, Encerrada, PaginaBloqueio, Inativo } from "estados.slint";
 import { TelaProfessor, TransmissaoCheia, ChipTransmissao, AlcasRedimensionar } from "transmissao.slint";
 import { PopoverDemo, SobreposicaoDemo } from "demo.slint";
 
@@ -25,6 +25,10 @@ export component App inherits Window {
     in property <bool> no-topo;
     in property <bool> demo-aberto;
     in property <string> fonte-mono: "Consolas";
+    /// Sem o agente, fora da versão de demonstração: a entrada só diz que o Atalaia não está ativo.
+    in property <bool> inativo;
+    /// Versão de demonstração: selo na barra de título e Ctrl+Shift+D.
+    in property <bool> demonstracao;
 
     // Entrada
     in-out property <string> matricula <=> entrada.matricula;
@@ -111,7 +115,7 @@ export component App inherits Window {
 
     fs := FocusScope {
         capture-key-pressed(e) => {
-            if e.modifiers.control && e.modifiers.shift && (e.text == "D" || e.text == "d" || e.text == "\u{4}") {
+            if root.demonstracao && e.modifiers.control && e.modifiers.shift && (e.text == "D" || e.text == "d" || e.text == "\u{4}") {
                 root.alternar-demo();
                 return accept;
             }
@@ -126,9 +130,19 @@ export component App inherits Window {
             background: root.tela == "transmissao-janela" ? Theme.bg : Theme.surface;
 
             // Entrada (matrícula + consentimento)
-            VerticalLayout {
-                visible: root.tela == "entrada";
+            if root.tela == "entrada" && root.inativo: VerticalLayout {
                 TitleBar {
+                    show-maximize: false;
+                    drag => { root.arrastar(); }
+                    minimize => { root.minimizar(); }
+                    close => { root.fechar(); }
+                }
+                Inativo { fechar => { root.fechar(); } }
+            }
+            VerticalLayout {
+                visible: root.tela == "entrada" && !root.inativo;
+                TitleBar {
+                    selo: root.demonstracao ? "DEMO" : "";
                     show-maximize: false;
                     drag => { root.arrastar(); }
                     minimize => { root.minimizar(); }
