@@ -408,6 +408,9 @@ impl Monitor {
         let navegador = politica::eh_navegador(&quem.nome);
         let editor = !navegador && self.ide_de(pid).is_some();
         let gravidade = if (navegador || editor) && gravidade == ALERTA { AVISO } else { gravidade };
+        // Com o fechamento de abas, quem decide é a barra de endereço: o navegador fala sem parar
+        // com CDNs e serviços próprios por endereço, e isso sozinho não diz que site está aberto.
+        let gravidade = if navegador && politica.fechar_abas { INFO } else { gravidade };
         let ressalva = if navegador { "; pode ser uma conexão aberta antes do monitoramento" } else { "" };
         e.emitir_espacado(&format!("internet-ip|{}", quem.nome), Duration::from_secs(120), "internet", gravidade,
             &format!("{verbo} sem consulta de nome visível: {texto_ip}:{porta}{} (pelo {}{ressalva})", if udp { " por UDP" } else { "" }, quem.nome),
