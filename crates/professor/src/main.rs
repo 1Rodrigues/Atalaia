@@ -4,6 +4,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod ao_vivo;
+mod diarios;
 mod cenas;
 mod config;
 mod simulacao;
@@ -117,6 +118,8 @@ pub struct Estado {
     simulacao: simulacao::Simulacao,
     /// Quem entrou é da equipe do Atalaia (turmas simuladas, mesmo com o SUAP de verdade).
     da_equipe: bool,
+    /// Professor que entrou com o SUAP: os diários sem aula hoje, para a janela "Outra turma".
+    outras_suap: Option<Vec<Turma>>,
 }
 
 impl Estado {
@@ -636,10 +639,12 @@ impl Estado {
         s.set_modal(0);
         s.set_login_fase(0);
         s.set_login_manual(false);
-        // Quem entrou sem o SUAP volta à entrada normal: a próxima pessoa usa o SUAP.
-        if self.modo_manual || self.da_equipe {
+        // Quem entrou sem o SUAP volta à entrada normal: a próxima pessoa usa o SUAP. As turmas
+        // de um professor do SUAP também saem: a próxima pessoa não vê os diários dele.
+        if self.modo_manual || self.da_equipe || self.outras_suap.is_some() {
             self.modo_manual = false;
             self.da_equipe = false;
+            self.outras_suap = None;
             self.turmas = suap::turmas_de_hoje();
             s.set_turmas(ModelRc::new(VecModel::from(self.turmas.iter().map(turma_ui).collect::<Vec<_>>())));
             let primeiro = suap::PROFESSOR.split_whitespace().next().unwrap_or(suap::PROFESSOR);
@@ -1030,7 +1035,7 @@ impl Estado {
         self.outras = if self.modo_manual {
             Vec::new()
         } else {
-            suap::outras_turmas()
+            self.outras_suap.clone().unwrap_or_else(suap::outras_turmas)
                 .into_iter()
                 .filter(|t| busca.is_empty() || visao::normalizar(&format!("{} {} {}", t.sigla, t.disciplina, t.codigo)).contains(&busca))
                 .collect()
@@ -1038,9 +1043,9 @@ impl Estado {
         s.set_outras(ModelRc::new(VecModel::from(self.outras.iter().map(turma_ui).collect::<Vec<_>>())));
     }
 
-    /// O SUAP de verdade respondeu. Entrando, o registro do que veio (sem senha, tokens nem
-    /// dados pessoais) fica em Documentos/Atalaia para a equipe conferir o formato das
-    /// respostas para uma conta de professor. As turmas continuam as de demonstração.
+    /// O SUAP de verdade respondeu. Professor: as turmas de hoje e as outras saem dos diários dele.
+    /// O registro do que veio (sem senha, tokens nem dados pessoais) fica em Documentos/Atalaia
+    /// para a equipe conferir o formato das respostas.
     fn resposta_suap(&mut self, ui: &App, (r, registro): RespostaSuap) {
         let s = ui.global::<Sessao>();
         let gravar = |registro: &serde_json::Value| {
@@ -1090,7 +1095,21 @@ impl Estado {
                     let origem = if self.simulacao.turmas.is_empty() { "turmas de demonstração" } else { "turmas do simulacao.json" };
                     self.info("user", "Equipe do Atalaia", &format!("Entrou com o SUAP de verdade; {origem}"));
                 } else {
-                    self.info("user", &format!("{quem} · {diarios}"), "As turmas desta versão ainda são de demonstração");
+                    let hoje = Local::now().weekday().num_days_from_sunday();
+                    let t = diarios::turmas(&c.diarios, &self.professor_nome, hoje, self.lab_fixo.as_deref());
+                    depurar(|| format!("turmas do SUAP: {} hoje ({}), {} em outros dias", t.hoje.len(),
+                        t.hoje.iter().map(|x| format!("{} {} {} · {} alunos", x.sigla, x.horario, x.laboratorio, x.alunos.len())).collect::<Vec<_>>().join("; "),
+                        t.outras.len()));
+                    let corpo = match (t.hoje.len(), t.outras.len()) {
+                        (0, 0) => "Nenhum diário aberto. Use \"Outra turma\" ou crie a turma à mão".to_string(),
+                        (0, n) => format!("Nenhuma aula hoje; {n} em \"Outra turma\""),
+                        (1, _) => "1 turma hoje".to_string(),
+                        (n, _) => format!("{n} turmas hoje"),
+                    };
+                    self.turmas = t.hoje;
+                    self.outras_suap = Some(t.outras);
+                    s.set_turmas(ModelRc::new(VecModel::from(self.turmas.iter().map(turma_ui).collect::<Vec<_>>())));
+                    self.info("user", &format!("{quem} · {diarios}"), &corpo);
                 }
                 self.exportado(gravar(&registro));
             }
@@ -1393,6 +1412,7 @@ fn main() -> Result<(), slint::PlatformError> {
         labs_arquivo,
         editando: None,
         outras: Vec::new(),
+        outras_suap: None,
         modo_manual: false,
         ao_vivo: None,
         lab_fixo,

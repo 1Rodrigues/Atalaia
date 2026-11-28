@@ -27,7 +27,9 @@ fn main() {
             }
             println!("  diários: {}", c.diarios.len());
             for d in &c.diarios {
-                println!("    {} · {}/{} · locais {:?} · horários {:?} · participantes {}", d.componente, d.ano_letivo, d.periodo_letivo, d.locais, d.horarios, d.participantes.map(|n| n.to_string()).unwrap_or("não informado".into()));
+                let horarios: Vec<String> = d.horarios.iter().map(|h| format!("{} {}", h.dia, h.horario)).collect();
+                let alunos = d.participantes.as_ref().map(|p| p.len().to_string()).unwrap_or("não informado".into());
+                println!("    {} · {}/{} · locais {:?} · horários {:?} · participantes {alunos}", d.componente, d.ano_letivo, d.periodo_letivo, d.locais, horarios);
             }
         }
         Err((f, _)) => println!("Não entrou: {f}."),

@@ -53,23 +53,27 @@ fn responder(caminho: &str, corpo: &[u8], token: bool) -> (u16, Value) {
     if !token {
         return (401, json!({ "message": "Unauthorized" }));
     }
+    // Como no SUAP real: `ano_letivo` é um código interno, não o ano.
     let diario = |id: i64, periodo: i64| json!({
-        "id": id, "ano_letivo": 2026, "periodo_letivo": periodo, "componente_curricular": "TEC.0001 - Programação Orientada a Objetos",
+        "id": id, "ano_letivo": 73, "periodo_letivo": periodo, "componente_curricular": "TEC.0001 - Programação Orientada a Objetos",
         "professores": [{ "foto": "/media/x.jpg", "nome": "Ricardo Andrade", "matricula": "1234567", "email": "ricardo@ifrn.edu.br" }],
-        "locais_de_aula": ["Laboratório 03 - PF"], "horarios": [{ "dia": "Segunda", "horario": "07:00 às 08:30" }],
+        "locais_de_aula": ["Laboratório 03 - DIAREN - Informática (PF)"],
+        "horarios": [{ "dia": "Segunda", "horario": "07:00 - 07:45" }, { "dia": "Segunda", "horario": "07:45 - 08:30" }],
         "participantes": (0..38).map(|i| json!({ "foto": "", "nome": format!("Aluno {i}"), "matricula": format!("2025109401{i:04}"), "email": "a@escolar.ifrn.edu.br" })).collect::<Vec<_>>(),
     });
     let pagina = |r: Vec<Value>| json!({ "count": r.len(), "next": null, "previous": null, "results": r });
+    // O diário 11 vem sem a lista de alunos: o cliente pede `diarios/11/alunos/`.
+    let sem_alunos = |id: i64| { let mut d = diario(id, 2); d.as_object_mut().unwrap().remove("participantes"); d };
     match caminho {
         "/api/rh/eu/" => (200, json!({ "identificacao": "1234567", "nome_usual": "Ricardo Andrade", "nome": "Ricardo Andrade da Silva", "tipo_usuario": "Servidor", "campus": "PF", "cpf": "000.000.000-00", "email": "ricardo@ifrn.edu.br" })),
         "/api/rh/meus-dados/" => (200, json!({ "id": 9, "nome": "Ricardo Andrade da Silva", "email": "ricardo@ifrn.edu.br" })),
         "/api/rh/meus-vinculos/" => (200, pagina(vec![json!({ "id": 1, "identificador": "1234567", "tipo": "Servidor", "campus": "PF", "estrangeiro": false, "detalhamento": { "cargo": "Professor do Ensino Básico, Técnico e Tecnológico", "categoria": "docente" } })])),
         "/api/ensino/meus-diarios/" => (200, pagina(vec![diario(10, 2)])),
         "/api/ensino/meus-periodos-letivos/" => (200, pagina(vec![json!({ "ano_letivo": 2026, "periodo_letivo": 1 }), json!({ "ano_letivo": 2026, "periodo_letivo": 2 })])),
-        "/api/ensino/meus-diarios/2026/2/" => (200, pagina(vec![diario(10, 2), diario(11, 2)])),
-        "/api/ensino/diarios/10/alunos/" => (403, json!({ "message": "Forbidden" })),
-        "/api/ensino/diarios/10/professores/" => (200, pagina(vec![json!({ "id": 3, "nome": "Ricardo", "matricula": "1234567", "email": "r@ifrn.edu.br" })])),
-        c if c.starts_with("/api/rh/servidor-resumido/") => (200, json!({ "matricula": "1234567", "nome": "Ricardo Andrade da Silva", "campus": "PF" })),
+        // Duas páginas: a segunda vem pelo `next`, com o endereço completo.
+        "/api/ensino/meus-diarios/2026/2/" => (200, json!({ "count": 3, "next": "https://suap.ifrn.edu.br/api/ensino/meus-diarios/2026/2/?page=2", "previous": null, "results": [diario(10, 2), sem_alunos(11)] })),
+        "/api/ensino/meus-diarios/2026/2/?page=2" => (200, json!({ "count": 3, "next": null, "previous": "x", "results": [diario(12, 2)] })),
+        "/api/ensino/diarios/11/alunos/" => (200, pagina((0..5).map(|i| json!({ "id": i, "nome": format!("ALUNO {i} DE TAL"), "matricula": format!("2025109402{i:04}"), "email": "x@academico.ifrn.edu.br" })).collect())),
         _ => (404, json!({ "message": "Not Found" })),
     }
 }
@@ -82,25 +86,28 @@ fn professor_entra_e_o_registro_sai_sem_dados_pessoais() {
     assert_eq!(c.nome, "Ricardo Andrade");
     assert!(c.servidor());
     assert_eq!(c.vinculos[0].categoria, "docente");
-    assert_eq!(c.diarios.iter().map(|d| d.id).collect::<Vec<_>>(), vec![10, 11]);
-    assert_eq!(c.diarios[0].participantes, Some(38));
+    assert_eq!(c.diarios.iter().map(|d| d.id).collect::<Vec<_>>(), vec![10, 11, 12]);
+    assert_eq!(c.diarios[0].participantes.as_ref().map(Vec::len), Some(38));
+    let d11 = c.diarios[1].participantes.as_ref().expect("alunos do diário 11 vieram de diarios/11/alunos/");
+    assert_eq!((d11.len(), d11[0].nome.as_str()), (5, "Aluno 0 de Tal"));
 
     // Todas as chamadas depois do token levam o token.
     let p = pedidos.lock().unwrap().clone();
     assert_eq!(p[0], ("/api/token/pair".into(), false));
     assert!(p[1..].iter().all(|(_, t)| *t), "{p:?}");
     let caminhos: Vec<&str> = p.iter().map(|(c, _)| c.as_str()).collect();
-    for esperado in ["/api/rh/eu/", "/api/rh/meus-vinculos/", "/api/ensino/meus-diarios/", "/api/ensino/meus-diarios/2026/2/", "/api/ensino/diarios/10/alunos/"] {
+    for esperado in ["/api/rh/eu/", "/api/rh/meus-vinculos/", "/api/ensino/meus-diarios/", "/api/ensino/meus-diarios/2026/2/", "/api/ensino/meus-diarios/2026/2/?page=2", "/api/ensino/diarios/11/alunos/"] {
         assert!(caminhos.contains(&esperado), "faltou {esperado}: {caminhos:?}");
     }
+    // O código no lugar do ano não vira caminho; os diários com alunos não pedem a lista de novo.
+    assert!(!caminhos.iter().any(|c| c.contains("/73/") || *c == "/api/ensino/diarios/10/alunos/"), "{caminhos:?}");
 
     let reg = registro(&base, &r);
     assert_eq!(reg["resumo"]["servidor"], true);
     assert_eq!(reg["resumo"]["vinculos"][0]["cargo"], "Professor do Ensino Básico, Técnico e Tecnológico");
-    // O 403 dos alunos fica registrado: é justamente o que a equipe precisa saber.
-    assert!(reg["chamadas"].as_array().unwrap().iter().any(|c| c["caminho"] == "/api/ensino/diarios/10/alunos/" && c["status"] == 403));
+    assert_eq!(reg["resumo"]["diarios"][1]["participantes"], 5);
     let texto = reg.to_string();
-    for pessoal in ["Ricardo", "1234567", "000.000", "tok-acesso", "tok-renovar", "certa", "Aluno 1", "20251094"] {
+    for pessoal in ["Ricardo", "1234567", "000.000", "tok-acesso", "tok-renovar", "certa", "Aluno 1", "ALUNO 1", "Aluno 0 de Tal", "20251094"] {
         assert!(!texto.contains(pessoal), "{pessoal} vazou no registro");
     }
     assert!(texto.contains("‹9999999›"), "o formato da matrícula do professor deve aparecer");
