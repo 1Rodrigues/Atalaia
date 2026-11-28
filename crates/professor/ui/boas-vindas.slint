@@ -1,4 +1,4 @@
-// Tela de boas-vindas: saudação + turmas de hoje (SUAP simulado).
+// Tela de boas-vindas: saudação, a avaliação que ficou aberta (se houver) e as turmas de hoje.
 
 import { Theme, Icons, Icon, StatusDot, Badge, Button, AssinaturaSetor, AssinaturaIF, LinhaSetor, FaixaInstitucional, Foco } from "components.slint";
 import { Sessao, TurmaData } from "estado.slint";
@@ -20,7 +20,8 @@ component TurmaCard inherits Rectangle {
     in property <int> ordem;
     callback clicked;
     accessible-role: button;
-    accessible-label: root.d.sigla + ", " + root.d.disciplina + ", " + root.d.horario + ", " + root.d.laboratorio + ", " + Sessao.alunos(root.d.alunos);
+    accessible-label: root.d.sigla + ", " + root.d.disciplina + ", " + root.d.horario + ", " + root.d.laboratorio + ", "
+        + (root.d.lista-aberta ? Sessao.alunos(root.d.alunos) + " esperados, sem lista" : root.d.alunos > 0 ? Sessao.alunos(root.d.alunos) : "sem lista de alunos");
     accessible-action-default => { root.clicked(); }
 
     private property <bool> shown: false;
@@ -91,9 +92,15 @@ component TurmaCard inherits Rectangle {
         Rectangle { vertical-stretch: 1; }
         VerticalLayout {
             spacing: 9px;
-            Meta { icon: Icons.clock; text: root.d.horario + " · " + root.d.duracao; }
-            Meta { icon: Icons.map-pin; text: root.d.laboratorio; }
-            Meta { icon: Icons.users; text: Sessao.alunos(root.d.alunos) + (root.d.lista-aberta ? " esperados · sem lista" : (root.d.alunos == 1 ? " matriculado" : " matriculados")); }
+            Meta { icon: Icons.clock; text: root.d.horario == "" ? root.d.duracao : root.d.horario + " · " + root.d.duracao; }
+            if root.d.laboratorio != "": Meta { icon: Icons.map-pin; text: root.d.laboratorio; }
+            // Sem a lista: a estimativa do professor, se houver, ou os alunos entram pela matrícula.
+            Meta {
+                icon: Icons.users;
+                text: root.d.lista-aberta ? Sessao.alunos(root.d.alunos) + " esperados · sem lista"
+                    : root.d.alunos == 0 ? "Alunos entram pela matrícula"
+                    : Sessao.alunos(root.d.alunos) + (root.d.alunos == 1 ? " matriculado" : " matriculados");
+            }
         }
     }
 
@@ -102,6 +109,78 @@ component TurmaCard inherits Rectangle {
         clicked => { root.clicked(); }
     }
     Foco { raio: root.border-radius; ativar => { root.clicked(); } }
+}
+
+/// A avaliação que ficou aberta na central: o painel fechou no meio dela e os computadores dos
+/// alunos seguem monitorando. Voltar ao painel dela ou encerrá-la (os agentes recebem o fim e o
+/// registro é lacrado).
+component AvaliacaoAberta inherits Rectangle {
+    accessible-role: groupbox;
+    accessible-label: "Avaliação em andamento: " + Sessao.aberta-nome + ", " + Sessao.aberta-turma;
+    private property <bool> confirmar: false;
+    VerticalLayout {
+        Rectangle { height: 24px; }
+        Rectangle {
+            border-radius: Theme.r-panel;
+            background: Theme.surface;
+            lay := HorizontalLayout {
+                padding: 18px;
+                padding-left: 20px;
+                spacing: 14px;
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 40px;
+                        height: 40px;
+                        border-radius: Theme.r-control;
+                        background: Theme.warn;
+                        Icon { source: Icons.activity; width: 20px; height: 20px; tint: Theme.fg-on-warn; }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 3px;
+                    horizontal-stretch: 1;
+                    Text {
+                        text: "Avaliação em andamento: " + Sessao.aberta-nome;
+                        color: Theme.fg;
+                        font-size: Theme.fs-title;
+                        font-weight: 700;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: root.confirmar ? "Encerrar avisa os computadores e lacra o registro. Não dá para desfazer."
+                            : Sessao.aberta-turma + " · o painel fechou no meio, e os computadores seguem monitorando.";
+                        color: Theme.fg-2;
+                        font-size: Theme.fs-small;
+                        wrap: word-wrap;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Button {
+                            text: root.confirmar ? "Encerrar agora" : "Encerrar";
+                            kind: "secondary";
+                            icon: Icons.circle-stop;
+                            has-icon: true;
+                            clicked => {
+                                if root.confirmar { root.confirmar = false; Sessao.encerrar-aberta(); } else { root.confirmar = true; }
+                            }
+                        }
+                        Button {
+                            text: "Voltar ao painel";
+                            kind: "primary";
+                            icon: Icons.arrow-right;
+                            has-icon: true;
+                            clicked => { root.confirmar = false; Sessao.voltar-aberta(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// Coluna institucional verde, como a capa dos manuais do IFRN.
@@ -186,6 +265,8 @@ component Conteudo inherits Rectangle {
                         font-size: Theme.fs-title;
                         wrap: word-wrap;
                     }
+                    // O painel fechou no meio de uma avaliação: as máquinas seguem monitorando.
+                    if Sessao.aberta-nome != "": AvaliacaoAberta { }
                     Rectangle { height: root.baixa ? 24px : 36px; }
                     HorizontalLayout {
                         spacing: 8px;
@@ -241,10 +322,10 @@ component Conteudo inherits Rectangle {
                                 }
                             }
                             Rectangle { height: 4px; }
-                            Text { text: Sessao.modo-manual ? "Sem turmas do SUAP" : "Nenhuma turma no laboratório hoje"; color: Theme.fg; font-size: Theme.fs-title; font-weight: 650; horizontal-alignment: center; }
+                            Text { text: Sessao.modo-manual ? "Sem turmas do SUAP" : "Nenhuma turma encontrada no SUAP hoje"; color: Theme.fg; font-size: Theme.fs-title; font-weight: 650; horizontal-alignment: center; }
                             Text {
                                 text: Sessao.modo-manual ? "Você entrou sem o SUAP. Crie a turma à mão para preparar a avaliação."
-                                    : "As turmas vêm do SUAP. Se alguma deveria estar aqui, sincronize de novo, ou escolha outra turma.";
+                                    : "As turmas vêm dos seus diários no SUAP. Crie a turma à mão, com ou sem a lista de alunos.";
                                 color: Theme.fg-2;
                                 font-size: Theme.fs-body;
                                 horizontal-alignment: center;
@@ -254,17 +335,18 @@ component Conteudo inherits Rectangle {
                                 alignment: center;
                                 spacing: 8px;
                                 if !Sessao.modo-manual: Button {
-                                    text: "Sincronizar com o SUAP";
-                                    icon: Icons.rotate-ccw;
-                                    has-icon: true;
-                                    clicked => { Sessao.config-acao("sincronizar"); }
-                                }
-                                Button {
-                                    text: Sessao.modo-manual ? "Criar turma" : "Outra turma";
-                                    kind: Sessao.modo-manual ? "primary" : "secondary";
-                                    icon: Icons.plus;
+                                    text: "Outros diários";
+                                    kind: "secondary";
+                                    icon: Icons.calendar-days;
                                     has-icon: true;
                                     clicked => { Sessao.abrir-modal(13); }
+                                }
+                                Button {
+                                    text: "Criar turma";
+                                    kind: "primary";
+                                    icon: Icons.plus;
+                                    has-icon: true;
+                                    clicked => { Sessao.abrir-modal(13); Sessao.outra-aba = 1; }
                                 }
                             }
                         }

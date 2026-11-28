@@ -46,10 +46,11 @@ impl Registro {
         }
     }
 
-    /// Para a linha da lista: "12 de 25 esperados" com a estimativa, "12/30" com a lista, ou só "12".
+    /// Para a linha da lista: "12/25" (com a estimativa, a tela põe "esperados" embaixo), "12/30"
+    /// com a lista, ou só "12".
     pub fn presenca(&self) -> String {
         match self.esperados {
-            Some(n) => format!("{} de {} esperados", self.presentes, n),
+            Some(n) => format!("{}/{}", self.presentes, n),
             None if self.matriculados > 0 => format!("{}/{}", self.presentes, self.matriculados),
             None => self.presentes.to_string(),
         }

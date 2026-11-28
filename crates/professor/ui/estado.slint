@@ -515,6 +515,16 @@ export global Sessao {
     in property <string> resumo-ausentes;
     in property <int> resumo-ausentes-n;
 
+    // ---- versão de demonstração ("Atalaia Demo"): selo na barra e dados simulados
+    in property <bool> demonstracao: false;
+
+    // ---- avaliação que ficou aberta na central (o painel fechou no meio dela)
+    /// Nome da avaliação; vazio quando não há nenhuma aberta fora da sala.
+    in property <string> aberta-nome;
+    in property <string> aberta-turma;
+    callback voltar-aberta();
+    callback encerrar-aberta();
+
     // ---- avaliações anteriores
     in property <[RegistroData]> historico;
     in property <[string]> historico-filtros;

@@ -1,4 +1,4 @@
-// Atalaia — painel do professor (protótipo de interface, tudo simulado).
+// Atalaia — painel do professor. Dados simulados só na versão de demonstração (Sessao.demonstracao).
 
 import { Theme, TitleBar, Toaster, Camada } from "components.slint";
 import { Sessao } from "estado.slint";
@@ -22,7 +22,7 @@ export component App inherits Window {
     callback janela-maximizar();
     callback janela-fechar();
 
-    title: "Atalaia · Painel do professor";
+    title: Sessao.demonstracao ? "Atalaia Demo · Painel do professor" : "Atalaia · Painel do professor";
     no-frame: true;
     preferred-width: 1440px;
     preferred-height: 900px;
@@ -145,7 +145,7 @@ export component App inherits Window {
                 return reject;
             }
             if e.modifiers.control && e.modifiers.shift && (e.text == "D" || e.text == "d" || e.text == "\u{4}") {
-                if Sessao.tela == 1 {
+                if Sessao.tela == 1 && Sessao.demonstracao {
                     if Sessao.modal == 8 {
                         Sessao.fechar-modal();
                     } else {
@@ -175,6 +175,7 @@ export component App inherits Window {
             width: parent.width;
             // A boas-vindas tira a coluna verde em janela estreita (ver `BoasVindas.com-coluna`).
             sobre-faixa: root.faixa;
+            selo: Sessao.demonstracao ? "DEMO · DADOS SIMULADOS" : "";
             title: Sessao.tela == 1 ? Sessao.turma.sigla + " · " + (Sessao.prep-titulo == "" ? "" : Sessao.prep-titulo + " · ") + Sessao.turma.laboratorio
                 : Sessao.tela == 3 ? "Preparar avaliação · " + Sessao.turma.sigla
                 : Sessao.tela == 2 ? "" : "Painel do professor";

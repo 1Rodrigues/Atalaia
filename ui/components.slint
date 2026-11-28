@@ -985,6 +985,8 @@ export component TitleBar inherits Rectangle {
     in property <bool> show-config: false;
     /// Largura da coluna verde por baixo da barra (0 = sem coluna): a marca fica branca sobre ela.
     in property <length> sobre-faixa: 0;
+    /// Selo ao lado da marca ("Demo" na versão de demonstração). Vazio, não aparece.
+    in property <string> selo;
     callback config();
     callback drag();
     callback minimize();
@@ -1016,6 +1018,30 @@ export component TitleBar inherits Rectangle {
                 font-weight: 700;
                 letter-spacing: 0.6px;
                 vertical-alignment: center;
+            }
+            // Cor cheia com texto escuro, como o âmbar de alerta: ninguém confunde com dado real.
+            if root.selo != "": VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    height: 20px;
+                    border-radius: 5px;
+                    background: Theme.warn;
+                    accessible-role: text;
+                    accessible-label: "Versão de demonstração, dados simulados";
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        Text {
+                            text: root.selo;
+                            color: Theme.fg-on-warn;
+                            font-size: Theme.fs-caption;
+                            font-weight: 700;
+                            letter-spacing: 0.4px;
+                            vertical-alignment: center;
+                            accessible-role: none;
+                        }
+                    }
+                }
             }
             if root.title != "": Text {
                 text: root.title;
