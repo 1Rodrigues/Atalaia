@@ -15,7 +15,9 @@ pub struct DoSuap {
 
 /// `dia`: dia da semana de hoje, 0 = domingo. `lab_da_mesa`: o prefixo gravado na mesa
 /// ("LAB03"); as turmas desse laboratório aparecem primeiro entre as que começam juntas.
-pub fn turmas(diarios: &[Diario], professor: &str, dia: u32, lab_da_mesa: Option<&str>) -> DoSuap {
+/// `sala_da_mesa`: o nome desse laboratório, para os diários sem sala no SUAP (em Pau dos
+/// Ferros, `locais_de_aula` costuma vir vazio).
+pub fn turmas(diarios: &[Diario], professor: &str, dia: u32, lab_da_mesa: Option<&str>, sala_da_mesa: Option<&str>) -> DoSuap {
     let numero_da_mesa: Option<u32> = lab_da_mesa.and_then(|l| l.chars().filter(char::is_ascii_digit).collect::<String>().parse().ok());
     let mut hoje: Vec<(u32, bool, Turma)> = Vec::new();
     let mut outras: Vec<Turma> = Vec::new();
@@ -25,9 +27,9 @@ pub fn turmas(diarios: &[Diario], professor: &str, dia: u32, lab_da_mesa: Option
         match blocos.first() {
             Some(&(inicio, fim)) => {
                 let horario = blocos.iter().map(|&(a, b)| format!("{} às {}", suap::hora(a), suap::hora(b))).collect::<Vec<_>>().join(" e ");
-                hoje.push((inicio, !no_lab, turma(d, professor, horario, fim - inicio)));
+                hoje.push((inicio, !no_lab, turma(d, professor, horario, fim - inicio, sala_da_mesa)));
             }
-            None => outras.push(turma(d, professor, semana(d), duracao_tipica(d))),
+            None => outras.push(turma(d, professor, semana(d), duracao_tipica(d), sala_da_mesa)),
         }
     }
     hoje.sort_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)));
@@ -35,7 +37,7 @@ pub fn turmas(diarios: &[Diario], professor: &str, dia: u32, lab_da_mesa: Option
     DoSuap { hoje: hoje.into_iter().map(|(_, _, t)| t).collect(), outras }
 }
 
-fn turma(d: &Diario, professor: &str, horario: String, duracao_min: u32) -> Turma {
+fn turma(d: &Diario, professor: &str, horario: String, duracao_min: u32, sala_da_mesa: Option<&str>) -> Turma {
     let (codigo, disciplina, nivel) = suap::componente(&d.componente);
     let disciplina = if disciplina.is_empty() { format!("Diário {}", d.id) } else { disciplina };
     let curso = if nivel.is_empty() { "Diário do SUAP".to_string() } else { nivel };
@@ -52,7 +54,13 @@ fn turma(d: &Diario, professor: &str, horario: String, duracao_min: u32) -> Turm
         curso,
         professor: professor.to_string(),
         horario,
-        laboratorio: d.locais.first().map(|l| suap::sala(l)).filter(|s| !s.is_empty()).unwrap_or_else(|| "Sala não informada".into()),
+        laboratorio: d
+            .locais
+            .first()
+            .map(|l| suap::sala(l))
+            .filter(|s| !s.is_empty())
+            .or_else(|| sala_da_mesa.map(str::to_string))
+            .unwrap_or_else(|| "Sala não informada".into()),
         duracao_min: duracao_min.clamp(30, 300),
         alunos,
     }
@@ -110,7 +118,7 @@ mod testes {
             diario(2, "TEC.0002 - Estruturas de Dados", "Laboratório 03 - DIAREN (PF)", &[("Segunda", "07:00 - 07:45"), ("Segunda", "07:45 - 08:30")], 12),
             diario(4, "TEC.0004 - Redes de Computadores", "Laboratório 03 - DIAREN (PF)", &[("Sexta", "13:00 - 13:45")], 20),
         ];
-        let t = turmas(&ds, "Ricardo Andrade", 5, Some("LAB03"));
+        let t = turmas(&ds, "Ricardo Andrade", 5, Some("LAB03"), Some("Laboratório 03"));
         // Hoje (sexta): pela hora de início; às 13h, a do laboratório desta mesa (03) vem antes.
         assert_eq!(t.hoje.iter().map(|x| x.sigla.as_str()).collect::<Vec<_>>(), vec!["RC", "BD", "POO"]);
         let poo = &t.hoje[2];
@@ -134,10 +142,12 @@ mod testes {
         let mut d = diario(9, "", "", &[], 0);
         d.participantes = None;
         d.locais.clear();
-        let t = turmas(&[d], "P", 1, None);
+        let t = turmas(std::slice::from_ref(&d), "P", 1, None, None);
         assert!(t.hoje.is_empty());
         let o = &t.outras[0];
         assert_eq!((o.disciplina.as_str(), o.horario.as_str(), o.laboratorio.as_str(), o.alunos.len()), ("Diário 9", "Sem horário no SUAP", "Sala não informada", 0));
+        // Sem sala no SUAP (o normal em Pau dos Ferros): vale a sala da mesa.
+        assert_eq!(turmas(&[d], "P", 1, Some("LAB02"), Some("Laboratório 02")).outras[0].laboratorio, "Laboratório 02");
         assert_eq!(matiz("20251094010001", "A"), matiz("20251094010001", "B"));
     }
 }

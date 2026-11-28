@@ -12,6 +12,27 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value, json};
 
+pub mod oauth;
+
+/// Um token ou senha: nunca aparece em `Debug`, em logs nem no registro.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Segredo(pub String);
+
+impl std::fmt::Debug for Segredo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "‹segredo›")
+    }
+}
+
+/// Como o professor entrou.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Entrada {
+    /// Matrícula e senha digitadas no Atalaia (`/api/token/pair`, JWT de 24 h).
+    Senha,
+    /// Pelo navegador, no site do SUAP (OAuth2 com PKCE, token de 10 h).
+    Navegador,
+}
+
 /// Endereço do SUAP. `ATALAIA_SUAP_URL` troca o endereço (testes).
 pub fn base_padrao() -> String {
     std::env::var("ATALAIA_SUAP_URL").unwrap_or_else(|_| "https://suap.ifrn.edu.br".into())
@@ -72,10 +93,16 @@ pub struct Diario {
 pub struct Coleta {
     /// Nome para o painel (nome usual, ou o nome completo). Não vai para o registro.
     pub nome: String,
+    /// Matrícula (`identificacao` de `/api/rh/eu/`): na entrada pelo navegador, o Atalaia não a
+    /// conhece antes. Não vai para o registro.
+    pub matricula: String,
     pub tipo_usuario: String,
     pub vinculos: Vec<Vinculo>,
     pub diarios: Vec<Diario>,
     pub chamadas: Vec<Chamada>,
+    pub entrada: Entrada,
+    /// O token OAuth, para encerrá-lo ao sair (`oauth::revogar`). `None` na entrada por senha.
+    pub token: Option<Segredo>,
 }
 
 impl Coleta {
@@ -94,6 +121,12 @@ pub enum Falha {
     SemConexao(String),
     /// O SUAP respondeu algo que o Atalaia não esperava.
     Resposta(String),
+    /// Entrada pelo navegador: o professor clicou em "Negar" no SUAP.
+    Negado,
+    /// Entrada pelo navegador: o SUAP não voltou ao Atalaia a tempo.
+    Expirou,
+    /// Entrada pelo navegador: o professor cancelou no Atalaia.
+    Cancelado,
 }
 
 impl std::fmt::Display for Falha {
@@ -102,6 +135,9 @@ impl std::fmt::Display for Falha {
             Falha::Credenciais => write!(f, "matrícula ou senha incorretas"),
             Falha::SemConexao(e) => write!(f, "sem conexão com o SUAP: {e}"),
             Falha::Resposta(e) => write!(f, "resposta inesperada do SUAP: {e}"),
+            Falha::Negado => write!(f, "acesso negado no SUAP"),
+            Falha::Expirou => write!(f, "o SUAP não voltou ao Atalaia a tempo"),
+            Falha::Cancelado => write!(f, "entrada cancelada"),
         }
     }
 }
@@ -154,11 +190,18 @@ impl Cliente {
         self.get_rotulado(caminho, caminho)
     }
 
+    /// GET com uma nova tentativa quando não há resposta ou o SUAP devolve 5xx (instabilidade
+    /// passageira). 4xx não se repete: é a resposta.
     fn get_rotulado(&mut self, caminho: &str, rotulo: &str) -> Option<Value> {
-        match self.chamar("GET", caminho, rotulo, None) {
-            Ok((s, v)) if (200..300).contains(&s) => Some(v),
-            _ => None,
+        for tentativa in 0..2 {
+            match self.chamar("GET", caminho, rotulo, None) {
+                Ok((s, v)) if (200..300).contains(&s) => return Some(v),
+                Ok((s, _)) if s < 500 => return None,
+                _ if tentativa == 0 => std::thread::sleep(Duration::from_millis(600)),
+                _ => {}
+            }
         }
+        None
     }
 
     /// GET de uma lista paginada (`{results, count, next, previous}`), seguindo `next` por até
@@ -177,9 +220,9 @@ impl Cliente {
     }
 }
 
-/// Entra no SUAP e faz as chamadas que o painel do professor vai usar. Uma chamada que falha
-/// (403, 404) não interrompe as outras: a falha também é informação. As chamadas feitas vêm
-/// junto com a falha, para o registro.
+/// Entra no SUAP com matrícula e senha (JWT) e faz as chamadas que o painel do professor usa.
+/// Uma chamada que falha (403, 404) não interrompe as outras: a falha também é informação. As
+/// chamadas feitas vêm junto com a falha, para o registro.
 pub fn coletar(base: &str, matricula: &str, senha: &str) -> Result<Coleta, (Falha, Vec<Chamada>)> {
     let mut c = Cliente::novo(base);
     let matricula = matricula.trim();
@@ -195,9 +238,38 @@ pub fn coletar(base: &str, matricula: &str, senha: &str) -> Result<Coleta, (Falh
         return Err((Falha::Resposta("token: resposta sem \"access\"".into()), c.chamadas));
     };
     c.token = Some(token);
+    ler_tudo(c, Entrada::Senha, None)
+}
 
-    // 2. Quem é: nome, tipo de usuário, campus.
-    let eu = c.get("/api/rh/eu/").unwrap_or(Value::Null);
+/// As mesmas chamadas, com um token já obtido (OAuth pelo navegador, ou um JWT guardado).
+pub fn coletar_com_token(base: &str, token: &Segredo, entrada: Entrada) -> Result<Coleta, (Falha, Vec<Chamada>)> {
+    let mut c = Cliente::novo(base);
+    c.token = Some(token.0.clone());
+    ler_tudo(c, entrada, (entrada == Entrada::Navegador).then(|| token.clone()))
+}
+
+/// Entrada pelo navegador, do começo ao fim: prepara a autorização, chama `abrir` com o endereço
+/// (o painel abre o navegador e mostra a espera), espera o SUAP voltar e faz as chamadas.
+pub fn entrar_pelo_navegador(
+    base: &str,
+    limite: Duration,
+    cancelar: &std::sync::atomic::AtomicBool,
+    abrir: impl FnOnce(&str) -> std::io::Result<()>,
+) -> Result<Coleta, (Falha, Vec<Chamada>)> {
+    let pedido = oauth::preparar(base).map_err(|f| (f, Vec::new()))?;
+    abrir(&pedido.url).map_err(|e| (Falha::Resposta(format!("não foi possível abrir o navegador: {e}")), Vec::new()))?;
+    let token = pedido.esperar(limite, cancelar).map_err(|f| (f, Vec::new()))?;
+    coletar_com_token(base, &token, Entrada::Navegador)
+}
+
+fn ler_tudo(mut c: Cliente, entrada: Entrada, token: Option<Segredo>) -> Result<Coleta, (Falha, Vec<Chamada>)> {
+    // 2. Quem é: nome, tipo de usuário, campus. Sem isso, o token não serve.
+    let eu = match c.chamar("GET", "/api/rh/eu/", "/api/rh/eu/", None) {
+        Ok((200..=299, v)) => v,
+        Ok((401 | 403, _)) => return Err((Falha::Resposta("o SUAP recusou o token".into()), c.chamadas)),
+        Ok((s, _)) => return Err((Falha::Resposta(format!("/api/rh/eu/: HTTP {s}")), c.chamadas)),
+        Err(f) => return Err((f, c.chamadas)),
+    };
     // 3. Vínculos: aluno ou servidor, com categoria e cargo.
     let vinculos = c.lista("/api/rh/meus-vinculos/").map(|v| ler_vinculos(&v)).unwrap_or_default();
 
@@ -227,7 +299,7 @@ pub fn coletar(base: &str, matricula: &str, senha: &str) -> Result<Coleta, (Falh
 
     let texto = |k: &str| eu.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
     let nome = [texto("nome_usual"), texto("nome_social"), texto("nome")].into_iter().find(|n| !n.is_empty()).unwrap_or_default();
-    Ok(Coleta { nome, tipo_usuario: texto("tipo_usuario"), vinculos, diarios, chamadas: c.chamadas })
+    Ok(Coleta { nome, matricula: texto("identificacao"), tipo_usuario: texto("tipo_usuario"), vinculos, diarios, chamadas: c.chamadas, entrada, token })
 }
 
 fn resultados(v: &Value) -> Vec<&Value> {
@@ -509,6 +581,7 @@ pub fn registro(base: &str, resultado: &Result<Coleta, (Falha, Vec<Chamada>)>) -
         Ok(c) => (
             json!({
                 "entrou": true,
+                "entrada": match c.entrada { Entrada::Senha => "senha", Entrada::Navegador => "navegador" },
                 "servidor": c.servidor(),
                 "tipo_usuario": c.tipo_usuario,
                 "vinculos": c.vinculos.iter().map(|v| json!({ "tipo": v.tipo, "categoria": v.categoria, "cargo": v.cargo, "campus": v.campus })).collect::<Vec<_>>(),
