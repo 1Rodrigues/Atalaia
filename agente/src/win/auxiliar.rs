@@ -302,8 +302,12 @@ fn atender(cano: Alca) {
                     for janela in estado["janelas"].as_array().map(Vec::as_slice).unwrap_or(&[]) {
                         let (palavra, programa) = (janela["palavra"].as_str().unwrap_or("?"), janela["programa"].as_str().unwrap_or("?"));
                         let titulo: String = janela["titulo"].as_str().unwrap_or("").chars().take(120).collect();
-                        let foco = if janela["foco"].as_bool() == Some(true) { "em primeiro plano" } else { "aberta" };
-                        emissor.emitir_espacado(&format!("janela|{programa}|{palavra}"), Duration::from_secs(30), "janela_ia", ALERTA,
+                        let na_frente = janela["foco"].as_bool() == Some(true);
+                        let foco = if na_frente { "em primeiro plano" } else { "aberta" };
+                        // A mesma janela parada atrás das outras não é uma ocorrência nova a cada volta;
+                        // na frente, o aluno está usando: repete com espaço menor.
+                        let (chave, espaco) = if na_frente { ("frente", 120) } else { ("fundo", 900) };
+                        emissor.emitir_espacado(&format!("janela|{programa}|{palavra}|{titulo}|{chave}"), Duration::from_secs(espaco), "janela_ia", ALERTA,
                             &format!("Janela {foco} com \"{palavra}\" no título: {titulo} ({programa})"),
                             json!({"palavra": palavra, "programa": programa, "titulo": titulo, "foco": janela["foco"]}));
                     }

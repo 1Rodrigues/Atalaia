@@ -448,7 +448,7 @@ impl Sala {
 
     pub fn adicionar_tempo(&mut self, minutos: u32) {
         self.duracao_min += minutos;
-        self.registrar(None, TipoEvento::TempoAdicionado, Severidade::Info, &format!("+{minutos} min de avaliação"), "");
+        self.registrar(None, TipoEvento::TempoAdicionado, Severidade::Info, &format!("Mais {minutos} min de avaliação"), "");
     }
 
     /// Marca as ocorrências do assento como revisadas e devolve a severidade que estava pendente.
