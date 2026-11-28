@@ -474,16 +474,28 @@ pub fn relatorio_pdf(sala: &Sala) -> Vec<u8> {
 pub fn registro_pdf(r: &Registro) -> Vec<u8> {
     let mut p = Pdf::novo();
     p.cabecalho("Resumo da avaliação", &r.data.format("%d/%m/%Y").to_string());
-    p.turma(&r.sigla, &r.disciplina, "", &[r.horario.clone(), r.laboratorio.clone()]);
+    let metas: Vec<String> = [&r.nome, &r.horario, &r.laboratorio].iter().filter(|t| !t.trim().is_empty()).map(|t| t.to_string()).collect();
+    p.turma(&r.sigla, &r.disciplina, "", &metas);
+    // Estimativa (turma sem lista), lista da turma, ou só quem entrou.
+    let presenca = match r.esperados {
+        Some(n) => ("Presença / esperados", format!("{} de {n}", r.presentes)),
+        None if r.matriculados > 0 => ("Presença", format!("{} de {}", r.presentes, r.matriculados)),
+        None => ("Presença", r.presentes.to_string()),
+    };
     p.numeros(
         &[
             ("Duração", duracao(r.duracao_seg)),
-            (if r.esperados.is_some() { "Presença / esperados" } else { "Presença" }, format!("{} de {}", r.presentes, r.esperados.unwrap_or(r.matriculados))),
+            presenca,
             ("Terminaram", format!("{}", r.entregas)),
             ("Ocorrências", format!("{}", r.ocorrencias)),
         ],
         (r.criticas > 0).then(|| (3, plural(r.criticas, "crítica", "críticas"), VERMELHO)),
     );
+    if let Some((eventos, hash)) = &r.lacre {
+        p.titulo_secao("Registro", &format!("{} no lacre do encerramento", plural(*eventos, "evento", "eventos")));
+        p.paragrafo(8.5, true, TEXTO, hash, 4.0);
+        p.paragrafo(9.0, false, TEXTO_2, "Último hash (SHA-256) da cadeia de eventos guardada no computador do professor.", 2.0);
+    }
     p.paragrafo(9.0, false, TEXTO_3, "Os eventos de cada aluno ficam no relatório exportado ao encerrar a avaliação.", 0.0);
     p.fechar("Atalaia · Monitoramento de avaliações · IFRN Campus Pau dos Ferros")
 }

@@ -149,8 +149,16 @@ pub struct Evento {
 pub struct ResumoSessao {
     pub sessao: Sessao,
     pub eventos: u64,
+    /// Eventos de gravidade "alerta" e "aviso" vindos das máquinas (o painel só registra "info").
     pub alertas: u64,
+    pub avisos: u64,
     pub maquinas: u64,
+    /// Matrículas diferentes identificadas nas máquinas.
+    pub presentes: u64,
+    /// Máquinas em que o estudante avisou que terminou.
+    pub entregas: u64,
+    /// Lacre do encerramento: (total de eventos, último hash). `None` com a avaliação aberta.
+    pub lacre: Option<(u64, String)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -426,19 +434,93 @@ impl Banco {
         sessoes
             .into_iter()
             .map(|sessao| {
-                let (eventos, alertas, maquinas) = self
+                let (eventos, alertas, avisos, maquinas, entregas) = self
                     .db
                     .query_row(
-                        "SELECT COUNT(*), COALESCE(SUM(gravidade = 'alerta'), 0), \
-                         COUNT(DISTINCT CASE WHEN maquina_id <> 'painel' THEN maquina_id END) \
+                        "SELECT COUNT(*), COALESCE(SUM(gravidade = 'alerta' AND maquina_id <> 'painel'), 0), \
+                         COALESCE(SUM(gravidade = 'aviso' AND maquina_id <> 'painel'), 0), \
+                         COUNT(DISTINCT CASE WHEN maquina_id <> 'painel' THEN maquina_id END), \
+                         COUNT(DISTINCT CASE WHEN tipo = 'entrega' THEN maquina_id END) \
                          FROM eventos WHERE sessao_id = ?1",
                         [&sessao.id],
-                        |l| Ok((l.get::<_, i64>(0)? as u64, l.get::<_, i64>(1)? as u64, l.get::<_, i64>(2)? as u64)),
+                        |l| {
+                            let n = |i: usize| -> rusqlite::Result<u64> { Ok(l.get::<_, i64>(i)?.max(0) as u64) };
+                            Ok((n(0)?, n(1)?, n(2)?, n(3)?, n(4)?))
+                        },
                     )
                     .map_err(erro)?;
-                Ok(ResumoSessao { sessao, eventos, alertas, maquinas })
+                let presentes = self
+                    .db
+                    .query_row(
+                        "SELECT COUNT(DISTINCT matricula) FROM participantes \
+                         WHERE sessao_id = ?1 AND matricula IS NOT NULL AND matricula <> ''",
+                        [&sessao.id],
+                        |l| l.get::<_, i64>(0),
+                    )
+                    .map_err(erro)?
+                    .max(0) as u64;
+                let lacre = self
+                    .db
+                    .query_row("SELECT total_eventos, hash_final FROM sessoes WHERE id = ?1", [&sessao.id], |l| {
+                        Ok((l.get::<_, Option<i64>>(0)?, l.get::<_, Option<String>>(1)?))
+                    })
+                    .map_err(erro)?;
+                let lacre = match lacre {
+                    (Some(total), Some(hash)) => Some((total.max(0) as u64, hash)),
+                    _ => None,
+                };
+                Ok(ResumoSessao { sessao, eventos, alertas, avisos, maquinas, presentes, entregas, lacre })
             })
             .collect()
+    }
+
+    /// Apaga de vez uma avaliação encerrada: a sessão, os eventos, os vistos, os participantes e
+    /// o registro das capturas. Devolve os arquivos de captura, para quem chamou apagar do disco.
+    ///
+    /// Editar ou apagar eventos soltos continua recusado pelos gatilhos. Aqui a cadeia inteira da
+    /// sessão sai de uma vez (prazo de guarda ou pedido do professor), numa transação que suspende
+    /// o gatilho de apagar só para isso; as cadeias das outras sessões não mudam.
+    pub fn apagar_sessao(&mut self, id: &str) -> R<Vec<String>> {
+        let encerrada: Option<bool> = self
+            .db
+            .query_row("SELECT fim IS NOT NULL FROM sessoes WHERE id = ?1", [id], |l| l.get(0))
+            .optional()
+            .map_err(erro)?;
+        match encerrada {
+            None => return Ok(Vec::new()),
+            Some(false) => return Err("a avaliação ainda está em andamento".into()),
+            Some(true) => {}
+        }
+        let arquivos: Vec<String> = {
+            let mut consulta = self.db.prepare("SELECT arquivo FROM capturas WHERE sessao_id = ?1").map_err(erro)?;
+            let linhas = consulta.query_map([id], |l| l.get::<_, Option<String>>(0)).map_err(erro)?;
+            linhas.filter_map(|l| l.ok().flatten()).collect()
+        };
+        let tx = self.db.unchecked_transaction().map_err(erro)?;
+        tx.execute_batch("DROP TRIGGER IF EXISTS eventos_sem_apagar").map_err(erro)?;
+        tx.execute("DELETE FROM vistos WHERE evento_id IN (SELECT id FROM eventos WHERE sessao_id = ?1)", [id]).map_err(erro)?;
+        tx.execute("DELETE FROM eventos WHERE sessao_id = ?1", [id]).map_err(erro)?;
+        tx.execute_batch(
+            "CREATE TRIGGER IF NOT EXISTS eventos_sem_apagar BEFORE DELETE ON eventos \
+             BEGIN SELECT RAISE(ABORT, 'o registro de eventos nao pode ser apagado'); END;",
+        )
+        .map_err(erro)?;
+        tx.execute("DELETE FROM participantes WHERE sessao_id = ?1", [id]).map_err(erro)?;
+        tx.execute("DELETE FROM capturas WHERE sessao_id = ?1", [id]).map_err(erro)?;
+        tx.execute("DELETE FROM sessoes WHERE id = ?1", [id]).map_err(erro)?;
+        tx.commit().map_err(erro)?;
+        self.ultimo_hash.remove(id);
+        Ok(arquivos)
+    }
+
+    /// Avaliações encerradas antes de `antes` (segundos desde 1970), da mais antiga à mais recente.
+    pub fn encerradas_antes(&self, antes: f64) -> R<Vec<String>> {
+        let mut consulta = self
+            .db
+            .prepare("SELECT id FROM sessoes WHERE fim IS NOT NULL AND fim < ?1 ORDER BY fim")
+            .map_err(erro)?;
+        let linhas = consulta.query_map([antes], |l| l.get::<_, String>(0)).map_err(erro)?;
+        linhas.collect::<Result<_, _>>().map_err(erro)
     }
 
     // ------------------------------------------------------------------ participantes
@@ -738,6 +820,51 @@ mod testes {
         b.db.execute_batch("DROP TRIGGER eventos_sem_alterar; UPDATE eventos SET descricao = 'x' WHERE id = 'e1'").unwrap();
         let integridade = b.verificar_integridade(&s.id).unwrap();
         assert_eq!((integridade.integro, integridade.falha_em), (false, Some(2)));
+    }
+
+    #[test]
+    fn resumo_conta_o_que_esta_no_registro() {
+        let mut b = banco();
+        let lista: BTreeMap<String, String> = [("1".to_string(), "Ana".to_string()), ("2".into(), "Bia".into())].into();
+        let s = b.criar_sessao("Prova 1", "POO · Programação", "Prof", 60, politica::padrao(), lista).unwrap();
+        let evento = |id: &str, tipo: &str, gravidade: &str| {
+            json!({"id": id, "sessao_id": s.id, "ts": agora(), "tipo": tipo, "gravidade": gravidade, "descricao": "x"})
+        };
+        b.identificar(&s.id, "m1", Some("1"), Some("Ana"), None, None).unwrap();
+        b.identificar(&s.id, "m2", None, None, Some("aluno"), None).unwrap();
+        b.gravar_evento(&evento("a", "processo_bloqueado", "alerta"), "m1").unwrap();
+        b.gravar_evento(&evento("b", "site_bloqueado", "aviso"), "m1").unwrap();
+        b.gravar_evento(&evento("c", "entrega", "info"), "m1").unwrap();
+        b.gravar_evento(&evento("d", "sessao_iniciada", "info"), "painel").unwrap();
+        let aberta = &b.sessoes().unwrap()[0];
+        assert_eq!((aberta.eventos, aberta.alertas, aberta.avisos, aberta.presentes, aberta.entregas), (4, 1, 1, 1, 1));
+        assert!(aberta.lacre.is_none() && aberta.sessao.fim.is_none());
+        b.encerrar_sessao(&s.id).unwrap();
+        let encerrada = &b.sessoes().unwrap()[0];
+        assert_eq!(encerrada.lacre.as_ref().map(|l| l.0), Some(4));
+        assert_eq!(encerrada.sessao.lista.len(), 2);
+    }
+
+    #[test]
+    fn apagar_tira_a_sessao_inteira_e_so_ela() {
+        let mut b = banco();
+        let evento = |sessao: &str, id: &str| json!({"id": id, "sessao_id": sessao, "ts": agora(), "tipo": "t", "gravidade": "info", "descricao": ""});
+        let velha = b.criar_sessao("Velha", "A · B", "Prof", 60, politica::padrao(), BTreeMap::new()).unwrap();
+        b.gravar_evento(&evento(&velha.id, "v1"), "m1").unwrap();
+        b.gravar_captura(&velha.id, "m1", "/tmp/nao-existe.jpg").unwrap();
+        // Aberta não se apaga.
+        assert!(b.apagar_sessao(&velha.id).is_err());
+        b.encerrar_sessao(&velha.id).unwrap();
+        let nova = b.criar_sessao("Nova", "A · B", "Prof", 60, politica::padrao(), BTreeMap::new()).unwrap();
+        b.gravar_evento(&evento(&nova.id, "n1"), "m1").unwrap();
+        assert_eq!(b.encerradas_antes(agora() + 1.0).unwrap(), vec![velha.id.clone()]);
+        assert_eq!(b.apagar_sessao(&velha.id).unwrap(), vec!["/tmp/nao-existe.jpg".to_string()]);
+        assert!(b.sessao(&velha.id).unwrap().is_none());
+        assert!(b.eventos(&velha.id, None).unwrap().is_empty());
+        // A outra sessão segue íntegra, e o gatilho voltou.
+        assert!(b.verificar_integridade(&nova.id).unwrap().integro);
+        assert!(b.db.execute("DELETE FROM eventos", []).is_err());
+        assert_eq!(b.sessoes().unwrap().len(), 1);
     }
 
     #[test]

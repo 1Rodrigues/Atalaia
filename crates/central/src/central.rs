@@ -1133,6 +1133,35 @@ impl Central {
         self.nucleo().banco.sessoes()
     }
 
+    /// Apaga de vez uma avaliação encerrada, com os eventos e as capturas (ver
+    /// [`Banco::apagar_sessao`]). Entrega atrasada para ela, depois disso, é descartada.
+    pub fn apagar_sessao(&self, sessao_id: &str) -> R<()> {
+        crate::depurar(|| format!("apagar avaliação {sessao_id}"));
+        let arquivos = {
+            let mut nucleo = self.nucleo();
+            let arquivos = nucleo.banco.apagar_sessao(sessao_id)?;
+            nucleo.janelas.insert(sessao_id.to_string(), None);
+            arquivos
+        };
+        for arquivo in arquivos {
+            let _ = std::fs::remove_file(arquivo);
+        }
+        if formato_sessao(sessao_id) {
+            let _ = std::fs::remove_dir_all(self.pasta.join("capturas").join(sessao_id));
+        }
+        Ok(())
+    }
+
+    /// Prazo de guarda: apaga as avaliações encerradas há mais de `dias` dias. Devolve quantas.
+    pub fn apagar_vencidas(&self, dias: u32) -> R<usize> {
+        let antes = agora() - dias as f64 * 86_400.0;
+        let vencidas = self.nucleo().banco.encerradas_antes(antes)?;
+        for id in &vencidas {
+            self.apagar_sessao(id)?;
+        }
+        Ok(vencidas.len())
+    }
+
     pub fn eventos(&self, sessao_id: &str) -> R<Vec<Evento>> {
         self.nucleo().banco.eventos(sessao_id, None)
     }
