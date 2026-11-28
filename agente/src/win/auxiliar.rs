@@ -42,7 +42,7 @@ use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Pipes::{ConnectNamedPipe, CreateNamedPipeW, GetNamedPipeClientProcessId,
     GetNamedPipeClientSessionId, PIPE_READMODE_MESSAGE, PIPE_TYPE_MESSAGE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT};
 use windows_sys::Win32::System::RemoteDesktop::WTSQueryUserToken;
-use windows_sys::Win32::System::Threading::{CreateProcessAsUserW, PROCESS_INFORMATION, STARTUPINFOW};
+use windows_sys::Win32::System::Threading::{CreateProcessAsUserW, WaitForSingleObject, PROCESS_INFORMATION, STARTUPINFOW};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 const CANO: &str = r"\\.\pipe\atalaia-auxiliar";
@@ -71,6 +71,7 @@ struct Central {
     emissor: Option<Emissor>,
     palavras: Vec<String>,
     pagina_bloqueio: bool,
+    regras_de_site: Value,
     /// sessão do Windows -> último contato do app (ou do auxiliar)
     vistos: HashMap<u32, Instant>,
     /// Última mensagem de cada tipo que define a tela (sessão, aluno, bloqueio): quem conecta
@@ -93,7 +94,7 @@ static ESCUTA_LIGADA: AtomicBool = AtomicBool::new(false);
 fn central() -> std::sync::MutexGuard<'static, Central> {
     static CENTRAL: std::sync::OnceLock<Mutex<Central>> = std::sync::OnceLock::new();
     CENTRAL.get_or_init(|| Mutex::new(Central {
-        emissor: None, palavras: Vec::new(), pagina_bloqueio: true, vistos: HashMap::new(), retrato: BTreeMap::new(),
+        emissor: None, palavras: Vec::new(), pagina_bloqueio: true, regras_de_site: Value::Null, vistos: HashMap::new(), retrato: BTreeMap::new(),
         saida: HashMap::new(), pedidos: HashMap::new(), esperando: HashMap::new(), janela: None, fechando: HashMap::new(),
     })).lock().unwrap_or_else(|envenenado| envenenado.into_inner())
 }
@@ -110,6 +111,13 @@ pub fn para_tela(novidade: &ParaTela) {
     let tipo = linha["t"].as_str().unwrap_or("").to_string();
     match tipo.as_str() {
         "sessao" | "aluno" | "bloquear_tela" => {
+            if tipo == "sessao" && (linha["estado"] == "encerrada"
+                || central.retrato.get("sessao").is_some_and(|s| s["inicio"] != linha["inicio"])) {
+                central.retrato.remove("z_monitorado");
+            }
+            if tipo == "aluno" && (linha["recusado"] == true || central.retrato.get("aluno").is_some_and(|a| a["matricula"] != linha["matricula"])) {
+                central.retrato.remove("z_monitorado");
+            }
             central.retrato.insert(tipo, linha.clone());
         }
         "encerrar" => central.retrato.clear(),
@@ -155,7 +163,7 @@ pub fn pedir(mut pedido: Value, espera: Duration, retorno: Retorno) {
 pub fn fechar_site(dominio: &str, programa: &str, pid: u32) {
     {
         let mut central = central();
-        if central.emissor.is_none() || central.fechando.get(dominio).is_some_and(|q| q.elapsed() < Duration::from_secs(8)) {
+        if central.emissor.is_none() || central.fechando.get(dominio).is_some_and(|q| q.elapsed() < Duration::from_secs(12)) {
             return;
         }
         central.fechando.retain(|_, q| q.elapsed() < Duration::from_secs(60));
@@ -163,6 +171,7 @@ pub fn fechar_site(dominio: &str, programa: &str, pid: u32) {
     }
     let (dominio, programa) = (dominio.to_string(), programa.to_string());
     pedir(json!({"acao": "fechar_site", "dominio": dominio}), Duration::from_secs(12), Box::new(move |resposta| {
+        central().fechando.remove(&dominio);
         if resposta["ok"] != true {
             return;
         }
@@ -252,8 +261,18 @@ fn atender(cano: Alca) {
                             &format!("Janela {foco} com \"{palavra}\" no título: {titulo} ({programa})"),
                             json!({"palavra": palavra, "programa": programa, "titulo": titulo, "foco": janela["foco"]}));
                     }
+                    for fechada in estado["abas_fechadas"].as_array().into_iter().flatten().take(100) {
+                        let dominio: String = fechada["dominio"].as_str().unwrap_or("").chars().take(253).collect();
+                        emissor.emitir("aba_fechada", ALERTA, &format!("Aba de {dominio} fechada pelo agente (site não permitido)"), fechada.clone());
+                    }
                     for acao in estado["do_aluno"].as_array().map(Vec::as_slice).unwrap_or(&[]) {
                         if let Some(acao) = DoAluno::de_json(acao) {
+                            if acao == DoAluno::Ciente && central.retrato.get("aluno").is_some_and(|a| a["nome"].as_str().is_some_and(|n| !n.is_empty()) && a["recusado"] != true) {
+                                central.retrato.insert("z_monitorado".into(), ParaTela::Monitorado.para_json());
+                            }
+                            if matches!(acao, DoAluno::NaoSouEu | DoAluno::Identificar { .. }) {
+                                central.retrato.remove("z_monitorado");
+                            }
                             registrar_acao(&emissor, acao);
                         }
                     }
@@ -273,6 +292,7 @@ fn atender(cano: Alca) {
                 json!({
                     "ativa": ativa,
                     "palavras": central.palavras,
+                    "regras_de_site": if ativa { central.regras_de_site.clone() } else { Value::Null },
                     "pagina_bloqueio": central.pagina_bloqueio,
                     "disciplina": sessao_tela["disciplina"],
                     "inicio": sessao_tela["inicio"],
@@ -319,7 +339,7 @@ fn escutar() {
 
 /// Abre o app do aluno (ou, sem ele, o auxiliar deste executável) na sessão indicada, com a
 /// conta de quem está logado nela. Devolve o pid.
-fn abrir_na_sessao(sessao: u32) -> Option<u32> {
+fn abrir_na_sessao(sessao: u32) -> Option<(u32, Alca)> {
     unsafe {
         let mut token: HANDLE = nulo();
         if WTSQueryUserToken(sessao, &mut token) == 0 {
@@ -339,16 +359,26 @@ fn abrir_na_sessao(sessao: u32) -> Option<u32> {
         inicio.lpDesktop = area.as_mut_ptr();
         let mut info: PROCESS_INFORMATION = std::mem::zeroed();
         // 0x400 = ambiente em Unicode; 0x08000000 = sem janela de console.
-        let ok = CreateProcessAsUserW(token.0, w(&exe).as_ptr(), linha.as_mut_ptr(), std::ptr::null(), std::ptr::null(), 0,
+        // O proprietário SYSTEM impede que o aluno reescreva a DACL para encerrar o app.
+        // Administradores continuam podendo fazer manutenção; a sessão só pode consultar.
+        let mut descritor: *mut c_void = nulo();
+        if ConvertStringSecurityDescriptorToSecurityDescriptorW(w("O:SYG:SYD:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;0x00121410;;;IU)").as_ptr(), 1, &mut descritor, nulo()) == 0 {
+            if !ambiente.is_null() { DestroyEnvironmentBlock(ambiente); }
+            return None;
+        }
+        let seguranca = SECURITY_ATTRIBUTES { nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+            lpSecurityDescriptor: descritor, bInheritHandle: 0 };
+        let ok = CreateProcessAsUserW(token.0, w(&exe).as_ptr(), linha.as_mut_ptr(), &seguranca, std::ptr::null(), 0,
                                       0x0000_0400 | 0x0800_0000, ambiente, std::ptr::null(), &inicio, &mut info);
+        windows_sys::Win32::Foundation::LocalFree(descritor);
         if !ambiente.is_null() {
             DestroyEnvironmentBlock(ambiente);
         }
         if ok == 0 {
             return None;
         }
-        let (_p, _t) = (Alca(info.hProcess), Alca(info.hThread));
-        Some(info.dwProcessId)
+        let _t = Alca(info.hThread);
+        Some((info.dwProcessId, Alca(info.hProcess)))
     }
 }
 
@@ -378,6 +408,7 @@ pub fn detector() -> Box<dyn Detector> {
             let politica = contexto.politica();
             central.palavras = politica.palavras_janela.clone();
             central.pagina_bloqueio = politica.pagina_bloqueio;
+            central.regras_de_site = if politica.fechar_abas { politica.regras_de_site() } else { Value::Null };
         };
         {
             let mut central = central();
@@ -390,15 +421,16 @@ pub fn detector() -> Box<dyn Detector> {
         }
         crate::estado::registrar(&format!("auxiliar de sessão: {}", app_do_aluno().unwrap_or_else(|| "faixa do próprio agente".into())));
         // sessão -> (pid, aberto em, já respondeu alguma vez)
-        let mut abertos: HashMap<u32, (u32, Instant, bool)> = HashMap::new();
+        let mut abertos: HashMap<u32, (u32, Instant, bool, Alca)> = HashMap::new();
         loop {
             atualizar(&mut central());
             for sessao in sessoes().into_iter().filter(|s| s.estado == 0) {
                 let contato = central().vistos.get(&sessao.id).map(|v| v.elapsed());
                 let vivo = contato.map_or(false, |c| c < Duration::from_secs(4));
+                let morreu = abertos.get(&sessao.id).is_some_and(|a| unsafe { WaitForSingleObject(a.3.0, 0) == 0 });
                 match abertos.get_mut(&sessao.id) {
-                    Some(aberto) if vivo => aberto.2 = true,
-                    Some(aberto) if aberto.1.elapsed() < Duration::from_secs(8) => {}      // ainda subindo
+                    Some(aberto) if !morreu && vivo => aberto.2 = true,
+                    Some(aberto) if !morreu && aberto.1.elapsed() < Duration::from_secs(8) => {}      // ainda subindo
                     Some(aberto) => {
                         // Estava de pé e calou: encerrado ou suspenso pelo estudante.
                         if aberto.2 {
@@ -407,20 +439,20 @@ pub fn detector() -> Box<dyn Detector> {
                                 json!({"usuario": sessao.usuario, "sessao": sessao.id}));
                         }
                         processo::encerrar(aberto.0);
-                        if let Some(pid) = abrir_na_sessao(sessao.id) {
-                            *aberto = (pid, Instant::now(), false);
+                        if let Some((pid, processo)) = abrir_na_sessao(sessao.id) {
+                            *aberto = (pid, Instant::now(), false, processo);
                         } else {
                             aberto.1 = Instant::now();
                         }
                     }
                     None => {
-                        if let Some(pid) = abrir_na_sessao(sessao.id) {
-                            abertos.insert(sessao.id, (pid, Instant::now(), false));
+                        if let Some((pid, processo)) = abrir_na_sessao(sessao.id) {
+                            abertos.insert(sessao.id, (pid, Instant::now(), false, processo));
                         }
                     }
                 }
             }
-            if !contexto.dormir(Duration::from_secs(1)) {
+            if !contexto.dormir(Duration::from_millis(250)) {
                 break;
             }
         }
@@ -432,7 +464,7 @@ pub fn detector() -> Box<dyn Detector> {
             central.pedidos.clear();
         }
         std::thread::sleep(Duration::from_millis(1500));
-        for (pid, _, _) in abertos.values() {
+        for (pid, _, _, _) in abertos.values() {
             processo::encerrar(*pid);
         }
     })

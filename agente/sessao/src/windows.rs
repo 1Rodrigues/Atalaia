@@ -18,6 +18,8 @@
 mod abas;
 mod cano;
 mod tela;
+pub use tela::seguir_area_virtual;
+mod vigia;
 
 use crate::{DoAluno, ParaTela, Sessao};
 use serde_json::{json, Value};
@@ -61,6 +63,9 @@ fn conversar(cano: cano::Cano, para_tela: Sender<ParaTela>, do_aluno: Receiver<D
     let (manda_pedido, recebe_pedido) = mpsc::channel::<(Value, Regras)>();
     let (manda_resposta, recebe_resposta) = mpsc::channel::<Value>();
     let _ = std::thread::Builder::new().name("atalaia-pedidos".into()).spawn(move || trabalhador(recebe_pedido, manda_resposta));
+    let alvo = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let (manda_fechada, recebe_fechada) = mpsc::channel();
+    vigia::ligar(alvo.clone(), manda_fechada, para_tela.clone());
     let mut regras = Regras::default();
     let mut ativa_alguma_vez = false;
     let mut ociosas = 0u32;
@@ -76,10 +81,12 @@ fn conversar(cano: cano::Cano, para_tela: Sender<ParaTela>, do_aluno: Receiver<D
         };
         let acoes: Vec<Value> = do_aluno.try_iter().map(|a| a.para_json()).collect();
         respostas.extend(recebe_resposta.try_iter());
-        let estado = json!({"t": "estado", "pid": std::process::id(), "janelas": janelas, "janela": janela,
+        let fechadas: Vec<Value> = recebe_fechada.try_iter().collect();
+        let estado = json!({"abas_fechadas": fechadas, "t": "estado", "pid": std::process::id(), "janelas": janelas, "janela": janela,
                             "respostas": std::mem::take(&mut respostas), "do_aluno": acoes});
         let Some(resposta) = cano.conversar(&estado) else {
             // O núcleo sumiu (serviço parado ou reiniciando): o app fecha; o núcleo abre outro.
+            *alvo.lock().unwrap_or_else(|e| e.into_inner()) = None;
             let _ = para_tela.send(ParaTela::Encerrar);
             return;
         };
@@ -88,6 +95,9 @@ fn conversar(cano: cano::Cano, para_tela: Sender<ParaTela>, do_aluno: Receiver<D
         regras.pagina_bloqueio = resposta["pagina_bloqueio"].as_bool().unwrap_or(true);
         regras.disciplina = resposta["disciplina"].as_str().unwrap_or("").to_string();
         regras.inicio = resposta["inicio"].as_f64().map(hora_local).unwrap_or_default();
+        *alvo.lock().unwrap_or_else(|e| e.into_inner()) = if ativa {
+            crate::comum::RegrasDeSite::de_json(&resposta["regras_de_site"]).map(|sites| (sites, regras.clone()))
+        } else { None };
         for linha in resposta["para_tela"].as_array().into_iter().flatten() {
             if let Some(novidade) = ParaTela::de_json(linha) {
                 if para_tela.send(novidade).is_err() {

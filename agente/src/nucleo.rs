@@ -494,9 +494,9 @@ impl Ouvinte for Nucleo {
     }
 
     fn aluno(&self, dados: &Value) {
-        if let Some(matricula) = dados["matricula"].as_str() {
-            plataforma::para_tela(&ParaTela::Aluno { matricula: matricula.to_string(),
-                                                     nome: dados["nome"].as_str().unwrap_or("").to_string() });
+        // Resposta à identificação (ou a recusa dela): o mesmo formato vai para o app.
+        if let Some(novidade @ (ParaTela::Aluno { .. } | ParaTela::AlunoRecusado { .. })) = ParaTela::de_json(dados) {
+            plataforma::para_tela(&novidade);
         }
     }
 

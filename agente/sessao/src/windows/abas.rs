@@ -18,6 +18,11 @@ use ::windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForegrou
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::time::Duration;
+use std::sync::Mutex;
+
+// Vigia, DNS e comandos manuais podem mirar a mesma aba. A leitura do alvo e seu
+// fechamento formam uma operação única; nunca segurar a trava nas esperas do DNS.
+static FECHAMENTO: Mutex<()> = Mutex::new(());
 
 /// Uma janela de navegador aberta na sessão do aluno.
 struct Janela {
@@ -58,6 +63,26 @@ impl Com {
             (comum::eh_navegador(&programa) && !tela::titulo_de(alca).trim().is_empty())
                 .then_some(Janela { alca, pid, programa, caminho })
         }).collect()
+    }
+
+    pub fn janelas_de_navegador(&self) -> Vec<isize> {
+        Self::janelas().into_iter().map(|j| j.alca.0 as isize).collect()
+    }
+
+    pub fn eh_janela_de_navegador(&self, janela: isize) -> bool {
+        comum::eh_navegador(&tela::programa_de(tela::pid_de(HWND(janela as *mut _))))
+    }
+
+    pub fn fechar_se_proibida(&self, alca: isize, sites: &comum::RegrasDeSite, regras: &Regras) -> Option<Value> {
+        let _fechamento = FECHAMENTO.lock().unwrap_or_else(|e| e.into_inner());
+        let janela = Self::janelas().into_iter().find(|j| j.alca.0 as isize == alca)?;
+        let host = self.dominio_da_janela(&janela)?;
+        let motivo = sites.motivo(&host)?;
+        let abas = self.abas_da_janela(&janela).ok()?;
+        let aba = abas.iter().find(|a| a.ativa)?;
+        self.abrir_pagina(&janela, &host, regras);
+        self.fechar(&janela, aba).ok()?;
+        Some(json!({"dominio": host, "programa": janela.programa, "pid": janela.pid, "motivo": motivo}))
     }
 
     fn condicao_tipo(&self, tipo: UIA_CONTROLTYPE_ID) -> Result<IUIAutomationCondition, String> {
@@ -123,19 +148,32 @@ impl Com {
             if let Ok(botao) = aba.elemento.FindFirst(TreeScope_Descendants, &self.condicao_tipo(UIA_ButtonControlTypeId)?) {
                 if let Ok(invocar) = botao.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId) {
                     if invocar.Invoke().is_ok() {
+                        // Invoke confirma o pedido, não a remoção da aba. Dá ao navegador
+                        // tempo para removê-la antes de outra origem consultar a mesma árvore.
+                        for _ in 0..8 {
+                            if aba.elemento.CurrentName().is_err() { break; }
+                            std::thread::sleep(Duration::from_millis(25));
+                        }
                         return Ok(());
                     }
                 }
             }
             // Sem o "x": seleciona a aba e manda Ctrl+W para a janela do navegador.
+            // Uma referência que já saiu da árvore não pode virar Ctrl+W na próxima aba.
+            aba.elemento.CurrentName().map_err(|e| format!("aba já indisponível: {e}"))?;
             if let Ok(selecao) = aba.elemento.GetCurrentPatternAs::<IUIAutomationSelectionItemPattern>(UIA_SelectionItemPatternId) {
-                let _ = selecao.Select();
+                selecao.Select().map_err(|e| format!("não consegui selecionar a aba: {e}"))?;
             }
             let _ = SetForegroundWindow(janela.alca);
             std::thread::sleep(Duration::from_millis(150));
             if GetForegroundWindow() != janela.alca {
                 return Err("não consegui trazer o navegador para a frente para fechar a aba".into());
             }
+            let mesma_aba = self.abas_da_janela(janela)?.iter().filter(|a| a.ativa).any(|a| {
+                self.uia().and_then(|uia| uia.CompareElements(&a.elemento, &aba.elemento).map_err(|e| e.to_string()))
+                    .is_ok_and(|igual| igual.as_bool())
+            });
+            if !mesma_aba { return Err("a aba ativa mudou antes do fechamento".into()); }
             ctrl_w();
             Ok(())
         }
@@ -156,6 +194,7 @@ impl Com {
 
     /// Comando `fechar_aba` do professor: a aba com este título no navegador `pid`.
     pub fn fechar_por_titulo(&self, pid: u32, titulo: &str, regras: &Regras) -> Value {
+        let _fechamento = FECHAMENTO.lock().unwrap_or_else(|e| e.into_inner());
         if let Err(erro) = self.uia() {
             return json!({"ok": false, "erro": erro});
         }
@@ -186,6 +225,7 @@ impl Com {
             return json!({"ok": false, "erro": erro});
         }
         for _ in 0..8 {
+            let fechamento = FECHAMENTO.lock().unwrap_or_else(|e| e.into_inner());
             for janela in Self::janelas() {
                 let Some(host) = self.dominio_da_janela(&janela) else { continue };
                 if !comum::mesmo_site(&host, dominio) {
@@ -201,6 +241,7 @@ impl Com {
                     Err(erro) => json!({"ok": false, "erro": erro}),
                 };
             }
+            drop(fechamento);
             std::thread::sleep(Duration::from_millis(500));
         }
         json!({"ok": false, "erro": "nenhuma aba ativa com esse site"})

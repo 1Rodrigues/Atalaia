@@ -33,6 +33,11 @@ pub enum ParaTela {
     /// Quem a central acha que está na máquina (login do Windows conferido com a lista da turma).
     /// `nome` vazio: matrícula fora da lista.
     Aluno { matricula: String, nome: String },
+    /// A central recusou a identificação (a matrícula está em uso em outra máquina da
+    /// avaliação). O app mostra o motivo e pede a matrícula de novo.
+    AlunoRecusado { motivo: String },
+    /// Identidade e aviso já confirmados nesta avaliação, após reabrir o app.
+    Monitorado,
     Mensagem { texto: String, de: String },
     /// Cobre a tela (ou libera). Também usado na pausa.
     BloquearTela { bloquear: bool, texto: String },
@@ -57,6 +62,8 @@ pub enum DoAluno {
     /// Matrícula digitada pelo aluno, quando a conta do Windows não é a dele (conta genérica do
     /// laboratório). A central confere com a lista e responde com `aluno`.
     Identificar { matricula: String },
+    /// Nome informado pelo aluno quando não consta na lista da turma.
+    InformarNome { nome: String },
 }
 
 /// Ligação do app com o núcleo do agente.
@@ -97,3 +104,7 @@ pub fn conectar() -> Result<Sessao, String> {
         Err("o canal com o agente só existe no Windows (use ATALAIA_SESSAO_SIMULADA=1)".into())
     }
 }
+
+/// Mantém a janela do app na área de trabalho virtual atual.
+#[cfg(windows)]
+pub use windows::seguir_area_virtual;

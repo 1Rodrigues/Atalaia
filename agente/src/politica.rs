@@ -419,6 +419,17 @@ impl Politica {
         palavra_em(titulo, &self.palavras_janela)
     }
 
+    /// Regras para conferir a barra de endereço na sessão do aluno, com a mesma precedência.
+    pub fn regras_de_site(&self) -> Value {
+        serde_json::json!({
+            "bloqueados": self.dominios.iter().flat_map(|(_, lista)| lista).collect::<Vec<_>>(),
+            "complementos": DOMINIOS_IA_EXTRA.iter().chain(DOMINIOS_PROXY).collect::<Vec<_>>(),
+            "liberados": self.liberados,
+            "sistema": DOMINIOS_SISTEMA,
+            "somente_permitidos": self.somente_permitidos(),
+        })
+    }
+
     /// Todos os domínios de bloqueio (para resolver os endereços no início da sessão).
     pub fn dominios_bloqueados(&self) -> Vec<(String, String)> {
         let mut saida = Vec::new();

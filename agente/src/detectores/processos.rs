@@ -51,8 +51,18 @@ pub struct Avaliador {
 }
 
 impl Avaliador {
+    /// A supressão de eventos repetidos não libera uma segunda instância proibida.
+    /// Respeita os interruptores, mas devolve a detecção mesmo quando o evento já foi emitido.
+    fn registrar(&self, politica: &Politica, chave: &str, intervalo: Duration, tipo: &str,
+                 gravidade: &str, descricao: &str, detalhes: serde_json::Value) -> bool {
+        if !politica.permite(tipo, &detalhes) || !self.emissor.permite(tipo, &detalhes) { return false; }
+        self.emissor.emitir_espacado(chave, intervalo, tipo, gravidade, descricao, detalhes);
+        true
+    }
+
     /// Decide o que registrar sobre um processo. `no_inicio` = já estava aberto quando a sessão
-    /// começou (ou quando o agente voltou).
+    /// começou (ou quando o agente voltou). Devolve se a política detectou algo proibido,
+    /// independentemente de ter registrado outro evento igual há pouco.
     pub fn avaliar(&self, p: &InfoProcesso, politica: &Politica, contexto: &Contexto, no_inicio: bool) -> bool {
         let caminho = p.caminho.as_deref();
         let espaco = Duration::from_secs(3);
@@ -77,7 +87,7 @@ impl Avaliador {
                 (Some(ide), _) => format!(" no {ide}"),
                 _ => String::new(),
             };
-            pegou |= self.emissor.emitir_espacado(
+            pegou |= self.registrar(politica,
                 &format!("plugin|{plugin}"), Duration::from_secs(20), "plugin_ia_ativo", ALERTA,
                 &format!("Plugin de IA em uso{onde}: {plugin} (motor do plugin em execução: {}){renomeado}{quando}", p.nome),
                 json!({"plugin": plugin, "programa": p.nome, "pid": p.pid, "caminho": caminho, "sinal": "processo",
@@ -93,7 +103,7 @@ impl Avaliador {
                 String::new()
             };
             let script = if original.is_some() || script.contains(&politica::normalizar_nome(&p.nome)) { String::new() } else { script };
-            pegou |= self.emissor.emitir_espacado(
+            pegou |= self.registrar(politica,
                 &format!("processo|{}|{categoria}", politica::normalizar_nome(&p.nome)), espaco, "processo_bloqueado", ALERTA,
                 &format!("Abriu {rotulo}: {}{script}{renomeado}{quando}", p.nome),
                 json!({"programa": p.nome, "categoria": categoria, "padrao": padrao, "pid": p.pid, "caminho": caminho,
@@ -106,7 +116,7 @@ impl Avaliador {
             a.ends_with(".gguf") || a.ends_with(".ggml") || a.ends_with(".safetensors")
         }) {
             let arquivo = politica::normalizar_nome(modelo);
-            pegou |= self.emissor.emitir_espacado(
+            pegou |= self.registrar(politica,
                 &format!("modelo|{}", politica::normalizar_nome(&p.nome)), Duration::from_secs(20), "ia_local", ALERTA,
                 &format!("Programa carregando um modelo de IA local: {} (arquivo {arquivo}){quando}", p.nome),
                 json!({"programa": p.nome, "pid": p.pid, "caminho": caminho, "modelo": arquivo}));
@@ -117,14 +127,14 @@ impl Avaliador {
             let navegador = politica::eh_navegador(&p.nome) || p.nome_original.as_deref().map_or(false, politica::eh_navegador);
             let ide = politica::ide_de(&p.nome).filter(|i| *i != "IDE em Java");
             if p.removivel {
-                pegou |= self.emissor.emitir_espacado(
+                pegou |= self.registrar(politica,
                     &format!("removivel|{}", politica::normalizar_nome(&p.nome)), espaco, "programa_portatil", ALERTA,
                     &format!("Programa executado a partir de um pendrive: {} ({caminho}){quando}", p.nome),
                     json!({"programa": p.nome, "caminho": caminho, "origem": "removivel", "pid": p.pid}));
             } else if navegador || ide.is_some() {
                 if let Some(de_onde) = pasta_suspeita(caminho) {
                     let que = if navegador { "Navegador".to_string() } else { format!("Editor ({})", ide.unwrap_or("?")) };
-                    pegou |= self.emissor.emitir_espacado(
+                    pegou |= self.registrar(politica,
                         &format!("portatil|{}", politica::normalizar_nome(&p.nome)), espaco, "programa_portatil", ALERTA,
                         &format!("{que} portátil executado {de_onde}: {} ({caminho}){quando}", p.nome),
                         json!({"programa": p.nome, "caminho": caminho, "origem": "perfil", "pid": p.pid}));
@@ -166,6 +176,35 @@ impl Avaliador {
 #[cfg(test)]
 mod testes {
     use super::*;
+    use std::sync::{Arc, RwLock, atomic::{AtomicBool, AtomicU64}};
+
+    #[test]
+    fn duas_instancias_preexistentes_continuam_proibidas_com_um_so_evento() {
+        let pasta = std::env::temp_dir().join(format!("atalaia-processos-{}", crate::protocolo::novo_id()));
+        let fila = Arc::new(crate::fila::Fila::abrir(pasta.clone()));
+        let politica = Arc::new(RwLock::new(Arc::new(Politica::do_painel(&json!({"encerrar_processos": true})))));
+        let emissor = Emissor::novo(fila.clone(), "teste", Arc::new(AtomicU64::new(0))).com_politica(politica.clone());
+        let contexto = Contexto { emissor: emissor.clone(), politica: politica.clone(),
+            parar: Arc::new(AtomicBool::new(false)), retomada: false };
+        let avaliador = Avaliador { emissor };
+        for pid in [10, 11] {
+            let processo = InfoProcesso { pid, nome: "ollama.exe".into(), ..Default::default() };
+            assert!(avaliador.avaliar(&processo, &contexto.politica(), &contexto, true));
+        }
+        assert_eq!(fila.tamanho(), 1, "deduplicar o registro sem liberar a segunda instância");
+        let permitido = InfoProcesso { nome: "notepad.exe".into(), ..Default::default() };
+        assert!(!avaliador.avaliar(&permitido, &contexto.politica(), &contexto, true));
+
+        *politica.write().unwrap() = Arc::new(Politica::do_painel(&json!({
+            "encerrar_processos": true, "detectar_vm": false, "detectar_extensoes": false
+        })));
+        for nome in ["virtualbox.exe", "copilot-language-server.exe"] {
+            let processo = InfoProcesso { nome: nome.into(), ..Default::default() };
+            assert!(!avaliador.avaliar(&processo, &contexto.politica(), &contexto, true), "respeitar detecção desligada: {nome}");
+        }
+        assert_eq!(fila.tamanho(), 1);
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
 
     #[test]
     fn pastas_suspeitas() {
