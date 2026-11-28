@@ -5,8 +5,9 @@
 //! que esperam o agente (processos, captura...) rodam numa thread, e a resposta volta pela fila
 //! `respostas`, recolhida no temporizador do painel.
 
-use atalaia_central::{Central, Configuracao, MaquinaPublica, NovaSessao, Novidade};
-use atalaia_core::{Aba, Processo, Sala, Severidade, Tela, TipoEvento};
+use atalaia_central::{Central, Configuracao, MaquinaPublica, NovaSessao, Novidade, ResumoSessao, Sessao};
+use atalaia_core::historico::Registro;
+use atalaia_core::{Aba, Aluno, Processo, Sala, Severidade, Tela, TipoEvento, Turma};
 use chrono::{Local, TimeZone};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -74,11 +75,16 @@ impl AoVivo {
         }
     }
 
-    /// Avaliação desta turma que ficou correndo na central (o painel fechou no meio): a sala volta
-    /// ao ponto em que ela está, com quem está em cada máquina e o que já aconteceu.
-    pub fn retomar(&mut self, sala: &mut Sala) -> bool {
+    /// Avaliação que ficou correndo na central (o painel fechou no meio): a sala volta ao ponto em
+    /// que ela está, com quem está em cada máquina e o que já aconteceu. Vale para a avaliação de
+    /// id `sessao_id` ou, sem ele, para a que é desta turma.
+    pub fn retomar(&mut self, sala: &mut Sala, sessao_id: Option<&str>) -> bool {
         let Some(sessao) = self.central.sessao() else { return false };
-        if sessao.turma != format!("{} · {}", sala.turma.sigla, sala.turma.disciplina) {
+        let desta = match sessao_id {
+            Some(id) => sessao.id == id,
+            None => sessao.turma == turma_da_sala(sala),
+        };
+        if !desta {
             return false;
         }
         let agora = atalaia_central::agora();
@@ -89,8 +95,11 @@ impl AoVivo {
         let _ = self.central.novidades();
         sala.titulo = sessao.nome.clone();
         sala.retomar_em_andamento(inicio, decorrido, sessao.duracao_min, sessao.pausada_em.is_some());
+        restaurar_regras(sala, &sessao.politica);
         self.sessao_id = Some(sessao.id.clone());
-        self.politica_enviada = Some(sessao.politica.clone());
+        // As regras que valem nas máquinas são as da avaliação; só uma mudança do professor daqui
+        // em diante manda outras.
+        self.politica_enviada = Some(politica_da_sala(sala));
         for maquina in self.central.maquinas() {
             self.atualizar_maquina(sala, &maquina);
         }
@@ -100,13 +109,35 @@ impl AoVivo {
         true
     }
 
+    /// Id da avaliação desta sala na central (iniciada ou retomada aqui).
+    pub fn sessao_id(&self) -> Option<&str> {
+        self.sessao_id.as_deref()
+    }
+
+    /// Avaliações encerradas guardadas no banco da central, da mais recente à mais antiga.
+    pub fn historico(&self) -> Vec<Registro> {
+        let sessoes = match self.central.sessoes() {
+            Ok(s) => s,
+            Err(erro) => {
+                atalaia_core::depuracao::anotar("painel", &format!("avaliações anteriores: {erro}"));
+                return Vec::new();
+            }
+        };
+        sessoes.iter().filter(|r| r.sessao.fim.is_some()).enumerate().map(|(i, r)| registro_de(100_000 + i as u32, r)).collect()
+    }
+
     /// Aplica as novidades da central e devolve os ids dos eventos novos da sala (para os avisos).
     pub fn recolher(&mut self, sala: &mut Sala) -> Vec<u64> {
         let mut novos = Vec::new();
         for novidade in self.central.novidades() {
             match novidade {
                 Novidade::Maquina(maquina) => self.atualizar_maquina(sala, &maquina),
-                Novidade::Evento(evento) => novos.extend(self.aplicar_evento(sala, &evento)),
+                // Só os eventos da avaliação desta sala: uma avaliação antiga que ficou aberta (o
+                // painel caiu no meio) não se mistura com a preparação nem com a avaliação nova.
+                Novidade::Evento(evento) if self.sessao_id.as_deref() == Some(evento.sessao_id.as_str()) => {
+                    novos.extend(self.aplicar_evento(sala, &evento))
+                }
+                Novidade::Evento(_) => {}
                 Novidade::Sessao(None) => {
                     // Prazo máximo atingido com a avaliação aberta: a central encerrou sozinha.
                     // O aviso pode ser o fim de uma avaliação anterior (encerrada pelo `iniciar`
@@ -263,12 +294,17 @@ impl AoVivo {
 
     // ------------------------------------------------------------------ ações do professor
 
-    /// Começa a avaliação na central com as regras e a lista da sala.
-    pub fn iniciar(&mut self, sala: &Sala, professor: &str) -> Result<(), String> {
-        // Uma avaliação que ficou aberta (o painel fechou no meio) é encerrada antes.
-        if self.central.sessao().is_some() {
-            self.central.encerrar_sessao()?;
-        }
+    /// Começa a avaliação na central com as regras e a lista da sala. Uma avaliação que ficou
+    /// aberta (o painel fechou no meio) é encerrada antes, com os agentes avisados e o registro
+    /// lacrado: devolve o nome dela, para o professor saber.
+    pub fn iniciar(&mut self, sala: &Sala, professor: &str) -> Result<Option<String>, String> {
+        let encerrada = match self.central.sessao() {
+            Some(aberta) => {
+                self.central.encerrar_sessao()?;
+                Some(aberta.nome)
+            }
+            None => None,
+        };
         let politica = politica_da_sala(sala);
         self.politica_enviada = Some(politica.clone());
         let lista: BTreeMap<String, String> =
@@ -277,14 +313,14 @@ impl AoVivo {
         let sessao = self.central
             .iniciar_sessao(NovaSessao {
                 nome: sala.titulo.clone(),
-                turma: format!("{} · {}", sala.turma.sigla, sala.turma.disciplina),
+                turma: turma_da_sala(sala),
                 professor: professor.to_string(),
                 duracao_min: sala.duracao_min,
                 politica,
                 lista,
             })?;
         self.sessao_id = Some(sessao.id);
-        Ok(())
+        Ok(encerrada)
     }
 
     /// Confere a cadeia de hash do registro desta avaliação e guarda o resultado na sala.
@@ -423,6 +459,114 @@ impl AoVivo {
         std::thread::spawn(move || {
             let _ = entrada.send(tarefa(&central));
         });
+    }
+}
+
+/// Como a turma fica gravada na sessão da central ("POO · Programação Orientada a Objetos").
+pub fn turma_da_sala(sala: &Sala) -> String {
+    format!("{} · {}", sala.turma.sigla, sala.turma.disciplina)
+}
+
+/// A turma de uma avaliação gravada na central, para reabrir o painel dela: a sigla e a
+/// disciplina do campo `turma`, a lista de matrículas e a duração. `laboratorio` é o da planta
+/// onde estão as máquinas.
+pub fn turma_da_sessao(sessao: &Sessao, laboratorio: &str) -> Turma {
+    let (sigla, disciplina) = sessao.turma.split_once(" · ").unwrap_or((sessao.turma.as_str(), ""));
+    Turma {
+        codigo: format!("RETOMADA.{sigla}"),
+        lista_simulada: false,
+        // A central não guarda a estimativa de uma turma sem lista: fica só quem entrar.
+        alunos_esperados: None,
+        disciplina: disciplina.to_string(),
+        sigla: sigla.to_string(),
+        curso: String::new(),
+        professor: sessao.professor.clone(),
+        horario: Local.timestamp_opt(sessao.inicio as i64, 0).single().map(|h| format!("Desde {}", h.format("%H:%M"))).unwrap_or_default(),
+        laboratorio: laboratorio.to_string(),
+        duracao_min: sessao.duracao_min,
+        alunos: sessao
+            .lista
+            .iter()
+            .map(|(matricula, nome)| Aluno { matricula: matricula.clone(), nome: nome.clone(), curso: String::new(), matiz: 0 })
+            .collect(),
+    }
+}
+
+/// Linha das avaliações anteriores a partir do que está no banco. O que o banco não guarda (o
+/// laboratório) fica vazio, em vez de inventado.
+fn registro_de(id: u32, r: &ResumoSessao) -> Registro {
+    let s = &r.sessao;
+    let hora = |t: f64| Local.timestamp_opt(t as i64, 0).single();
+    let inicio = hora(s.inicio);
+    let fim = s.fim.and_then(hora);
+    let (sigla, disciplina) = s.turma.split_once(" · ").unwrap_or((s.turma.as_str(), ""));
+    let horario = match (inicio, fim) {
+        (Some(i), Some(f)) => format!("{} às {}", i.format("%H:%M"), f.format("%H:%M")),
+        _ => String::new(),
+    };
+    Registro {
+        id,
+        sessao_id: Some(s.id.clone()),
+        data: inicio.map(|i| i.date_naive()).unwrap_or_else(|| Local::now().date_naive()),
+        nome: s.nome.clone(),
+        sigla: sigla.to_string(),
+        disciplina: disciplina.to_string(),
+        laboratorio: String::new(),
+        horario,
+        duracao_seg: s.fim.map_or(0.0, |f| (f - s.inicio - s.pausas_seg).max(0.0)) as u64,
+        presentes: r.presentes as usize,
+        matriculados: s.lista.len(),
+        // A estimativa da turma sem lista não fica no banco: não aparece, em vez de inventada.
+        esperados: None,
+        entregas: r.entregas as usize,
+        ocorrencias: (r.alertas + r.avisos) as usize,
+        criticas: r.alertas as usize,
+        desta_sessao: false,
+        lacre: r.lacre.as_ref().map(|(n, h)| (*n as usize, h.clone())),
+    }
+}
+
+/// Avaliação retomada: as listas da sala voltam a ser as que estão valendo nas máquinas (sites,
+/// programas, bloqueio, detecções), para o professor ver e mexer no que está de fato em vigor.
+pub fn restaurar_regras(sala: &mut Sala, politica: &Value) {
+    let texto = |v: &Value| v.as_str().unwrap_or_default().to_lowercase();
+    let liberados: Vec<String> = politica["dominios_liberados"].as_array().into_iter().flatten().map(texto).collect();
+    if !liberados.is_empty() {
+        for basico in &mut sala.sites_basicos {
+            basico.ligado = basico.dominios.iter().all(|d| liberados.contains(&d.to_lowercase()));
+        }
+        let dos_basicos: Vec<String> =
+            sala.sites_basicos.iter().filter(|b| b.ligado).flat_map(|b| b.dominios.iter().map(|d| d.to_lowercase())).collect();
+        sala.sites_permitidos = liberados.iter().filter(|d| *d != "ifrn.edu.br" && !dos_basicos.contains(d)).cloned().collect();
+    }
+    let processos: Vec<String> = politica["processos"]
+        .as_object()
+        .into_iter()
+        .flat_map(|m| m.values())
+        .flat_map(|l| l.as_array().cloned().unwrap_or_default())
+        .map(|p| texto(&p))
+        .collect();
+    for regra in &mut sala.programas {
+        let executavel = regra.executavel.trim().to_lowercase();
+        let extensao = !executavel.ends_with(".exe") && executavel.contains('.');
+        regra.ativo = if extensao {
+            politica["extensoes"].get(&executavel).is_some()
+        } else {
+            let nome = executavel.trim_end_matches(".exe");
+            processos.iter().any(|p| p == nome || (p.ends_with('*') && nome.starts_with(p.trim_end_matches('*'))))
+        };
+    }
+    if let Some(b) = politica["encerrar_processos"].as_bool() {
+        sala.bloqueio_ativo = b;
+    }
+    for (chave, campo) in [
+        ("detectar_usb", &mut sala.detectar.usb),
+        ("detectar_vm", &mut sala.detectar.maquina_virtual),
+        ("detectar_extensoes", &mut sala.detectar.extensao_ide),
+    ] {
+        if let Some(v) = politica[chave].as_bool() {
+            *campo = v;
+        }
     }
 }
 
@@ -660,6 +804,72 @@ mod testes {
         let _ = processo.wait();
         assert!(esperar(12, &mut av, &mut sala, &mut ids, &|s| !s.maquinas[destino].online), "queda não chegou à sala");
         assert_eq!(sala.status(destino), atalaia_core::Status::Desconectada);
+        av.central.parar();
+        let _ = std::fs::remove_dir_all(&pasta);
+    }
+
+    #[test]
+    fn regras_da_avaliacao_retomada_voltam_para_a_sala() {
+        let turma = atalaia_core::suap::turmas_de_hoje().remove(0);
+        let mut original = Sala::nova(turma.clone());
+        original.sites_permitidos = vec!["exemplo.com.br".into()];
+        original.programas.iter_mut().find(|r| r.executavel == "Discord.exe").unwrap().ativo = false;
+        original.bloqueio_ativo = false;
+        let politica = politica_da_sala(&original);
+        let mut retomada = Sala::nova(turma);
+        restaurar_regras(&mut retomada, &politica);
+        assert_eq!(retomada.sites_permitidos, original.sites_permitidos);
+        assert!(!retomada.programas.iter().find(|r| r.executavel == "Discord.exe").unwrap().ativo);
+        assert!(!retomada.bloqueio_ativo);
+        assert_eq!(politica_da_sala(&retomada), politica);
+    }
+
+    /// O painel caiu com a avaliação aberta: ao voltar, a central ainda tem a sessão. Uma turma
+    /// nova aberta na preparação não recebe os eventos dela, e "Voltar ao painel" refaz a sala
+    /// com a lista, o nome e os eventos da avaliação aberta.
+    #[test]
+    fn avaliacao_aberta_nao_se_mistura_e_pode_ser_retomada() {
+        let pasta = std::env::temp_dir().join(format!("atalaia-retomada-teste-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&pasta);
+        let cfg = || Configuracao { pasta: pasta.clone(), porta_agentes: 0, porta_descoberta: None, laboratorio: None };
+        let turma = atalaia_core::suap::turma_manual("POO", "Programação", "", "20251094010001 Ana Lima", 0);
+        {
+            let mut av = AoVivo::com(cfg()).unwrap();
+            let mut sala = Sala::nova(turma.clone());
+            av.abrir(&mut sala);
+            sala.titulo = "Prova 1".into();
+            assert_eq!(av.iniciar(&sala, "Prof").unwrap(), None);
+            av.central.parar();
+        }
+        // Painel de novo: a central abre com a avaliação ainda aberta.
+        let mut av = AoVivo::com(cfg()).unwrap();
+        let aberta = av.central.sessao().expect("avaliação aberta depois da queda");
+        assert!(aberta.fim.is_none() && aberta.nome == "Prova 1");
+        let mut outra = Sala::nova(atalaia_core::suap::turma_manual("BD", "Banco", "", "", 1));
+        av.abrir(&mut outra);
+        assert!(!av.retomar(&mut outra, None), "outra turma não retoma a avaliação aberta");
+        av.central.mais_tempo(5).unwrap(); // gera um evento na avaliação aberta
+        let _ = av.recolher(&mut outra);
+        assert!(outra.eventos.is_empty(), "evento da avaliação aberta entrou na preparação de outra turma");
+
+        let mut sala = Sala::nova(turma_da_sessao(&aberta, ""));
+        av.abrir(&mut sala);
+        assert!(av.retomar(&mut sala, Some(&aberta.id)));
+        assert_eq!(sala.fase, atalaia_core::FaseSessao::EmAndamento);
+        assert_eq!((sala.titulo.as_str(), sala.turma.sigla.as_str(), sala.turma.alunos.len()), ("Prova 1", "POO", 1));
+        assert_eq!(av.sessao_id(), Some(aberta.id.as_str()));
+        // Encerrar a que ficou aberta: some da central e entra nas avaliações anteriores.
+        av.central.encerrar_sessao().unwrap();
+        assert!(av.central.sessao().is_none());
+        let historico = av.historico();
+        assert_eq!(historico.len(), 1);
+        assert_eq!(historico[0].sessao_id.as_deref(), Some(aberta.id.as_str()));
+        assert_eq!((historico[0].sigla.as_str(), historico[0].matriculados), ("POO", 1));
+        assert!(historico[0].lacre.is_some());
+        // Uma turma nova encerra antes a que tiver ficado aberta.
+        let mut nova = Sala::nova(atalaia_core::suap::turma_manual("ED", "Estruturas", "", "", 1));
+        av.abrir(&mut nova);
+        assert_eq!(av.iniciar(&nova, "Prof").unwrap(), None);
         av.central.parar();
         let _ = std::fs::remove_dir_all(&pasta);
     }
