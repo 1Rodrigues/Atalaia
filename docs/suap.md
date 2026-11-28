@@ -67,7 +67,8 @@ A partir desta versão, o painel do professor entra no SUAP de verdade:
 - O professor abre o painel e entra com a matrícula e a senha.
 - O painel faz as chamadas 1 a 6 e mais `GET /api/rh/servidor-resumido/?matricula=…`, que serve para conferir o formato da matrícula.
 - Grava `Documentos/Atalaia/suap-registro-AAAA-MM-DD-HHMMSS.json`. O aviso de "salvo" tem o botão **Abrir**.
-- As turmas continuam as de demonstração. Isso só muda quando soubermos o formato.
+- As turmas de hoje vêm dos diários do professor (`/api/edu/diarios/`): os do dia da semana na tela inicial, os outros em "Outra turma". Sem diário, a tela diz "Nenhuma turma encontrada no SUAP hoje" e oferece "Criar turma".
+- Conta que não é de servidor (aluno, por exemplo) é recusada na entrada.
 
 O que o registro guarda:
 - **Sem** a senha, **sem** os tokens e **sem** o nome do professor.
@@ -78,7 +79,7 @@ O que o registro guarda:
 O professor pode abrir o arquivo e conferir antes de mandar. O código está em `crates/suap/src/lib.rs`, na função `ocultar`, com testes que garantem que nome, CPF, matrícula e token não vazam.
 
 Outros modos de rodar:
-- `ATALAIA_SUAP=simulado` volta à entrada antiga, que aceita qualquer matrícula. Serve para demonstração sem internet.
+- Na versão de demonstração (`--features demonstracao`), `ATALAIA_SUAP=simulado` volta à entrada antiga, que aceita qualquer matrícula. Serve para demonstrar sem internet.
 - Para testar sem o painel, existe `cargo run -p atalaia-suap --bin atalaia-suap -- <matrícula>`. Ele pede a senha sem mostrá-la e grava o mesmo registro na pasta atual.
 - **Qualquer um da equipe pode rodar agora com a conta de aluno.** Isso já responde o item 2 para contas comuns e mostra os valores de `tipo_usuario` e `tipo` de aluno.
 

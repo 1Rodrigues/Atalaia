@@ -125,12 +125,15 @@ abaixo é do teste de 27/11, com a conta Tecnico depois da conta Professor:
 
 ### Equipe do Atalaia (testes)
 
-Ninguém da equipe tem conta de professor no SUAP. As matrículas da equipe (`20251094040011`,
-`20251094040004` e `20251094040030`) entram com a senha de verdade do SUAP: o painel mostra o nome
-real e usa **turmas simuladas**, com a equipe dentro delas (para testar o app do aluno com a própria
-matrícula).
+Ninguém da equipe tem conta de professor no SUAP. Na versão normal, a conta de aluno é recusada
+na entrada; a equipe testa com "Entrar sem o SUAP" e uma turma criada à mão. Na versão de
+demonstração ("Atalaia Demo", compilada com `cargo build --release -p atalaia -p atalaia-aluno
+--features atalaia/demonstracao,atalaia-aluno/demonstracao`), as matrículas da equipe
+(`20251094040011`, `20251094040004` e `20251094040030`) entram com a senha de verdade do SUAP: o
+painel mostra o nome real e usa **turmas simuladas**, com a equipe dentro delas (para testar o app
+do aluno com a própria matrícula).
 
-No modo de depuração, o arquivo `simulacao.json` (na pasta **Atalaia depuração** da área de trabalho,
+Na versão de demonstração em modo de depuração, o arquivo `simulacao.json` (na pasta **Atalaia depuração** da área de trabalho,
 criado na primeira vez que o painel abre) muda isso:
 
 | Campo | Para que serve |

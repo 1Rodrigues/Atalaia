@@ -110,6 +110,11 @@ dos Institutos Federais.
 - **A avaliação tem começo, meio e fim:** tudo se decide na preparação, então "Iniciar
   avaliação" começa direto, sem outra janela; encerrar abre o resumo com o que ainda pede
   revisão. Um modal aberto a partir dele volta para ele ao fechar.
+- **Avaliação que ficou aberta:** se o painel fechou no meio de uma avaliação, os computadores
+  seguem monitorando, e a tela inicial mostra "Avaliação em andamento: nome", com a turma e a
+  hora em que começou, "Voltar ao painel" (verde) e "Encerrar" (pede um segundo clique, porque
+  não volta atrás). Abrir a mesma turma também volta ao painel dela. Iniciar outra avaliação
+  encerra e lacra a que ficou aberta antes, e um aviso diz isso: as duas nunca se misturam.
 - **Importar em vez de digitar:** listas longas aceitam arquivo CSV, TXT ou JSON (sites,
   programas e extensões, a lista de alunos de uma turma criada à mão). As configurações e os
   laboratórios são exportados e importados em JSON, para levar a outro computador. Um
@@ -134,7 +139,14 @@ dos Institutos Federais.
 - **Busca em toda lista longa:** as configurações abrem com o cursor na busca, que aceita
   sinônimos ("escuro" encontra "Tema") e ignora acentos.
 - **Estados vazios ensinam:** dizem o que falta e como resolver ("Nenhum aluno encontrado",
-  com a dica "[Esc] para limpar a busca").
+  com a dica "[Esc] para limpar a busca"; "Nenhuma turma encontrada no SUAP hoje", com
+  "Criar turma").
+- **Nada inventado fora da demonstração:** o que não veio do SUAP nem do registro da central não
+  aparece como dado. Sem a lista da turma, a estimativa do professor ("Alunos esperados") é só
+  um número, marcado "esperados", e nunca vira nomes; sem lista e sem estimativa, o cartão diz
+  "Alunos entram pela matrícula" e a presença fica só com quem entrou ("12", não "12/0"). O que
+  o registro não guarda (o laboratório ou a estimativa de uma avaliação antiga) fica de fora da
+  linha, em vez de preenchido.
 - **Teclas em dica são teclas:** fora de menus e tooltips, um atalho aparece como tecla
   desenhada (`Tecla`, com a borda de baixo mais grossa) seguida da ação: `DicaAtalho` monta
   "[Ctrl] + clique para selecionar". Menus mostram o atalho em texto, alinhado à direita;
@@ -246,6 +258,10 @@ no ponto da linha da sessão, com o rótulo sempre neutro) e verde só na ação
 prévia de "Bloquear telas" no painel é uma miniatura fiel da tela `Bloqueada` do aluno: se uma
 mudar, a outra muda junto.
 
+Sem o agente (aberto à mão, ou o serviço não respondeu), o app só diz "O Atalaia não está ativo
+nesta máquina", sem aluno, turma ou laboratório inventados. A demonstração do app existe só na
+versão de demonstração.
+
 Identificação: se a conta do Windows é a matrícula, o app pergunta "Você é Fulano?" direto. Em
 conta genérica do laboratório (ou depois de "Não sou eu"), o campo "Matrícula" aparece com o foco
 e o aluno confirma com Enter; a pergunta volta com o nome da turma. Sem resposta do painel em
@@ -260,6 +276,15 @@ sumir atrás de um navegador em tela cheia; não rouba o foco de quem está digi
 
 `Theme.hover` é 7% de preto no claro e 8% de branco no escuro: abaixo disso some no branco.
 Botões de apagar ou tirar usam `IconButton { perigo: true }`: no hover, fundo e ícone vermelhos.
+
+## Versão de demonstração
+
+Turmas, alunos, avaliações anteriores, ocorrências simuladas ("Demonstração", Ctrl+Shift+D), a
+transmissão de tela simulada e as cenas existem só na versão de demonstração (`--features
+demonstracao`). Nela, a janela se chama "Atalaia Demo" e a barra de título leva, ao lado da marca,
+o selo âmbar chapado "DEMO · DADOS SIMULADOS" (no app do aluno, "DEMO"), em todas as telas, para
+ninguém tomar um dado simulado por real. A versão normal não tem o selo nem nada simulado; a de
+depuração (debug) também não: ela só escreve o registro de depuração.
 
 ## Barra de título
 
@@ -298,8 +323,9 @@ Helvetica, sem dependências); o CSV usa ponto e vírgula e BOM para o Excel.
   aluno vê isso o tempo todo pela pílula.
 - **Quem terminou deixa de ser monitorado:** o cartão perde até o título da janela e a máquina
   sai das ações em massa (mensagem, bloqueio, transmissão).
-- **Avaliações anteriores têm prazo:** somem depois do prazo de guarda das configurações e
-  podem ser apagadas uma a uma.
+- **Avaliações anteriores têm prazo:** vêm do registro da central e são apagadas de vez (eventos e
+  capturas) depois do prazo de guarda das configurações. Também podem ser apagadas uma a uma, com
+  "Desfazer" enquanto o aviso está na tela.
 - **Coletar só o necessário** (critério e, item 11): cada dado na tela precisa justificar por que
   o professor precisa dele.
 
@@ -320,6 +346,8 @@ Helvetica, sem dependências); o CSV usa ponto e vírgula e BOM para o Excel.
 ## Como conferir
 
 - Abrir o app em debug (`cargo run -p atalaia`), nos dois temas (`ATALAIA_TEMA=claro|escuro`).
+- As cenas usam dados simulados, então só existem na versão de demonstração:
+  `cargo run -p atalaia --features demonstracao` (e `-p atalaia-aluno --features demonstracao`).
 - `ATALAIA_MINUTOS=<n>` avança a sessão das cenas em `n` minutos (padrão 5), para encher a
   atividade.
 - `ATALAIA_CENA=<nome>` abre direto em um estado (lista em `crates/professor/src/cenas.rs` e

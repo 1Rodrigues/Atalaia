@@ -127,6 +127,11 @@ um evento com o tempo fora do ar.
    editar uma linha quebra a cadeia dali em diante; "Conferir" aponta o primeiro evento afetado.
 4. O relatório PDF imprime o hash final. Anotado fora do sistema (na ata, por exemplo), ele permite
    provar depois que o registro é o mesmo.
+5. Apagar só existe para uma avaliação encerrada inteira (`Banco::apagar_sessao`): passado o prazo
+   de guarda das configurações, ou quando o professor apaga em "Avaliações anteriores". Numa
+   transação, o gatilho de `DELETE` sai, os eventos, vistos, participantes e capturas daquela
+   sessão saem, e o gatilho volta. Um evento solto nunca é apagado, e a avaliação em andamento
+   recusa.
 
 ## Modelo de ameaças
 
