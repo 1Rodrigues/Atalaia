@@ -33,7 +33,9 @@ pub fn aplicar(ctx: &Rc<Ctx>, troca_de_modo: bool) {
     let modo = ctx.modo.get();
     ctx.t_janela.stop();
 
-    app.set_no_topo(matches!(modo, Modo::Pilula | Modo::Bloqueada | Modo::TransmissaoCheia));
+    // A identificação também fica na frente: atrás de um navegador em tela cheia, o aluno não a vê
+    // e segue sem confirmar (e sem ser acompanhado) a avaliação inteira.
+    app.set_no_topo(matches!(modo, Modo::Entrada | Modo::Pilula | Modo::Bloqueada | Modo::TransmissaoCheia));
     // A pílula é um indicador, não uma janela de trabalho: fica fora da barra de tarefas.
     #[cfg(windows)]
     {

@@ -253,6 +253,8 @@ e o aluno confirma com Enter; a pergunta volta com o nome da turma. Sem resposta
 vazio, com o motivo embaixo ("Esta matrícula já está em uso no LAB03-PC01. Chame o professor."),
 e o professor recebe um alerta com as duas máquinas. Fora da lista, o aluno informa o nome;
 a origem aparece nos detalhes como não conferida. O campo permite voltar à matrícula.
+O cartão de identificação fica sempre na frente das outras janelas (como a pílula), para não
+sumir atrás de um navegador em tela cheia; não rouba o foco de quem está digitando.
 
 ## Hover
 
