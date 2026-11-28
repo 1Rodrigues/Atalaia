@@ -2,168 +2,14 @@
 //! segredo, então nada do que chega é confiável. Casos portados de `tests/test_brechas.py`
 //! (painel Python), um "agente falso" que fala o protocolo e manda o que não devia.
 
-use atalaia_central::{Central, Configuracao, NovaSessao};
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use base64::Engine;
-use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
-use rustls::crypto::{verify_tls12_signature, verify_tls13_signature, CryptoProvider};
-use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
-use rustls::{ClientConnection, DigitallySignedStruct, SignatureScheme, StreamOwned};
+mod comum;
+
+use comum::*;
 use serde_json::{json, Value};
 use std::net::TcpStream;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tungstenite::{Message, WebSocket};
-
-type Linha = WebSocket<StreamOwned<ClientConnection, TcpStream>>;
-
-#[derive(Debug)]
-struct Fixado(String, Arc<CryptoProvider>);
-
-impl ServerCertVerifier for Fixado {
-    fn verify_server_cert(&self, certificado: &CertificateDer<'_>, _: &[CertificateDer<'_>], _: &ServerName<'_>,
-                          _: &[u8], _: UnixTime) -> Result<ServerCertVerified, rustls::Error> {
-        if atalaia_central::pareamento::sha256_hex(certificado.as_ref()) == self.0 {
-            Ok(ServerCertVerified::assertion())
-        } else {
-            Err(rustls::Error::General("certificado de outro".into()))
-        }
-    }
-    fn verify_tls12_signature(&self, m: &[u8], c: &CertificateDer<'_>, a: &DigitallySignedStruct)
-                              -> Result<HandshakeSignatureValid, rustls::Error> {
-        verify_tls12_signature(m, c, a, &self.1.signature_verification_algorithms)
-    }
-    fn verify_tls13_signature(&self, m: &[u8], c: &CertificateDer<'_>, a: &DigitallySignedStruct)
-                              -> Result<HandshakeSignatureValid, rustls::Error> {
-        verify_tls13_signature(m, c, a, &self.1.signature_verification_algorithms)
-    }
-    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        self.1.signature_verification_algorithms.supported_schemes()
-    }
-}
-
-struct Laboratorio {
-    central: Central,
-    pasta: std::path::PathBuf,
-    token: String,
-    impressao: String,
-}
-
-impl Drop for Laboratorio {
-    fn drop(&mut self) {
-        self.central.parar();
-        let _ = std::fs::remove_dir_all(&self.pasta);
-    }
-}
-
-fn laboratorio(nome: &str) -> Laboratorio {
-    let pasta = std::env::temp_dir().join(format!("atalaia-brechas-{nome}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&pasta);
-    let central = Central::iniciar(Configuracao { pasta: pasta.clone(), porta_agentes: 0, porta_descoberta: None, laboratorio: None }).unwrap();
-    let codigo = central.codigo_pareamento();
-    let dados: Value = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(codigo.trim_start_matches("ATL1-")).unwrap()).unwrap();
-    Laboratorio {
-        central,
-        pasta,
-        token: dados["t"].as_str().unwrap().into(),
-        impressao: dados["f"].as_str().unwrap().into(),
-    }
-}
-
-impl Laboratorio {
-    /// Abre TLS + WebSocket, sem aperto de mão do protocolo.
-    fn linha(&self) -> std::io::Result<Linha> {
-        let provedor = Arc::new(rustls::crypto::ring::default_provider());
-        let config = rustls::ClientConfig::builder_with_provider(provedor.clone())
-            .with_safe_default_protocol_versions()
-            .unwrap()
-            .dangerous()
-            .with_custom_certificate_verifier(Arc::new(Fixado(self.impressao.clone(), provedor)))
-            .with_no_client_auth();
-        let tcp = TcpStream::connect(("127.0.0.1", self.central.porta()))?;
-        tcp.set_read_timeout(Some(Duration::from_secs(5)))?;
-        let nome = ServerName::IpAddress(std::net::IpAddr::from([127, 0, 0, 1]).into());
-        let tls = StreamOwned::new(ClientConnection::new(Arc::new(config), nome).unwrap(), tcp);
-        let url = format!("wss://127.0.0.1:{}/agente", self.central.porta());
-        tungstenite::client::client(url.as_str(), tls)
-            .map(|(ws, _)| ws)
-            .map_err(|e| std::io::Error::other(e.to_string()))
-    }
-
-    /// Agente pareado (sabe o segredo) com o id dado. Devolve a linha depois do `bemvindo`.
-    fn agente(&self, maquina_id: &str, usuario: &str) -> Linha {
-        self.agente_no_pc(maquina_id, usuario, "PC-FALSO", None)
-    }
-
-    /// Como [`Laboratorio::agente`], com o nome do computador e o lugar no LAB03.
-    fn agente_no_pc(&self, maquina_id: &str, usuario: &str, hostname: &str, pc: Option<u32>) -> Linha {
-        let mut ws = self.linha().unwrap();
-        let desafio = ler(&mut ws).unwrap();
-        let nonce = desafio["nonce"].as_str().unwrap();
-        let assinatura = atalaia_central::pareamento::assinar(&self.token, &format!("{nonce}|{maquina_id}"));
-        let local = pc.map(|pc| json!({"laboratorio": "LAB03", "pc": pc}));
-        enviar(&mut ws, json!({"t": "ola", "v": 1, "maquina_id": maquina_id, "hostname": hostname, "so": "Windows",
-                               "versao": "0.3.0", "usuario": usuario, "local": local, "assinatura": assinatura}));
-        let bemvindo = ler(&mut ws).expect("bemvindo");
-        assert_eq!(bemvindo["t"], "bemvindo");
-        ws
-    }
-
-    fn sessao(&self) -> String {
-        self.central
-            .iniciar_sessao(NovaSessao {
-                nome: "Prova".into(),
-                turma: "TADS".into(),
-                professor: "Prof".into(),
-                duracao_min: 60,
-                politica: json!({}),
-                lista: [("20231234".to_string(), "Ana Lima".to_string())].into(),
-            })
-            .unwrap()
-            .id
-    }
-
-    fn eventos(&self, sessao: &str, tipo: &str) -> usize {
-        self.central.eventos(sessao).unwrap().iter().filter(|e| e.tipo == tipo).count()
-    }
-}
-
-fn enviar(ws: &mut Linha, valor: Value) {
-    ws.send(Message::Text(valor.to_string())).unwrap();
-}
-
-/// Próxima mensagem de texto; `None` se a linha caiu ou fechou.
-fn ler(ws: &mut Linha) -> Option<Value> {
-    loop {
-        match ws.read() {
-            Ok(Message::Text(t)) => return serde_json::from_str(&t).ok(),
-            Ok(Message::Close(_)) | Err(_) => return None,
-            Ok(_) => {}
-        }
-    }
-}
-
-/// Lê até achar a mensagem do tipo `t` (pulando sessão, comandos...).
-fn esperar_tipo(ws: &mut Linha, t: &str) -> Option<Value> {
-    let limite = Instant::now() + Duration::from_secs(5);
-    while Instant::now() < limite {
-        let m = ler(ws)?;
-        if m["t"] == t {
-            return Some(m);
-        }
-    }
-    None
-}
-
-fn evento(sessao: &str, id: &str, ts: f64) -> Value {
-    json!({"id": id, "sessao_id": sessao, "ts": ts, "tipo": "teste", "gravidade": "alerta", "descricao": "x", "detalhes": {}})
-}
-
-fn agora() -> f64 {
-    atalaia_central::agora()
-}
-
-const ID: &str = "0123456789abcdef0123456789abcdef";
+use tungstenite::Message;
 
 #[test]
 fn id_de_maquina_fora_do_formato_e_recusado() {
@@ -286,15 +132,6 @@ fn identificacao_em_rajada_vale_uma_vez() {
     assert_eq!(lab.eventos(&sessao, "identificacao"), 1);
 }
 
-const PC1: &str = "pc01-00000000000000";
-const PC2: &str = "pc02-00000000000000";
-const PC3: &str = "pc03-00000000000000";
-
-/// Evento que o agente manda quando o aluno informa a matrícula no app.
-fn matricula_no_app(sessao: &str, id: &str, matricula: &str) -> Value {
-    json!({"id": id, "sessao_id": sessao, "ts": agora(), "tipo": "matricula_informada", "gravidade": "info",
-           "descricao": "Estudante informou a matrícula no app", "detalhes": {"matricula": matricula}})
-}
 
 #[test]
 fn matricula_em_uso_em_outra_maquina_e_recusada() {
@@ -329,33 +166,150 @@ fn matricula_em_uso_em_outra_maquina_e_recusada() {
     assert_eq!(lab.eventos(&sessao, "identificacao"), 1);
 }
 
+/// Quem entregou não entra de novo, nem em outra máquina: a entrega é final.
 #[test]
-fn matricula_liberada_quando_o_aluno_termina_na_outra_maquina() {
+fn matricula_entregue_nao_entra_em_outra_maquina() {
     let lab = laboratorio("terminou");
     let sessao = lab.sessao();
     let mut primeira = lab.agente_no_pc(PC1, "20231234", "DESKTOP-A", Some(1));
-    enviar(&mut primeira, json!({"t": "identificacao", "matricula": "20231234", "nome": ""}));
-    esperar_tipo(&mut primeira, "aluno").unwrap();
-    let entrega = json!({"id": "terminei", "sessao_id": sessao, "ts": agora(), "tipo": "entrega", "gravidade": "info",
-                         "descricao": "Estudante avisou que terminou a avaliação", "detalhes": {}});
-    enviar(&mut primeira, json!({"t": "eventos", "lote": [entrega]}));
+    enviar(&mut primeira, json!({"t": "identificacao", "matricula": "20231234", "nome": "", "retomada": false}));
+    assert_eq!(esperar_tipo(&mut primeira, "aluno").unwrap()["aceito"], true);
+    enviar(&mut primeira, json!({"t": "eventos", "lote": [entrega(&sessao, "terminei")]}));
     esperar_tipo(&mut primeira, "recebido").unwrap();
 
     let mut segunda = lab.agente_no_pc(PC2, "aluno", "DESKTOP-B", Some(2));
     enviar(&mut segunda, json!({"t": "eventos", "lote": [matricula_no_app(&sessao, "no-app", "20231234")]}));
     let resposta = esperar_tipo(&mut segunda, "aluno").unwrap();
-    assert_eq!((resposta["matricula"].as_str(), resposta["nome"].as_str()), (Some("20231234"), Some("Ana Lima")));
-    assert!(resposta.get("recusado").is_none());
-    let troca = lab.central.eventos(&sessao).unwrap().into_iter().find(|e| e.tipo == "troca_de_computador").unwrap();
-    assert_eq!((troca.gravidade.as_str(), troca.maquina_id.as_str()), ("aviso", PC2));
-    assert!(troca.descricao.contains("terminou a avaliação"), "{}", troca.descricao);
-    assert_eq!(lab.eventos(&sessao, "matricula_em_uso"), 0);
+    assert_eq!((resposta["recusado"].as_bool(), resposta["motivo"].as_str()), (Some(true), Some("Você já entregou esta avaliação.")));
+    assert_eq!(resposta["matricula"], "", "o app antigo precisa pedir a matrícula de novo");
+    let alerta = lab.central.eventos(&sessao).unwrap().into_iter().find(|e| e.tipo == "identificacao_apos_entrega").unwrap();
+    assert_eq!((alerta.gravidade.as_str(), alerta.maquina_id.as_str()), ("alerta", PC2));
+    assert!(alerta.descricao.contains("Ana Lima") && alerta.descricao.contains("LAB03-PC01"), "{}", alerta.descricao);
+    assert_eq!((lab.eventos(&sessao, "troca_de_computador"), lab.eventos(&sessao, "matricula_em_uso")), (0, 0));
+    let pc2 = lab.central.maquinas().into_iter().find(|m| m.id == PC2).unwrap();
+    assert_ne!(pc2.participante.and_then(|p| p.matricula).as_deref(), Some("20231234"));
 }
 
-/// Evento que o agente manda quando o aluno digita o nome no app.
-fn nome_no_app(sessao: &str, id: &str, nome: &str) -> Value {
-    json!({"id": id, "sessao_id": sessao, "ts": agora(), "tipo": "nome_informado", "gravidade": "info",
-           "descricao": "Estudante informou o nome no app", "detalhes": {"nome": nome}})
+/// Duplo clique em "Terminei", reenvio com o mesmo id ou com outro, e de outra conexão: uma
+/// entrega só, e quem repete recebe a que ficou registrada.
+#[test]
+fn entrega_repetida_conta_uma_vez() {
+    let lab = laboratorio("entrega-dupla");
+    let sessao = lab.sessao();
+    let mut ws = lab.agente_no_pc(PC1, "20231234", "DESKTOP-A", Some(1));
+    enviar(&mut ws, json!({"t": "identificacao", "matricula": "20231234", "nome": "", "retomada": false}));
+    esperar_tipo(&mut ws, "aluno").unwrap();
+    enviar(&mut ws, json!({"t": "eventos", "lote": [entrega(&sessao, "t1"), entrega(&sessao, "t1"), entrega(&sessao, "t2")]}));
+    assert_eq!(esperar_tipo(&mut ws, "recebido").unwrap()["ids"], json!(["t1", "t1", "t2"]));
+    let repetida = esperar_tipo(&mut ws, "entrega").expect("a entrega repetida devolve o registrado");
+    let registrada = lab.central.participacoes(&sessao).unwrap().remove(0);
+    assert_eq!((registrada.estado.as_str(), registrada.entrega_id.as_deref()), ("entregue", Some("t1")));
+    assert_eq!(repetida["entregue_em"].as_f64(), registrada.entregue_em);
+    drop(ws);
+    let mut outra_conexao = lab.agente_no_pc(PC1, "20231234", "DESKTOP-A", Some(1));
+    enviar(&mut outra_conexao, json!({"t": "eventos", "lote": [entrega(&sessao, "t3")]}));
+    esperar_tipo(&mut outra_conexao, "recebido").unwrap();
+    assert_eq!(lab.eventos(&sessao, "entrega"), 1);
+    let resumo = lab.central.sessoes().unwrap().remove(0);
+    assert_eq!((resumo.presentes, resumo.entregas), (1, 1));
+}
+
+/// Duas máquinas pedindo a mesma matrícula ao mesmo tempo: uma prova só.
+#[test]
+fn duas_primeiras_entradas_simultaneas_viram_uma() {
+    let lab = Arc::new(laboratorio("simultaneas"));
+    let sessao = lab.sessao();
+    let tarefas: Vec<_> = [(PC1, 1), (PC2, 2)].into_iter().map(|(id, pc)| {
+        let lab = lab.clone();
+        std::thread::spawn(move || {
+            let mut ws = lab.agente_no_pc(id, "20231234", &format!("DESKTOP-{pc}"), Some(pc));
+            enviar(&mut ws, json!({"t": "identificacao", "matricula": "20231234", "nome": "", "retomada": false}));
+            esperar_tipo(&mut ws, "aluno").unwrap()
+        })
+    }).collect();
+    let respostas: Vec<Value> = tarefas.into_iter().map(|t| t.join().unwrap()).collect();
+    assert_eq!(respostas.iter().filter(|r| r["aceito"] == true).count(), 1, "{respostas:?}");
+    assert_eq!(respostas.iter().filter(|r| r["recusado"] == true).count(), 1, "{respostas:?}");
+    assert_eq!(lab.central.participacoes(&sessao).unwrap().len(), 1);
+    assert_eq!(lab.eventos(&sessao, "identificacao"), 1);
+}
+
+/// O computador religou (ou o aluno saiu da conta) e pediu de novo: o app espera, o professor
+/// vê o pedido e autoriza. A central religada no meio não esquece o pedido.
+#[test]
+fn reinicio_pede_autorizacao_e_a_central_religada_lembra() {
+    let mut lab = laboratorio("reinicio");
+    let sessao = lab.sessao();
+    let mut ws = lab.agente_no_pc(PC1, "20231234", "DESKTOP-A", Some(1));
+    enviar(&mut ws, json!({"t": "identificacao", "matricula": "20231234", "nome": "", "retomada": false}));
+    esperar_tipo(&mut ws, "aluno").unwrap();
+    drop(ws);
+    // Linha caiu e voltou com o aluno ainda identificado: continua, sem pedido.
+    std::thread::sleep(Duration::from_millis(5100));
+    let mut ws = lab.agente_no_pc(PC1, "20231234", "DESKTOP-A", Some(1));
+    enviar(&mut ws, json!({"t": "identificacao", "matricula": "20231234", "nome": "", "retomada": true}));
+    assert_eq!(esperar_tipo(&mut ws, "aluno").unwrap()["aceito"], true);
+    drop(ws);
+    // Depois de religar o computador: pedido novo.
+    std::thread::sleep(Duration::from_millis(5100));
+    let mut ws = lab.agente_no_pc(PC1, "20231234", "DESKTOP-A", Some(1));
+    enviar(&mut ws, json!({"t": "identificacao", "matricula": "20231234", "nome": "", "retomada": false}));
+    let espera = esperar_tipo(&mut ws, "aluno").unwrap();
+    assert_eq!((espera["aguardando"].as_bool(), espera["recusado"].as_bool()), (Some(true), Some(true)));
+    assert_eq!(espera["motivo"], "Sua avaliação já tinha começado neste computador e foi interrompida.");
+    assert_eq!(lab.eventos(&sessao, "volta_pedida"), 1);
+    let pedido = lab.central.pedidos_de_volta().remove(0);
+    assert_eq!((pedido.nome.as_str(), pedido.de.as_str(), pedido.para.as_str()), ("Ana Lima", "LAB03-PC01", "LAB03-PC01"));
+    assert_eq!(lab.central.maquinas().into_iter().find(|m| m.id == PC1).unwrap().pedido.map(|p| p.id), Some(pedido.id.clone()));
+    drop(ws);
+
+    // O painel fecha e abre; o agente reconecta e repete o pedido: o mesmo, sem outro alerta.
+    lab.religar();
+    assert_eq!(lab.central.pedidos_de_volta().len(), 1);
+    let mut ws = lab.agente_no_pc(PC1, "20231234", "DESKTOP-A", Some(1));
+    enviar(&mut ws, json!({"t": "identificacao", "matricula": "20231234", "nome": "", "retomada": false}));
+    assert_eq!(esperar_tipo(&mut ws, "aluno").unwrap()["aguardando"], true);
+    assert_eq!(lab.eventos(&sessao, "volta_pedida"), 1);
+    lab.central.autorizar_volta(&pedido.id).unwrap();
+    let aceita = esperar_tipo(&mut ws, "aluno").unwrap();
+    assert_eq!((aceita["aceito"].as_bool(), aceita["nome"].as_str()), (Some(true), Some("Ana Lima")));
+    assert!(lab.central.pedidos_de_volta().is_empty());
+    assert!(lab.central.autorizar_volta(&pedido.id).is_err(), "a autorização valeu duas vezes");
+    assert_eq!(lab.central.participacoes(&sessao).unwrap()[0].estado, "em_andamento");
+}
+
+/// Uma avaliação nova não herda as participações da anterior.
+#[test]
+fn nova_avaliacao_aceita_a_primeira_entrada() {
+    let lab = laboratorio("nova-avaliacao");
+    let primeira = lab.sessao();
+    let mut ws = lab.agente_no_pc(PC1, "20231234", "DESKTOP-A", Some(1));
+    enviar(&mut ws, json!({"t": "identificacao", "matricula": "20231234", "nome": "", "retomada": false}));
+    esperar_tipo(&mut ws, "aluno").unwrap();
+    enviar(&mut ws, json!({"t": "eventos", "lote": [entrega(&primeira, "fim")]}));
+    esperar_tipo(&mut ws, "recebido").unwrap();
+    lab.central.encerrar_sessao().unwrap();
+    let segunda = lab.sessao();
+    let mut outra = lab.agente_no_pc(PC2, "20231234", "DESKTOP-B", Some(2));
+    enviar(&mut outra, json!({"t": "identificacao", "matricula": "20231234", "nome": "", "retomada": false}));
+    assert_eq!(esperar_tipo(&mut outra, "aluno").unwrap()["aceito"], true);
+    assert_eq!(lab.central.participacoes(&segunda).unwrap()[0].maquina_id, PC2);
+    assert_eq!(lab.central.participacoes(&primeira).unwrap()[0].estado, "entregue");
+}
+
+/// O professor não usa a correção de identidade para mudar a prova de máquina.
+#[test]
+fn professor_nao_tira_a_prova_de_outra_maquina() {
+    let lab = laboratorio("professor");
+    lab.sessao();
+    let mut ws = lab.agente_no_pc(PC1, "20231234", "DESKTOP-A", Some(1));
+    enviar(&mut ws, json!({"t": "identificacao", "matricula": "20231234", "nome": "", "retomada": false}));
+    esperar_tipo(&mut ws, "aluno").unwrap();
+    let _outra = lab.agente_no_pc(PC2, "aluno", "DESKTOP-B", Some(2));
+    let erro = lab.central.identificar(PC2, "20231234", "").unwrap_err();
+    assert!(erro.contains("LAB03-PC01"), "{erro}");
+    let pc2 = lab.central.maquinas().into_iter().find(|m| m.id == PC2).unwrap();
+    assert_ne!(pc2.participante.and_then(|p| p.matricula).as_deref(), Some("20231234"));
 }
 
 #[test]

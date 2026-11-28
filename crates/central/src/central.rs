@@ -25,8 +25,8 @@ const INTERVALO_AVISO_EXCESSO: Duration = Duration::from_secs(60);
 /// Segundos entre duas identificações aceitas da mesma máquina.
 pub(crate) const INTERVALO_IDENTIFICACAO: Duration = Duration::from_secs(5);
 /// Por quanto tempo a máquina que caiu ainda guarda a matrícula de quem estava nela. Antes
-/// disso, a mesma matrícula em outra máquina é recusada (o PC que reinicia não perde o aluno);
-/// depois, ou se o aluno já terminou, vale como troca de computador.
+/// disso, a mesma matrícula em outra máquina é recusada como "em uso" (o PC que reinicia não
+/// perde o aluno); depois, a outra máquina só fica com a prova se o professor autorizar.
 pub(crate) const CARENCIA_TROCA_DE_PC: f64 = 120.0;
 /// Hora de um evento aceita além do fim da sessão.
 const TOLERANCIA_FIM: f64 = 120.0;
@@ -120,9 +120,33 @@ pub struct MaquinaPublica {
     pub avisos: u32,
     pub ultimo_evento: Option<Evento>,
     pub participante: Option<Participante>,
-    /// Matrícula que esta máquina tentou usar e foi recusada (em uso em outra máquina). O
-    /// painel não mostra a máquina como desse aluno, nem pela conta do Windows.
+    /// Matrícula que esta máquina tentou usar e foi recusada (em uso em outra máquina, à espera
+    /// do professor, entregue ou levada para outra máquina). O painel não mostra a máquina como
+    /// desse aluno, nem pela conta do Windows.
     pub recusada: Option<String>,
+    /// Pedido de volta feito nesta máquina, à espera do professor.
+    pub pedido: Option<PedidoDeVolta>,
+}
+
+/// Pedido de volta para o painel: a participação foi interrompida e o aluno quer continuar
+/// nesta máquina. O professor autoriza ou recusa ([`Central::autorizar_volta`],
+/// [`Central::recusar_volta`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct PedidoDeVolta {
+    pub id: String,
+    pub matricula: String,
+    /// Nome da lista (ou o último conhecido); vazio sem nome.
+    pub nome: String,
+    /// Máquina em que a prova estava (id) e os rótulos das duas ("LAB03-PC01").
+    pub maquina_anterior: String,
+    pub maquina_destino: String,
+    pub de: String,
+    pub para: String,
+    /// Por que a prova foi interrompida, para o professor.
+    pub motivo: String,
+    /// O professor já autorizou; falta a máquina usar (ela estava fora do ar).
+    pub autorizado: bool,
+    pub criado: f64,
 }
 
 #[derive(Clone, Debug)]
@@ -165,8 +189,9 @@ pub(crate) struct Maquina {
     pub balde: Balde,
     pub ultimo_aviso_excesso: Option<Instant>,
     pub ultima_identificacao: Option<Instant>,
-    /// O aluno desta máquina avisou que terminou (evento `entrega` nesta avaliação).
-    pub entregou: bool,
+    /// Matrícula aceita nesta máquina e o número da conexão em que foi aceita: a mesma
+    /// identificação repetida na mesma conexão só confirma a participação.
+    pub vinculo: Option<(String, u64)>,
     /// Ver [`MaquinaPublica::recusada`].
     pub recusada: Option<String>,
     /// Último nome informado no app aceito (mesmo limite das identificações).
@@ -193,7 +218,7 @@ impl Maquina {
             balde: Balde::novo(),
             ultimo_aviso_excesso: None,
             ultima_identificacao: None,
-            entregou: false,
+            vinculo: None,
             recusada: None,
             ultimo_nome: None,
         }
@@ -204,24 +229,14 @@ impl Maquina {
         self.alertas = 0;
         self.avisos = 0;
         self.ultimo_evento = None;
-        self.entregou = false;
         self.recusada = None;
+        self.vinculo = None;
     }
 
-    /// A máquina ainda segura a matrícula de quem estava nela: conectada, ou caída há menos
-    /// de [`CARENCIA_TROCA_DE_PC`], e o aluno não terminou.
-    fn ainda_em_uso(&self) -> bool {
-        !self.entregou && (self.conectada || self.caiu_em.is_some_and(|caiu| agora() - caiu < CARENCIA_TROCA_DE_PC))
+    /// Conectada, ou caída há menos de [`CARENCIA_TROCA_DE_PC`].
+    fn ativa(&self) -> bool {
+        self.conectada || self.caiu_em.is_some_and(|caiu| agora() - caiu < CARENCIA_TROCA_DE_PC)
     }
-}
-
-/// Situação da matrícula nas outras máquinas da avaliação.
-enum Ocupacao {
-    Livre,
-    /// Em uso nesta outra máquina: a identificação é recusada.
-    EmUso(String),
-    /// Estava nesta outra máquina, que já saiu (e como): troca de computador.
-    Saiu(String, String),
 }
 
 pub(crate) struct Nucleo {
@@ -274,6 +289,7 @@ impl Nucleo {
             ultimo_evento: maquina.ultimo_evento.clone(),
             participante,
             recusada: maquina.recusada.clone(),
+            pedido: self.pedido_em(&maquina.salva.id),
         }
     }
 
@@ -298,9 +314,6 @@ impl Nucleo {
             }
             AVISO => maquina.avisos += 1,
             _ => {}
-        }
-        if evento.tipo == "entrega" {
-            maquina.entregou = true;
         }
         maquina.ultimo_evento = Some(evento.clone());
     }
@@ -393,25 +406,63 @@ impl Nucleo {
                 evento["detalhes"]["chegou_apos_fim"] = json!(true);
             }
             evento["ts"] = json!(ts.min(agora() + 5.0));    // relógio adiantado não vai para o futuro
-            self.gravar(&evento, maquina_id);
-            // Conta do Windows que não é a do estudante (genérica do laboratório): a matrícula
-            // vem digitada no app do aluno e vale como identificação.
-            if fim.is_none() && evento["tipo"] == "matricula_informada" {
-                // O agente já espaça a ação do aluno (uma a cada 2 s); como a do login, vale no
-                // máximo uma identificação por máquina a cada `INTERVALO_IDENTIFICACAO`.
-                let matricula = evento["detalhes"]["matricula"].as_str().unwrap_or("").to_string();
-                if parece_matricula(&matricula) && self.pode_identificar(maquina_id) {
-                    if let Some(resposta) = self.identificar(maquina_id, &matricula, "") {
-                        self.enviar(maquina_id, resposta);
+            let tipo = evento["tipo"].as_str().unwrap_or("").to_string();
+            // A entrega é final: vale uma por participação, venha de onde vier.
+            if tipo == "entrega" {
+                match self.conferir_entrega(sessao_id, maquina_id) {
+                    Entrega::Vale(matricula) => {
+                        let id = evento["id"].as_str().unwrap_or("").to_string();
+                        match self.banco.entregar(sessao_id, &matricula, maquina_id, &id, ts.min(agora())) {
+                            Ok(true) => {}
+                            Ok(false) => {
+                                self.responder_entrega(sessao_id, maquina_id, &matricula);
+                                continue;
+                            }
+                            Err(_) => {
+                                confirmados.pop();    // sem gravar no registro não confirma: volta depois
+                                continue;
+                            }
+                        }
+                    }
+                    Entrega::Repetida(matricula) => {
+                        self.responder_entrega(sessao_id, maquina_id, &matricula);
+                        continue;
+                    }
+                    Entrega::NaoVale => continue,
+                    Entrega::Falha => {
+                        confirmados.pop();
+                        continue;
                     }
                 }
             }
-            // Matrícula fora da lista: o aluno digita o nome no app.
-            if fim.is_none() && evento["tipo"] == "nome_informado" {
-                let nome = evento["detalhes"]["nome"].as_str().unwrap_or("").to_string();
-                if let Some(resposta) = self.informar_nome(maquina_id, &nome) {
-                    self.enviar(maquina_id, resposta);
+            // Reentrega (mesmo id) não repete o efeito: só o que entrou agora no registro age.
+            let novo = self.gravar(&evento, maquina_id).is_some();
+            if !novo || fim.is_some() {
+                continue;
+            }
+            match tipo.as_str() {
+                // Conta do Windows que não é a do estudante (genérica do laboratório): a matrícula
+                // vem digitada no app do aluno e é um pedido de identificação.
+                "matricula_informada" => {
+                    // O agente já espaça a ação do aluno (uma a cada 2 s); como a do login, vale no
+                    // máximo uma identificação por máquina a cada `INTERVALO_IDENTIFICACAO`.
+                    let matricula = evento["detalhes"]["matricula"].as_str().unwrap_or("").to_string();
+                    if parece_matricula(&matricula) && self.pode_identificar(maquina_id) {
+                        if let Some(resposta) = self.identificar(maquina_id, &matricula, "", Como::Pedido) {
+                            self.enviar(maquina_id, resposta);
+                        }
+                    }
                 }
+                // Matrícula fora da lista: o aluno digita o nome no app.
+                "nome_informado" => {
+                    let nome = evento["detalhes"]["nome"].as_str().unwrap_or("").to_string();
+                    if let Some(resposta) = self.informar_nome(maquina_id, &nome) {
+                        self.enviar(maquina_id, resposta);
+                    }
+                }
+                "aviso_aceito" => self.confirmar_participacao(maquina_id),
+                "nao_sou_eu" => self.negar_participacao(maquina_id),
+                _ => {}
             }
         }
         let avisar = excesso > 0
@@ -461,40 +512,16 @@ impl Nucleo {
         }
     }
 
-    /// Onde mais esta matrícula está identificada nesta avaliação.
-    fn ocupacao(&self, sessao_id: &str, maquina_id: &str, matricula: &str) -> Ocupacao {
-        let mut saiu = None;
-        for (outra, participante) in self.banco.participantes(sessao_id).unwrap_or_default() {
-            if outra == maquina_id || participante.matricula.as_deref() != Some(matricula) {
-                continue;
-            }
-            match self.maquinas.get(&outra) {
-                Some(maquina) if maquina.ainda_em_uso() => return Ocupacao::EmUso(outra),
-                Some(maquina) if maquina.entregou => saiu = Some((outra, "terminou a avaliação".to_string())),
-                Some(maquina) => {
-                    let fora = maquina.caiu_em.map(|caiu| ((agora() - caiu) / 60.0).round().max(1.0));
-                    let como = fora.map(|m| format!("está desconectada há {m:.0} min")).unwrap_or_else(|| "está desconectada".into());
-                    saiu = Some((outra, como));
-                }
-                None => saiu = Some((outra, "foi esquecida pelo painel".to_string())),
-            }
-        }
-        match saiu {
-            Some((outra, como)) => Ocupacao::Saiu(outra, como),
-            None => Ocupacao::Livre,
-        }
-    }
-
     /// Nome a mostrar para esta matrícula e de onde veio ([`origem`]): a lista da turma; senão
     /// o `nome` que veio da máquina (o nome completo da conta do Windows); senão o que o aluno já
     /// informou nesta avaliação (reconexão, troca de computador). Vazio: o app pede o nome.
-    /// A matrícula fora da lista gera o aviso `matricula_desconhecida`.
-    pub fn conferir_matricula(&mut self, maquina_id: &str, matricula: &str, nome: &str) -> (String, &'static str) {
+    /// Com `avisar`, a matrícula fora da lista gera o aviso `matricula_desconhecida`.
+    pub fn conferir_matricula(&mut self, maquina_id: &str, matricula: &str, nome: &str, avisar: bool) -> (String, &'static str) {
         let Some(sessao) = self.sessao.clone() else { return (String::new(), "") };
         if let Some(da_lista) = sessao.lista.get(matricula) {
             return (da_lista.clone(), origem::LISTA);
         }
-        if !sessao.lista.is_empty() {
+        if avisar && !sessao.lista.is_empty() {
             let quem = if matricula.is_empty() { "(vazia)" } else { matricula };
             self.registrar(maquina_id, "matricula_desconhecida", AVISO,
                            &format!("Matrícula {quem} não consta na lista da turma"), json!({}));
@@ -537,66 +564,6 @@ impl Nucleo {
                        json!({"matricula": matricula, "nome": nome, "nome_origem": origem::ALUNO}));
         self.emitir_maquina(maquina_id);
         Some(json!({"t": "aluno", "matricula": matricula, "nome": nome}))
-    }
-
-    /// Estudante identificado na máquina (pelo login do Windows ou pela matrícula digitada no
-    /// app do aluno): confere com a lista, grava, registra e devolve a resposta `aluno`.
-    ///
-    /// A matrícula que ainda está em uso em outra máquina da avaliação é recusada: esta máquina
-    /// não fica com ela, o professor recebe um alerta com as duas máquinas e o app do aluno
-    /// mostra o motivo (`recusado`, `motivo`) e pede a matrícula de novo. Se a outra máquina já
-    /// saiu (caiu há mais de [`CARENCIA_TROCA_DE_PC`] ou o aluno terminou), vale como troca de
-    /// computador, com aviso.
-    pub fn identificar(&mut self, maquina_id: &str, matricula: &str, nome: &str) -> Option<Value> {
-        let sessao = self.sessao.clone()?;
-        let matricula: String = matricula.trim().chars().take(30).collect();
-        let nome: String = nome.trim().chars().take(120).collect();
-        let da_lista = sessao.lista.get(&matricula).map(|n| format!(" ({n})")).unwrap_or_default();
-        match self.ocupacao(&sessao.id, maquina_id, &matricula) {
-            Ocupacao::EmUso(outra) => {
-                if let Some(maquina) = self.maquinas.get_mut(maquina_id) {
-                    maquina.recusada = Some(matricula.clone());
-                }
-                // Se esta máquina já estava com essa matrícula (voltou depois que o aluno foi
-                // para outra), deixa de estar.
-                let atual = self.banco.participante(&sessao.id, maquina_id).ok().flatten().unwrap_or_default();
-                if atual.matricula.as_deref() == Some(matricula.as_str()) {
-                    let _ = self.banco.identificar(&sessao.id, maquina_id, Some(""), Some(""), None, Some(""));
-                }
-                let (aqui, la) = (self.rotulo_completo(maquina_id), self.rotulo_completo(&outra));
-                self.registrar(maquina_id, "matricula_em_uso", ALERTA,
-                               &format!("Matrícula {matricula}{da_lista} já está em uso em {la}: identificação recusada em {aqui}"),
-                               json!({"matricula": matricula, "em_uso_em": la, "maquina_em_uso": outra, "recusada_em": aqui}));
-                self.emitir_maquina(maquina_id);
-                let motivo = format!("Esta matrícula já está em uso no {}. Chame o professor.", self.rotulo(&outra));
-                // `matricula` vazia: o app antigo, que não conhece `recusado`, pede a matrícula de novo.
-                return Some(json!({"t": "aluno", "matricula": "", "nome": "", "recusado": true, "motivo": motivo}));
-            }
-            Ocupacao::Saiu(outra, como) => {
-                let (aqui, la) = (self.rotulo_completo(maquina_id), self.rotulo_completo(&outra));
-                self.registrar(maquina_id, "troca_de_computador", AVISO,
-                               &format!("Matrícula {matricula}{da_lista} trocou de computador: estava em {la}, que {como}; agora em {aqui}"),
-                               json!({"matricula": matricula, "de": la, "maquina_anterior": outra, "para": aqui}));
-            }
-            Ocupacao::Livre => {}
-        }
-        if let Some(maquina) = self.maquinas.get_mut(maquina_id) {
-            maquina.recusada = None;
-        }
-        let (nome, de_onde) = self.conferir_matricula(maquina_id, &matricula, &nome);
-        let _ = self.banco.identificar(&sessao.id, maquina_id, Some(&matricula), Some(&nome), None, Some(de_onde));
-        let mostrar = |t: &str| if t.is_empty() { "—".to_string() } else { t.to_string() };
-        let conferido = match de_onde {
-            origem::WINDOWS => ", nome da conta do Windows, não conferido",
-            origem::ALUNO => ", nome informado pelo aluno, não conferido",
-            _ => "",
-        };
-        self.registrar(maquina_id, "identificacao", INFO,
-                       &format!("Estudante identificou-se: {} (matrícula {}{conferido})", mostrar(&nome), mostrar(&matricula)),
-                       json!({"nome_origem": de_onde}));
-        self.emitir_maquina(maquina_id);
-        // Sem nome (fora da lista e sem nome da conta): o app pede o nome em vez de mostrar o número.
-        Some(json!({"t": "aluno", "matricula": matricula, "nome": nome, "pedir_nome": nome.is_empty()}))
     }
 
     pub fn marcar_desconectada(&mut self, id: &str, descricao: &str) {
@@ -642,6 +609,8 @@ impl Nucleo {
                        if automatico { "Sessão encerrada automaticamente (prazo máximo atingido)" }
                        else { "Sessão encerrada pelo professor" }, json!({}));
         let mut encerrada = self.sessao.take().expect("conferido acima");
+        // Nenhum pedido de volta sobrevive ao fim: a avaliação encerrada não recebe ninguém.
+        let _ = self.banco.invalidar_voltas(&encerrada.id);
         encerrada.fim = Some(self.banco.encerrar_sessao(&encerrada.id)?);
         encerrada.pausada_em = None;
         self.janelas.insert(encerrada.id.clone(), Some((encerrada.inicio, encerrada.fim)));
@@ -658,6 +627,10 @@ impl Nucleo {
         Ok(Some(encerrada))
     }
 }
+
+mod participacao;
+pub(crate) use participacao::Como;
+use participacao::Entrega;
 
 pub(crate) struct Interno {
     pub nucleo: Mutex<Nucleo>,
@@ -1088,24 +1061,30 @@ impl Central {
         Ok(())
     }
 
-    /// O professor diz quem está na máquina.
+    /// O professor diz quem está na máquina. Vale a mesma regra das identificações vindas das
+    /// máquinas: uma participação por matrícula. A que já começou em outra máquina não passa
+    /// para esta por aqui (nem como autorização implícita): o aluno pede a volta nesta máquina e
+    /// o professor autoriza o pedido.
     pub fn identificar(&self, maquina_id: &str, matricula: &str, nome: &str) -> R<()> {
-        let mut nucleo = self.nucleo();
-        let Some(sessao) = nucleo.sessao.clone() else { return Err("não há avaliação em andamento".into()) };
-        let matricula = matricula.trim();
-        let digitado = Some(nome.trim()).filter(|n| !n.is_empty()).map(str::to_string);
-        let de_onde = if digitado.is_none() && sessao.lista.contains_key(matricula) { origem::LISTA } else { origem::PROFESSOR };
-        let nome = digitado.or_else(|| sessao.lista.get(matricula).cloned()).unwrap_or_default();
-        nucleo.banco.identificar(&sessao.id, maquina_id, Some(matricula), Some(&nome), None, Some(de_onde))?;
-        if let Some(maquina) = nucleo.maquinas.get_mut(maquina_id) {
-            maquina.recusada = None;
-        }
-        nucleo.registrar(maquina_id, "identificacao", INFO,
-                         &format!("Professor associou a máquina a {} (matrícula {})", traco(&nome), traco(matricula)),
-                         json!({}));
-        nucleo.enviar(maquina_id, json!({"t": "aluno", "matricula": matricula, "nome": nome}));
-        nucleo.emitir_maquina(maquina_id);
-        Ok(())
+        self.nucleo().identificar_pelo_professor(maquina_id, matricula, nome)
+    }
+
+    /// Pedidos de volta à espera do professor (ou autorizados e ainda não usados).
+    pub fn pedidos_de_volta(&self) -> Vec<PedidoDeVolta> {
+        self.nucleo().pedidos_de_volta()
+    }
+
+    /// O professor autoriza o pedido: vale uma vez, para a máquina que pediu. Se ela está
+    /// conectada, a prova passa para ela na hora; senão, quando ela voltar e pedir de novo.
+    pub fn autorizar_volta(&self, pedido_id: &str) -> R<()> {
+        crate::depurar(|| format!("autorizar volta {pedido_id}"));
+        self.nucleo().autorizar_volta(pedido_id)
+    }
+
+    /// O professor recusa o pedido: a máquina que pediu fica sem o aluno.
+    pub fn recusar_volta(&self, pedido_id: &str) -> R<()> {
+        crate::depurar(|| format!("recusar volta {pedido_id}"));
+        self.nucleo().recusar_volta(pedido_id)
     }
 
     /// Põe a máquina num lugar da planta (ou tira, com `None`).
@@ -1173,6 +1152,11 @@ impl Central {
         Ok(vencidas.len())
     }
 
+    /// Participações de uma avaliação: quem entrou, em que máquina está a prova e em que estado.
+    pub fn participacoes(&self, sessao_id: &str) -> R<Vec<crate::banco::Participacao>> {
+        self.nucleo().banco.participacoes(sessao_id)
+    }
+
     pub fn eventos(&self, sessao_id: &str) -> R<Vec<Evento>> {
         self.nucleo().banco.eventos(sessao_id, None)
     }
@@ -1207,10 +1191,6 @@ fn recurso_de(acao: &str) -> &str {
         "chamado_atendido" => "mensagem",
         outro => outro,
     }
-}
-
-fn traco(texto: &str) -> &str {
-    if texto.is_empty() { "—" } else { texto }
 }
 
 fn duracao(segundos: f64) -> String {
@@ -1261,6 +1241,7 @@ fn vigiar(interno: Arc<Interno>) {
 #[cfg(test)]
 mod testes {
     use super::*;
+    use crate::banco::estado_participacao;
 
     /// Núcleo com uma avaliação aberta e duas máquinas conectadas no LAB03 (PC 1 e PC 2).
     fn nucleo(nome: &str) -> (Nucleo, PathBuf) {
@@ -1292,31 +1273,77 @@ mod testes {
     #[test]
     fn maquina_caida_ha_pouco_ainda_guarda_a_matricula() {
         let (mut nucleo, pasta) = nucleo("carencia");
-        nucleo.identificar("pc1", "20231234", "").unwrap();
+        nucleo.identificar("pc1", "20231234", "", Como::Pedido).unwrap();
         let pc1 = nucleo.maquinas.get_mut("pc1").unwrap();
         pc1.conectada = false;
         pc1.caiu_em = Some(agora() - 30.0);
-        let resposta = nucleo.identificar("pc2", "20231234", "").unwrap();
+        let resposta = nucleo.identificar("pc2", "20231234", "", Como::Pedido).unwrap();
         assert_eq!(resposta["recusado"], true);
+        assert!(resposta.get("aguardando").is_none());
         assert!(eventos(&nucleo).iter().any(|e| e.tipo == "matricula_em_uso" && e.gravidade == ALERTA));
+        assert!(nucleo.pedidos_de_volta().is_empty());
         let _ = std::fs::remove_dir_all(pasta);
     }
 
+    /// Passada a carência, a outra máquina não fica com a prova sozinha: vira pedido de volta, e
+    /// só a autorização do professor (usada pela máquina que pediu) muda a prova de lugar.
     #[test]
-    fn maquina_caida_alem_da_carencia_libera_a_matricula() {
+    fn maquina_caida_alem_da_carencia_vira_pedido_de_volta() {
         let (mut nucleo, pasta) = nucleo("troca");
-        nucleo.identificar("pc1", "20231234", "").unwrap();
+        let sessao = nucleo.sessao.clone().unwrap().id;
+        nucleo.identificar("pc1", "20231234", "", Como::Pedido).unwrap();
         let pc1 = nucleo.maquinas.get_mut("pc1").unwrap();
         pc1.conectada = false;
         pc1.caiu_em = Some(agora() - CARENCIA_TROCA_DE_PC - 60.0);
-        let resposta = nucleo.identificar("pc2", "20231234", "").unwrap();
-        assert_eq!(resposta["nome"], "Ana Lima");
-        assert!(resposta.get("recusado").is_none());
+        let resposta = nucleo.identificar("pc2", "20231234", "", Como::Pedido).unwrap();
+        assert_eq!((resposta["aguardando"].as_bool(), resposta["matricula_pedida"].as_str()), (Some(true), Some("20231234")));
+        assert_eq!(resposta["motivo"], "Sua avaliação começou no LAB03-PC01.");
+        let pedido = eventos(&nucleo).into_iter().find(|e| e.tipo == "volta_pedida").unwrap();
+        assert_eq!((pedido.gravidade.as_str(), pedido.maquina_id.as_str()), (ALERTA, "pc2"));
+        assert!(pedido.descricao.contains("Ana Lima") && pedido.descricao.contains("LAB03-PC01")
+                && pedido.descricao.contains("desconectada há 3 min"), "{}", pedido.descricao);
+        assert!(!eventos(&nucleo).iter().any(|e| e.tipo == "troca_de_computador"));
+        assert_ne!(nucleo.banco.participante(&sessao, "pc2").unwrap().unwrap_or_default().matricula.as_deref(), Some("20231234"));
+        let p = nucleo.banco.participacao(&sessao, "20231234").unwrap().unwrap();
+        assert_eq!((p.estado.as_str(), p.maquina_id.as_str()), (estado_participacao::AGUARDANDO, "pc1"));
+        let pedidos = nucleo.pedidos_de_volta();
+        assert_eq!(pedidos.len(), 1);
+        assert_eq!((pedidos[0].de.as_str(), pedidos[0].para.as_str(), pedidos[0].nome.as_str()), ("LAB03-PC01", "LAB03-PC02", "Ana Lima"));
+        assert_eq!(nucleo.publica(&nucleo.maquinas["pc2"]).pedido.map(|p| p.id), Some(pedidos[0].id.clone()));
+
+        // A mesma máquina pedindo de novo (antes do professor): mesmo pedido, sem outro alerta.
+        nucleo.identificar("pc2", "20231234", "", Como::Pedido).unwrap();
+        assert_eq!(eventos(&nucleo).iter().filter(|e| e.tipo == "volta_pedida").count(), 1);
+
+        // Autorizado com o PC 2 fora do ar: fica guardado até ele pedir de novo.
+        nucleo.autorizar_volta(&pedidos[0].id).unwrap();
+        assert!(nucleo.pedidos_de_volta()[0].autorizado);
+        assert!(nucleo.autorizar_volta(&pedidos[0].id).is_err(), "autorização decidida duas vezes");
+        let aceita = nucleo.identificar("pc2", "20231234", "", Como::Pedido).unwrap();
+        assert_eq!((aceita["nome"].as_str(), aceita["aceito"].as_bool()), (Some("Ana Lima"), Some(true)));
         let troca = eventos(&nucleo).into_iter().find(|e| e.tipo == "troca_de_computador").unwrap();
-        assert!(troca.descricao.contains("LAB03-PC01") && troca.descricao.contains("desconectada há 3 min"), "{}", troca.descricao);
+        assert!(troca.descricao.contains("autorização do professor"), "{}", troca.descricao);
+        let p = nucleo.banco.participacao(&sessao, "20231234").unwrap().unwrap();
+        assert_eq!((p.estado.as_str(), p.maquina_id.as_str()), (estado_participacao::EM_ANDAMENTO, "pc2"));
+        assert_eq!(nucleo.banco.participante(&sessao, "pc1").unwrap().unwrap().matricula.as_deref(), Some(""));
+        assert_eq!(nucleo.maquinas["pc1"].recusada.as_deref(), Some("20231234"));
+        assert!(nucleo.pedidos_de_volta().is_empty());
+        let _ = std::fs::remove_dir_all(pasta);
+    }
+
+    /// Erro ao ler o registro das participações nunca deixa entrar.
+    #[test]
+    fn erro_no_banco_nao_deixa_entrar() {
+        let (mut nucleo, pasta) = nucleo("erro-banco");
+        let outra = rusqlite::Connection::open(pasta.join("atalaia.db")).unwrap();
+        outra.execute_batch("DROP TABLE participacoes").unwrap();
+        let resposta = nucleo.identificar("pc1", "20231234", "", Como::Pedido).unwrap();
+        assert_eq!(resposta["recusado"], true);
+        assert!(resposta.get("aceito").is_none());
+        assert_eq!(resposta["motivo"], "Não foi possível conferir sua matrícula agora. Chame o professor.");
         let sessao = nucleo.sessao.clone().unwrap().id;
-        assert_eq!(nucleo.banco.participante(&sessao, "pc2").unwrap().unwrap().matricula.as_deref(), Some("20231234"));
+        assert!(nucleo.banco.participante(&sessao, "pc1").unwrap().is_none_or(|p| p.matricula.is_none()));
+        assert!(nucleo.identificar_pelo_professor("pc2", "20231234", "").is_err());
         let _ = std::fs::remove_dir_all(pasta);
     }
 }
-

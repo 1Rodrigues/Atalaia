@@ -5,7 +5,7 @@
 //! (sessão, comandos, `aluno`). Quando a fila some (a máquina caiu pela vigia, foi substituída
 //! por uma conexão nova ou esquecida), a thread fecha a linha e sai.
 
-use crate::central::{Interno, Maquina, Nucleo};
+use crate::central::{Como, Interno, Maquina, Nucleo};
 use crate::{agora, pareamento, AVISO, INFO, VERSAO_PROTOCOLO};
 use serde_json::{json, Value};
 use std::io::ErrorKind;
@@ -326,13 +326,19 @@ fn tratar(nucleo: &mut Nucleo, maquina_id: &str, dados: &Value) -> Option<Value>
                 return None;
             }
             let matricula = dados["matricula"].as_str().unwrap_or("").trim();
+            // `retomada: true`: o agente continua com o aluno já identificado neste login do
+            // Windows; `false`: pedido novo; sem o campo, agente anterior à participação única.
+            let como = match dados["retomada"].as_bool() {
+                Some(true) => Como::Retomada,
+                Some(false) => Como::Pedido,
+                None => Como::Legado,
+            };
             // Conta do Windows que não é matrícula (conta genérica do laboratório, como "aluno"):
             // não identifica ninguém. A resposta sem nome faz o app do aluno pedir a matrícula.
             if !crate::central::parece_matricula(matricula) {
-                let conta: String = matricula.chars().take(30).collect();
-                return Some(json!({"t": "aluno", "matricula": conta, "nome": ""}));
+                return nucleo.identificar_conta(maquina_id, matricula, como);
             }
-            nucleo.identificar(maquina_id, matricula, dados["nome"].as_str().unwrap_or(""))
+            nucleo.identificar(maquina_id, matricula, dados["nome"].as_str().unwrap_or(""), como)
         }
         "despedida" => {
             maquina.despedida = Some(dados["motivo"].as_str().unwrap_or("").chars().take(200).collect());
