@@ -975,5 +975,9 @@ fn main() -> Result<(), slint::PlatformError> {
         let ctx = ctx.clone();
         Timer::single_shot(Duration::from_millis(200), move || cena::aplicar(&ctx, &nome));
     }
-    slint::run_event_loop()
+    let fim = slint::run_event_loop();
+    if ctx.ligacao.is_some() {
+        atalaia_sessao::encerrar();
+    }
+    fim
 }

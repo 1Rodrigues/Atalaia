@@ -108,3 +108,18 @@ pub fn conectar() -> Result<Sessao, String> {
 /// Mantém a janela do app na área de trabalho virtual atual.
 #[cfg(windows)]
 pub use windows::seguir_area_virtual;
+
+/// Encerra o processo na hora, sem a rodada de finalização das bibliotecas carregadas.
+///
+/// Na saída normal o Windows chama a finalização de cada DLL com as outras threads já mortas; a
+/// da UI Automation espera uma delas e o processo fica preso, segurando o executável (o núcleo não
+/// consegue abrir outro app nem a atualização consegue trocar o arquivo). Aqui não há nada a
+/// gravar na saída: o estado está no núcleo.
+pub fn encerrar() -> ! {
+    #[cfg(windows)]
+    unsafe {
+        use ::windows::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
+        let _ = TerminateProcess(GetCurrentProcess(), 0);
+    }
+    std::process::exit(0)
+}
