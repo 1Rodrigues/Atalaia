@@ -85,6 +85,45 @@ impl Com {
         Some(json!({"dominio": host, "programa": janela.programa, "pid": janela.pid, "motivo": motivo}))
     }
 
+    /// Abas em segundo plano da janela `alca`. A barra de endereço só mostra a aba ativa e a aba
+    /// de fundo só expõe o título, então cada uma é selecionada por um instante para ler o
+    /// domínio; a que estava ativa volta ao final. Fecha as que `proibido` recusar (devolve o
+    /// motivo) e devolve um registro de cada aba fechada.
+    pub fn varrer_fundo(&self, alca: isize, proibido: &dyn Fn(&str) -> Option<&'static str>) -> Vec<Value> {
+        let _fechamento = FECHAMENTO.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(janela) = Self::janelas().into_iter().find(|j| j.alca.0 as isize == alca) else { return Vec::new() };
+        let Ok(abas) = self.abas_da_janela(&janela) else { return Vec::new() };
+        let Some(original) = abas.iter().find(|a| a.ativa).map(|a| a.elemento.clone()) else { return Vec::new() };
+        let mut fechadas = Vec::new();
+        for aba in abas.iter().filter(|a| !a.ativa) {
+            let Some(host) = self.ler_aba(&janela, aba) else { continue };
+            let Some(motivo) = proibido(&host) else { continue };
+            if self.fechar(&janela, aba).is_ok() {
+                fechadas.push(json!({"dominio": host, "programa": janela.programa, "pid": janela.pid, "motivo": motivo,
+                                     "fundo": true, "titulo": aba.titulo.chars().take(200).collect::<String>()}));
+            }
+        }
+        if let Ok(selecao) = unsafe { original.GetCurrentPatternAs::<IUIAutomationSelectionItemPattern>(UIA_SelectionItemPatternId) } {
+            let _ = unsafe { selecao.Select() };
+        }
+        fechadas
+    }
+
+    /// Seleciona a aba e lê o domínio na barra de endereço.
+    fn ler_aba(&self, janela: &Janela, aba: &Aba) -> Option<String> {
+        unsafe {
+            aba.elemento.GetCurrentPatternAs::<IUIAutomationSelectionItemPattern>(UIA_SelectionItemPatternId).ok()?.Select().ok()?;
+        }
+        // A troca de aba muda o título da janela; a barra de endereço muda junto.
+        for _ in 0..12 {
+            if tela::titulo_de(janela.alca).starts_with(&aba.titulo) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        self.dominio_da_janela(janela)
+    }
+
     fn condicao_tipo(&self, tipo: UIA_CONTROLTYPE_ID) -> Result<IUIAutomationCondition, String> {
         unsafe { self.uia()?.CreatePropertyCondition(UIA_ControlTypePropertyId, &VARIANT::from(tipo.0)) }.map_err(|e| e.to_string())
     }
@@ -244,7 +283,15 @@ impl Com {
             drop(fechamento);
             std::thread::sleep(Duration::from_millis(500));
         }
-        json!({"ok": false, "erro": "nenhuma aba ativa com esse site"})
+        // Nenhuma aba ativa com o site: aberto em segundo plano (Ctrl+clique, "abrir em nova aba").
+        let mesmo = |host: &str| comum::mesmo_site(host, dominio).then_some("bloqueado");
+        for janela in Self::janelas() {
+            if let Some(fechada) = self.varrer_fundo(janela.alca.0 as isize, &mesmo).into_iter().next() {
+                return json!({"ok": true, "programa": fechada["programa"], "pid": fechada["pid"], "dominio": fechada["dominio"],
+                              "titulo": fechada["titulo"]});
+            }
+        }
+        json!({"ok": false, "erro": "nenhuma aba com esse site"})
     }
 }
 

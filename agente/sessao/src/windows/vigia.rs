@@ -7,7 +7,9 @@
 //! navegação e cada troca de aba muda o título) e quando outra janela vem para a frente. A cada
 //! aviso, o domínio da barra de endereço daquela janela é conferido com as regras. Uma varredura
 //! lenta de todas as janelas de navegador cobre o que escapar dos avisos (inclusive as abas que
-//! já estavam abertas quando a avaliação começou).
+//! já estavam abertas quando a avaliação começou). A aba em segundo plano não mostra o endereço:
+//! na primeira vez que uma janela de navegador é vista durante a avaliação, cada aba de fundo é
+//! conferida uma vez (ver [`Com::varrer_fundo`]), para não sobrar aba proibida aberta antes.
 //!
 //! Só funciona com avaliação em andamento e `fechar_abas` ligado no painel; fora disso, os avisos
 //! do Windows chegam e são descartados sem olhar nada.
@@ -21,7 +23,7 @@ use ::windows::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
 use ::windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, GetMessageW, CHILDID_SELF, EVENT_OBJECT_NAMECHANGE,
     EVENT_SYSTEM_FOREGROUND, MSG, OBJID_WINDOW, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -69,6 +71,9 @@ fn conferir(avisos: Receiver<isize>, alvo: Alvo, fechadas: Sender<Value>, para_t
     let com = Com::iniciar();
     // Janela -> quando conferir de novo.
     let mut reconferir: HashMap<isize, Instant> = HashMap::new();
+    // Janelas cujas abas de fundo já foram conferidas nesta avaliação.
+    let mut varridas: HashSet<isize> = HashSet::new();
+    let mut fora_da_avaliacao = true;
     let mut proxima_varredura = Instant::now() + VARREDURA;
     loop {
         let agora = Instant::now();
@@ -86,9 +91,13 @@ fn conferir(avisos: Receiver<isize>, alvo: Alvo, fechadas: Sender<Value>, para_t
         }
         let Some((sites, regras)) = alvo.lock().ok().and_then(|a| a.clone()) else {
             reconferir.clear();
+            varridas.clear();
+            fora_da_avaliacao = true;
             proxima_varredura = Instant::now() + VARREDURA;
             continue;
         };
+        // A avaliação começa (ou volta) com uma varredura completa, sem esperar o intervalo.
+        let varrer = std::mem::take(&mut fora_da_avaliacao);
         let agora = Instant::now();
         let mut vez: Vec<isize> = Vec::new();
         // Só janelas de navegador interessam; as outras saem aqui, sem UI Automation.
@@ -106,14 +115,23 @@ fn conferir(avisos: Receiver<isize>, alvo: Alvo, fechadas: Sender<Value>, para_t
                 true
             }
         });
-        if proxima_varredura <= agora {
-            vez.extend(com.janelas_de_navegador());
+        let varreu = varrer || proxima_varredura <= agora;
+        let mut abertas = Vec::new();
+        if varreu {
+            abertas = com.janelas_de_navegador();
+            vez.extend(abertas.iter().copied());
             proxima_varredura = agora + VARREDURA;
         }
         vez.sort_unstable();
         vez.dedup();
+        let proibido = |host: &str| sites.motivo(host);
         for janela in vez {
-            if let Some(fechada) = com.fechar_se_proibida(janela, &sites, &regras) {
+            let mut desta = Vec::new();
+            desta.extend(com.fechar_se_proibida(janela, &sites, &regras));
+            if varridas.insert(janela) {
+                desta.extend(com.varrer_fundo(janela, &proibido));
+            }
+            for fechada in desta {
                 if let Some(dominio) = fechada["dominio"].as_str() {
                     let _ = para_tela.send(ParaTela::SiteBloqueado { dominio: dominio.to_string() });
                 }
@@ -121,6 +139,10 @@ fn conferir(avisos: Receiver<isize>, alvo: Alvo, fechadas: Sender<Value>, para_t
                     return;
                 }
             }
+        }
+        // Janelas fechadas saem do conjunto (o identificador pode ser reaproveitado).
+        if varreu {
+            varridas.retain(|j| abertas.contains(j));
         }
     }
 }
