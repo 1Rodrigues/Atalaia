@@ -127,6 +127,10 @@ dos Institutos Federais.
   confirmação, em vez de abrir outra janela.
 - **Configurações valem na hora:** sem botão "Salvar". "Restaurar padrões" oferece "Desfazer";
   só o que não volta atrás (apagar dados) pede um segundo clique para confirmar.
+- **Detalhes com busca:** linha do tempo, processos (nome, descrição ou PID) e navegador
+  (aba ou domínio) aceitam filtro; Ctrl+F foca o campo e Esc limpa antes de fechar o modal.
+  A rolagem funciona pela roda do mouse e continua trazendo controles focados para a vista.
+  Uma nova busca volta ao primeiro resultado; atualizações dos dados preservam a posição.
 - **Busca em toda lista longa:** as configurações abrem com o cursor na busca, que aceita
   sinônimos ("escuro" encontra "Tema") e ignora acentos.
 - **Estados vazios ensinam:** dizem o que falta e como resolver ("Nenhum aluno encontrado",
@@ -245,7 +249,10 @@ mudar, a outra muda junto.
 Identificação: se a conta do Windows é a matrícula, o app pergunta "Você é Fulano?" direto. Em
 conta genérica do laboratório (ou depois de "Não sou eu"), o campo "Matrícula" aparece com o foco
 e o aluno confirma com Enter; a pergunta volta com o nome da turma. Sem resposta do painel em
-20 segundos, o campo também aparece.
+20 segundos, o campo também aparece. Matrícula em uso em outro computador da avaliação: o campo volta
+vazio, com o motivo embaixo ("Esta matrícula já está em uso no LAB03-PC01. Chame o professor."),
+e o professor recebe um alerta com as duas máquinas. Fora da lista, o aluno informa o nome;
+a origem aparece nos detalhes como não conferida. O campo permite voltar à matrícula.
 
 ## Hover
 
@@ -318,3 +325,11 @@ Helvetica, sem dependências); o CSV usa ponto e vírgula e BOM para o Excel.
 - Pior caso: `ATALAIA_CENA=estresse` (nomes longos, 42 máquinas em alerta, mais de 500 eventos),
   na janela mínima.
 - Tamanhos: a janela mínima (960 × 600), 1280 × 720 e 1920 × 1080.
+
+## Desempenho sem regressão visual
+
+Otimizações preservam todas as funcionalidades e a qualidade visual: animações, sombras,
+transparência, tipografia, ícones, cores, estados, acessibilidade e interações. Trocar o
+renderizador exige comparar os fluxos afetados no Windows, nos dois temas e nos tamanhos
+mínimo e normal, incluindo a pílula e imagens de captura. Uma redução de memória não justifica
+retirar recursos, reduzir a qualidade de imagens ou simplificar a interface.

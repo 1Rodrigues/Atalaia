@@ -17,11 +17,22 @@ pub struct Registro {
     pub duracao_seg: u64,
     pub presentes: usize,
     pub matriculados: usize,
+    /// Estimativa de uma avaliação sem lista nominal, separada dos alunos identificados.
+    pub esperados: Option<usize>,
     pub entregas: usize,
     pub ocorrencias: usize,
     pub criticas: usize,
     /// Encerrada nesta execução do painel.
     pub desta_sessao: bool,
+}
+
+impl Registro {
+    pub fn presenca_texto(&self) -> String {
+        match self.esperados {
+            Some(n) => format!("{} de {} esperados", self.presentes, n),
+            None => format!("{} de {}", self.presentes, self.matriculados),
+        }
+    }
 }
 
 /// Uma avaliação por semana de cada turma, nas últimas `semanas`, da mais recente à mais antiga.
@@ -44,6 +55,7 @@ pub fn anteriores(turmas: &[Turma], hoje: NaiveDate, semanas: u32) -> Vec<Regist
                 duracao_seg: (t.duracao_min as u64 - 4 + h as u64 % 9) * 60 + h as u64 % 60,
                 presentes,
                 matriculados,
+                esperados: None,
                 entregas: presentes - (h as usize % 3).min(presentes),
                 ocorrencias,
                 criticas: ocorrencias / 3,
@@ -68,6 +80,7 @@ pub fn de_sala(sala: &Sala, id: u32, hoje: DateTime<Local>) -> Registro {
         duracao_seg: sala.decorrido_seg,
         presentes: sala.presenca().0,
         matriculados: sala.turma.alunos.len(),
+        esperados: sala.turma.alunos_esperados,
         entregas: sala.entregas(),
         ocorrencias: suspeitas.len(),
         criticas: suspeitas.iter().filter(|e| e.severidade == Severidade::Critico).count(),

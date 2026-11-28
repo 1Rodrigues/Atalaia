@@ -10,6 +10,7 @@ export struct TurmaData {
     laboratorio: string,
     codigo: string,
     alunos: int,
+    lista-aberta: bool,
     duracao: string,
 }
 
@@ -208,6 +209,8 @@ export struct RegistroData {
     detalhe: string,
     duracao: string,
     presenca: string,
+    presenca-descricao: string,
+    lista-aberta: bool,
     entregas: int,
     ocorrencias: int,
     criticas: int,
@@ -413,11 +416,13 @@ export global Sessao {
     in property <bool> ao-vivo: false;
     in property <string> detalhe-entrada;
     in property <string> detalhe-lugar;
+    in property <string> detalhe-origem;
     in property <[EventoData]> detalhe-eventos;
     in property <[ProcessoData]> detalhe-processos;
     in property <[AbaData]> detalhe-abas;
     in property <[VisitaData]> detalhe-sites;
     in-out property <int> detalhe-aba: 0;
+    in-out property <string> detalhe-busca;
     in property <string> detalhe-chamado;     // "" sem chamado aberto
     in property <string> detalhe-entrega;     // "" se ainda não terminou
     callback marcar-visto();

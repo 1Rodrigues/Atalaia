@@ -422,7 +422,7 @@ export component Preparar inherits Rectangle {
                         Rectangle { height: 3px; }
                         Text { text: Sessao.turma.curso; color: Theme.fg-3; font-size: Theme.fs-small; wrap: word-wrap; }
                         Rectangle { height: 4px; }
-                        Text { text: Sessao.turma.horario + " · " + Sessao.total-alunos + " alunos"; color: Theme.fg-3; font-size: Theme.fs-small; overflow: elide; }
+                        Text { text: Sessao.turma.horario + " · " + Sessao.total-alunos + (Sessao.turma.lista-aberta ? " alunos esperados" : " alunos"); color: Theme.fg-3; font-size: Theme.fs-small; overflow: elide; }
                         Rectangle { height: 26px; }
                         HorizontalLayout { padding-left: 2px; padding-bottom: 6px; Rotulo { text: "Preparar a avaliação"; } }
                     }
@@ -495,7 +495,7 @@ export component Preparar inherits Rectangle {
                                 alignment: start;
                                 spacing: 32px;
                                 Campo { rotulo: "Diário"; valor: Sessao.turma.codigo; }
-                                Campo { rotulo: "Alunos"; valor: Sessao.total-alunos; }
+                                Campo { rotulo: Sessao.turma.lista-aberta ? "Esperados" : "Alunos"; valor: Sessao.total-alunos; }
                                 Campo { rotulo: "Horário"; valor: Sessao.turma.horario; }
                             }
                             // Estreita: um embaixo do outro, sem cortar o código do diário.
@@ -505,7 +505,7 @@ export component Preparar inherits Rectangle {
                                 HorizontalLayout {
                                     alignment: start;
                                     spacing: 32px;
-                                    Campo { rotulo: "Alunos"; valor: Sessao.total-alunos; }
+                                    Campo { rotulo: Sessao.turma.lista-aberta ? "Esperados" : "Alunos"; valor: Sessao.total-alunos; }
                                     Campo { rotulo: "Horário"; valor: Sessao.turma.horario; }
                                 }
                             }
@@ -521,7 +521,7 @@ export component Preparar inherits Rectangle {
                                 spacing: 0;
                                 HorizontalLayout {
                                     Text { text: "Como vai ficar"; color: Theme.fg; font-size: Theme.fs-title; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
-                                    Text { text: Sessao.prep-duracao + " min · " + Sessao.total-alunos + " alunos"; color: Theme.fg-3; font-size: Theme.fs-small; vertical-alignment: center; }
+                                    Text { text: Sessao.prep-duracao + " min · " + Sessao.total-alunos + (Sessao.turma.lista-aberta ? " alunos esperados" : " alunos"); color: Theme.fg-3; font-size: Theme.fs-small; vertical-alignment: center; }
                                 }
                                 Rectangle { height: 16px; }
                                 // A planta, grande, com a mesa do professor em cima.
@@ -554,7 +554,7 @@ export component Preparar inherits Rectangle {
                                     icon: Icons.users;
                                     titulo: Sessao.lugares-marcados ? "Lugares marcados" : "Lugares livres";
                                     texto: Sessao.lugares-marcados
-                                        ? Sessao.com-lugar + " de " + Sessao.total-alunos + " alunos com máquina marcada"
+                                        ? Sessao.com-lugar + " de " + (Sessao.turma.lista-aberta ? Sessao.sem-lugar.length + Sessao.com-lugar : Sessao.total-alunos) + " alunos com máquina marcada"
                                         : "Cada aluno senta onde quiser";
                                     clicked => { Sessao.prep-secao = 2; }
                                 }
@@ -611,7 +611,7 @@ export component Preparar inherits Rectangle {
                                 horizontal-stretch: 1;
                                 titulo: "Lugares";
                                 texto: Sessao.lugares-marcados
-                                    ? Sessao.com-lugar + " de " + Sessao.total-alunos + " alunos com máquina marcada. Escolha um aluno e depois a máquina; clicar num aluno da planta troca de lugar."
+                                    ? Sessao.com-lugar + " de " + (Sessao.turma.lista-aberta ? Sessao.sem-lugar.length + Sessao.com-lugar : Sessao.total-alunos) + " alunos com máquina marcada. Escolha um aluno e depois a máquina; clicar num aluno da planta troca de lugar."
                                     : "Cada aluno senta onde quiser. O painel descobre a máquina pela matrícula.";
                             }
                             if !root.compacta: VerticalLayout {

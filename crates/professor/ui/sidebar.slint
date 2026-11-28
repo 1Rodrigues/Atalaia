@@ -111,7 +111,7 @@ component Conteudo inherits Rectangle {
                         horizontal-stretch: 1;
                     }
                     Text {
-                        text: "Presença " + Sessao.presentes + "/" + Sessao.total-alunos;
+                        text: "Presença " + Sessao.presentes + "/" + Sessao.total-alunos + (Sessao.turma.lista-aberta ? " esperados" : "");
                         color: Theme.fg-2;
                         font-size: Theme.fs-small;
                         font-weight: 600;
@@ -373,8 +373,8 @@ component Conteudo inherits Rectangle {
         if !root.sem-atividade: Secao {
             vertical-stretch: 0;
             titulo: "Presença";
-            detalhe: Sessao.presentes + "/" + Sessao.total-alunos;
-            Barra { valor: Sessao.total-alunos > 0 ? Sessao.presentes / Sessao.total-alunos : 0; }
+            detalhe: Sessao.presentes + "/" + Sessao.total-alunos + (Sessao.turma.lista-aberta ? " esperados" : "");
+            Barra { valor: Sessao.total-alunos > 0 ? min(1, Sessao.presentes / Sessao.total-alunos) : 0; }
             if Sessao.entregas > 0 || Sessao.chamados > 0: HorizontalLayout {
                 spacing: 12px;
                 if Sessao.entregas > 0: HorizontalLayout {

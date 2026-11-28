@@ -226,6 +226,7 @@ component ModalDetalhes inherits Modal {
                         }
                     }
                     Campo { rotulo: "Matrícula"; valor: Sessao.detalhe.matricula; }
+                    if Sessao.detalhe-origem != "": Campo { rotulo: "Identificação"; valor: Sessao.detalhe-origem; }
                     Campo { rotulo: "Entrada"; valor: Sessao.detalhe-entrada; }
                     Campo { rotulo: "Ocorrências"; valor: Sessao.detalhe.ocorrencias == 0 ? "Nenhuma" : Sessao.detalhe.ocorrencias; }
                     if Sessao.detalhe-entrega != "": Campo { rotulo: "Terminou"; valor: Sessao.detalhe-entrega; }
@@ -316,10 +317,18 @@ component ModalDetalhes inherits Modal {
                     }
                 }
 
+                if Sessao.detalhe-aba != 2: CampoBusca {
+                    nome: "Buscar nos detalhes";
+                    placeholder: Sessao.detalhe-aba == 1 ? "Buscar programa ou PID" : Sessao.detalhe-aba == 3 ? "Buscar aba ou site" : "Buscar ocorrência";
+                    text <=> Sessao.detalhe-busca;
+                    property <int> pedido: Sessao.pedir-busca;
+                    changed pedido => { if Sessao.modal == 1 { self.focus(); } }
+                }
                 Rectangle {
                     vertical-stretch: 1;
 
                     if Sessao.detalhe-aba == 0 && Sessao.detalhe-eventos.length > 0: Rolagem {
+                        busca: Sessao.detalhe-busca;
                         content-height: Sessao.detalhe-eventos.length * 64px;
                         for e[i] in Sessao.detalhe-eventos: MarcoTempo {
                             x: 0;
@@ -332,7 +341,7 @@ component ModalDetalhes inherits Modal {
                     }
                     if Sessao.detalhe-aba == 0 && Sessao.detalhe-eventos.length == 0: Vazio {
                         icon: Icons.clock;
-                        titulo: "Nada registrado ainda";
+                        titulo: Sessao.detalhe-busca != "" ? "Nenhuma ocorrência encontrada" : "Nada registrado ainda";
                         texto: "O que acontecer na máquina de " + Sessao.detalhe.nome + " aparece aqui, com a hora.";
                     }
 
@@ -346,7 +355,8 @@ component ModalDetalhes inherits Modal {
                             Text { text: "Memória"; color: Theme.fg-3; font-size: Theme.fs-caption; horizontal-alignment: right; }
                             Rectangle { width: 92px; }
                         }
-                        rp := Rolagem {
+                        if Sessao.detalhe-processos.length > 0: rp := Rolagem {
+                            busca: Sessao.detalhe-busca;
                             vertical-stretch: 1;
                             content-height: Sessao.detalhe-processos.length * 58px;
                             for p[i] in Sessao.detalhe-processos: LinhaProcesso {
@@ -357,6 +367,11 @@ component ModalDetalhes inherits Modal {
                                 pode-encerrar: Sessao.detalhe-pode-encerrar;
                                 encerrar => { Sessao.encerrar-processo(p.pid); }
                             }
+                        }
+                        if Sessao.detalhe-processos.length == 0: Vazio {
+                            icon: Icons.cpu;
+                            titulo: Sessao.detalhe-busca != "" ? "Nenhum programa encontrado" : "Nenhum programa na lista";
+                            texto: Sessao.detalhe-busca != "" ? "Tente outro nome ou PID." : "Os programas aparecem quando a máquina responde.";
                         }
                     }
 
@@ -499,6 +514,7 @@ component ModalDetalhes inherits Modal {
                     // Navegador: as abas abertas agora e o histórico de sites da avaliação (só o
                     // endereço e o título, nunca o conteúdo da página).
                     if Sessao.detalhe-aba == 3 && (Sessao.detalhe-abas.length > 0 || Sessao.detalhe-sites.length > 0): rn := Rolagem {
+                        busca: Sessao.detalhe-busca;
                         content-height: 34px + max(1, Sessao.detalhe-abas.length) * 52px + 50px + max(1, Sessao.detalhe-sites.length) * 44px;
                         VerticalLayout {
                             width: rn.width - 12px;
@@ -1454,7 +1470,7 @@ component ModalRelatorio inherits Modal {
                         ponto: Theme.danger;
                     }
                     Campo { rotulo: "Alunos com ocorrência"; valor: Sessao.relatorio-envolvidos; grande: true; }
-                    Campo { rotulo: "Presença"; valor: Sessao.presentes + " de " + Sessao.total-alunos; grande: true; }
+                    Campo { rotulo: Sessao.turma.lista-aberta ? "Presença / esperados" : "Presença"; valor: Sessao.presentes + " de " + Sessao.total-alunos; grande: true; }
                     if Sessao.relatorio-registro != "": VerticalLayout {
                         spacing: 2px;
                         Campo {

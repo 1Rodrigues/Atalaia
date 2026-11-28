@@ -93,7 +93,7 @@ component TurmaCard inherits Rectangle {
             spacing: 9px;
             Meta { icon: Icons.clock; text: root.d.horario + " · " + root.d.duracao; }
             Meta { icon: Icons.map-pin; text: root.d.laboratorio; }
-            Meta { icon: Icons.users; text: root.d.alunos + " alunos matriculados"; }
+            Meta { icon: Icons.users; text: root.d.alunos + (root.d.lista-aberta ? " alunos esperados · sem lista" : " alunos matriculados"); }
         }
     }
 
@@ -160,7 +160,7 @@ component Conteudo inherits Rectangle {
                         spacing: 7px;
                         VerticalLayout { alignment: center; StatusDot { tint: Sessao.modo-manual ? Theme.fg-3 : Theme.ok; width: 8px; height: 8px; } }
                         Text {
-                            text: Sessao.modo-manual ? "Sem SUAP · modo manual" : "Conectado ao SUAP";
+                            text: Sessao.modo-manual ? "Sem SUAP · modo manual" : "Conectado ao SUAP · turmas simuladas";
                             color: Theme.fg-2;
                             font-size: Theme.fs-small;
                             font-weight: 600;

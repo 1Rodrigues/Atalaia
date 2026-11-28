@@ -92,6 +92,8 @@ fn ler(v: &Value) -> Simulacao {
                 })
                 .collect();
             Turma {
+                lista_simulada: true,
+                alunos_esperados: None,
                 codigo: format!("SIMULADA.{}", if sigla.is_empty() { format!("T{}", i + 1) } else { sigla.clone() }),
                 disciplina: Some(texto(&t["disciplina"])).filter(|d| !d.is_empty()).unwrap_or_else(|| "Turma simulada".into()),
                 sigla: if sigla.is_empty() { format!("T{}", i + 1) } else { sigla.to_uppercase() },

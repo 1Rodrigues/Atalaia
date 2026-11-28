@@ -226,7 +226,8 @@ pub fn turma_ui(t: &Turma) -> TurmaData {
         horario: t.horario.as_str().into(),
         laboratorio: t.laboratorio.as_str().into(),
         codigo: t.codigo.as_str().into(),
-        alunos: t.alunos.len() as i32,
+        alunos: t.total_esperado() as i32,
+        lista_aberta: t.alunos_esperados.is_some(),
         duracao: format!("{} min", t.duracao_min).into(),
     }
 }
@@ -568,17 +569,22 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
             None => "Ainda não entrou".into(),
         };
         s.set_detalhe_entrada(entrada.into());
+        s.set_detalhe_origem(maq.nome_origem.as_str().into());
         s.set_detalhe_chamado(
             maq.chamou_em.map(|h| format!("Às {} · {}", h.format("%H:%M"), ha_quanto(h))).unwrap_or_default().into(),
         );
         s.set_detalhe_entrega(maq.entregou_em.map(|h| h.format("%H:%M:%S").to_string()).unwrap_or_default().into());
         let lado = if assento.lado == Lado::Esquerdo { "esquerda" } else { "direita" };
         s.set_detalhe_lugar(format!("{} · Fileira {}, à {}", assento.pc, assento.fileira, lado).into());
-        sincronizar(&m.det_eventos, sala.eventos_do_assento(a).take(MAX_FEED).map(|e| evento_ui(sala, e)).collect());
+        let busca = normalizar(s.get_detalhe_busca().trim());
+        let contem = |texto: &str| busca.is_empty() || normalizar(texto).contains(&busca);
+        sincronizar(&m.det_eventos, sala.eventos_do_assento(a).map(|e| evento_ui(sala, e))
+            .filter(|e| contem(&format!("{} {} {} {}", e.hora, e.titulo, e.acao, e.detalhe))).take(MAX_FEED).collect());
         sincronizar(
             &m.det_processos,
             maq.processos
                 .iter()
+                .filter(|p| contem(&format!("{} {} {}", p.nome, p.descricao, p.pid)))
                 .map(|p| ProcessoData {
                     pid: p.pid as i32,
                     nome: p.nome.as_str().into(),
@@ -593,6 +599,7 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
             &m.det_abas,
             maq.abas
                 .iter()
+                .filter(|x| contem(&format!("{} {}", x.dominio, x.titulo)))
                 .map(|x| AbaData { dominio: x.dominio.as_str().into(), titulo: x.titulo.as_str().into(), bloqueada: x.bloqueada, ativa: x.ativa })
                 .collect(),
         );
@@ -605,6 +612,7 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
                     TipoEvento::SiteBloqueado(d) => Some((d, e, false)),
                     _ => None,
                 })
+                .filter(|(d, _, _)| contem(d))
                 .take(MAX_FEED)
                 .map(|(d, e, permitido)| VisitaData {
                     dominio: d.as_str().into(),
@@ -764,7 +772,15 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
         );
         let ausentes = sala.ausentes();
         s.set_resumo_ausentes_n(ausentes.len() as i32);
-        s.set_resumo_ausentes(ausentes.iter().map(|a| a.nome.as_str()).collect::<Vec<_>>().join(", ").into());
+        let resumo = if sala.turma.alunos_esperados.is_some() {
+            format!("Sem lista nominal: {} aluno(s) identificado(s), {} esperado(s). Não é possível determinar quem faltou.",
+                sala.turma.alunos.len(), sala.turma.alunos_esperados.unwrap_or(0))
+        } else if ausentes.is_empty() {
+            "Todos os matriculados compareceram.".into()
+        } else {
+            ausentes.iter().map(|a| a.nome.as_str()).collect::<Vec<_>>().join(", ")
+        };
+        s.set_resumo_ausentes(resumo.into());
     }
 
     // ---- demonstração

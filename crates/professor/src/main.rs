@@ -11,6 +11,9 @@ mod simulacao;
 mod janela;
 mod visao;
 
+#[path = "../../../ui/renderizador.rs"]
+mod renderizador;
+
 slint::include_modules!();
 
 use std::cell::RefCell;
@@ -555,7 +558,9 @@ impl Estado {
                 disciplina: r.disciplina.as_str().into(),
                 detalhe: format!("{} · {}", r.laboratorio, r.horario).into(),
                 duracao: format!("{} min", r.duracao_seg / 60).into(),
-                presenca: format!("{}/{}", r.presentes, r.matriculados).into(),
+                presenca: format!("{}/{}", r.presentes, r.esperados.unwrap_or(r.matriculados)).into(),
+                presenca_descricao: r.presenca_texto().into(),
+                lista_aberta: r.esperados.is_some(),
                 entregas: r.entregas as i32,
                 ocorrencias: r.ocorrencias as i32,
                 criticas: r.criticas as i32,
@@ -695,6 +700,7 @@ impl Estado {
         s.set_prep_titulo(titulo.into());
         s.set_prep_secao(0);
         s.set_busca("".into());
+        s.set_programas_busca("".into());
         s.set_ver_faltando(false);
         s.set_filtro_feed(self.prefs.get("filtro"));
         s.set_modal(0);
@@ -1137,6 +1143,7 @@ impl Estado {
             self.v.detalhe = Some(assento);
             let s = ui.global::<Sessao>();
             s.set_detalhe_captura_sel(0);
+            s.set_detalhe_busca("".into());
             self.lembrar_retorno(s.get_modal(), 1);
             s.set_detalhe_aba(aba);
             s.set_modal(1);
@@ -1340,6 +1347,7 @@ fn main() -> Result<(), slint::PlatformError> {
         }
         return Ok(());
     }
+    renderizador::configurar()?;
     let ui = App::new()?;
     let s = ui.global::<Sessao>();
 
@@ -1702,13 +1710,14 @@ fn main() -> Result<(), slint::PlatformError> {
     });
     ligar!(on_criar_turma_manual, |e, u| {
         let s = u.global::<Sessao>();
-        let turma = suap::turma_manual(
+        let mut turma = suap::turma_manual(
             &s.get_manual_sigla(),
             &s.get_manual_disciplina(),
             &s.get_manual_curso(),
             &s.get_manual_lista(),
             s.get_manual_esperados().max(1) as usize,
         );
+        turma.professor = e.professor_nome.clone();
         for campo in [Sessao::set_manual_sigla, Sessao::set_manual_disciplina, Sessao::set_manual_curso, Sessao::set_manual_lista] {
             campo(&s, SharedString::new());
         }
