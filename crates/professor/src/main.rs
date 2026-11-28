@@ -4,6 +4,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod ao_vivo;
+mod diarios;
 mod cenas;
 mod config;
 mod simulacao;
@@ -15,6 +16,8 @@ slint::include_modules!();
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use atalaia_core::historico::{self, Registro};
@@ -93,6 +96,10 @@ pub struct Estado {
     espera_suap: Option<u8>,
     /// Entrada no SUAP de verdade em andamento: a resposta chega por aqui.
     suap_real: Option<std::sync::mpsc::Receiver<RespostaSuap>>,
+    /// Entrada pelo navegador em andamento: `true` faz a espera desistir (botão "Cancelar").
+    cancelar_suap: Option<Arc<AtomicBool>>,
+    /// Token OAuth de quem entrou pelo navegador, para encerrá-lo no SUAP ao sair.
+    token_suap: Option<atalaia_suap::Segredo>,
     /// Nome completo de quem entrou (do SUAP ou digitado).
     professor_nome: String,
     /// Queda de conexão simulada: (segundos sem conexão, segundos até voltar, eventos guardados).
@@ -117,6 +124,8 @@ pub struct Estado {
     simulacao: simulacao::Simulacao,
     /// Quem entrou é da equipe do Atalaia (turmas simuladas, mesmo com o SUAP de verdade).
     da_equipe: bool,
+    /// Professor que entrou com o SUAP: os diários sem aula hoje, para a janela "Outra turma".
+    outras_suap: Option<Vec<Turma>>,
 }
 
 impl Estado {
@@ -636,10 +645,16 @@ impl Estado {
         s.set_modal(0);
         s.set_login_fase(0);
         s.set_login_manual(false);
-        // Quem entrou sem o SUAP volta à entrada normal: a próxima pessoa usa o SUAP.
-        if self.modo_manual || self.da_equipe {
+        // Entrou pelo navegador: o token é encerrado no SUAP (sem esperar; ele expira em 10 h).
+        if let Some(t) = self.token_suap.take() {
+            std::thread::spawn(move || atalaia_suap::oauth::revogar(&atalaia_suap::base_padrao(), &t));
+        }
+        // Quem entrou sem o SUAP volta à entrada normal: a próxima pessoa usa o SUAP. As turmas
+        // de um professor do SUAP também saem: a próxima pessoa não vê os diários dele.
+        if self.modo_manual || self.da_equipe || self.outras_suap.is_some() {
             self.modo_manual = false;
             self.da_equipe = false;
+            self.outras_suap = None;
             self.turmas = suap::turmas_de_hoje();
             s.set_turmas(ModelRc::new(VecModel::from(self.turmas.iter().map(turma_ui).collect::<Vec<_>>())));
             let primeiro = suap::PROFESSOR.split_whitespace().next().unwrap_or(suap::PROFESSOR);
@@ -1030,7 +1045,7 @@ impl Estado {
         self.outras = if self.modo_manual {
             Vec::new()
         } else {
-            suap::outras_turmas()
+            self.outras_suap.clone().unwrap_or_else(suap::outras_turmas)
                 .into_iter()
                 .filter(|t| busca.is_empty() || visao::normalizar(&format!("{} {} {}", t.sigla, t.disciplina, t.codigo)).contains(&busca))
                 .collect()
@@ -1038,16 +1053,21 @@ impl Estado {
         s.set_outras(ModelRc::new(VecModel::from(self.outras.iter().map(turma_ui).collect::<Vec<_>>())));
     }
 
-    /// O SUAP de verdade respondeu. Entrando, o registro do que veio (sem senha, tokens nem
-    /// dados pessoais) fica em Documentos/Atalaia para a equipe conferir o formato das
-    /// respostas para uma conta de professor. As turmas continuam as de demonstração.
+    /// O SUAP de verdade respondeu. Professor: as turmas de hoje e as outras saem dos diários dele.
+    /// O registro do que veio (sem senha, tokens nem dados pessoais) fica em Documentos/Atalaia
+    /// para a equipe conferir o formato das respostas.
     fn resposta_suap(&mut self, ui: &App, (r, registro): RespostaSuap) {
         let s = ui.global::<Sessao>();
         let gravar = |registro: &serde_json::Value| {
             let texto = serde_json::to_string_pretty(registro).unwrap_or_default();
             exportar::gravar(&atalaia_suap::nome_do_registro(), "json", texto.as_bytes())
         };
-        let matricula = self.login_matricula.clone();
+        // Pelo navegador, a matrícula só se conhece pela resposta do SUAP.
+        let matricula = match &r {
+            Ok(c) if !c.matricula.is_empty() => c.matricula.clone(),
+            _ => self.login_matricula.clone(),
+        };
+        self.cancelar_suap = None;
         depurar(|| {
             let chamadas = match &r { Ok(c) => &c.chamadas, Err((_, ch)) => ch };
             let mut t = format!("SUAP respondeu para a matrícula {matricula}: {}", match &r {
@@ -1066,8 +1086,12 @@ impl Estado {
                 // Conta de aluno (ou outra) que não é da equipe: o painel é só para professores.
                 s.set_login_fase(4);
                 s.set_login_senha("".into());
+                if let Some(t) = c.token {
+                    std::thread::spawn(move || atalaia_suap::oauth::revogar(&atalaia_suap::base_padrao(), &t));
+                }
             }
             Ok(c) => {
+                self.token_suap = c.token.clone();
                 if !c.nome.is_empty() {
                     self.professor_nome = c.nome.split_whitespace().collect::<Vec<_>>().join(" ");
                     let primeiro = self.professor_nome.split_whitespace().next().unwrap_or("").to_string();
@@ -1090,7 +1114,23 @@ impl Estado {
                     let origem = if self.simulacao.turmas.is_empty() { "turmas de demonstração" } else { "turmas do simulacao.json" };
                     self.info("user", "Equipe do Atalaia", &format!("Entrou com o SUAP de verdade; {origem}"));
                 } else {
-                    self.info("user", &format!("{quem} · {diarios}"), "As turmas desta versão ainda são de demonstração");
+                    let hoje = Local::now().weekday().num_days_from_sunday();
+                    // No campus, o SUAP costuma não trazer a sala do diário: vale a sala desta mesa.
+                    let sala_da_mesa = self.lab_fixo.as_ref().and_then(|p| self.labs.iter().find(|l| &l.prefixo == p)).map(|l| l.nome.clone());
+                    let t = diarios::turmas(&c.diarios, &self.professor_nome, hoje, self.lab_fixo.as_deref(), sala_da_mesa.as_deref());
+                    depurar(|| format!("turmas do SUAP: {} hoje ({}), {} em outros dias", t.hoje.len(),
+                        t.hoje.iter().map(|x| format!("{} {} {} · {} alunos", x.sigla, x.horario, x.laboratorio, x.alunos.len())).collect::<Vec<_>>().join("; "),
+                        t.outras.len()));
+                    let corpo = match (t.hoje.len(), t.outras.len()) {
+                        (0, 0) => "Nenhum diário aberto. Use \"Outra turma\" ou crie a turma à mão".to_string(),
+                        (0, n) => format!("Nenhuma aula hoje; {n} em \"Outra turma\""),
+                        (1, _) => "1 turma hoje".to_string(),
+                        (n, _) => format!("{n} turmas hoje"),
+                    };
+                    self.turmas = t.hoje;
+                    self.outras_suap = Some(t.outras);
+                    s.set_turmas(ModelRc::new(VecModel::from(self.turmas.iter().map(turma_ui).collect::<Vec<_>>())));
+                    self.info("user", &format!("{quem} · {diarios}"), &corpo);
                 }
                 self.exportado(gravar(&registro));
             }
@@ -1098,6 +1138,9 @@ impl Estado {
                 s.set_login_fase(2);
                 s.set_login_senha("".into());
             }
+            Err((atalaia_suap::Falha::Negado, _)) => s.set_login_fase(6),
+            Err((atalaia_suap::Falha::Expirou, _)) => s.set_login_fase(7),
+            Err((atalaia_suap::Falha::Cancelado, _)) => s.set_login_fase(0),
             Err((falha, _)) => {
                 s.set_login_fase(3);
                 // Resposta estranha (não falta de internet): o registro ajuda a entender.
@@ -1387,12 +1430,15 @@ fn main() -> Result<(), slint::PlatformError> {
         retorno: None,
         espera_suap: None,
         suap_real: None,
+        cancelar_suap: None,
+        token_suap: None,
         professor_nome: suap::PROFESSOR.to_string(),
         queda: None,
         labs,
         labs_arquivo,
         editando: None,
         outras: Vec::new(),
+        outras_suap: None,
         modo_manual: false,
         ao_vivo: None,
         lab_fixo,
@@ -1497,10 +1543,33 @@ fn main() -> Result<(), slint::PlatformError> {
         });
         e.suap_real = Some(rx);
     });
+    ligar!(on_entrar_navegador, |e, u| {
+        let s = u.global::<Sessao>();
+        s.set_login_fase(5);
+        if suap_simulado() {
+            e.espera_suap = Some(ESPERA_SUAP + 2);
+            return;
+        }
+        // Abre o SUAP no navegador e espera a volta (até 5 minutos), fora da linha da janela.
+        let cancelar = Arc::new(AtomicBool::new(false));
+        e.cancelar_suap = Some(cancelar.clone());
+        depurar(|| format!("entrar no SUAP pelo navegador ({}), aplicativo {}", atalaia_suap::base_padrao(), atalaia_suap::oauth::client_id()));
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let base = atalaia_suap::base_padrao();
+            let r = atalaia_suap::entrar_pelo_navegador(&base, Duration::from_secs(300), &cancelar, atalaia_suap::oauth::abrir_navegador);
+            let registro = atalaia_suap::registro(&base, &r);
+            let _ = tx.send((r, registro));
+        });
+        e.suap_real = Some(rx);
+    });
     ligar!(on_cancelar_entrada, |e, u| {
         u.global::<Sessao>().set_login_fase(0);
         e.espera_suap = None;
         e.suap_real = None;
+        if let Some(c) = e.cancelar_suap.take() {
+            c.store(true, Ordering::Relaxed);
+        }
     });
     ligar!(on_sair, |e, u| { e.sair(&u); });
     ligar!(on_entrar_manual, |e, u| {

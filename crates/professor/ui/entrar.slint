@@ -1,4 +1,4 @@
-// Entrar com a matrícula e a senha do SUAP: parado → entrando → pronto ou erro.
+// Entrar com o SUAP: pelo navegador (o normal) ou com matrícula e senha; parado → esperando → pronto ou erro.
 
 import { Theme, Icons, Icon, Button, TextField, FaixaInstitucional } from "components.slint";
 import { Sessao } from "estado.slint";
@@ -62,7 +62,80 @@ export component Entrar inherits Rectangle {
                         // ---- com o SUAP (o normal)
                         if !Sessao.login-manual: VerticalLayout {
                         spacing: 0;
-                        // Mesma matrícula e senha do SUAP, digitadas aqui: nada abre no navegador.
+                        // Pelo navegador: o professor entra no próprio site do SUAP (com verificação
+                        // em duas etapas ou gov.br, se usar) e a senha não passa pelo Atalaia.
+                        if Sessao.login-fase != 1 && Sessao.login-fase != 5: Button {
+                            height: 44px;
+                            text: "Entrar com o SUAP";
+                            icon: Icons.external-link;
+                            has-icon: true;
+                            kind: "primary";
+                            nome: "Entrar com o SUAP pelo navegador";
+                            clicked => { Sessao.entrar-navegador(); }
+                        }
+                        if Sessao.login-fase == 5: VerticalLayout {
+                            spacing: 10px;
+                            Rectangle {
+                                height: 44px;
+                                border-radius: Theme.r-control;
+                                background: Theme.surface-2;
+                                HorizontalLayout {
+                                    alignment: center;
+                                    spacing: 10px;
+                                    VerticalLayout { alignment: center; Girando { } }
+                                    Text { text: "Confirme no navegador…"; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; vertical-alignment: center; }
+                                }
+                            }
+                            Text {
+                                text: "O SUAP abriu no navegador. Entre com a sua conta e clique em Autorizar; depois, volte para cá.";
+                                color: Theme.fg-2;
+                                font-size: Theme.fs-small;
+                                horizontal-alignment: center;
+                                wrap: word-wrap;
+                            }
+                            HorizontalLayout {
+                                alignment: center;
+                                Button { text: "Cancelar"; kind: "ghost"; compact: true; clicked => { Sessao.cancelar-entrada(); } }
+                            }
+                        }
+                        if Sessao.login-fase == 1: Rectangle {
+                            height: 44px;
+                            border-radius: Theme.r-control;
+                            background: Theme.surface-2;
+                            HorizontalLayout {
+                                alignment: center;
+                                spacing: 10px;
+                                VerticalLayout { alignment: center; Girando { } }
+                                Text { text: "Entrando…"; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; vertical-alignment: center; }
+                            }
+                        }
+
+                        if Sessao.login-fase >= 2 && Sessao.login-fase != 5: HorizontalLayout {
+                            padding-top: 12px;
+                            spacing: 8px;
+                            VerticalLayout { alignment: start; padding-top: 5px; Rectangle { width: 6px; height: 6px; border-radius: 3px; background: Theme.danger; } }
+                            Text {
+                                horizontal-stretch: 1;
+                                text: Sessao.login-fase == 2 ? "Matrícula ou senha incorretas. Confira e tente de novo."
+                                    : Sessao.login-fase == 4 ? "Esta conta do SUAP não é de professor. O painel é para professores e para a equipe do Atalaia."
+                                    : Sessao.login-fase == 6 ? "O acesso foi negado no SUAP. Para entrar, clique em Autorizar na página do SUAP."
+                                    : Sessao.login-fase == 7 ? "O SUAP não voltou ao Atalaia a tempo. Tente de novo ou use a matrícula e a senha."
+                                    : "Não foi possível falar com o SUAP. Confira a internet do laboratório e tente de novo.";
+                                color: Theme.fg;
+                                font-size: Theme.fs-small;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        // ---- ou com matrícula e senha, digitadas aqui
+                        Rectangle { height: 24px; }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            VerticalLayout { alignment: center; Rectangle { height: 1px; background: Theme.hairline; } }
+                            Text { text: "ou com matrícula e senha"; color: Theme.fg-3; font-size: Theme.fs-small; horizontal-stretch: 0; }
+                            VerticalLayout { alignment: center; Rectangle { height: 1px; background: Theme.hairline; } }
+                        }
+                        Rectangle { height: 16px; }
                         VerticalLayout {
                             spacing: 6px;
                             Text { text: "Matrícula"; color: Theme.fg-2; font-size: Theme.fs-small; font-weight: 600; }
@@ -88,50 +161,24 @@ export component Entrar inherits Rectangle {
                                 input-type: InputType.password;
                                 invalid: Sessao.login-fase == 2;
                                 text <=> Sessao.login-senha;
-                                accepted => { if Sessao.login-fase != 1 { Sessao.entrar(); } }
+                                accepted => { if Sessao.login-fase != 1 && Sessao.login-fase != 5 { Sessao.entrar(); } }
                             }
                         }
-
-                        if Sessao.login-fase >= 2: HorizontalLayout {
-                            padding-top: 12px;
-                            spacing: 8px;
-                            VerticalLayout { alignment: start; padding-top: 5px; Rectangle { width: 6px; height: 6px; border-radius: 3px; background: Theme.danger; } }
-                            Text {
-                                horizontal-stretch: 1;
-                                text: Sessao.login-fase == 2 ? "Matrícula ou senha incorretas. Confira e tente de novo."
-                                    : Sessao.login-fase == 4 ? "Esta conta do SUAP não é de professor. O painel é para professores e para a equipe do Atalaia."
-                                    : "Não foi possível falar com o SUAP. Confira a internet do laboratório e tente de novo.";
-                                color: Theme.fg;
-                                font-size: Theme.fs-small;
-                                wrap: word-wrap;
-                            }
-                        }
-
-                        Rectangle { height: 22px; }
-                        if Sessao.login-fase != 1: Button {
-                            height: 44px;
-                            text: "Entrar";
-                            kind: "primary";
+                        Rectangle { height: 14px; }
+                        Button {
+                            height: 40px;
+                            text: "Entrar com matrícula e senha";
+                            kind: "secondary";
+                            enabled: Sessao.login-fase != 1 && Sessao.login-fase != 5;
                             clicked => {
                                 if Sessao.login-matricula == "" { mat.focus(); }
                                 else if Sessao.login-senha == "" { senha.focus(); }
                                 else { Sessao.entrar(); }
                             }
                         }
-                        if Sessao.login-fase == 1: Rectangle {
-                            height: 44px;
-                            border-radius: Theme.r-control;
-                            background: Theme.surface-2;
-                            HorizontalLayout {
-                                alignment: center;
-                                spacing: 10px;
-                                VerticalLayout { alignment: center; Girando { } }
-                                Text { text: "Entrando…"; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; vertical-alignment: center; }
-                            }
-                        }
                         Rectangle { height: 12px; }
                         Text {
-                            text: "A mesma matrícula e senha que você usa no SUAP. Nesta versão de teste, o Atalaia grava em Documentos/Atalaia o que o SUAP respondeu, sem a senha e sem dados pessoais.";
+                            text: "Nesta versão de teste, o Atalaia grava em Documentos/Atalaia o que o SUAP respondeu, sem senha, sem tokens e sem dados pessoais.";
                             color: Theme.fg-3;
                             font-size: Theme.fs-small;
                             horizontal-alignment: center;
