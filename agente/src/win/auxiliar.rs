@@ -113,9 +113,25 @@ fn chave_ciente(retrato: &BTreeMap<String, Value>) -> Option<Value> {
     Some(json!({"inicio": inicio, "matricula": matricula}))
 }
 
+/// Em que ligação do computador e em que login do Windows a ciência vale: depois de reiniciar,
+/// sair da conta ou trocar de usuário, o aluno saiu da sessão de trabalho e não volta sozinho.
+fn momento_do_windows() -> Value {
+    json!({"ligado": super::plataforma::ligado_em().round() as i64, "logon": super::adaptadores::logon_do_console()})
+}
+
+fn mesmo_momento(guardado: &Value) -> bool {
+    let agora = momento_do_windows();
+    let ligado = |v: &Value| v["ligado"].as_i64();
+    // O horário de ligar vem do relógio menos o tempo ligado: varia alguns segundos se o relógio
+    // for acertado.
+    matches!((ligado(guardado), ligado(&agora)), (Some(a), Some(b)) if (a - b).abs() <= 30)
+        && !guardado["logon"].is_null() && guardado["logon"] == agora["logon"]
+}
+
 fn guardar_ciente(retrato: &BTreeMap<String, Value>) {
     if let Some(chave) = chave_ciente(retrato) {
-        let _ = crate::estado::gravar_atomico(&arquivo_ciente(), chave.to_string().as_bytes());
+        let marca = json!({"chave": chave, "windows": momento_do_windows()});
+        let _ = crate::estado::gravar_atomico(&arquivo_ciente(), marca.to_string().as_bytes());
     }
 }
 
@@ -126,7 +142,8 @@ fn esquecer_ciente(retrato: &mut BTreeMap<String, Value>) {
 
 fn ciente_guardado(retrato: &BTreeMap<String, Value>) -> bool {
     let Some(chave) = chave_ciente(retrato) else { return false };
-    std::fs::read(arquivo_ciente()).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).is_some_and(|g| g == chave)
+    std::fs::read(arquivo_ciente()).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        .is_some_and(|g| g["chave"] == chave && mesmo_momento(&g["windows"]))
 }
 
 pub fn presente() -> bool {
