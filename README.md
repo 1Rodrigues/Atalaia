@@ -39,7 +39,7 @@ Entra no Windows com a própria conta. Nada aparece até o professor clicar em *
 
 ### Painel do professor (`atalaia`)
 
-- **Entrar com o SUAP**: matrícula e senha do SUAP de verdade (`/api/token/pair`); há os estados de espera e de erro. `ATALAIA_SUAP=simulado` volta à entrada de demonstração, sem internet.
+- **Entrar com o SUAP**: pelo navegador, no próprio site do SUAP (OAuth2 com PKCE; a senha não passa pelo Atalaia e vale a verificação em duas etapas), ou com matrícula e senha (`/api/token/pair`). Há os estados de espera, de acesso negado e de erro, e o token é encerrado ao sair. `ATALAIA_SUAP=simulado` volta à entrada de demonstração, sem internet.
 - **Boas-vindas** com as turmas do dia montadas a partir dos diários do professor no SUAP (horário, sala e alunos); escolher uma turma abre o painel. Os diários de outros dias ficam em "Outra turma". Sem turmas no dia, a tela explica e oferece sincronizar de novo. Detalhes em [`docs/suap.md`](docs/suap.md).
 - **Grade do laboratório**: 7 fileiras × (3 assentos + corredor + 3 assentos) = 42 PCs, com a mesa do professor no topo. Cada assento mostra avatar, nome, status (livre, normal, alerta, crítico, desconectada, desligada, terminou) e, no máximo, o título da janela em primeiro plano. A tela do aluno nunca aparece na grade.
 - **Chamados e entregas**: o aluno chama o professor ou avisa que terminou pela pílula. O chamado aparece no cartão ("Chamando"), na atividade e num aviso com "Atender"; quem terminou sai do monitoramento.
