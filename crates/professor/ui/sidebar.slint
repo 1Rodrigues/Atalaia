@@ -123,7 +123,7 @@ component Conteudo inherits Rectangle {
                     Digitos {
                         size: 30px;
                         chars: Sessao.cronometro;
-                        tint: Sessao.tempo-esgotado ? Theme.danger : Sessao.fase == 0 || Sessao.fase == 3 ? Theme.fg-2 : Theme.fg;
+                        tint: Sessao.tempo-esgotado ? Theme.danger-text : Sessao.fase == 0 || Sessao.fase == 3 ? Theme.fg-2 : Theme.fg;
                     }
                     Rectangle { horizontal-stretch: 1; }
                     VerticalLayout {
@@ -289,7 +289,7 @@ component Conteudo inherits Rectangle {
                 Digitos {
                     size: root.compacto ? 32px : 40px;
                     chars: Sessao.cronometro;
-                    tint: Sessao.tempo-esgotado ? Theme.danger : Sessao.fase == 0 || Sessao.fase == 3 ? Theme.fg-2 : Theme.fg;
+                    tint: Sessao.tempo-esgotado ? Theme.danger-text : Sessao.fase == 0 || Sessao.fase == 3 ? Theme.fg-2 : Theme.fg;
                 }
                 if !root.compacto: Text {
                     text: Sessao.cronometro-legenda;

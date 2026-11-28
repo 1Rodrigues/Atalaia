@@ -232,7 +232,7 @@ export component Button inherits Rectangle {
         : kind == "ghost" ? transparent
         : Theme.surface-3;
     private property <color> fg: kind == "primary" || kind == "danger" ? Theme.fg-on-accent
-        : kind == "danger-soft" ? Theme.danger
+        : kind == "danger-soft" ? Theme.danger-text
         : Theme.fg;
 
     min-height: compact ? 28px : 34px;
@@ -299,7 +299,7 @@ export component IconButton inherits Rectangle {
     animate background { duration: Theme.t-fast; easing: ease-out; }
     Icon {
         source: root.icon;
-        tint: root.perigo && ta.has-hover ? Theme.danger : root.active ? Theme.fg : root.tint;
+        tint: root.perigo && ta.has-hover ? Theme.danger-text : root.active ? Theme.fg : root.tint;
         animate tint { duration: Theme.t-fast; easing: ease-out; }
         width: root.size * 0.5;
         height: self.width;
@@ -520,7 +520,7 @@ export component TextField inherits Rectangle {
     border-radius: Theme.r-control;
     background: Theme.surface-3;
     border-width: input.has-focus || invalid ? 1.5px : 0;
-    border-color: invalid ? Theme.danger : Theme.accent;
+    border-color: invalid ? Theme.danger-text : Theme.accent;
     animate border-color { duration: Theme.t-fast; easing: ease-out; }
     HorizontalLayout {
         padding-left: 12px;

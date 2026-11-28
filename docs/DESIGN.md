@@ -47,7 +47,10 @@ dos Institutos Federais.
   o mesmo tanto que fica do topo, para o canto parecer simétrico.
 - **Seleção:** cartão verde sólido com conteúdo branco. Sem contorno e sem fundo claro esverdeado.
 - **Dois temas, claro e escuro:** toda tela é conferida nos dois. O claro é o padrão; o
-  professor pode trocar para escuro ou seguir o sistema nas configurações.
+  professor pode trocar para escuro ou seguir o sistema nas configurações. O escuro é cinza
+  neutro, sem puxar para azul ou verde, e não chega ao preto: fundo `#1c1c1d`, superfícies `#252526`,
+  `#2c2c2d` e `#343435` (da mais baixa à mais alta), modais `#2b2b2c`. A página de bloqueio usa os
+  mesmos tons.
 
 ## Superfícies e forma
 
@@ -205,6 +208,9 @@ Linux, UI Automation no Windows).
 - **Contraste de 4,5:1 para texto** nos dois temas, inclusive o de apoio (`fg-3`). O verde do
   botão principal fica um tom abaixo do oficial (`#258535`), para o branco por cima passar de
   4,5:1; o âmbar leva texto escuro. Cor nunca fala sozinha: status sempre com a palavra.
+  O vermelho tem dois papéis: `danger` é fundo sólido com branco por cima (botão de perigo,
+  ícone de crítico) e `danger-text` é texto ou ícone sobre as superfícies ("Crítico", "Suspeito",
+  campo inválido). No escuro, um só tom não passa de 4,5:1 nos dois papéis.
 - **Regiões:** a grade, a tela de boas-vindas e a preparação são `main`; a barra lateral é
   `complementary`; a tela de entrar é `form`; a barra de título é `window-title-bar`.
 - **Preferências** (Configurações > Aparência > Acessibilidade): "Tamanho da interface" (100%,

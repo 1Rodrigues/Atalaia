@@ -69,7 +69,7 @@ component LinhaProcesso inherits Rectangle {
                 if root.d.suspeito: HorizontalLayout {
                     spacing: 5px;
                     VerticalLayout { alignment: center; StatusDot { width: 6px; height: 6px; tint: Theme.danger; } }
-                    Text { text: "Suspeito"; color: Theme.danger; font-size: Theme.fs-caption; font-weight: 600; vertical-alignment: center; }
+                    Text { text: "Suspeito"; color: Theme.danger-text; font-size: Theme.fs-caption; font-weight: 600; vertical-alignment: center; }
                 }
                 if root.d.protegido: Text { text: "Do sistema"; color: Theme.fg-3; font-size: Theme.fs-caption; vertical-alignment: center; }
             }
