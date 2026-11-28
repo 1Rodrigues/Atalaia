@@ -830,6 +830,17 @@ impl Central {
         self.nucleo().sessao.clone()
     }
 
+    /// Avaliação em curso e quanto dela já passou, sem as pausas (a pausa em curso também não
+    /// conta). É o relógio de verdade: o das máquinas, que não perde tempo se o painel travar.
+    pub fn relogio_da_sessao(&self) -> Option<(String, u64)> {
+        let nucleo = self.nucleo();
+        let sessao = nucleo.sessao.as_ref()?;
+        let agora = agora();
+        let pausa_em_curso = sessao.pausada_em.map_or(0.0, |p| (agora - p).max(0.0));
+        let decorrido = (agora - sessao.inicio - sessao.pausas_seg - pausa_em_curso).max(0.0) as u64;
+        Some((sessao.id.clone(), decorrido))
+    }
+
     pub fn politica(&self) -> Value {
         let nucleo = self.nucleo();
         nucleo.sessao.as_ref().map(|s| s.politica.clone()).unwrap_or_else(|| nucleo.banco.politica())

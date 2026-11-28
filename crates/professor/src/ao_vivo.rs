@@ -129,6 +129,15 @@ impl AoVivo {
     /// Aplica as novidades da central e devolve os ids dos eventos novos da sala (para os avisos).
     pub fn recolher(&mut self, sala: &mut Sala) -> Vec<u64> {
         let mut novos = Vec::new();
+        // O cronômetro segue o relógio da avaliação, não a contagem de tiques: um painel travado,
+        // suspenso ou ocupado perde tiques e ficaria minutos atrás do prazo das máquinas.
+        if let Some((id, decorrido)) = self.central.relogio_da_sessao() {
+            if self.sessao_id.as_deref() == Some(id.as_str())
+                && matches!(sala.fase, atalaia_core::FaseSessao::EmAndamento | atalaia_core::FaseSessao::Pausada)
+            {
+                sala.decorrido_seg = decorrido;
+            }
+        }
         for novidade in self.central.novidades() {
             match novidade {
                 Novidade::Maquina(maquina) => self.atualizar_maquina(sala, &maquina),
@@ -858,6 +867,14 @@ mod testes {
         assert_eq!(sala.fase, atalaia_core::FaseSessao::EmAndamento);
         assert_eq!((sala.titulo.as_str(), sala.turma.sigla.as_str(), sala.turma.alunos.len()), ("Prova 1", "POO", 1));
         assert_eq!(av.sessao_id(), Some(aberta.id.as_str()));
+        // O cronômetro segue o relógio da avaliação: tiques perdidos (painel travado) não atrasam.
+        sala.decorrido_seg = 0;
+        let _ = av.recolher(&mut sala);
+        let (_, decorrido) = av.central.relogio_da_sessao().unwrap();
+        assert!(sala.decorrido_seg + 1 >= decorrido && sala.decorrido_seg <= decorrido);
+        sala.decorrido_seg = 9_999;
+        let _ = av.recolher(&mut sala);
+        assert!(sala.decorrido_seg < 60, "o relógio da sala não volta ao da avaliação");
         // Encerrar a que ficou aberta: some da central e entra nas avaliações anteriores.
         av.central.encerrar_sessao().unwrap();
         assert!(av.central.sessao().is_none());
