@@ -247,6 +247,7 @@ impl Ctx {
             && self.na_entrada()
             && self.achado.borrow().is_none()
             && !self.app().get_pedir_matricula()
+            && self.app().get_busca() != 3
             && self.aberto_em.elapsed() > ESPERA_IDENTIFICACAO
         {
             self.pedir_matricula();
@@ -520,6 +521,23 @@ impl Ctx {
         self.modo.get() == Modo::Entrada || self.entrada_coberta.get()
     }
 
+    /// A prova deixou de ser desta máquina (continua em outra, ou o professor não autorizou a
+    /// volta): sai da pílula para a entrada, sem o aluno. Coberta pela pausa, a entrada aparece
+    /// quando a cobertura sair.
+    fn sair_da_avaliacao(self: &Rc<Self>) {
+        let app = self.app();
+        self.chamado.set(false);
+        app.set_chamado(false);
+        self.inicio.set(None);
+        self.decorrido_base.set(0);
+        *self.mensagem_pendente.borrow_mut() = None;
+        if self.modo.get() == Modo::Bloqueada {
+            self.entrada_coberta.set(true);
+        } else {
+            self.mudar_modo(Modo::Entrada);
+        }
+    }
+
     fn cobrir(self: &Rc<Self>) {
         if self.modo.get() == Modo::Encerrada { return; }
         if self.modo.get() == Modo::Entrada { self.entrada_coberta.set(true); }
@@ -695,14 +713,35 @@ impl Ctx {
                     app.set_busca(1);
                 }
             }
-            // Matrícula em uso em outra máquina: o aluno vê o motivo e digita de novo. Fora da
-            // entrada (já identificado), o professor já recebeu o alerta.
+            // Matrícula em uso em outra máquina, já entregue, ou volta não autorizada: o aluno vê
+            // o motivo e digita de novo. Já identificado, só chega quando a prova deixou de ser
+            // desta máquina (o professor autorizou a volta em outra): volta à entrada com o motivo.
             ParaTela::AlunoRecusado { motivo } => {
-                if self.na_entrada() {
-                    self.pedir_matricula();
-                    app.set_aviso_entrada(motivo.into());
-                    app.set_busca(2);
+                if !self.na_entrada() {
+                    if matches!(modo, Modo::Encerrada | Modo::PaginaBloqueio) {
+                        return;
+                    }
+                    self.sair_da_avaliacao();
                 }
+                self.pedir_matricula();
+                app.set_aviso_entrada(motivo.into());
+                app.set_busca(2);
+            }
+            // A prova já tinha começado: só continua quando o professor autorizar. A resposta
+            // (aceita ou recusada) chega como `Aluno` ou `AlunoRecusado`.
+            ParaTela::AlunoAguardando { motivo } => {
+                if !self.na_entrada() {
+                    if matches!(modo, Modo::Encerrada | Modo::PaginaBloqueio) {
+                        return;
+                    }
+                    self.sair_da_avaliacao();
+                }
+                *self.achado.borrow_mut() = None;
+                app.set_pedir_nome(false);
+                app.set_passo(0);
+                app.set_aviso_entrada(motivo.into());
+                app.set_busca(3);
+                app.invoke_focar();
             }
             ParaTela::Mensagem { texto, .. } => {
                 if modo == Modo::Pilula {
@@ -867,6 +906,10 @@ fn main() -> Result<(), slint::PlatformError> {
             app.set_busca(0);
             app.invoke_focar();
         }
+    });
+    app.on_outra_matricula({
+        let ctx = ctx.clone();
+        move || ctx.pedir_matricula()
     });
     app.on_voltar({
         let ctx = ctx.clone();

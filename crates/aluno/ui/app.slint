@@ -76,6 +76,7 @@ export component App inherits Window {
     callback matricula-informada(string);
     callback sou-eu();
     callback nao-sou-eu();
+    callback outra-matricula();
     callback voltar();
     callback ciente();
     callback pilula-hover(bool);
@@ -161,6 +162,7 @@ export component App inherits Window {
                     informar(t) => { root.matricula-informada(t); }
                     sou-eu => { root.sou-eu(); }
                     nao-sou-eu => { root.nao-sou-eu(); }
+                    outra-matricula => { root.outra-matricula(); }
                     voltar => { root.voltar(); }
                     ciente => { root.ciente(); }
                 }
