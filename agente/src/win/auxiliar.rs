@@ -99,6 +99,36 @@ fn central() -> std::sync::MutexGuard<'static, Central> {
     })).lock().unwrap_or_else(|envenenado| envenenado.into_inner())
 }
 
+/// O aluno confirmou quem é e que está ciente: fica no disco para o núcleo que reiniciar no meio
+/// da avaliação não pedir de novo (ver [`para_tela`]).
+fn arquivo_ciente() -> std::path::PathBuf {
+    crate::estado::pasta().join("ciente.json")
+}
+
+/// A avaliação (pelo início) e a matrícula do retrato, quando o aluno está aceito.
+fn chave_ciente(retrato: &BTreeMap<String, Value>) -> Option<Value> {
+    let inicio = retrato.get("sessao").map(|s| s["inicio"].clone()).filter(|i| !i.is_null())?;
+    let aluno = retrato.get("aluno").filter(|a| a["recusado"] != true && a["nome"].as_str().is_some_and(|n| !n.is_empty()))?;
+    let matricula = aluno["matricula"].as_str().filter(|m| !m.is_empty())?;
+    Some(json!({"inicio": inicio, "matricula": matricula}))
+}
+
+fn guardar_ciente(retrato: &BTreeMap<String, Value>) {
+    if let Some(chave) = chave_ciente(retrato) {
+        let _ = crate::estado::gravar_atomico(&arquivo_ciente(), chave.to_string().as_bytes());
+    }
+}
+
+fn esquecer_ciente(retrato: &mut BTreeMap<String, Value>) {
+    retrato.remove("z_monitorado");
+    let _ = std::fs::remove_file(arquivo_ciente());
+}
+
+fn ciente_guardado(retrato: &BTreeMap<String, Value>) -> bool {
+    let Some(chave) = chave_ciente(retrato) else { return false };
+    std::fs::read(arquivo_ciente()).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).is_some_and(|g| g == chave)
+}
+
 pub fn presente() -> bool {
     ESCUTA_LIGADA.load(Ordering::Acquire)
         && central().vistos.values().any(|v| v.elapsed() < Duration::from_secs(4))
@@ -113,15 +143,31 @@ pub fn para_tela(novidade: &ParaTela) {
         "sessao" | "aluno" | "bloquear_tela" => {
             if tipo == "sessao" && (linha["estado"] == "encerrada"
                 || central.retrato.get("sessao").is_some_and(|s| s["inicio"] != linha["inicio"])) {
-                central.retrato.remove("z_monitorado");
+                esquecer_ciente(&mut central.retrato);
             }
             if tipo == "aluno" && (linha["recusado"] == true || central.retrato.get("aluno").is_some_and(|a| a["matricula"] != linha["matricula"])) {
-                central.retrato.remove("z_monitorado");
+                esquecer_ciente(&mut central.retrato);
             }
-            central.retrato.insert(tipo, linha.clone());
+            central.retrato.insert(tipo.clone(), linha.clone());
         }
-        "encerrar" => central.retrato.clear(),
+        "encerrar" => {
+            esquecer_ciente(&mut central.retrato);
+            central.retrato.clear();
+        }
         _ => {}
+    }
+    if !central.retrato.contains_key("z_monitorado") {
+        if tipo == "aluno" && ciente_guardado(&central.retrato) {
+            // O núcleo reiniciou (atualização, queda do serviço, PC reiniciado) com a mesma
+            // avaliação e o mesmo aluno, que já tinha confirmado: volta direto a "Monitorado".
+            central.retrato.insert("z_monitorado".into(), ParaTela::Monitorado.para_json());
+            guardar_ciente(&central.retrato);
+            for fila in central.saida.values_mut() {
+                fila.push(linha.clone());
+                fila.push(ParaTela::Monitorado.para_json());
+            }
+            return;
+        }
     }
     for fila in central.saida.values_mut() {
         fila.push(linha.clone());
@@ -269,9 +315,10 @@ fn atender(cano: Alca) {
                         if let Some(acao) = DoAluno::de_json(acao) {
                             if acao == DoAluno::Ciente && central.retrato.get("aluno").is_some_and(|a| a["nome"].as_str().is_some_and(|n| !n.is_empty()) && a["recusado"] != true) {
                                 central.retrato.insert("z_monitorado".into(), ParaTela::Monitorado.para_json());
+                                guardar_ciente(&central.retrato);
                             }
                             if matches!(acao, DoAluno::NaoSouEu | DoAluno::Identificar { .. }) {
-                                central.retrato.remove("z_monitorado");
+                                esquecer_ciente(&mut central.retrato);
                             }
                             registrar_acao(&emissor, acao);
                         }
