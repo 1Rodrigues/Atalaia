@@ -167,10 +167,21 @@ impl AoVivo {
         let Some(a) = self.posicionar(sala, maquina) else { return };
         // Quem está na máquina: identificação da sessão ou, antes dela, o login do Windows.
         let participante = maquina.participante.clone().unwrap_or_default();
-        // A conta do Windows só vale quando é a matrícula (contas genéricas como "aluno" não).
+        sala.maquinas[a].nome_origem = match participante.nome_origem.as_deref() {
+            Some("windows") => "Conta do Windows · não conferido",
+            Some("aluno") => "Informado pelo aluno · não conferido",
+            Some("professor") => "Informado pelo professor",
+            Some("lista") => "Lista da turma",
+            _ => "Aguardando identificação",
+        }.into();
+        // A conta do Windows só vale quando é a matrícula (contas genéricas como "aluno" não) e
+        // a central não a recusou por estar em uso em outra máquina.
         let matricula = participante.matricula.filter(|m| !m.is_empty())
-            .or(participante.usuario_so.filter(|u| atalaia_central::parece_matricula(u)));
+            .or(participante.usuario_so.filter(|u| atalaia_central::parece_matricula(u) && maquina.recusada.as_ref() != Some(u)));
         let em_sessao = matches!(sala.fase, atalaia_core::FaseSessao::EmAndamento | atalaia_core::FaseSessao::Pausada);
+        if em_sessao && matricula.is_none() && maquina.recusada.is_some() {
+            sala.maquinas[a].aluno = None;
+        }
         if let (true, Some(matricula)) = (em_sessao, matricula) {
             let aluno = sala.aluno_por_matricula(&matricula, participante.nome.as_deref().unwrap_or(""));
             let m = &mut sala.maquinas[a];
@@ -261,7 +272,8 @@ impl AoVivo {
         let politica = politica_da_sala(sala);
         self.politica_enviada = Some(politica.clone());
         let lista: BTreeMap<String, String> =
-            sala.turma.alunos.iter().map(|a| (a.matricula.clone(), a.nome.clone())).collect();
+            sala.turma.alunos.iter().map(|a| (a.matricula.clone(),
+                if sala.turma.lista_simulada { format!("{} (simulado)", a.nome) } else { a.nome.clone() })).collect();
         let sessao = self.central
             .iniciar_sessao(NovaSessao {
                 nome: sala.titulo.clone(),

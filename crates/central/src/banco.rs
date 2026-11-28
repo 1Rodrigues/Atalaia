@@ -42,7 +42,7 @@ BEGIN SELECT RAISE(ABORT, 'o registro de eventos nao pode ser apagado'); END;
 
 /// Colunas acrescentadas depois do primeiro esquema: (tabela, coluna, tipo). As do lacre têm o
 /// mesmo nome no painel Python.
-const COLUNAS_NOVAS: [(&str, &str, &str); 8] = [
+const COLUNAS_NOVAS: [(&str, &str, &str); 9] = [
     ("sessoes", "pausas_seg", "REAL DEFAULT 0"),
     ("sessoes", "hash_final", "TEXT"),
     ("sessoes", "total_eventos", "INTEGER"),
@@ -51,7 +51,22 @@ const COLUNAS_NOVAS: [(&str, &str, &str); 8] = [
     ("maquinas", "local_manual", "INTEGER DEFAULT 0"),
     ("sessoes", "pausada_em", "REAL"),
     ("sessoes", "duracao_min", "INTEGER"),
+    ("participantes", "nome_origem", "TEXT"),
 ];
+
+/// De onde veio o nome do participante (`participantes.nome_origem`). Só `LISTA` e `PROFESSOR`
+/// são conferidos; os outros vêm da máquina do aluno e aparecem marcados no painel e no
+/// relatório. Sem origem (banco antigo), vale como conferido se houver lista.
+pub mod origem {
+    /// Lista da turma.
+    pub const LISTA: &str = "lista";
+    /// O professor associou a máquina ao aluno.
+    pub const PROFESSOR: &str = "professor";
+    /// Nome completo da conta do Windows (a conta é a matrícula).
+    pub const WINDOWS: &str = "windows";
+    /// O aluno digitou no app, porque a matrícula não está na lista.
+    pub const ALUNO: &str = "aluno";
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sessao {
@@ -93,6 +108,15 @@ pub struct Participante {
     pub matricula: Option<String>,
     pub nome: Option<String>,
     pub usuario_so: Option<String>,
+    /// Ver [`origem`].
+    pub nome_origem: Option<String>,
+}
+
+impl Participante {
+    /// O nome não foi conferido com a lista da turma nem dado pelo professor.
+    pub fn nome_nao_conferido(&self) -> bool {
+        matches!(self.nome_origem.as_deref(), Some(origem::WINDOWS | origem::ALUNO))
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -419,19 +443,21 @@ impl Banco {
 
     // ------------------------------------------------------------------ participantes
     /// Associa a máquina ao estudante; `None` mantém o valor anterior.
+    /// Grava quem está na máquina. `None` mantém o que já estava; `nome_origem` acompanha o nome.
     pub fn identificar(&self, sessao_id: &str, maquina_id: &str, matricula: Option<&str>, nome: Option<&str>,
-                       usuario_so: Option<&str>) -> R<()> {
+                       usuario_so: Option<&str>, nome_origem: Option<&str>) -> R<()> {
         let atual = self.participante(sessao_id, maquina_id)?.unwrap_or_default();
         self.db
             .execute(
-                "INSERT OR REPLACE INTO participantes (sessao_id, maquina_id, matricula, nome, usuario_so) \
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                "INSERT OR REPLACE INTO participantes (sessao_id, maquina_id, matricula, nome, usuario_so, nome_origem) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![
                     sessao_id,
                     maquina_id,
                     matricula.map(str::to_string).or(atual.matricula),
                     nome.map(str::to_string).or(atual.nome),
                     usuario_so.map(str::to_string).or(atual.usuario_so),
+                    nome_origem.map(str::to_string).or(atual.nome_origem),
                 ],
             )
             .map(|_| ())
@@ -441,9 +467,9 @@ impl Banco {
     pub fn participante(&self, sessao_id: &str, maquina_id: &str) -> R<Option<Participante>> {
         self.db
             .query_row(
-                "SELECT matricula, nome, usuario_so FROM participantes WHERE sessao_id = ?1 AND maquina_id = ?2",
+                "SELECT matricula, nome, usuario_so, nome_origem FROM participantes WHERE sessao_id = ?1 AND maquina_id = ?2",
                 [sessao_id, maquina_id],
-                |l| Ok(Participante { matricula: l.get(0)?, nome: l.get(1)?, usuario_so: l.get(2)? }),
+                |l| Ok(Participante { matricula: l.get(0)?, nome: l.get(1)?, usuario_so: l.get(2)?, nome_origem: l.get(3)? }),
             )
             .optional()
             .map_err(erro)
@@ -452,11 +478,12 @@ impl Banco {
     pub fn participantes(&self, sessao_id: &str) -> R<HashMap<String, Participante>> {
         let mut consulta = self
             .db
-            .prepare("SELECT maquina_id, matricula, nome, usuario_so FROM participantes WHERE sessao_id = ?1")
+            .prepare("SELECT maquina_id, matricula, nome, usuario_so, nome_origem FROM participantes WHERE sessao_id = ?1")
             .map_err(erro)?;
         let linhas = consulta
             .query_map([sessao_id], |l| {
-                Ok((l.get(0)?, Participante { matricula: l.get(1)?, nome: l.get(2)?, usuario_so: l.get(3)? }))
+                Ok((l.get(0)?, Participante { matricula: l.get(1)?, nome: l.get(2)?, usuario_so: l.get(3)?,
+                                              nome_origem: l.get(4)? }))
             })
             .map_err(erro)?;
         linhas.collect::<Result<_, _>>().map_err(erro)

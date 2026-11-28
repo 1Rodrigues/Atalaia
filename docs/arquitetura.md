@@ -145,7 +145,7 @@ ela e conhecimento técnico de um aluno de Informática/ADS.
 | Reiniciar em outro sistema (pendrive de boot) | Máquina fica *desconectada* durante a avaliação | Não há como observar o outro sistema; a ausência é o indício |
 | Máquina virtual | Hipervisores na lista de processos; detecção de VM | — |
 | Painel falso / escuta na rede | TLS com certificado conferido | — |
-| Forjar eventos ou matrícula | Segredo de pareamento em pasta restrita; conferência do executável do auxiliar; lista da turma | Matrícula de um colega digitada de propósito: aparece como repetida se o colega também se identificar |
+| Forjar eventos ou matrícula | Segredo de pareamento em pasta restrita; conferência do executável do auxiliar; lista da turma | Matrícula de um colega digitada de propósito: recusada enquanto o colega está na avaliação (alerta `matricula_em_uso`); antes de ele chegar, ou depois que terminou, vale, e o colega é que é recusado (ou aparece a troca de computador) |
 | Adulterar o registro | Registro fora do alcance do estudante; cadeia de hash; lacre (hash final + total) gravado no encerramento e mostrado ao professor | Quem tem o arquivo do banco refaz a cadeia: o lacre só prova algo se for guardado fora do sistema |
 | Agente adulterado mandando mensagens malformadas (NaN, tipos trocados, ids com `../`) | Validação única em `validacao.py`; formato de `maquina_id` conferido no `ola`; nome de arquivo da captura gerado pelo painel | — |
 | Inundar o painel (eventos, conexões, identificações) | Limites da tabela acima | Uma máquina pode encher o próprio registro até o teto de 50 eventos/s |
@@ -158,6 +158,12 @@ ela e conhecimento técnico de um aluno de Informática/ADS.
   A leitura de pacotes custa alguns microssegundos por pacote (há teste que limita esse custo).
 - Painel: cada evento é uma inclusão no SQLite e uma mensagem para o navegador. O simulador
   (`ferramentas/simulador.py --maquinas 40`) permite conferir a sala cheia no computador do professor.
+  `--sem-quedas` mantém a carga conectada durante medições; sem a opção, o roteiro continua
+  simulando desconexões. Máquinas `SIM-*`, nomes com `(simulado)` e capturas identificadas
+  distinguem os dados fictícios. A lista de uma turma também registra explicitamente se é
+  simulada. Turma manual sem lista mantém apenas a estimativa de alunos esperados; nomes e
+  matrículas são acrescentados somente quando identificados, sem gerar pessoas fictícias.
+  Presença e relatórios distinguem a estimativa da lista nominal; sem lista não se inventam faltantes.
 
 [PREENCHER após os testes em laboratório: consumo de CPU e memória medido do agente e do painel
 nos computadores do IFRN.]

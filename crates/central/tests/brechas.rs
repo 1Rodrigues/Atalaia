@@ -92,12 +92,18 @@ impl Laboratorio {
 
     /// Agente pareado (sabe o segredo) com o id dado. Devolve a linha depois do `bemvindo`.
     fn agente(&self, maquina_id: &str, usuario: &str) -> Linha {
+        self.agente_no_pc(maquina_id, usuario, "PC-FALSO", None)
+    }
+
+    /// Como [`Laboratorio::agente`], com o nome do computador e o lugar no LAB03.
+    fn agente_no_pc(&self, maquina_id: &str, usuario: &str, hostname: &str, pc: Option<u32>) -> Linha {
         let mut ws = self.linha().unwrap();
         let desafio = ler(&mut ws).unwrap();
         let nonce = desafio["nonce"].as_str().unwrap();
         let assinatura = atalaia_central::pareamento::assinar(&self.token, &format!("{nonce}|{maquina_id}"));
-        enviar(&mut ws, json!({"t": "ola", "v": 1, "maquina_id": maquina_id, "hostname": "PC-FALSO", "so": "Windows",
-                               "versao": "0.3.0", "usuario": usuario, "assinatura": assinatura}));
+        let local = pc.map(|pc| json!({"laboratorio": "LAB03", "pc": pc}));
+        enviar(&mut ws, json!({"t": "ola", "v": 1, "maquina_id": maquina_id, "hostname": hostname, "so": "Windows",
+                               "versao": "0.3.0", "usuario": usuario, "local": local, "assinatura": assinatura}));
         let bemvindo = ler(&mut ws).expect("bemvindo");
         assert_eq!(bemvindo["t"], "bemvindo");
         ws
@@ -278,6 +284,131 @@ fn identificacao_em_rajada_vale_uma_vez() {
     assert_eq!(aluno["nome"], "Ana Lima");
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(lab.eventos(&sessao, "identificacao"), 1);
+}
+
+const PC1: &str = "pc01-00000000000000";
+const PC2: &str = "pc02-00000000000000";
+const PC3: &str = "pc03-00000000000000";
+
+/// Evento que o agente manda quando o aluno informa a matrícula no app.
+fn matricula_no_app(sessao: &str, id: &str, matricula: &str) -> Value {
+    json!({"id": id, "sessao_id": sessao, "ts": agora(), "tipo": "matricula_informada", "gravidade": "info",
+           "descricao": "Estudante informou a matrícula no app", "detalhes": {"matricula": matricula}})
+}
+
+#[test]
+fn matricula_em_uso_em_outra_maquina_e_recusada() {
+    let lab = laboratorio("em-uso");
+    let sessao = lab.sessao();
+    let mut primeira = lab.agente_no_pc(PC1, "20231234", "DESKTOP-A", Some(1));
+    enviar(&mut primeira, json!({"t": "identificacao", "matricula": "20231234", "nome": ""}));
+    assert_eq!(esperar_tipo(&mut primeira, "aluno").unwrap()["nome"], "Ana Lima");
+
+    // Pelo login do Windows: a segunda máquina não vira a Ana, o app recebe o motivo.
+    let mut segunda = lab.agente_no_pc(PC2, "20231234", "DESKTOP-B", Some(2));
+    enviar(&mut segunda, json!({"t": "identificacao", "matricula": "20231234", "nome": ""}));
+    let resposta = esperar_tipo(&mut segunda, "aluno").unwrap();
+    assert_eq!(resposta["recusado"], true);
+    assert_eq!(resposta["matricula"], "", "o app antigo precisa pedir a matrícula de novo");
+    assert_eq!(resposta["motivo"], "Esta matrícula já está em uso no LAB03-PC01. Chame o professor.");
+    let maquinas = lab.central.maquinas();
+    let pc2 = maquinas.iter().find(|m| m.id == PC2).unwrap();
+    assert_eq!(pc2.recusada.as_deref(), Some("20231234"));
+    assert_ne!(pc2.participante.as_ref().and_then(|p| p.matricula.clone()).as_deref(), Some("20231234"));
+    let alerta = lab.central.eventos(&sessao).unwrap().into_iter().find(|e| e.tipo == "matricula_em_uso").unwrap();
+    assert_eq!((alerta.gravidade.as_str(), alerta.maquina_id.as_str()), ("alerta", PC2));
+    assert!(alerta.descricao.contains("LAB03-PC01 (DESKTOP-A)") && alerta.descricao.contains("LAB03-PC02 (DESKTOP-B)"),
+            "{}", alerta.descricao);
+
+    // Informada no app (conta genérica do laboratório): também recusada.
+    let mut terceira = lab.agente_no_pc(PC3, "aluno", "DESKTOP-C", Some(3));
+    enviar(&mut terceira, json!({"t": "eventos", "lote": [matricula_no_app(&sessao, "no-app", "20231234")]}));
+    let resposta = esperar_tipo(&mut terceira, "aluno").unwrap();
+    assert_eq!(resposta["recusado"], true);
+    assert_eq!(lab.eventos(&sessao, "matricula_em_uso"), 2);
+    assert_eq!(lab.eventos(&sessao, "identificacao"), 1);
+}
+
+#[test]
+fn matricula_liberada_quando_o_aluno_termina_na_outra_maquina() {
+    let lab = laboratorio("terminou");
+    let sessao = lab.sessao();
+    let mut primeira = lab.agente_no_pc(PC1, "20231234", "DESKTOP-A", Some(1));
+    enviar(&mut primeira, json!({"t": "identificacao", "matricula": "20231234", "nome": ""}));
+    esperar_tipo(&mut primeira, "aluno").unwrap();
+    let entrega = json!({"id": "terminei", "sessao_id": sessao, "ts": agora(), "tipo": "entrega", "gravidade": "info",
+                         "descricao": "Estudante avisou que terminou a avaliação", "detalhes": {}});
+    enviar(&mut primeira, json!({"t": "eventos", "lote": [entrega]}));
+    esperar_tipo(&mut primeira, "recebido").unwrap();
+
+    let mut segunda = lab.agente_no_pc(PC2, "aluno", "DESKTOP-B", Some(2));
+    enviar(&mut segunda, json!({"t": "eventos", "lote": [matricula_no_app(&sessao, "no-app", "20231234")]}));
+    let resposta = esperar_tipo(&mut segunda, "aluno").unwrap();
+    assert_eq!((resposta["matricula"].as_str(), resposta["nome"].as_str()), (Some("20231234"), Some("Ana Lima")));
+    assert!(resposta.get("recusado").is_none());
+    let troca = lab.central.eventos(&sessao).unwrap().into_iter().find(|e| e.tipo == "troca_de_computador").unwrap();
+    assert_eq!((troca.gravidade.as_str(), troca.maquina_id.as_str()), ("aviso", PC2));
+    assert!(troca.descricao.contains("terminou a avaliação"), "{}", troca.descricao);
+    assert_eq!(lab.eventos(&sessao, "matricula_em_uso"), 0);
+}
+
+/// Evento que o agente manda quando o aluno digita o nome no app.
+fn nome_no_app(sessao: &str, id: &str, nome: &str) -> Value {
+    json!({"id": id, "sessao_id": sessao, "ts": agora(), "tipo": "nome_informado", "gravidade": "info",
+           "descricao": "Estudante informou o nome no app", "detalhes": {"nome": nome}})
+}
+
+#[test]
+fn fora_da_lista_o_aluno_informa_o_nome_e_fica_marcado() {
+    let lab = laboratorio("nome");
+    let sessao = lab.sessao();
+    let mut ws = lab.agente_no_pc(PC1, "20239999", "DESKTOP-A", Some(1));
+    // Sem o nome da conta do Windows (vazio ou igual à matrícula), a central pede o nome.
+    enviar(&mut ws, json!({"t": "identificacao", "matricula": "20239999", "nome": "20239999"}));
+    let resposta = esperar_tipo(&mut ws, "aluno").unwrap();
+    assert_eq!((resposta["nome"].as_str(), resposta["pedir_nome"].as_bool()), (Some(""), Some(true)));
+    assert_eq!(lab.eventos(&sessao, "matricula_desconhecida"), 1);
+
+    // Nome com cara de fórmula ou comprido demais não entra.
+    enviar(&mut ws, json!({"t": "eventos", "lote": [nome_no_app(&sessao, "n1", "=HYPERLINK(\"x\")"),
+                                                    nome_no_app(&sessao, "n2", &"a".repeat(200))]}));
+    esperar_tipo(&mut ws, "recebido").unwrap();
+    enviar(&mut ws, json!({"t": "eventos", "lote": [nome_no_app(&sessao, "n3", "  Bruno   Sena ")]}));
+    let resposta = esperar_tipo(&mut ws, "aluno").unwrap();
+    assert_eq!((resposta["matricula"].as_str(), resposta["nome"].as_str()), (Some("20239999"), Some("Bruno Sena")));
+    let participante = lab.central.maquinas().remove(0).participante.unwrap();
+    assert_eq!(participante.nome.as_deref(), Some("Bruno Sena"));
+    assert_eq!(participante.nome_origem.as_deref(), Some(atalaia_central::origem::ALUNO));
+    assert!(participante.nome_nao_conferido());
+    let evento = lab.central.eventos(&sessao).unwrap().into_iter().rev().find(|e| e.tipo == "identificacao").unwrap();
+    assert!(evento.descricao.contains("não conferido"), "{}", evento.descricao);
+
+    // Na reconexão, o login manda a identificação de novo: o nome informado continua.
+    std::thread::sleep(Duration::from_millis(5100));
+    enviar(&mut ws, json!({"t": "identificacao", "matricula": "20239999", "nome": ""}));
+    let resposta = esperar_tipo(&mut ws, "aluno").unwrap();
+    assert_eq!((resposta["nome"].as_str(), resposta["pedir_nome"].as_bool()), (Some("Bruno Sena"), Some(false)));
+}
+
+#[test]
+fn nome_da_conta_do_windows_vale_fora_da_lista_e_a_lista_vence() {
+    let lab = laboratorio("conta");
+    let sessao = lab.sessao();
+    let mut fora = lab.agente_no_pc(PC1, "20239999", "DESKTOP-A", Some(1));
+    enviar(&mut fora, json!({"t": "identificacao", "matricula": "20239999", "nome": "Carla Dias"}));
+    assert_eq!(esperar_tipo(&mut fora, "aluno").unwrap()["nome"], "Carla Dias");
+    let mut na_lista = lab.agente_no_pc(PC2, "20231234", "DESKTOP-B", Some(2));
+    enviar(&mut na_lista, json!({"t": "identificacao", "matricula": "20231234", "nome": "Outro Nome"}));
+    assert_eq!(esperar_tipo(&mut na_lista, "aluno").unwrap()["nome"], "Ana Lima");
+    let maquinas = lab.central.maquinas();
+    let origem = |id: &str| maquinas.iter().find(|m| m.id == id).unwrap().participante.clone().unwrap().nome_origem;
+    assert_eq!(origem(PC1).as_deref(), Some(atalaia_central::origem::WINDOWS));
+    assert_eq!(origem(PC2).as_deref(), Some(atalaia_central::origem::LISTA));
+    // Quem está na lista não troca o nome pelo app.
+    enviar(&mut na_lista, json!({"t": "eventos", "lote": [nome_no_app(&sessao, "troca", "Nome Inventado")]}));
+    esperar_tipo(&mut na_lista, "recebido").unwrap();
+    let pc2 = lab.central.maquinas().into_iter().find(|m| m.id == PC2).unwrap();
+    assert_eq!(pc2.participante.unwrap().nome.as_deref(), Some("Ana Lima"));
 }
 
 #[test]

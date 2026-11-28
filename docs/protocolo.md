@@ -80,7 +80,9 @@ Além dos eventos dos agentes, o painel grava os seus na mesma cadeia. Os de ses
 | `conexao_substituida` | aviso | Uma nova conexão com o mesmo `maquina_id` derrubou a anterior (código 4409) |
 | `ip_mudou` | aviso | A máquina voltou de outro endereço durante a avaliação |
 | `identificacao` | info | O estudante se identificou, ou o professor associou a máquina a alguém |
-| `matricula_desconhecida`, `matricula_repetida` | aviso | Matrícula fora da lista da turma, ou já usada em outra máquina |
+| `matricula_desconhecida` | aviso | Matrícula fora da lista da turma |
+| `matricula_em_uso` | alerta | A matrícula já está em outra máquina ainda ativa nesta avaliação: a identificação foi recusada. A descrição traz as duas máquinas; `detalhes`: `matricula, em_uso_em, maquina_em_uso, recusada_em` |
+| `troca_de_computador` | aviso | A matrícula estava em outra máquina que já saiu (caiu há mais de 2 min ou o aluno terminou) e passou para esta; `detalhes`: `matricula, de, maquina_anterior, para` |
 | `captura_tela` | info | Captura pedida pelo professor, inclusive as que falharam |
 | `processos_consultados` | info | O professor pediu a lista de programas abertos |
 | `excesso_eventos` | aviso | A máquina passou de 50 eventos/s; no máximo um por minuto |
@@ -129,7 +131,7 @@ Quem muda este contrato avisa o outro antes, no grupo, e muda este arquivo no me
 | Mensagem | Campos | O que o agente faz |
 |---|---|---|
 | `sessao` (já existe) | `estado`: `iniciada` ou `encerrada` (como hoje); `sessao.pausada: bool`; `sessao.limite` atualizado | **A pausa não muda o `estado`**: o agente atual trata qualquer `estado` diferente de `iniciada` como fim da sessão. A central reenvia `iniciada` com `pausada: true`; o agente congela o cronômetro e cobre a tela do aluno com "Avaliação pausada" (como `bloquear_tela`), mas os detectores continuam ligados. `pausada: false` libera a tela. "Mais tempo" e a retomada reenviam `iniciada` com o novo `limite` |
-| `aluno` | `matricula, nome` | Resposta da central à `identificacao`: o nome que o app do aluno mostra em "Você é Fulano?". `nome` vazio = matrícula fora da turma |
+| `aluno` | `matricula, nome`; opcionais `recusado, motivo` | Resposta da central à `identificacao` (ou à matrícula informada no app): o nome que o app do aluno mostra em "Você é Fulano?". `nome` vazio = matrícula fora da turma. Ver "Matrícula em uso em outra máquina" abaixo |
 | `comando` `mensagem` | `texto, de` | Mostra a mensagem no app do aluno. Responde `{ok}` quando foi exibida |
 | `comando` `bloquear_tela` | `bloquear: bool, texto` | Cobre a tela do aluno (ou libera). `{ok}` |
 | `comando` `chamado_atendido` | — | Tira o "Chamando" do app do aluno. `{ok}` |
@@ -137,6 +139,28 @@ Quem muda este contrato avisa o outro antes, no grupo, e muda este arquivo no me
 | `comando` `encerrar` | `pid` | Encerra o programa do usuário. `{ok}` ou `{ok: false, erro}`. Gera `processo_encerrado` com `motivo: "professor"` |
 | `comando` `abas` | — | `{ok, navegadores: [{programa, pid, abas: [{titulo, ativa, dominio}]}]}`. `dominio` só vem na aba ativa (barra de endereço); nas outras é `null` |
 | `comando` `fechar_aba` | `pid, titulo` | Fecha a aba por UI Automation. `{ok}` ou `{ok: false, erro}` |
+
+#### Matrícula em uso em outra máquina
+
+Uma matrícula vale em uma máquina por vez. Quando ela já está identificada em **outra** máquina
+da avaliação que ainda está ativa (conectada, ou desconectada há menos de 2 min, e o aluno não
+avisou que terminou), a central recusa a identificação, venha ela do login do Windows ou da
+matrícula informada no app:
+
+```json
+{"t": "aluno", "matricula": "", "nome": "", "recusado": true,
+ "motivo": "Esta matrícula já está em uso no LAB03-PC01. Chame o professor."}
+```
+
+A máquina não fica com a matrícula (o painel também não a mostra pela conta do Windows), o
+professor recebe o alerta `matricula_em_uso` e o app mostra o `motivo` e pede a matrícula de
+novo. `matricula` vai vazia de propósito: o app anterior, que não conhece `recusado`, trata a
+resposta como conta genérica do laboratório e também pede a matrícula. Se a outra máquina já
+saiu, a identificação vale e fica o aviso `troca_de_computador`. A máquina é nomeada pelo lugar
+na planta ("LAB03-PC01") ou, sem ele, pelo apelido ou nome do computador.
+
+As identificações de uma máquina (login e matrícula informada) seguem o limite de uma a cada
+5 s.
 
 ### Agente → painel
 
@@ -214,3 +238,19 @@ Os comandos `captura`, `abas`, `fechar_aba` e o envio da janela em foco ficam po
 biblioteca, em segundo plano: o app não precisa saber deles. Fora do Windows, `conectar()` aceita
 a variável `ATALAIA_SESSAO_SIMULADA=1` e devolve uma sessão que solta uma sequência de exemplo, para
 a tela ser desenvolvida no Linux.
+
+### Nome fora da lista e retomada do app
+
+O aluno envia `{"t":"informar_nome","nome":"Ana Lima"}` pelo canal local; o agente registra
+`nome_informado` e a central associa o nome à matrícula já identificada. Nome da lista ou
+informado pelo professor tem precedência. `participantes.nome_origem` distingue `lista`,
+`professor`, `windows` e `aluno`; as duas últimas origens são mostradas como não conferidas.
+
+Na mesma avaliação, após `ciente`, o núcleo guarda a confirmação junto ao retrato da tela.
+Quando o app reconecta, recebe identidade, bloqueio, sessão e então `{"t":"monitorado"}`.
+Trocar de matrícula, negar a identidade ou encerrar limpa essa confirmação.
+
+A resposta ao estado local pode incluir `regras_de_site`, com `bloqueados`, `complementos`,
+`liberados`, `sistema` e `somente_permitidos`; `null` desliga a verificação local de abas.
+A sessão devolve `abas_fechadas` no estado seguinte para registrar os fechamentos automáticos.
+Os comandos de captura, listagem e fechamento pedidos pelo professor continuam disponíveis.

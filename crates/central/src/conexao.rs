@@ -5,7 +5,7 @@
 //! (sessão, comandos, `aluno`). Quando a fila some (a máquina caiu pela vigia, foi substituída
 //! por uma conexão nova ou esquecida), a thread fecha a linha e sai.
 
-use crate::central::{Interno, Maquina, Nucleo, INTERVALO_IDENTIFICACAO};
+use crate::central::{Interno, Maquina, Nucleo};
 use crate::{agora, pareamento, AVISO, INFO, VERSAO_PROTOCOLO};
 use serde_json::{json, Value};
 use std::io::ErrorKind;
@@ -274,7 +274,7 @@ fn apertar_maos(interno: &Interno, ws: &mut Linha, origem: SocketAddr)
         }
         if let Some(sessao) = &sessao {
             if !usuario.is_empty() {
-                let _ = nucleo.banco.identificar(&sessao.id, &maquina_id, None, None, Some(&usuario));
+                let _ = nucleo.banco.identificar(&sessao.id, &maquina_id, None, None, Some(&usuario), None);
             }
             if let Some(fora) = fora {
                 nucleo.registrar(&maquina_id, "reconectou", INFO,
@@ -322,10 +322,9 @@ fn tratar(nucleo: &mut Nucleo, maquina_id: &str, dados: &Value) -> Option<Value>
         "identificacao" => {
             nucleo.sessao.as_ref()?;
             // Em rajada, vale uma: a identificação gera evento e consulta o banco.
-            if maquina.ultima_identificacao.is_some_and(|t| t.elapsed() < INTERVALO_IDENTIFICACAO) {
+            if !nucleo.pode_identificar(maquina_id) {
                 return None;
             }
-            maquina.ultima_identificacao = Some(Instant::now());
             let matricula = dados["matricula"].as_str().unwrap_or("").trim();
             // Conta do Windows que não é matrícula (conta genérica do laboratório, como "aluno"):
             // não identifica ninguém. A resposta sem nome faz o app do aluno pedir a matrícula.
