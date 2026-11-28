@@ -299,4 +299,11 @@ mod testes_manual {
             assert_eq!(aluno.iniciais(), iniciais);
         }
     }
+
+    #[test]
+    fn matricula_no_lugar_do_nome_nao_vira_inicial() {
+        let aluno = |nome: &str| Aluno { nome: nome.into(), matricula: String::new(), curso: String::new(), matiz: 0 };
+        assert_eq!(aluno("20241094040001").iniciais(), "?");
+        assert_eq!(aluno("Ana 2 Lima").iniciais(), "AL");
+    }
 }

@@ -13,7 +13,10 @@ pub struct Aluno {
 
 impl Aluno {
     pub fn iniciais(&self) -> String {
-        let partes: Vec<&str> = self.nome.trim_end_matches(" (simulado)").split_whitespace().collect();
+        // Só palavras que começam com letra: sem nome informado, o "nome" é a matrícula, e o
+        // avatar mostraria o primeiro dígito como se fosse uma inicial.
+        let partes: Vec<&str> = self.nome.trim_end_matches(" (simulado)").split_whitespace()
+            .filter(|p| p.chars().next().is_some_and(char::is_alphabetic)).collect();
         let primeira = partes.first().and_then(|p| p.chars().next());
         let ultima = partes.last().and_then(|p| p.chars().next());
         match (primeira, ultima) {
