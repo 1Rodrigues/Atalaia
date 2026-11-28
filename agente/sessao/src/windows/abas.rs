@@ -80,8 +80,7 @@ impl Com {
         let motivo = sites.motivo(&host)?;
         let abas = self.abas_da_janela(&janela).ok()?;
         let aba = abas.iter().find(|a| a.ativa)?;
-        self.abrir_pagina(&janela, &host, regras);
-        self.fechar(&janela, aba).ok()?;
+        self.fechar_com_pagina(&janela, aba, abas.len(), &host, regras).ok()?;
         Some(json!({"dominio": host, "programa": janela.programa, "pid": janela.pid, "motivo": motivo}))
     }
 
@@ -218,15 +217,27 @@ impl Com {
         }
     }
 
-    /// Abre a página "Este site é bloqueado" no mesmo navegador, se a política pedir.
-    fn abrir_pagina(&self, janela: &Janela, site: &str, regras: &Regras) {
+    /// Fecha a aba e abre a página "Este site é bloqueado" no mesmo navegador, se a política
+    /// pedir. Com outras abas na janela, fecha primeiro (o site some na hora); sendo a única,
+    /// a página abre antes, senão o navegador fecharia junto com a última aba e a levaria.
+    fn fechar_com_pagina(&self, janela: &Janela, aba: &Aba, abas: usize, site: &str, regras: &Regras) -> Result<(), String> {
+        if abas <= 1 {
+            self.abrir_pagina(janela, site, regras, true);
+            return self.fechar(janela, aba);
+        }
+        self.fechar(janela, aba)?;
+        self.abrir_pagina(janela, site, regras, false);
+        Ok(())
+    }
+
+    fn abrir_pagina(&self, janela: &Janela, site: &str, regras: &Regras, esperar: bool) {
         if !regras.pagina_bloqueio {
             return;
         }
         let Some(pagina) = pagina_de_bloqueio() else { return };
         let endereco = comum::endereco_da_pagina(&pagina, site, &regras.disciplina, &regras.inicio);
-        if std::process::Command::new(&janela.caminho).arg(endereco).spawn().is_ok() {
-            // A aba nova entra na mesma janela; o fechamento vem depois dela.
+        if std::process::Command::new(&janela.caminho).arg(endereco).spawn().is_ok() && esperar {
+            // A aba nova precisa entrar na janela antes de a última aba sair.
             std::thread::sleep(Duration::from_millis(900));
         }
     }
@@ -246,10 +257,7 @@ impl Com {
                 continue;
             };
             let dominio = if aba.ativa { self.dominio_da_janela(&janela) } else { None };
-            // A página de bloqueio abre antes: fechar a única aba encerraria o navegador e a
-            // página aberta em seguida se perderia com ele.
-            self.abrir_pagina(&janela, dominio.as_deref().unwrap_or(titulo), regras);
-            return match self.fechar(&janela, aba) {
+            return match self.fechar_com_pagina(&janela, aba, abas.len(), dominio.as_deref().unwrap_or(titulo), regras) {
                 Ok(()) => json!({"ok": true, "programa": janela.programa, "pid": pid, "dominio": dominio}),
                 Err(erro) => json!({"ok": false, "erro": erro}),
             };
@@ -272,9 +280,7 @@ impl Com {
                 }
                 let Ok(abas) = self.abas_da_janela(&janela) else { continue };
                 let Some(aba) = abas.iter().find(|a| a.ativa) else { continue };
-                // Antes de fechar, para o navegador não sair junto com a última aba.
-                self.abrir_pagina(&janela, &host, regras);
-                return match self.fechar(&janela, aba) {
+                return match self.fechar_com_pagina(&janela, aba, abas.len(), &host, regras) {
                     Ok(()) => json!({"ok": true, "programa": janela.programa, "pid": janela.pid, "dominio": host,
                                      "titulo": aba.titulo.chars().take(200).collect::<String>()}),
                     Err(erro) => json!({"ok": false, "erro": erro}),
