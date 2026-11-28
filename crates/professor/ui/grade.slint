@@ -619,7 +619,7 @@ export component Grade inherits Rectangle {
                         font-weight: 650;
                     }
                     Text {
-                        text: Sessao.fase == 0 ? Sessao.faltando.length + " alunos esperados"
+                        text: Sessao.fase == 0 ? Sessao.alunos(Sessao.faltando.length) + " esperados"
                             : Sessao.faltando.length == 1 ? "1 aluno" : Sessao.faltando.length + " alunos";
                         color: Theme.fg-3;
                         font-size: Theme.fs-caption;

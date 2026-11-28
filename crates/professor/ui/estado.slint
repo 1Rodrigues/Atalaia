@@ -223,6 +223,8 @@ export struct DemoData {
 }
 
 export global Sessao {
+    /// "1 aluno", "2 alunos".
+    public pure function alunos(n: int) -> string { n == 1 ? "1 aluno" : n + " alunos" }
     // ---- navegação
     in-out property <int> tela: 2;            // 0 boas-vindas, 1 painel, 2 entrar, 3 preparar
     in-out property <int> modal: 0;           // 0 nenhum, 1 detalhes, 2 sites, 3 programas, 4 transmitir,

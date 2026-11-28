@@ -557,7 +557,7 @@ impl Sala {
             ModoTransmissao::TelaCheia => "tela cheia, entrada bloqueada",
             ModoTransmissao::Janela => "em janela",
         };
-        self.registrar(None, TipoEvento::TransmissaoIniciada, Severidade::Info, &format!("Transmitindo para {n} alunos"), modo_txt);
+        self.registrar(None, TipoEvento::TransmissaoIniciada, Severidade::Info, &if n == 1 { "Transmitindo para 1 aluno".to_string() } else { format!("Transmitindo para {n} alunos") }, modo_txt);
     }
 
     pub fn encerrar_transmissao(&mut self) {

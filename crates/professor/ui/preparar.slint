@@ -422,7 +422,7 @@ export component Preparar inherits Rectangle {
                         Rectangle { height: 3px; }
                         Text { text: Sessao.turma.curso; color: Theme.fg-3; font-size: Theme.fs-small; wrap: word-wrap; }
                         Rectangle { height: 4px; }
-                        Text { text: Sessao.turma.horario + " · " + Sessao.total-alunos + (Sessao.turma.lista-aberta ? " alunos esperados" : " alunos"); color: Theme.fg-3; font-size: Theme.fs-small; overflow: elide; }
+                        Text { text: Sessao.turma.horario + " · " + (Sessao.turma.lista-aberta ? Sessao.alunos(Sessao.total-alunos) + " esperados" : Sessao.alunos(Sessao.total-alunos)); color: Theme.fg-3; font-size: Theme.fs-small; overflow: elide; }
                         Rectangle { height: 26px; }
                         HorizontalLayout { padding-left: 2px; padding-bottom: 6px; Rotulo { text: "Preparar a avaliação"; } }
                     }
@@ -521,7 +521,7 @@ export component Preparar inherits Rectangle {
                                 spacing: 0;
                                 HorizontalLayout {
                                     Text { text: "Como vai ficar"; color: Theme.fg; font-size: Theme.fs-title; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
-                                    Text { text: Sessao.prep-duracao + " min · " + Sessao.total-alunos + (Sessao.turma.lista-aberta ? " alunos esperados" : " alunos"); color: Theme.fg-3; font-size: Theme.fs-small; vertical-alignment: center; }
+                                    Text { text: Sessao.prep-duracao + " min · " + (Sessao.turma.lista-aberta ? Sessao.alunos(Sessao.total-alunos) + " esperados" : Sessao.alunos(Sessao.total-alunos)); color: Theme.fg-3; font-size: Theme.fs-small; vertical-alignment: center; }
                                 }
                                 Rectangle { height: 16px; }
                                 // A planta, grande, com a mesa do professor em cima.
@@ -554,7 +554,7 @@ export component Preparar inherits Rectangle {
                                     icon: Icons.users;
                                     titulo: Sessao.lugares-marcados ? "Lugares marcados" : "Lugares livres";
                                     texto: Sessao.lugares-marcados
-                                        ? Sessao.com-lugar + " de " + (Sessao.turma.lista-aberta ? Sessao.sem-lugar.length + Sessao.com-lugar : Sessao.total-alunos) + " alunos com máquina marcada"
+                                        ? Sessao.com-lugar + " de " + Sessao.alunos(Sessao.turma.lista-aberta ? Sessao.sem-lugar.length + Sessao.com-lugar : Sessao.total-alunos) + " com máquina marcada"
                                         : "Cada aluno senta onde quiser";
                                     clicked => { Sessao.prep-secao = 2; }
                                 }
@@ -923,7 +923,7 @@ component LinhaDiario inherits Rectangle {
             spacing: 2px;
             horizontal-stretch: 1;
             Text { text: root.d.disciplina; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; overflow: elide; }
-            Text { text: root.d.horario + " · " + root.d.alunos + " alunos · " + root.d.codigo; color: Theme.fg-3; font-size: Theme.fs-small; overflow: elide; }
+            Text { text: root.d.horario + " · " + Sessao.alunos(root.d.alunos) + " · " + root.d.codigo; color: Theme.fg-3; font-size: Theme.fs-small; overflow: elide; }
         }
         VerticalLayout { alignment: center; Icon { source: Icons.chevron-right; width: 16px; height: 16px; tint: Theme.fg-3; } }
     }

@@ -20,7 +20,7 @@ component TurmaCard inherits Rectangle {
     in property <int> ordem;
     callback clicked;
     accessible-role: button;
-    accessible-label: root.d.sigla + ", " + root.d.disciplina + ", " + root.d.horario + ", " + root.d.laboratorio + ", " + root.d.alunos + " alunos";
+    accessible-label: root.d.sigla + ", " + root.d.disciplina + ", " + root.d.horario + ", " + root.d.laboratorio + ", " + Sessao.alunos(root.d.alunos);
     accessible-action-default => { root.clicked(); }
 
     private property <bool> shown: false;
@@ -93,7 +93,7 @@ component TurmaCard inherits Rectangle {
             spacing: 9px;
             Meta { icon: Icons.clock; text: root.d.horario + " · " + root.d.duracao; }
             Meta { icon: Icons.map-pin; text: root.d.laboratorio; }
-            Meta { icon: Icons.users; text: root.d.alunos + (root.d.lista-aberta ? " alunos esperados · sem lista" : " alunos matriculados"); }
+            Meta { icon: Icons.users; text: Sessao.alunos(root.d.alunos) + (root.d.lista-aberta ? " esperados · sem lista" : (root.d.alunos == 1 ? " matriculado" : " matriculados")); }
         }
     }
 
