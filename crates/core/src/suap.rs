@@ -120,7 +120,7 @@ pub fn turma_manual(sigla: &str, disciplina: &str, curso: &str, lista: &str, esp
         curso: if curso.trim().is_empty() { "Turma criada no Atalaia".into() } else { curso.trim().into() },
         professor: String::new(),
         horario: "Agora".into(),
-        laboratorio: LABORATORIO.into(),
+        laboratorio: String::new(),
         duracao_min: 90,
         alunos: v,
     }

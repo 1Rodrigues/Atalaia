@@ -46,6 +46,9 @@ pub struct Diario {
     pub horarios: Vec<String>,
     /// `None` quando a resposta não traz a lista de participantes.
     pub participantes: Option<usize>,
+    /// (matrícula, nome) de cada participante que veio com matrícula. Só fica na memória do
+    /// painel: nunca vai para o registro.
+    pub alunos: Vec<(String, String)>,
 }
 
 /// O que o SUAP respondeu, já interpretado.
@@ -233,6 +236,18 @@ fn ler_diarios(v: &Value) -> Vec<Diario> {
                     .map(|a| a.iter().map(|h| format!("{} {}", s(h, "dia"), s(h, "horario")).trim().to_string()).collect())
                     .unwrap_or_default(),
                 participantes: x.get("participantes").and_then(Value::as_array).map(Vec::len),
+                alunos: x
+                    .get("participantes")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|p| {
+                        let matricula = s(p, "matricula").trim().to_string();
+                        let nome = [s(p, "nome_social"), s(p, "nome")].into_iter().map(|n| n.trim().to_string()).find(|n| !n.is_empty())
+                            .unwrap_or_else(|| matricula.clone());
+                        (!matricula.is_empty()).then_some((matricula, nome))
+                    })
+                    .collect(),
             })
         })
         .collect()
@@ -405,6 +420,7 @@ mod testes {
         assert_eq!(lidos[0].locais, vec!["Laboratório 03"]);
         assert_eq!(lidos[0].horarios, vec!["Seg 07:00 - 08:30"]);
         assert_eq!(lidos[0].participantes, Some(2));
+        assert_eq!(lidos[0].alunos, vec![("1".to_string(), "A".to_string()), ("2".to_string(), "B".to_string())]);
         let v = json!({ "results": [{ "id": 1, "identificador": "1234567", "tipo": "Servidor", "campus": "PF", "estrangeiro": false,
             "detalhamento": { "cargo": "Professor EBTT", "categoria": "docente" } }] });
         assert_eq!(ler_vinculos(&v), vec![Vinculo { tipo: "Servidor".into(), categoria: "docente".into(), cargo: "Professor EBTT".into(), campus: "PF".into() }]);
