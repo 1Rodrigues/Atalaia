@@ -128,6 +128,8 @@ pub fn montar(ui: &App, e: &mut Estado, cena: &str) {
     match cena {
         "entrar" => return,
         "entrar-aguardando" => return s.set_login_fase(1),
+        "entrar-navegador" => return s.set_login_fase(5),
+        "entrar-negado" => return s.set_login_fase(6),
         "entrar-erro" => {
             s.set_login_matricula("20231094010".into());
             return s.set_login_fase(2);

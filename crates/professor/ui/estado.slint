@@ -237,10 +237,14 @@ export global Sessao {
     in property <bool> via-teclado: false;
 
     // ---- entrar (SUAP)
-    in property <int> login-fase: 0;          // 0 parado, 1 entrando, 2 matrícula ou senha errada, 3 sem conexão, 4 conta que não é de professor
+    // 0 parado, 1 entrando, 2 matrícula ou senha errada, 3 sem conexão, 4 conta que não é de professor,
+    // 5 esperando a confirmação no navegador, 6 acesso negado no SUAP, 7 o navegador não voltou a tempo
+    in property <int> login-fase: 0;
     in-out property <string> login-matricula;
     in-out property <string> login-senha;
     callback entrar();
+    /// Entrar pelo navegador (OAuth do SUAP): a senha não passa pelo Atalaia.
+    callback entrar-navegador();
     callback cancelar-entrada();
     callback sair();
     /// Entrada sem o SUAP (segurança para quando ele estiver fora do ar): só o nome.
