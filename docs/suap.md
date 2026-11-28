@@ -37,24 +37,39 @@ Vínculo (`VinculoSchema`): `identificador`, `tipo`, `campus`, `estrangeiro` e `
 
 Conferido no SUAP real: credencial errada no item 1 responde `401 {"detail": "No active account found with the given credentials", "code": "authentication_failed"}`.
 
-## O que é certo e o que ainda é aposta
+## O que já se sabe e o que ainda é aposta
 
 **Certo (pela documentação):**
 - Os endpoints existem.
 - Aceitam token JWT (`JWTAuth`), token OAuth2 ou a sessão do navegador (cookie `sessionid`).
-- Existe um endpoint feito para o professor, `meus-diarios`, e ele traz disciplina, salas, horários e participantes num só lugar. A ideia central do Atalaia (o professor entra com a conta do SUAP e recebe as turmas com os alunos) tem base na API oficial.
+- Existe um endpoint feito para o professor, `meus-diarios`, e ele traz disciplina, salas, horários e participantes num só lugar.
+- O servidor de treinamento `https://treinamento.suapdevs.ifrn.edu.br` tem a mesma API da produção (os mesmos 101 caminhos, conferido em 28/11/2026).
 
-**Ainda não sabemos (só uma conta de professor mostra):**
+**Confirmado numa resposta real (28/11/2026):** um sistema de chamada feito no CNAT (projeto integrador, repositório público no GitHub) faz o mesmo fluxo do Atalaia (o professor entra com matrícula e senha em `token/pair` e lê `meus-diarios`) e guarda uma resposta real de `meus-diarios`. Um segundo projeto (licença MIT) lê `meus-diarios/{ano}/{periodo}/` com o ano e o semestre da data. Só a estrutura foi usada; nenhum dado de pessoa entrou no Atalaia.
 
-1. **O que vai em `username`.** O schema diz só "Usuário". Para aluno é a matrícula de 14 dígitos. Para servidor, deve ser a matrícula SIAPE, de 7 dígitos, mas isso não foi visto.
-2. **Se o login por senha funciona para todo servidor.** Contas com verificação em duas etapas, ou que entram pelo gov.br, podem não conseguir token por `/api/token/pair`.
-3. **Os valores de `tipo_usuario`, `tipo` e `categoria`.** São texto livre no schema, sem lista de valores. O Atalaia hoje considera "servidor" qualquer texto com "servidor".
-4. **Se `participantes` vem preenchido** em `meus-diarios`. O campo pode ser `null`. Nesse caso é preciso o item 6, e não sabemos se o professor tem permissão nele.
-5. **O formato de `horarios`.** O SUAP costuma escrever horários como códigos, por exemplo `2M12` (segunda, manhã, aulas 1 e 2). O schema diz só `{dia, horario}` em texto. É isso que define quais são "as turmas de hoje".
-6. **O formato de `locais_de_aula`.** Por exemplo, "Laboratório 03" ou "LAB-03 (PF)". É assim que o painel liga o diário ao laboratório cadastrado no Atalaia.
-7. **`meus-periodos-letivos`.** A descrição diz "do aluno" e pode vir vazio para o professor. Nesse caso, o período atual sai da data de hoje.
+| Dúvida | O que a resposta real mostra |
+|---|---|
+| 1. O que vai em `username` | A matrícula SIAPE do professor, com 7 dígitos. |
+| 2. Login por senha | Funcionou para o professor desse sistema. Contas com verificação em duas etapas ou gov.br continuam sem resposta. |
+| 4. `participantes` | Vem preenchido (23 alunos), com `nome`, `nome_social`, `matricula` (14 dígitos), `email` (`@academico.ifrn.edu.br`) e `foto`. Alguns nomes vêm em CAIXA ALTA ou em minúsculas. |
+| 5. `horarios` | Uma entrada por aula de 45 minutos, com o dia por extenso: `[{"dia": "Sexta", "horario": "16:30 - 17:15"}, {"dia": "Sexta", "horario": "17:15 - 18:00"}]`. Não usa códigos como `2M12`. |
+| 6. `locais_de_aula` | `"Laboratório 05 - DIATINF - Informática (CNAT)"`: sala, setor, descrição e a sigla do campus. |
+| Novidade | O `ano_letivo` do diário vem como **73**: é um código interno, não o ano. O período do caminho `meus-diarios/{ano}/{periodo}/` sai da data. |
+| Novidade | `componente_curricular` traz código, disciplina, curso, nível e carga: `"TEC.0164 - Seminário de Orientação de Projeto Integrador (Curso 405) - Graduação [30 h/40 Aulas]"`. |
+| Paginação | `{"results": [...], "count", "next", "previous"}`; `next` é o endereço completo. |
 
-A ordem de risco é 2, 4, 5, 6, 1, 3 e 7: os dois primeiros podem quebrar a ideia, os outros só pedem ajuste no código.
+**Como o Atalaia usa isso** (`crates/suap` e `crates/professor/src/diarios.rs`):
+- As aulas seguidas do mesmo dia (ou separadas pelo intervalo de até 20 minutos) viram um bloco: 16:30 às 18:00, 90 minutos.
+- "Turmas de hoje" são os diários com aula no dia da semana de hoje, pela hora de início. Entre as que começam juntas, a do laboratório desta mesa (o número de "Laboratório 03" casa com LAB03) vem primeiro.
+- Os outros diários vão para "Outra turma", com os dias e horários da semana.
+- A sala é a parte antes do primeiro " - " de `locais_de_aula`. A disciplina, a sigla do cartão (POO, BDII) e o nível saem de `componente_curricular`.
+- Os alunos saem de `participantes`, com o nome social quando existe. Só quando a lista não vem é que o Atalaia pede `diarios/{id}/alunos/`.
+- Períodos consultados: o semestre da data e, em janeiro e fevereiro, também o segundo semestre do ano anterior. `meus-periodos-letivos` só entra se trouxer um ano de verdade.
+
+**Ainda não sabemos:**
+1. Se contas com verificação em duas etapas ou que entram pelo gov.br conseguem token por `/api/token/pair`.
+2. Os valores de `tipo_usuario`, `tipo` e `categoria` de um professor. O Atalaia considera "servidor" qualquer texto com "servidor".
+3. A sigla do campus de Pau dos Ferros em `locais_de_aula` (deve ser `(PF)`; o Atalaia não depende dela).
 
 ## Como descobrir
 
@@ -67,7 +82,7 @@ A partir desta versão, o painel do professor entra no SUAP de verdade:
 - O professor abre o painel e entra com a matrícula e a senha.
 - O painel faz as chamadas 1 a 6 e mais `GET /api/rh/servidor-resumido/?matricula=…`, que serve para conferir o formato da matrícula.
 - Grava `Documentos/Atalaia/suap-registro-AAAA-MM-DD-HHMMSS.json`. O aviso de "salvo" tem o botão **Abrir**.
-- As turmas continuam as de demonstração. Isso só muda quando soubermos o formato.
+- As turmas de hoje e as de "Outra turma" vêm dos diários do professor. A equipe do Atalaia (conta de aluno) continua com as turmas simuladas.
 
 O que o registro guarda:
 - **Sem** a senha, **sem** os tokens e **sem** o nome do professor.
