@@ -129,7 +129,8 @@ um evento com o tempo fora do ar.
    provar depois que o registro é o mesmo.
 5. Apagar só existe para uma avaliação encerrada inteira (`Banco::apagar_sessao`): passado o prazo
    de guarda das configurações, ou quando o professor apaga em "Avaliações anteriores". Numa
-   transação, o gatilho de `DELETE` sai, os eventos, vistos, participantes e capturas daquela
+   transação, o gatilho de `DELETE` sai, os eventos, vistos, participantes, participações,
+   autorizações e capturas daquela
    sessão saem, e o gatilho volta. Um evento solto nunca é apagado, e a avaliação em andamento
    recusa.
 
@@ -150,7 +151,8 @@ ela e conhecimento técnico de um aluno de Informática/ADS.
 | Reiniciar em outro sistema (pendrive de boot) | Máquina fica *desconectada* durante a avaliação | Não há como observar o outro sistema; a ausência é o indício |
 | Máquina virtual | Hipervisores na lista de processos; detecção de VM | — |
 | Painel falso / escuta na rede | TLS com certificado conferido | — |
-| Forjar eventos ou matrícula | Segredo de pareamento em pasta restrita; conferência do executável do auxiliar; lista da turma | Matrícula de um colega digitada de propósito: recusada enquanto o colega está na avaliação (alerta `matricula_em_uso`); antes de ele chegar, ou depois que terminou, vale, e o colega é que é recusado (ou aparece a troca de computador) |
+| Forjar eventos ou matrícula | Segredo de pareamento em pasta restrita; conferência do executável do auxiliar; lista da turma; participação única por matrícula (ver [`protocolo.md`](protocolo.md#participação-única)) | Matrícula de um colega digitada de propósito: recusada enquanto o colega está na avaliação (alerta `matricula_em_uso`); com a máquina dele fora do ar, vira pedido que só o professor autoriza (alerta `volta_pedida`); depois que ele entregou, recusada (alerta `identificacao_apos_entrega`). Antes de ele chegar, vale, e o colega é que precisa pedir a volta |
+| Entrar de novo depois de entregar, ou contar duas vezes | Entrega final por participação; entregas repetidas devolvem a registrada | Reabrir uma participação entregue não existe |
 | Adulterar o registro | Registro fora do alcance do estudante; cadeia de hash; lacre (hash final + total) gravado no encerramento e mostrado ao professor | Quem tem o arquivo do banco refaz a cadeia: o lacre só prova algo se for guardado fora do sistema |
 | Agente adulterado mandando mensagens malformadas (NaN, tipos trocados, ids com `../`) | Validação única em `validacao.py`; formato de `maquina_id` conferido no `ola`; nome de arquivo da captura gerado pelo painel | — |
 | Inundar o painel (eventos, conexões, identificações) | Limites da tabela acima | Uma máquina pode encher o próprio registro até o teto de 50 eventos/s |
@@ -195,7 +197,7 @@ Um executável (`atalaia-agente.exe`, cerca de 2 MB, sem dependências) em quatr
 | `main.rs` | Linha de comando: `instalar`, `desinstalar`, `estado`, `configurar`, `nucleo --console`. `instalar` e `configurar` aceitam `--laboratorio LAB3 --pc 12`: o lugar fica no `config.json`, vai no `ola` (`local`) e é mantido numa reinstalação sem essas opções |
 | `protocolo.rs`, `pareamento.rs`, `canal.rs` | Conversa com o painel: HMAC, TLS com certificado fixado, WebSocket, descoberta. `protocolo::recursos()` é a lista anunciada no `ola` (`recursos`); cada recurso entra nela no commit que o implementa. O vigia, quando conecta no lugar do núcleo, manda o mesmo `local` e `recursos: []` |
 | `politica.rs` | Regras da avaliação e classificação de processos, domínios, extensões e títulos. Lê as chaves novas da interface (`fechar_abas`, `pagina_bloqueio`, `detectar_usb`, `detectar_vm`, `detectar_extensoes`; ausentes valem `true`). `Politica::permite` diz que eventos os interruptores de "Detecções" desligam: o `Emissor` da sessão confere antes de registrar, e o detector continua rodando para não acusar como novo o que já estava lá se o professor religar |
-| `fila.rs`, `estado.rs` | Fila em disco (um arquivo por evento), configuração, sessão em curso (com o início da pausa, para ela sobreviver a um reinício), pulsos, registro de diagnóstico |
+| `fila.rs`, `estado.rs` | Fila em disco (um arquivo por evento), configuração, sessão em curso (com o início da pausa, para ela sobreviver a um reinício), aluno identificado nela (`aluno.json`, com o login e a ligação do computador em que vale: na reconexão o núcleo manda `retomada: true` só no mesmo momento), pulsos, registro de diagnóstico |
 | `nucleo.rs` | Modo de sessão, prazo máximo, retomada, detecção de congelamento, suspensão e relógio alterado. Pausa pelo campo `sessao.pausada` (o `estado` continua `iniciada`): os detectores seguem ligados e o prazo não corre, até 2 h de pausa (`estado::TETO_PAUSA`), para a coleta não ficar ligada se a central sumir com a prova pausada. O `limite` novo ("mais tempo", retomada) vale na hora. Comandos `processos` (com `usuario` e `memoria_mb`) e `encerrar`: só programa da conta logada, nunca do sistema nem o próprio agente (inclusive o auxiliar); gera `processo_encerrado` com `motivo: "professor"` |
 | `detectores/` | Parte comum: avaliação de processos e varredura de extensões e plugins |
 | `win/servico.rs` | Os dois serviços, descritor de segurança, ações de recuperação, vigia, instalação e remoção |

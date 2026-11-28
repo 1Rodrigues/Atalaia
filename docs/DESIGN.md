@@ -126,6 +126,13 @@ dos Institutos Federais.
 - **O aluno também fala:** "Chamar professor" e "Terminei" ficam na pílula. Terminar confirma no
   próprio cartão, porque desliga o monitoramento. O chamado tem um botão "Atender" no aviso e
   nos detalhes; o aluno vê que o professor está a caminho.
+- **Volta à avaliação só com o professor:** o pedido do aluno que reiniciou ou trocou de
+  computador chega como aviso crítico ("Ana Lima pede para voltar", "LAB03-PC02 · estava em
+  LAB03-PC01") com "Ver", que abre os detalhes de quem pede (sem assento com o aluno, o botão
+  é "Autorizar"). Nos detalhes, o cartão "Pede para voltar à avaliação" diz onde e por quê e
+  vem antes do chamado, com "Recusar" e "Autorizar" (o verde); "Atender" e "Marcar como visto"
+  ficam secundários enquanto o pedido espera. Autorizado com a máquina fora do ar, o cartão diz
+  que a avaliação continua quando ela reconectar e oferece "Cancelar autorização".
 - **Falha à vista, sem drama:** sem conexão com o laboratório, uma faixa âmbar diz o que está
   acontecendo e que nada se perde; quando a conexão volta, um aviso diz quanto foi sincronizado.
 - **Comandos nos menus da barra de título** (Avaliação, Alunos, Ajuda), como num app de desktop:
@@ -273,7 +280,16 @@ conta genérica do laboratório (ou depois de "Não sou eu"), o campo "Matrícul
 e o aluno confirma com Enter; a pergunta volta com o nome da turma. Sem resposta do painel em
 20 segundos, o campo também aparece. Matrícula em uso em outro computador da avaliação: o campo volta
 vazio, com o motivo embaixo ("Esta matrícula já está em uso no LAB03-PC01. Chame o professor."),
-e o professor recebe um alerta com as duas máquinas. Fora da lista, o aluno informa o nome;
+e o professor recebe um alerta com as duas máquinas. O mesmo vale para quem já entregou ("Você já
+entregou esta avaliação.") e para a recusa do professor ("O professor não autorizou. Chame o
+professor."). A prova que já tinha começado (o computador reiniciou, o aluno saiu da conta ou
+mudou de máquina) espera o professor: no lugar do campo, o mesmo cartão da confirmação mostra o
+relógio num ícone neutro, "Aguardando o professor autorizar sua volta", o motivo ("Sua avaliação
+começou no LAB03-PC01.") e "Fique neste computador. Quando o professor autorizar, a avaliação
+continua aqui."; o único botão, "Usar outra matrícula" (discreto, com o foco), volta ao campo.
+Sem verde: não há nada a confirmar. A queda da rede não pede nada: o aluno continua de onde
+estava. Já na pílula, se a prova passa para outra máquina, o app volta à entrada com o motivo
+("Sua avaliação continua no LAB03-PC02."). Fora da lista, o aluno informa o nome;
 a origem aparece nos detalhes como não conferida. O campo permite voltar à matrícula.
 O cartão de identificação fica sempre na frente das outras janelas (como a pílula), para não
 sumir atrás de um navegador em tela cheia; não rouba o foco de quem está digitando.
