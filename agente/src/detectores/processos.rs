@@ -6,7 +6,7 @@
 
 use super::{Contexto, Emissor};
 use crate::politica::{self, Politica};
-use crate::protocolo::ALERTA;
+use crate::protocolo::{ALERTA, AVISO};
 use serde_json::json;
 use std::time::Duration;
 
@@ -103,9 +103,19 @@ impl Avaliador {
                 String::new()
             };
             let script = if original.is_some() || script.contains(&politica::normalizar_nome(&p.nome)) { String::new() } else { script };
+            // O WSL aberto pelo próprio editor (integração do VS Code e afins) é o editor
+            // conferindo o ambiente, várias vezes por minuto; não é o aluno abrindo uma máquina virtual.
+            let pelo_editor = categoria == "vm" && politica::normalizar_nome(&p.nome).starts_with("wsl")
+                && p.nome_do_pai.as_deref().and_then(politica::ide_de).is_some();
+            let (gravidade, intervalo, descricao) = if pelo_editor {
+                (AVISO, Duration::from_secs(600),
+                 format!("Editor ({}) usou o WSL: {}{quando}", p.nome_do_pai.as_deref().unwrap_or("?"), p.nome))
+            } else {
+                (ALERTA, Duration::from_secs(60), format!("Abriu {rotulo}: {}{script}{renomeado}{quando}", p.nome))
+            };
             pegou |= self.registrar(politica,
-                &format!("processo|{}|{categoria}", politica::normalizar_nome(&p.nome)), espaco, "processo_bloqueado", ALERTA,
-                &format!("Abriu {rotulo}: {}{script}{renomeado}{quando}", p.nome),
+                &format!("processo|{}|{categoria}", politica::normalizar_nome(&p.nome)), intervalo, "processo_bloqueado", gravidade,
+                &descricao,
                 json!({"programa": p.nome, "categoria": categoria, "padrao": padrao, "pid": p.pid, "caminho": caminho,
                        "nome_original": p.nome_original}));
         }

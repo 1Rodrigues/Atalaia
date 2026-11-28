@@ -13,10 +13,6 @@ const GAA_FLAG_SKIP_ANYCAST: u32 = 0x2;
 const GAA_FLAG_SKIP_MULTICAST: u32 = 0x4;
 const GAA_FLAG_SKIP_DNS_SERVER: u32 = 0x8;
 pub const TIPO_LOOPBACK: u32 = 24;
-pub const TIPO_WIFI: u32 = 71;
-pub const TIPO_TUNEL: u32 = 131;
-pub const TIPO_PPP: u32 = 23;
-pub const TIPO_VIRTUAL: u32 = 53;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Adaptador {

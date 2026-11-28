@@ -69,7 +69,7 @@ const PROCESSOS_PADRAO: &[(&str, &[&str])] = &[
     ("mensagem", &["whatsapp*", "telegram*", "discord*", "slack", "teams", "ms-teams", "msteams", "skype*",
                    "signal*", "element*", "zoom", "thunderbird", "messenger"]),
     ("vm", &["virtualbox*", "vboxheadless", "vboxsvc", "vmware*", "vmplayer", "qemu-system-*", "vmconnect",
-             "vmwp", "wsl", "wslhost", "wslservice", "bluestacks*", "nox*"]),
+             "vmwp", "wsl", "wslhost", "bluestacks*", "nox*"]),
     ("remoto", &["anydesk*", "teamviewer*", "rustdesk*", "parsec*", "mstsc", "vncviewer", "tightvnc*",
                  "chrome_remote*", "remoting_host", "quickassist", "scrcpy"]),
 ];
@@ -246,6 +246,32 @@ const DOMINIOS_PORTAIS: &[&str] = &[
 const INTERPRETES: &[&str] = &["node", "nodejs", "bun", "deno", "npx", "npm", "bash", "sh", "zsh", "ruby",
                                "java", "javaw", "electron", "cmd", "powershell", "pwsh", "pythonw", "py", "wscript",
                                "cscript", "conhost", "wt", "windowsterminal", "dotnet"];
+
+/// Que tipo de rede é uma placa, para o professor: (classe, rótulo). `tipo` é o IfType do
+/// Windows (71 Wi-Fi, 131 túnel, 23 PPP, 53 virtual, 243/244 banda larga móvel).
+///
+/// As siglas curtas valem só como palavra inteira: "lte" está dentro de "Realtek" (a placa com
+/// fio mais comum nos laboratórios) e "wsl"/"vpn" podem aparecer no meio de outros nomes.
+pub fn classificar_rede(descricao: &str, nome: &str, tipo: u32) -> (&'static str, &'static str) {
+    let texto = format!("{descricao} {nome}").to_lowercase();
+    let palavras: Vec<&str> = texto.split(|c: char| !c.is_alphanumeric()).filter(|p| !p.is_empty()).collect();
+    let tem = |termos: &[&str]| termos.iter().any(|t| if t.contains(' ') || t.contains('-') { texto.contains(t) } else { palavras.contains(t) });
+    if tem(&["remote ndis", "rndis", "apple mobile device", "android", "usb tethering", "iphone", "galaxy", "mobile broadband",
+             "lte", "wwan", "modem", "5g", "4g"]) || tipo == 243 || tipo == 244 {
+        ("celular", "Internet do celular (USB ou modem)")
+    } else if tem(&["bluetooth"]) {
+        ("bluetooth", "Rede por Bluetooth")
+    } else if tem(&["tap-windows", "wireguard", "wintun", "openvpn", "vpn", "tailscale", "zerotier", "nordlynx", "proton", "cloudflare warp",
+                    "fortinet", "anyconnect", "hamachi", "softether", "psiphon", "tunnel"]) || tipo == 131 || tipo == 23 {
+        ("vpn", "VPN ou túnel")
+    } else if tem(&["hyper-v", "virtualbox", "vmware", "wsl", "vethernet", "docker", "virtual"]) || tipo == 53 {
+        ("virtual", "Rede de máquina virtual")
+    } else if tipo == 71 || tem(&["wi-fi", "wifi", "wireless", "wlan", "802.11"]) {
+        ("wifi", "Wi-Fi (possível roteador do celular)")
+    } else {
+        ("outra", "Placa de rede")
+    }
+}
 
 pub fn rotulo_categoria(categoria: &str) -> &str {
     match categoria {
@@ -610,6 +636,19 @@ pub fn ip_publico(ip: &std::net::IpAddr) -> bool {
 
 #[cfg(test)]
 mod testes {
+    #[test]
+    fn placa_com_fio_nao_e_internet_do_celular() {
+        use super::classificar_rede;
+        assert_eq!(classificar_rede("Realtek PCIe GbE Family Controller", "Ethernet", 6).0, "outra");
+        assert_eq!(classificar_rede("Intel(R) Ethernet Connection I219-LM", "Ethernet", 6).0, "outra");
+        assert_eq!(classificar_rede("Remote NDIS based Internet Sharing Device", "Ethernet 2", 6).0, "celular");
+        assert_eq!(classificar_rede("Qualcomm Snapdragon X55 LTE", "Celular", 6).0, "celular");
+        assert_eq!(classificar_rede("Generic Mobile", "Rede", 243).0, "celular");
+        assert_eq!(classificar_rede("Realtek RTL8821CE 802.11ac PCIe Adapter", "Wi-Fi", 71).0, "wifi");
+        assert_eq!(classificar_rede("Hyper-V Virtual Ethernet Adapter", "vEthernet (WSL)", 6).0, "virtual");
+        assert_eq!(classificar_rede("WireGuard Tunnel", "wg0", 6).0, "vpn");
+    }
+
     use super::*;
     use serde_json::json;
 
