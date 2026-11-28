@@ -26,6 +26,9 @@ use chrono::Local;
 use atalaia_sessao::{DoAluno, ParaTela};
 use slint::{ComponentHandle, Timer, TimerMode};
 
+#[path = "../../../ui/renderizador.rs"]
+mod renderizador;
+
 slint::include_modules!();
 
 /// Ao vivo, sem o nome do aluno nesse tempo, o app pede a matrícula.
@@ -35,6 +38,16 @@ const ESPERA_IDENTIFICACAO: Duration = Duration::from_secs(20);
 fn parece_matricula(texto: &str) -> bool {
     (8..=20).contains(&texto.len()) && texto.bytes().all(|b| b.is_ascii_digit())
 }
+
+fn serde_nome(texto: &str) -> Option<DoAluno> {
+    let nome = texto.split_whitespace().collect::<Vec<_>>().join(" ");
+    (nome.chars().count() <= 80 && nome.chars().filter(|c| c.is_alphabetic()).count() >= 2
+        && nome.chars().all(|c| c.is_alphabetic() || matches!(c, ' ' | '-' | '\'' | '.' | '’')))
+        .then_some(DoAluno::InformarNome { nome })
+}
+
+/// Aviso da entrada quando a matrícula não serve (o padrão do `aviso` em `entrada.slint`).
+const AVISO_NAO_ENCONTRADA: &str = "Matrícula não encontrada na turma de hoje";
 
 /// Tamanho de uma matrícula do SUAP (simulado).
 const DIGITOS_MATRICULA: usize = 14;
@@ -110,6 +123,10 @@ pub struct Ctx {
     inicio_real: Cell<Option<f64>>,
     pausada: Cell<bool>,
     bloqueio: Cell<bool>,
+    /// A cobertura pode chegar antes da identificação/ciência; retomar preserva esse fluxo.
+    entrada_coberta: Cell<bool>,
+    #[cfg(windows)]
+    ultimo_erro_area: Cell<Option<Instant>>,
     /// Mensagem do professor que chegou quando a pílula não estava na tela.
     mensagem_pendente: RefCell<Option<String>>,
     /// Ao vivo: matrícula que o aluno digitou (conta do Windows que não é a dele).
@@ -199,8 +216,27 @@ impl Ctx {
 
     fn tique(self: &Rc<Self>) {
         self.receber();
+        #[cfg(windows)]
+        if self.ligacao.is_some() && self.modo.get() != Modo::Encerrada {
+            use slint::winit_030::{WinitWindowAccessor, winit::raw_window_handle::{HasWindowHandle, RawWindowHandle}};
+            self.app().window().with_winit_window(|w| {
+                if let Ok(handle) = w.window_handle() {
+                    if let RawWindowHandle::Win32(h) = handle.as_raw() {
+                        if let Err(erro) = atalaia_sessao::seguir_area_virtual(h.hwnd.get(), self.modo.get().tela_cheia()) {
+                            if self.ultimo_erro_area.get().is_none_or(|t| t.elapsed() >= Duration::from_secs(10)) {
+                                atalaia_core::depuracao::anotar("aluno", &erro);
+                                self.ultimo_erro_area.set(Some(Instant::now()));
+                            }
+                        }
+                    }
+                }
+            });
+            if self.modo.get().tela_cheia() {
+                geometria::cobrir_monitor(&self.app());
+            }
+        }
         if self.ligacao.is_some()
-            && self.modo.get() == Modo::Entrada
+            && self.na_entrada()
             && self.achado.borrow().is_none()
             && !self.app().get_pedir_matricula()
             && self.aberto_em.elapsed() > ESPERA_IDENTIFICACAO
@@ -217,6 +253,7 @@ impl Ctx {
     pub fn mudar_modo(self: &Rc<Self>, modo: Modo) {
         let app = self.app();
         let anterior = self.modo.replace(modo);
+        if modo == Modo::Encerrada { self.entrada_coberta.set(false); }
         for t in [&self.t_expandir, &self.t_recolher, &self.t_encolher, &self.t_aviso, &self.t_geometria] {
             t.stop();
         }
@@ -471,6 +508,26 @@ impl Ctx {
 
     // ------------------------------------------------------------ Ao vivo (agente)
 
+    fn na_entrada(&self) -> bool {
+        self.modo.get() == Modo::Entrada || self.entrada_coberta.get()
+    }
+
+    fn cobrir(self: &Rc<Self>) {
+        if self.modo.get() == Modo::Encerrada { return; }
+        if self.modo.get() == Modo::Entrada { self.entrada_coberta.set(true); }
+        if self.modo.get() != Modo::Bloqueada { self.mudar_modo(Modo::Bloqueada); }
+    }
+
+    fn descobrir(self: &Rc<Self>) {
+        if self.modo.get() != Modo::Bloqueada || self.pausada.get() || self.bloqueio.get() { return; }
+        if self.entrada_coberta.replace(false) {
+            self.mudar_modo(Modo::Entrada);
+        } else {
+            self.mudar_modo(Modo::Pilula);
+            self.mostrar_pendente();
+        }
+    }
+
     fn enviar(&self, acao: DoAluno) {
         atalaia_core::depuracao::anotar_com("aluno", || format!("para o agente: {acao:?}"));
         if let Some(ligacao) = &self.ligacao {
@@ -500,7 +557,9 @@ impl Ctx {
         *self.digitada.borrow_mut() = None;
         app.set_matricula("".into());
         app.set_pedir_matricula(true);
+        app.set_pedir_nome(false);
         app.set_busca(0);
+        app.set_aviso_entrada(AVISO_NAO_ENCONTRADA.into());
         app.set_passo(0);
         app.invoke_focar();
     }
@@ -508,8 +567,20 @@ impl Ctx {
     /// Ao vivo: o aluno digitou a matrícula e teclou Enter. O agente leva à central, que responde
     /// com o nome da lista (`ParaTela::Aluno`).
     fn informar_matricula(&self, texto: &str) {
+        if self.app().get_pedir_nome() {
+            let valor = serde_nome(texto);
+            if let Some(acao) = valor {
+                self.app().set_busca(0);
+                self.enviar(acao);
+            } else {
+                self.app().set_aviso_entrada("Informe um nome com 2 a 80 letras, sem números.".into());
+                self.app().set_busca(2);
+            }
+            return;
+        }
         let matricula: String = texto.chars().filter(|c| c.is_ascii_digit()).collect();
         if !(4..=20).contains(&matricula.len()) {
+            self.app().set_aviso_entrada(AVISO_NAO_ENCONTRADA.into());
             self.app().set_busca(2);
             return;
         }
@@ -550,20 +621,15 @@ impl Ctx {
                             self.decorrido_base.set(self.segundos());
                             self.inicio.set(None);
                         }
-                        if !matches!(modo, Modo::Entrada | Modo::Encerrada) {
-                            self.mudar_modo(Modo::Bloqueada);
-                        }
+                        self.cobrir();
                     }
                     "iniciada" if self.pausada.get() => {
                         self.pausada.set(false);
                         app.set_pausada(false);
-                        if modo != Modo::Entrada {
+                        if !self.na_entrada() {
                             self.iniciar_sessao(self.decorrido_base.get());
                         }
-                        if modo == Modo::Bloqueada && !self.bloqueio.get() {
-                            self.mudar_modo(Modo::Pilula);
-                            self.mostrar_pendente();
-                        }
+                        self.descobrir();
                     }
                     "encerrada" if modo != Modo::Encerrada => self.executar("encerrada"),
                     _ => {}
@@ -577,18 +643,33 @@ impl Ctx {
                     Some(_) => {}
                     // Conta do laboratório (como "aluno"), não a matrícula: o aluno digita a dele.
                     None if !parece_matricula(&matricula) => {
-                        if modo == Modo::Entrada {
+                        if self.na_entrada() {
                             self.pedir_matricula();
                         }
                         return;
                     }
                     None => {}
                 }
+                if nome.trim().is_empty() {
+                    *self.digitada.borrow_mut() = Some(matricula);
+                    app.set_pedir_matricula(true);
+                    app.set_pedir_nome(true);
+                    app.set_matricula("".into());
+                    app.set_busca(0);
+                    app.set_passo(0);
+                    app.invoke_focar();
+                    return;
+                }
+                app.set_pedir_nome(false);
+                app.set_matricula(matricula.as_str().into());
                 let turma = Turma {
+                    lista_simulada: false,
+                    alunos_esperados: None,
                     disciplina: app.get_disciplina().to_string(),
                     sigla: app.get_sigla().to_string(),
                     professor: app.get_professor().to_string(),
-                    ..suap::turmas_de_hoje().remove(0)
+                    codigo: String::new(), curso: String::new(), horario: String::new(),
+                    laboratorio: app.get_laboratorio().to_string(), duracao_min: 0, alunos: Vec::new(),
                 };
                 let matiz = matricula.bytes().fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32)) % 360;
                 let aluno = Aluno {
@@ -602,8 +683,17 @@ impl Ctx {
                 app.set_professor(turma.professor.as_str().into());
                 app.set_curso_turma(turma.sigla.as_str().into());
                 *self.achado.borrow_mut() = Some((aluno, turma));
-                if modo == Modo::Entrada {
+                if self.na_entrada() {
                     app.set_busca(1);
+                }
+            }
+            // Matrícula em uso em outra máquina: o aluno vê o motivo e digita de novo. Fora da
+            // entrada (já identificado), o professor já recebeu o alerta.
+            ParaTela::AlunoRecusado { motivo } => {
+                if self.na_entrada() {
+                    self.pedir_matricula();
+                    app.set_aviso_entrada(motivo.into());
+                    app.set_busca(2);
                 }
             }
             ParaTela::Mensagem { texto, .. } => {
@@ -615,12 +705,7 @@ impl Ctx {
             }
             ParaTela::BloquearTela { bloquear, .. } => {
                 self.bloqueio.set(bloquear);
-                if bloquear && !matches!(modo, Modo::Entrada | Modo::Encerrada) {
-                    self.mudar_modo(Modo::Bloqueada);
-                } else if !bloquear && modo == Modo::Bloqueada && !self.pausada.get() {
-                    self.mudar_modo(Modo::Pilula);
-                    self.mostrar_pendente();
-                }
+                if bloquear { self.cobrir(); } else { self.descobrir(); }
             }
             ParaTela::ChamadoAtendido => {
                 if modo == Modo::Pilula && self.chamado.get() {
@@ -630,6 +715,15 @@ impl Ctx {
             ParaTela::SiteBloqueado { dominio } => {
                 if modo == Modo::Pilula {
                     self.site_bloqueado(&dominio);
+                }
+            }
+            ParaTela::Monitorado => {
+                if self.achado.borrow().is_some() && self.na_entrada() {
+                    self.entrada_coberta.set(false);
+                    let decorrido = self.decorrido_real();
+                    self.iniciar_sessao(decorrido);
+                    if self.pausada.get() { self.decorrido_base.set(decorrido); self.inicio.set(None); }
+                    self.mudar_modo(if self.pausada.get() || self.bloqueio.get() { Modo::Bloqueada } else { Modo::Pilula });
                 }
             }
             ParaTela::Encerrar => {
@@ -652,6 +746,7 @@ impl Ctx {
 
 fn main() -> Result<(), slint::PlatformError> {
     atalaia_core::depuracao::anotar_partida("aluno", env!("CARGO_PKG_VERSION"));
+    renderizador::configurar()?;
     let app = App::new()?;
 
     match std::env::var("ATALAIA_TEMA").as_deref() {
@@ -708,6 +803,9 @@ fn main() -> Result<(), slint::PlatformError> {
         inicio_real: Cell::new(None),
         pausada: Cell::new(false),
         bloqueio: Cell::new(false),
+        entrada_coberta: Cell::new(false),
+        #[cfg(windows)]
+        ultimo_erro_area: Cell::new(None),
         mensagem_pendente: RefCell::new(None),
         digitada: RefCell::new(None),
         aberto_em: Instant::now(),

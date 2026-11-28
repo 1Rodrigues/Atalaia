@@ -25,8 +25,10 @@ export component Entrada inherits Rectangle {
     in-out property <string> matricula <=> campo.text;
     /// 0 matrícula, 1 consentimento.
     in property <int> passo;
-    /// 0 digitando, 1 encontrado, 2 não encontrado.
+    /// 0 digitando, 1 encontrado, 2 não encontrado (ou recusado: ver `aviso`).
     in property <int> busca;
+    /// O que dizer quando `busca` é 2. Ao vivo, a central pode recusar a matrícula com um motivo.
+    in property <string> aviso: "Matrícula não encontrada na turma de hoje";
     in property <string> laboratorio;
     in property <string> pc;
     in property <string> nome;
@@ -38,6 +40,7 @@ export component Entrada inherits Rectangle {
     in property <bool> ao-vivo;
     /// Ao vivo, a conta do Windows não é a do aluno (conta do laboratório): ele digita a matrícula.
     in property <bool> pedir-matricula;
+    in property <bool> pedir-nome;
     callback editada(string);
     callback informar(string);
     callback sou-eu();
@@ -76,19 +79,19 @@ export component Entrada inherits Rectangle {
             }
             Rectangle { height: 28px; }
             Text {
-                text: root.ao-vivo && !root.pedir-matricula ? "Sua conta no computador" : "Matrícula";
+                text: root.pedir-nome ? "Seu nome" : root.ao-vivo && !root.pedir-matricula ? "Sua conta no computador" : "Matrícula";
                 color: Theme.fg-2;
                 font-size: Theme.fs-small;
                 font-weight: 550;
             }
             Rectangle { height: 7px; }
-            campo := TextField { nome: "Matrícula";
+            campo := TextField { nome: root.pedir-nome ? "Seu nome" : "Matrícula";
                 visible: !root.ao-vivo || root.pedir-matricula;
                 height: self.visible ? 48px : 0px;
                 border-radius: Theme.r-card;
                 font-size: 18px;
-                placeholder: "Digite sua matrícula";
-                input-type: InputType.number;
+                placeholder: root.pedir-nome ? "Digite seu nome completo" : "Digite sua matrícula";
+                input-type: root.pedir-nome ? InputType.text : InputType.number;
                 edited(t) => { root.editada(t); }
                 accepted => {
                     if root.busca == 1 {
@@ -97,6 +100,12 @@ export component Entrada inherits Rectangle {
                         root.informar(self.text);
                     }
                 }
+            }
+
+            if root.pedir-nome: Button {
+                text: "Trocar matrícula";
+                kind: "ghost";
+                clicked => { root.nao-sou-eu(); }
             }
 
             Rectangle {
@@ -108,27 +117,28 @@ export component Entrada inherits Rectangle {
                     y: 10px;
                     width: parent.width;
                     text: !root.ao-vivo ? "Use os 14 dígitos da sua matrícula do SUAP."
+                        : root.pedir-nome ? "Nome fora da lista da turma. Digite e tecle Enter."
                         : root.pedir-matricula ? "Digite sua matrícula do SUAP e tecle Enter."
                         : "Conectando ao Atalaia deste computador…";
                     color: Theme.fg-3;
                     font-size: Theme.fs-small;
                     opacity: (1 - root.achou) * (1 - root.nao-achou);
                 }
+                // O motivo da recusa pode ocupar duas linhas: o ícone fica na primeira.
                 HorizontalLayout {
                     x: 0;
                     y: 10px;
                     width: parent.width;
-                    height: 16px;
                     spacing: 6px;
                     alignment: start;
                     opacity: root.nao-achou;
-                    VerticalLayout { alignment: center; Icon { source: Icons.info; width: 13px; height: 13px; tint: Theme.warn; } }
+                    VerticalLayout { alignment: start; padding-top: 2px; Icon { source: Icons.info; width: 13px; height: 13px; tint: Theme.warn; } }
                     Text {
-                        text: "Matrícula não encontrada na turma de hoje";
+                        text: root.aviso;
                         color: Theme.fg-2;
                         font-size: Theme.fs-small;
-                        vertical-alignment: center;
-                        overflow: elide;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
                     }
                 }
 
