@@ -43,6 +43,11 @@ pub fn usuario_logado() -> Option<String> {
     std::env::var("USER").ok().filter(|u| !u.is_empty())
 }
 
+/// Ligação do computador e login em que o aluno identificado vale (ver `estado::mesmo_momento`).
+pub fn momento_da_sessao() -> serde_json::Value {
+    serde_json::json!({"ligado": ligado_em().round() as i64, "logon": usuario_logado()})
+}
+
 pub fn descricao_do_sistema() -> String {
     let versao = fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
     format!("Linux {}", versao.trim())

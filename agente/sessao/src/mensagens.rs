@@ -4,7 +4,7 @@
 //! | Direção | `t` | Campos |
 //! |---|---|---|
 //! | núcleo → aluno | `sessao` | `estado, disciplina, turma, professor, inicio, limite` |
-//! | núcleo → aluno | `aluno` | `matricula, nome`; recusada: `recusado: true, motivo` |
+//! | núcleo → aluno | `aluno` | `matricula, nome`; recusada: `recusado: true, motivo`; à espera do professor: também `aguardando: true` |
 //! | núcleo → aluno | `mensagem` | `texto, de` |
 //! | núcleo → aluno | `bloquear_tela` | `bloquear, texto` |
 //! | núcleo → aluno | `chamado_atendido`, `encerrar` | — |
@@ -17,6 +17,8 @@ use serde_json::{json, Value};
 
 /// Motivo mostrado quando a central recusa a matrícula sem dizer por quê.
 const MOTIVO_RECUSA: &str = "Esta matrícula já está em uso em outro computador. Chame o professor.";
+/// Motivo mostrado na espera pelo professor quando a central não diz qual é.
+const MOTIVO_ESPERA: &str = "Sua avaliação já tinha começado.";
 
 impl ParaTela {
     pub fn para_json(&self) -> Value {
@@ -27,6 +29,9 @@ impl ParaTela {
             }),
             ParaTela::Aluno { matricula, nome } => json!({"t": "aluno", "matricula": matricula, "nome": nome}),
             ParaTela::AlunoRecusado { motivo } => json!({"t": "aluno", "matricula": "", "nome": "", "recusado": true, "motivo": motivo}),
+            // `recusado` também: o app anterior mostra o motivo e pede a matrícula.
+            ParaTela::AlunoAguardando { motivo } => json!({"t": "aluno", "matricula": "", "nome": "", "recusado": true,
+                                                          "aguardando": true, "motivo": motivo}),
             ParaTela::Mensagem { texto, de } => json!({"t": "mensagem", "texto": texto, "de": de}),
             ParaTela::BloquearTela { bloquear, texto } => json!({"t": "bloquear_tela", "bloquear": bloquear, "texto": texto}),
             ParaTela::ChamadoAtendido => json!({"t": "chamado_atendido"}),
@@ -49,6 +54,10 @@ impl ParaTela {
                 limite: valor["limite"].as_f64(),
             },
             // A central é confiável, mas o texto vai para a tela: tamanho limitado.
+            "aluno" if valor["aguardando"] == true => ParaTela::AlunoAguardando {
+                motivo: Some(texto("motivo")).filter(|m| !m.trim().is_empty()).unwrap_or_else(|| MOTIVO_ESPERA.into())
+                    .chars().take(200).collect(),
+            },
             "aluno" if valor["recusado"] == true => ParaTela::AlunoRecusado {
                 motivo: Some(texto("motivo")).filter(|m| !m.trim().is_empty()).unwrap_or_else(|| MOTIVO_RECUSA.into())
                     .chars().take(200).collect(),
@@ -147,6 +156,8 @@ mod testes {
                                professor: "Prof".into(), inicio: 1.5, limite: Some(9.0) },
             ParaTela::Aluno { matricula: "20231094040001".into(), nome: "Ana Lima".into() },
             ParaTela::AlunoRecusado { motivo: "Esta matrícula já está em uso no LAB03-PC01. Chame o professor.".into() },
+            ParaTela::AlunoRecusado { motivo: "Você já entregou esta avaliação.".into() },
+            ParaTela::AlunoAguardando { motivo: "Sua avaliação começou no LAB03-PC01.".into() },
             ParaTela::Mensagem { texto: "Faltam 10 min".into(), de: "Prof".into() },
             ParaTela::BloquearTela { bloquear: true, texto: "Avaliação pausada".into() },
             ParaTela::ChamadoAtendido,
@@ -170,6 +181,10 @@ mod testes {
         // Recusa sem motivo ganha o texto padrão.
         assert!(matches!(ParaTela::de_json(&json!({"t": "aluno", "matricula": "", "recusado": true})),
                          Some(ParaTela::AlunoRecusado { motivo }) if motivo.contains("em uso")));
+        // Espera do professor sem motivo também ganha um texto; nunca vira aluno aceito.
+        let espera = json!({"t": "aluno", "matricula": "", "nome": "", "recusado": true, "aguardando": true,
+                            "matricula_pedida": "20231234"});
+        assert!(matches!(ParaTela::de_json(&espera), Some(ParaTela::AlunoAguardando { motivo }) if !motivo.is_empty()));
         assert_eq!(ParaTela::de_json(&json!("texto")), None);
         assert_eq!(DoAluno::de_json(&json!({"t": "apagar_tudo"})), None);
         assert_eq!(DoAluno::de_json(&json!({"t": "identificar", "matricula": "1; drop"})), None);

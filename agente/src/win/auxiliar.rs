@@ -115,17 +115,12 @@ fn chave_ciente(retrato: &BTreeMap<String, Value>) -> Option<Value> {
 
 /// Em que ligação do computador e em que login do Windows a ciência vale: depois de reiniciar,
 /// sair da conta ou trocar de usuário, o aluno saiu da sessão de trabalho e não volta sozinho.
-fn momento_do_windows() -> Value {
+pub fn momento_do_windows() -> Value {
     json!({"ligado": super::plataforma::ligado_em().round() as i64, "logon": super::adaptadores::logon_do_console()})
 }
 
 fn mesmo_momento(guardado: &Value) -> bool {
-    let agora = momento_do_windows();
-    let ligado = |v: &Value| v["ligado"].as_i64();
-    // O horário de ligar vem do relógio menos o tempo ligado: varia alguns segundos se o relógio
-    // for acertado.
-    matches!((ligado(guardado), ligado(&agora)), (Some(a), Some(b)) if (a - b).abs() <= 30)
-        && !guardado["logon"].is_null() && guardado["logon"] == agora["logon"]
+    crate::estado::mesmo_momento(guardado, &momento_do_windows())
 }
 
 fn guardar_ciente(retrato: &BTreeMap<String, Value>) {
@@ -340,6 +335,12 @@ fn atender(cano: Alca) {
                             }
                             if matches!(acao, DoAluno::NaoSouEu | DoAluno::Identificar { .. }) {
                                 esquecer_ciente(&mut central.retrato);
+                            }
+                            // Quem o agente reapresenta à central se a linha cair antes da resposta.
+                            match &acao {
+                                DoAluno::Identificar { matricula } => crate::estado::guardar_aluno(matricula, crate::estado::situacao::ENVIADA),
+                                DoAluno::NaoSouEu => crate::estado::esquecer_aluno(),
+                                _ => {}
                             }
                             registrar_acao(&emissor, acao);
                         }
