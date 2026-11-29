@@ -160,9 +160,27 @@ fn ler_processo(pid: u32) -> Option<InfoProcesso> {
     let uid = uid_de(&base);
     // Conta de sistema: abaixo de 1000, a não ser que seja a mesma do agente (testes como root).
     let de_sistema = uid.as_deref().map_or(true, |u| u.parse::<u32>().map_or(true, |n| n < 1000)
-        && uid != uid_de("/proc/self"));
+        && uid != uid_de("/proc/self"))
+        || caminho.as_deref().is_some_and(servico_da_sessao);
     let usuario = uid.as_deref().and_then(nome_do_uid);
     Some(InfoProcesso { pid, pai, nome, caminho, cmdline, sessao: 1, de_sistema, usuario, ..Default::default() })
+}
+
+/// Serviços de fundo da sessão do GNOME e do Ubuntu: rodam com a conta do estudante, mas são
+/// do sistema (loja de aplicativos, contas on-line, agenda, indexador, avisos de atualização).
+/// Conversam sozinhos com sites fora da lista; contá-los como programa do estudante enche o
+/// relatório de falsas ocorrências. Só valem na pasta do sistema, onde o estudante não escreve.
+fn servico_da_sessao(caminho: &str) -> bool {
+    const NOMES: &[&str] = &[
+        "gnome-shell", "gnome-software", "snap-store", "snapd-desktop-integration", "update-notifier",
+        "goa-daemon", "goa-identity-service", "gnome-session-binary", "gnome-keyring-daemon",
+        "ubuntu-report", "ubuntu-advantage-desktop-daemon",
+    ];
+    const PREFIXOS: &[&str] = &["gsd-", "evolution-", "tracker-", "gvfsd", "xdg-desktop-portal", "at-spi"];
+    let Some((pasta, nome)) = caminho.rsplit_once('/') else { return false };
+    let do_sistema = ["/usr/bin", "/usr/libexec", "/usr/lib", "/snap/snap-store", "/snap/snapd-desktop-integration"]
+        .iter().any(|p| pasta == *p || pasta.starts_with(&format!("{p}/")));
+    do_sistema && (NOMES.contains(&nome) || PREFIXOS.iter().any(|p| nome.starts_with(p)))
 }
 
 fn uid_de(base: &str) -> Option<String> {
@@ -245,4 +263,21 @@ pub fn detectores() -> Vec<Box<dyn Detector>> {
 /// Grava (`Some`) ou desfaz (`None`) a política gerenciada dos navegadores.
 pub fn politica_dos_navegadores(regras: Option<&crate::navegadores::Regras>) -> Result<Vec<String>, String> {
     navegadores::aplicar(regras)
+}
+
+#[cfg(test)]
+mod testes {
+    use super::servico_da_sessao;
+
+    #[test]
+    fn servicos_do_gnome_so_na_pasta_do_sistema() {
+        assert!(servico_da_sessao("/usr/bin/gnome-shell"));
+        assert!(servico_da_sessao("/usr/libexec/gsd-housekeeping"));
+        assert!(servico_da_sessao("/usr/libexec/evolution-calendar-factory"));
+        assert!(servico_da_sessao("/snap/snap-store/1173/usr/bin/snap-store"));
+        assert!(!servico_da_sessao("/home/aluno/gnome-shell"));
+        assert!(!servico_da_sessao("/usr/local/bin/gnome-software"));
+        assert!(!servico_da_sessao("/usr/bin/firefox"));
+        assert!(!servico_da_sessao("/usr/libexec/gnome-shell-portal-helper"));
+    }
 }
