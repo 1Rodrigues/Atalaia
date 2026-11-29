@@ -587,6 +587,9 @@ pub fn restaurar_regras(sala: &mut Sala, politica: &Value) {
     if let Some(b) = politica["encerrar_processos"].as_bool() {
         sala.bloqueio_ativo = b;
     }
+    if let Some(b) = politica["politica_navegador"].as_bool() {
+        sala.politica_navegador = b;
+    }
     for (chave, campo) in [
         ("detectar_usb", &mut sala.detectar.usb),
         ("detectar_vm", &mut sala.detectar.maquina_virtual),
@@ -653,6 +656,7 @@ pub fn politica_da_sala(sala: &Sala) -> Value {
     politica["internet"] = json!("permitidos");
     politica["encerrar_processos"] = json!(sala.bloqueio_ativo);
     politica["fechar_abas"] = json!(sala.bloqueio_ativo);
+    politica["politica_navegador"] = json!(sala.politica_navegador);
     politica["detectar_usb"] = json!(sala.detectar.usb);
     politica["detectar_vm"] = json!(sala.detectar.maquina_virtual);
     politica["detectar_extensoes"] = json!(sala.detectar.extensao_ide);
@@ -843,12 +847,14 @@ mod testes {
         original.sites_permitidos = vec!["exemplo.com.br".into()];
         original.programas.iter_mut().find(|r| r.executavel == "Discord.exe").unwrap().ativo = false;
         original.bloqueio_ativo = false;
+        original.politica_navegador = false;
         let politica = politica_da_sala(&original);
         let mut retomada = Sala::nova(turma);
         restaurar_regras(&mut retomada, &politica);
         assert_eq!(retomada.sites_permitidos, original.sites_permitidos);
         assert!(!retomada.programas.iter().find(|r| r.executavel == "Discord.exe").unwrap().ativo);
         assert!(!retomada.bloqueio_ativo);
+        assert!(!retomada.politica_navegador);
         assert_eq!(politica_da_sala(&retomada), politica);
     }
 

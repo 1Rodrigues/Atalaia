@@ -246,5 +246,6 @@
  "pagina_bloqueio": true,
  "detectar_usb": true,
  "detectar_vm": true,
- "detectar_extensoes": true
+ "detectar_extensoes": true,
+ "politica_navegador": true
 }
