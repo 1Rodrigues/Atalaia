@@ -34,11 +34,16 @@ daqui no mesmo commit.
 ## Para testar no laboratório
 
 - Em alguns cliques nos botões de ação a janela fechou (visto no Hyprland). Conferir no Windows.
-- Os executáveis Linux saem agora do Ubuntu 22.04 na integração contínua (glibc 2.35), em pacotes
-  `.deb`; o binário compilado no Arch exigia glibc 2.43.
-- Ubuntu: instalar o `.deb` numa VM Ubuntu 24.04 com GDM e no laboratório: sessão X11 depois do
-  login, app do aluno aberto pelo núcleo, política no Firefox em snap e no Chrome, `apt remove`
-  devolvendo tudo. O agente como root, o filtro de rede e o app numa tela X11 já passam no teste
-  `crates/central/tests/agente_ubuntu.rs`.
+- Ubuntu: o roteiro B (VM Ubuntu 24.04 com GDM, depois o laboratório) ainda não rodou: instalar o
+  `.deb` da integração contínua, sessão X11 depois do login, app do aluno aberto pelo núcleo,
+  política no Firefox em snap e no Chrome (com a página de bloqueio do Atalaia liberada), tentativas
+  de burla, `apt remove` devolvendo tudo e o aviso de Wayland. A lista item por item está em
+  `relatorio-ubuntu.md`. O agente como root, o filtro de rede, o app numa tela X11, o catálogo de
+  proibidos e as exceções do navegador já passam nos testes (`crates/central/tests/agente_ubuntu.rs`
+  e os do agente).
+- Ubuntu: conferir no laboratório os falsos críticos que o relatório real mostrou no Windows, agora
+  tratados no Linux (adaptador USB com fio, ferramentas de convidado de VM, serviços do GNOME).
+- Os `.deb` precisam sair da integração contínua (Ubuntu 22.04): montados noutra distribuição, o
+  painel, o app do aluno e o instalador exigem um glibc mais novo, e a montagem para.
 - Política dos navegadores no Windows: conferir numa VM fora de domínio que o Chrome e o Edge
   aplicam a lista com o navegador aberto e que a remoção devolve a política da TI.
