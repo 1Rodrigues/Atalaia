@@ -209,6 +209,31 @@ fn agente() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(nome))
 }
 
+/// Rodando como root (Linux): a conta 0 no `/proc/self/status`.
+fn eh_root() -> bool {
+    std::fs::read_to_string("/proc/self/status").ok()
+        .and_then(|s| s.lines().find_map(|l| l.strip_prefix("Uid:")).map(|r| r.split_whitespace().nth(1) == Some("0")))
+        .unwrap_or(false)
+}
+
+/// No Ubuntu o instalador vem pelo pacote (`/opt/atalaia`) e a chave, no pendrive: procura nos
+/// pendrives montados, em Downloads e na pasta pessoal.
+fn pastas_do_ubuntu() -> Vec<PathBuf> {
+    let mut pastas: Vec<PathBuf> = std::env::current_dir().ok().into_iter().collect();
+    let usuario = std::env::var("SUDO_USER").or_else(|_| std::env::var("USER")).unwrap_or_default();
+    for raiz in [format!("/media/{usuario}"), format!("/run/media/{usuario}")] {
+        if let Ok(itens) = std::fs::read_dir(&raiz) {
+            pastas.extend(itens.flatten().map(|i| i.path()).filter(|p| p.is_dir()));
+        }
+    }
+    if let Ok(casa) = std::env::var("HOME") {
+        pastas.push(PathBuf::from(&casa).join("Downloads"));
+        pastas.push(PathBuf::from(&casa).join("Transferências"));
+        pastas.push(PathBuf::from(casa));
+    }
+    pastas
+}
+
 /// Laboratório no formato que o agente aceita: 1 a 32 letras, números, espaço, `-` ou `_`.
 fn laboratorio_aceito(prefixo: &str) -> bool {
     (1..=32).contains(&prefixo.chars().count())
@@ -261,6 +286,23 @@ fn instalar_agente(codigo: &str, laboratorio: &str, pc: u32, direto: bool) -> Re
                         saida.status.code().unwrap_or(-1))
             })
         }
+    } else if cfg!(target_os = "linux") {
+        // Ubuntu: como root direto; senão o pkexec pede a senha de administrador (o "UAC" do
+        // Ubuntu). Os valores já foram conferidos e vão como argumentos separados.
+        let argumentos = ["instalar", "--codigo", codigo, "--laboratorio", laboratorio, "--pc", &pc];
+        let saida = if eh_root() {
+            std::process::Command::new(&exe).args(argumentos).output()
+        } else {
+            std::process::Command::new("pkexec").arg(&exe).args(argumentos).output()
+        }
+        .map_err(|e| format!("não consegui chamar {}: {e}", exe.display()))?;
+        let texto = format!("{}{}", String::from_utf8_lossy(&saida.stdout), String::from_utf8_lossy(&saida.stderr));
+        match saida.status.code() {
+            Some(0) => Ok(format!("Agente instalado em {laboratorio}, PC {pc}. A máquina aparece no painel do professor em alguns segundos.")),
+            // 126: o técnico cancelou a senha no pkexec.
+            Some(126) => Err("A instalação foi cancelada na pergunta da senha (é preciso ser administrador).".into()),
+            _ => Err(format!("O agente não instalou: {}", texto.trim())),
+        }
     } else {
         let saida = std::process::Command::new(&exe)
             .args(["configurar", "--codigo", codigo, "--laboratorio", laboratorio, "--pc", &pc])
@@ -268,7 +310,7 @@ fn instalar_agente(codigo: &str, laboratorio: &str, pc: u32, direto: bool) -> Re
             .map_err(|e| format!("não consegui chamar {}: {e}", exe.display()))?;
         let texto = format!("{}{}", String::from_utf8_lossy(&saida.stdout), String::from_utf8_lossy(&saida.stderr));
         if saida.status.success() {
-            Ok(format!("Agente configurado em {laboratorio}, PC {pc} (fora do Windows, só a configuração)."))
+            Ok(format!("Agente configurado em {laboratorio}, PC {pc} (só a configuração neste sistema)."))
         } else {
             Err(texto.trim().to_string())
         }
@@ -409,6 +451,9 @@ fn main() -> Result<(), slint::PlatformError> {
     let direto = argumentos.iter().any(|a| a == "--direto");
     let mut pastas: Vec<PathBuf> = opcao(&argumentos, "--procurar-em").map(PathBuf::from).into_iter().collect();
     pastas.extend(std::env::current_exe().ok().and_then(|e| e.parent().map(PathBuf::from)));
+    if cfg!(target_os = "linux") {
+        pastas.extend(pastas_do_ubuntu());
+    }
     // Uma chave indicada (linha de comando, arrastada sobre o instalador, "Abrir com") vale
     // sozinha; senão, todas as chaves ao lado do Setup.
     let indicada = opcao(&argumentos, "--chave")
