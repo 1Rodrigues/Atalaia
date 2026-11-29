@@ -470,6 +470,8 @@ pub fn desinstalar() -> Result<(), String> {
     }
     super::auxiliar::encerrar_todos();
     super::etw::parar_sessao_orfa();
+    // Antes de apagar os dados: a anotação diz o que devolver aos navegadores.
+    let _ = super::navegadores::aplicar(None);
     let _ = std::fs::remove_dir_all(&dados);
     if let Some(acima) = dados.parent() {
         let _ = std::fs::remove_dir(acima);              // %ProgramData%\Atalaia, se ficou vazia

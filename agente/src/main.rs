@@ -16,6 +16,7 @@ mod canal;
 mod detectores;
 mod estado;
 mod fila;
+mod navegadores;
 mod nucleo;
 mod pareamento;
 mod plataforma;
