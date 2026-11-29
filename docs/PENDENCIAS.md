@@ -43,7 +43,10 @@ daqui no mesmo commit.
   e os do agente).
 - Ubuntu: conferir no laboratório os falsos críticos que o relatório real mostrou no Windows, agora
   tratados no Linux (adaptador USB com fio, ferramentas de convidado de VM, serviços do GNOME).
-- Os `.deb` precisam sair da integração contínua (Ubuntu 22.04): montados noutra distribuição, o
-  painel, o app do aluno e o instalador exigem um glibc mais novo, e a montagem para.
+- Os `.deb` precisam ser montados no Ubuntu 22.04 (integração contínua ou um contêiner
+  `ubuntu:22.04`): montados noutra distribuição, o painel, o app do aluno e o instalador exigem um
+  glibc mais novo, e a montagem para. Montados num contêiner 22.04 (commit `ef10b46`), os quatro
+  executáveis exigem no máximo o glibc 2.35, os dois pacotes instalam pelo `apt` no 22.04 e nenhuma
+  biblioteca falta; falta o roteiro B numa máquina com sessão gráfica.
 - Política dos navegadores no Windows: conferir numa VM fora de domínio que o Chrome e o Edge
   aplicam a lista com o navegador aberto e que a remoção devolve a política da TI.
