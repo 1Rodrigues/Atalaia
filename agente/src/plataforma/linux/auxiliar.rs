@@ -377,10 +377,22 @@ fn abrir_na_sessao(sessao: &Sessao) -> Option<std::process::Child> {
                 return Err(std::io::Error::last_os_error());
             }
             libc::setsid();
+            desbloquear_sinais();
             Ok(())
         });
     }
     comando.spawn().ok()
+}
+
+/// O núcleo bloqueia SIGTERM, SIGINT e SIGHUP em todas as threads (quem os recebe é a thread
+/// dos sinais), e a máscara passa para o processo filho. Sem isto, o app do aluno não fechava
+/// com o `kill` comum nem no fim da sessão gráfica. Só chama função segura entre fork e exec.
+fn desbloquear_sinais() {
+    unsafe {
+        let mut vazio: libc::sigset_t = std::mem::zeroed();
+        libc::sigemptyset(&mut vazio);
+        libc::pthread_sigmask(libc::SIG_SETMASK, &vazio, std::ptr::null_mut());
+    }
 }
 
 /// Durante a avaliação: garante o app do aluno vivo na sessão gráfica de quem está na tela.
@@ -462,4 +474,40 @@ pub fn detector() -> Box<dyn Detector> {
             let _ = filho.wait();
         }
     })
+}
+
+#[cfg(test)]
+mod testes {
+    use super::desbloquear_sinais;
+    use std::os::unix::process::CommandExt;
+
+    /// Máscara de sinais bloqueados do processo filho, como o `/proc` mostra.
+    fn mascara_do_filho(desbloquear: bool) -> String {
+        let mut comando = std::process::Command::new("/bin/sh");
+        comando.args(["-c", "grep SigBlk /proc/self/status"]);
+        if desbloquear {
+            unsafe {
+                comando.pre_exec(|| {
+                    desbloquear_sinais();
+                    Ok(())
+                });
+            }
+        }
+        String::from_utf8_lossy(&comando.output().unwrap().stdout).trim().to_string()
+    }
+
+    #[test]
+    fn app_do_aluno_nao_herda_os_sinais_bloqueados_do_nucleo() {
+        let resultado = std::thread::spawn(|| {
+            unsafe {
+                let mut sinais: libc::sigset_t = std::mem::zeroed();
+                libc::sigemptyset(&mut sinais);
+                libc::sigaddset(&mut sinais, libc::SIGTERM);
+                libc::pthread_sigmask(libc::SIG_BLOCK, &sinais, std::ptr::null_mut());
+            }
+            (mascara_do_filho(false), mascara_do_filho(true))
+        }).join().unwrap();
+        assert!(!resultado.0.ends_with("0000000000000000"), "o teste precisa da máscara herdada: {}", resultado.0);
+        assert!(resultado.1.ends_with("0000000000000000"), "{}", resultado.1);
+    }
 }
