@@ -14,12 +14,35 @@
 # Remover o pacote (apt remove) desfaz tudo: serviços, dados, política dos navegadores e GDM.
 #
 # Usa o dpkg-deb quando existe; sem ele (montando fora do Debian/Ubuntu), monta com ar e tar.
+#
+# Os pacotes prometem rodar do Ubuntu 22.04 em diante (glibc 2.35). Executável compilado numa
+# distribuição mais nova costuma exigir um glibc mais novo (o painel e o app do aluno compilados
+# no Arch pedem o 2.43, só pelas funções de matemática) e não abre no Ubuntu: a montagem para.
+# ATALAIA_DEB_SO_CONFERIR=1 monta assim mesmo, só para conferir o conteúdo do pacote.
 set -eu
 VERSAO="$1"; BIN="$2"; SAIDA="$3"
 AQUI="$(cd "$(dirname "$0")" && pwd)"
 TRABALHO="$(mktemp -d)"
 trap 'rm -rf "$TRABALHO"' EXIT
 mkdir -p "$SAIDA"
+
+GLIBC_MAXIMO=2.35
+glibc_exigido() {   # maior versão do glibc exigida (as marcadas como WEAK são opcionais)
+  LC_ALL=C readelf -V "$1" | sed -n '/.gnu.version_r/,$p' | grep 'GLIBC_' | grep -v WEAK \
+    | sed 's/.*GLIBC_\([0-9.]*\).*/\1/' | sort -t. -k1,1n -k2,2n | tail -1
+}
+if command -v readelf >/dev/null 2>&1; then
+  for exe in atalaia-agente atalaia-aluno atalaia-instalador atalaia; do
+    exigido="$(glibc_exigido "$BIN/$exe")"
+    maior="$(printf '%s\n%s\n' "$exigido" "$GLIBC_MAXIMO" | sort -t. -k1,1n -k2,2n | tail -1)"
+    if [ -n "$exigido" ] && [ "$maior" != "$GLIBC_MAXIMO" ]; then
+      echo "$exe exige o glibc $exigido; o Ubuntu 22.04 tem o $GLIBC_MAXIMO. Monte no Ubuntu 22.04 (integração contínua)." >&2
+      [ "${ATALAIA_DEB_SO_CONFERIR:-}" = 1 ] || exit 1
+    fi
+  done
+else
+  echo "aviso: sem o readelf, a versão do glibc exigida pelos executáveis não foi conferida" >&2
+fi
 
 empacotar() {   # pasta nome
   pasta="$1"; nome="$2"
