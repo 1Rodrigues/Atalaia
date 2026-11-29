@@ -13,7 +13,7 @@ Resultado dos testes do agente no Linux, feitos numa máquina de desenvolvimento
 | Nome do site no TLS (SNI) de uma conexão real (`curl https://example.com`) | Capturado, com o programa dono (`curl`) achado pela porta |
 | App do aluno numa tela X11 (Xvfb) | Conecta no canal, o núcleo confere o executável; captura de tela em JPEG pedida pela central |
 | Política dos navegadores | Grava e desfaz sem rastro; política da TI no Firefox devolvida byte a byte; arquivo da TI no Chrome intocado (testes em pasta temporária) |
-| Windows | Agente, app do aluno, painel e instalador compilam para `x86_64-pc-windows-msvc` sem aviso; testes do workspace passam |
+| Windows | Agente, app do aluno, painel e instalador compilam para `x86_64-pc-windows-msvc` sem aviso (os testes do workspace rodaram no Linux; falta a VM, abaixo) |
 
 ## Consumo do núcleo (release, 30 s de avaliação)
 
