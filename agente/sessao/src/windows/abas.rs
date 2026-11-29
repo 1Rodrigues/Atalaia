@@ -271,13 +271,17 @@ impl Com {
         if let Err(erro) = self.uia() {
             return json!({"ok": false, "erro": erro});
         }
+        let motivo = |host: &str| {
+            if !comum::mesmo_site(host, dominio) {
+                return None;
+            }
+            regras.sites.as_ref().and_then(|sites| sites.motivo(host))
+        };
         for _ in 0..8 {
             let fechamento = FECHAMENTO.lock().unwrap_or_else(|e| e.into_inner());
             for janela in Self::janelas() {
                 let Some(host) = self.dominio_da_janela(&janela) else { continue };
-                if !comum::mesmo_site(&host, dominio) {
-                    continue;
-                }
+                if motivo(&host).is_none() { continue; }
                 let Ok(abas) = self.abas_da_janela(&janela) else { continue };
                 let Some(aba) = abas.iter().find(|a| a.ativa) else { continue };
                 return match self.fechar_com_pagina(&janela, aba, abas.len(), &host, regras) {
@@ -290,9 +294,8 @@ impl Com {
             std::thread::sleep(Duration::from_millis(500));
         }
         // Nenhuma aba ativa com o site: aberto em segundo plano (Ctrl+clique, "abrir em nova aba").
-        let mesmo = |host: &str| comum::mesmo_site(host, dominio).then_some("bloqueado");
         for janela in Self::janelas() {
-            if let Some(fechada) = self.varrer_fundo(janela.alca.0 as isize, &mesmo).into_iter().next() {
+            if let Some(fechada) = self.varrer_fundo(janela.alca.0 as isize, &motivo).into_iter().next() {
                 return json!({"ok": true, "programa": fechada["programa"], "pid": fechada["pid"], "dominio": fechada["dominio"],
                               "titulo": fechada["titulo"]});
             }

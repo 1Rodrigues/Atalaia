@@ -897,8 +897,8 @@ component ModalSites inherits Modal {
                 // A lista do professor e, embaixo, os básicos que o navegador precisa.
                 rs := Rolagem {
                     vertical-stretch: 1;
-                    content-height: max(1, Sessao.sites.length) * 56px + 58px + Sessao.sites-basicos.length * 60px + 40px;
-                    VerticalLayout {
+                    content-height: lista-sites.preferred-height;
+                    lista-sites := VerticalLayout {
                         width: rs.width - 12px;
                         alignment: start;
                         spacing: 0;
@@ -920,12 +920,14 @@ component ModalSites inherits Modal {
                             height: 58px;
                             padding-left: 12px;
                             padding-top: 20px;
-                            Text { text: "Sempre liberados"; color: Theme.fg; font-size: Theme.fs-body; font-weight: 650; vertical-alignment: center; horizontal-stretch: 1; }
-                            Text { text: "O navegador e o login precisam deles"; color: Theme.fg-3; font-size: Theme.fs-small; vertical-alignment: center; }
+                            Text { text: "Exceções padrão"; color: Theme.fg; font-size: Theme.fs-body; font-weight: 650; vertical-alignment: center; horizontal-stretch: 1; }
+                            Text { text: "Liberadas quando ligadas"; color: Theme.fg-3; font-size: Theme.fs-small; vertical-alignment: center; }
                             Rectangle { width: 12px; }
                         }
                         for b[i] in Sessao.sites-basicos: HorizontalLayout {
-                            height: 60px;
+                            min-height: 60px;
+                            padding-top: 8px;
+                            padding-bottom: 8px;
                             padding-left: 12px;
                             padding-right: 14px;
                             spacing: 12px;
@@ -936,18 +938,14 @@ component ModalSites inherits Modal {
                                 spacing: 1px;
                                 horizontal-stretch: 1;
                                 Text { text: b.nome; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; overflow: elide; }
-                                Text { text: b.dominios; color: Theme.fg-3; font-size: Theme.fs-caption; overflow: elide; }
+                                Text { text: b.dominios; color: Theme.fg-3; font-size: Theme.fs-small; wrap: word-wrap; }
                             }
                             VerticalLayout {
                                 alignment: center;
                                 Switch { nome: b.nome; checked: b.ligado; toggled => { Sessao.alternar-basico(i); } }
                             }
                         }
-                        HorizontalLayout {
-                            height: 40px;
-                            padding-left: 12px;
-                            Text { text: "Sites de IA continuam bloqueados mesmo dentro destes, como gemini.google.com."; color: Theme.fg-3; font-size: Theme.fs-caption; vertical-alignment: center; wrap: word-wrap; }
-                        }
+
                     }
                 }
             }

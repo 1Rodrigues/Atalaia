@@ -397,7 +397,8 @@ pub fn detector(casas_de_usuario: fn() -> Vec<PathBuf>, ides_abertas: fn() -> Ha
             let politica = contexto.politica();
 
             // 1) Instalação.
-            let achados = varredor.varrer(&casas, &politica);
+            let mut achados = varredor.varrer(&casas, &politica);
+            achados.retain(|achado| politica.servico_ligado(&achado.rotulo));
             let atuais: HashSet<String> = achados.iter().map(|a| a.chave.clone()).collect();
             for achado in achados {
                 if vistos.contains_key(&achado.chave) {

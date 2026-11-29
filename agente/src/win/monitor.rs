@@ -308,7 +308,7 @@ impl Monitor {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn site_bloqueado(&mut self, _politica: &Politica, pid: u32, programa: &str, dominio: &str, categoria: &str, via: &str) {
+    fn site_bloqueado(&mut self, politica: &Politica, pid: u32, programa: &str, dominio: &str, categoria: &str, via: &str) {
         let e = self.contexto.emissor.clone();
         let rotulo = politica::rotulo_dominio(categoria);
         let raiz = raiz_do_dominio(dominio);
@@ -336,8 +336,8 @@ impl Monitor {
         // serviços (o assistente embutido, sugestões). Quem confirma é a aba: achada, ela é fechada
         // e vira "Aba de X fechada" (alerta); o título da janela em foco também acusa.
         if via == "dns" && politica::eh_navegador(programa) {
-            if _politica.fechar_abas {
-                fechar_aba_se_preciso(_politica, programa, pid, dominio);
+            if politica.fechar_abas {
+                fechar_aba_se_preciso(politica, programa, pid, dominio);
                 e.emitir_espacado(&format!("site|{programa}|{raiz}|consulta"), Duration::from_secs(300), "site_consultado", INFO,
                     &format!("{programa} procurou {rotulo}: {dominio} (a aba é conferida)"),
                     json!({"dominio": dominio, "categoria": categoria, "programa": programa, "pid": pid, "via": via}));
@@ -348,9 +348,9 @@ impl Monitor {
                 json!({"dominio": dominio, "categoria": categoria, "programa": programa, "pid": pid, "via": via}));
             return;
         }
-        let gravidade = if via == "ip-compartilhado" { AVISO } else { ALERTA };
+        let gravidade = if via == "ip-compartilhado" { AVISO } else { politica.gravidade_de_site(dominio) };
         if via != "ip-compartilhado" {
-            fechar_aba_se_preciso(_politica, programa, pid, dominio);
+            fechar_aba_se_preciso(politica, programa, pid, dominio);
         }
         e.emitir_espacado(&format!("site|{programa}|{raiz}|{}", gravidade), Duration::from_secs(30), "site_bloqueado", gravidade,
             &format!("Acessou {rotulo}: {dominio} (pelo {programa}){como}"),
@@ -398,7 +398,7 @@ impl Monitor {
         }
         let (gravidade, verbo) = match politica.internet {
             Internet::Alertar => (ALERTA, "Acessou a internet"),
-            Internet::Permitidos => (ALERTA, "Acessou endereço fora da lista de permitidos"),
+            Internet::Permitidos => (AVISO, "Acessou endereço fora da lista de permitidos"),
             Internet::Avisar => (AVISO, "Acessou a internet"),
             Internet::Ignorar => return,
         };
