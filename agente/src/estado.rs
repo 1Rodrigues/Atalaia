@@ -211,6 +211,9 @@ pub fn limpar_sessao() {
 pub mod situacao {
     /// A identificação saiu para a central e a resposta ainda não chegou.
     pub const ENVIADA: &str = "enviada";
+    /// Pedido novo (depois de reiniciar ou de entrar de novo na conta) sem resposta ainda: se a
+    /// linha cair, repete como pedido, nunca como continuação.
+    pub const PEDIDA: &str = "pedida";
     /// A central aceitou: a prova é desta máquina.
     pub const ACEITO: &str = "aceito";
     /// A central pediu a autorização do professor.
@@ -220,11 +223,18 @@ pub mod situacao {
 /// Em que ligação do computador e em que login vale o aluno guardado: depois de reiniciar ou de
 /// sair da conta, o aluno saiu da sessão de trabalho e não volta sozinho.
 pub fn mesmo_momento(guardado: &Value, agora: &Value) -> bool {
+    if guardado["logon"].is_null() || guardado["logon"] != agora["logon"] {
+        return false;
+    }
+    // No Windows, `logon` é a hora do login, gravada uma vez: muda a cada reinício ou nova
+    // entrada na conta e não anda quando o relógio é acertado. O horário de ligar (relógio menos
+    // o tempo ligado) anda junto com o acerto do relógio, então só conta onde `logon` é o nome do
+    // usuário e não distingue os reinícios.
+    if guardado["logon"].is_i64() {
+        return true;
+    }
     let ligado = |v: &Value| v["ligado"].as_i64();
-    // O horário de ligar vem do relógio menos o tempo ligado: varia alguns segundos se o relógio
-    // for acertado.
     matches!((ligado(guardado), ligado(agora)), (Some(a), Some(b)) if (a - b).abs() <= 30)
-        && !guardado["logon"].is_null() && guardado["logon"] == agora["logon"]
 }
 
 /// Guarda quem está identificado nesta máquina na avaliação em curso, para o agente que
@@ -256,7 +266,7 @@ pub fn identificacao(guardado: Option<&Value>, sessao_id: &str, usuario: &str, m
     });
     match vale {
         Some(g) => json!({"t": "identificacao", "matricula": g["matricula"], "nome": "",
-                          "retomada": g["situacao"] != situacao::AGUARDANDO}),
+                          "retomada": g["situacao"] == situacao::ACEITO || g["situacao"] == situacao::ENVIADA}),
         None => json!({"t": "identificacao", "matricula": usuario, "nome": "", "retomada": false}),
     }
 }
@@ -320,12 +330,17 @@ mod testes {
         // Identificação que saiu sem resposta (a linha caiu): também continua.
         let enviada = guardado(situacao::ENVIADA);
         assert_eq!(identificacao(Some(&enviada), "s1", "aluno", &momento)["retomada"], true);
+        // Pedido depois de reiniciar que saiu sem resposta: repete como pedido.
+        assert_eq!(identificacao(Some(&guardado(situacao::PEDIDA)), "s1", "aluno", &momento)["retomada"], false);
+        // Relógio acertado no meio da prova (o horário de ligar muda), mesmo login: continua.
+        let acertado = json!({"ligado": 1300, "logon": 7});
+        assert_eq!(identificacao(Some(&aceito), "s1", "aluno", &acertado)["retomada"], true);
         // Esperando o professor: repete o pedido, nunca diz que é continuação.
         let espera = guardado(situacao::AGUARDANDO);
         let msg = identificacao(Some(&espera), "s1", "aluno", &momento);
         assert_eq!((msg["matricula"].as_str(), msg["retomada"].as_bool()), (Some("20231234"), Some(false)));
         // Reiniciou, saiu da conta, trocou de usuário ou é outra avaliação: pedido novo com o login.
-        for (sessao, usuario, momento) in [("s1", "aluno", json!({"ligado": 5000, "logon": 7})),
+        for (sessao, usuario, momento) in [("s1", "aluno", json!({"ligado": 5000, "logon": 9})),
                                            ("s1", "aluno", json!({"ligado": 1000, "logon": 8})),
                                            ("s1", "outro", json!({"ligado": 1000, "logon": 7})),
                                            ("s2", "aluno", json!({"ligado": 1000, "logon": 7}))] {

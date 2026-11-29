@@ -9,7 +9,9 @@
 //! lenta de todas as janelas de navegador cobre o que escapar dos avisos (inclusive as abas que
 //! já estavam abertas quando a avaliação começou). A aba em segundo plano não mostra o endereço:
 //! na primeira vez que uma janela de navegador é vista durante a avaliação, cada aba de fundo é
-//! conferida uma vez (ver [`Com::varrer_fundo`]), para não sobrar aba proibida aberta antes.
+//! conferida uma vez (ver [`Com::varrer_fundo`]), para não sobrar aba proibida aberta antes. A
+//! janela que ganha uma aba sem trocar a ativa (Ctrl+clique, "abrir em nova aba") é conferida de
+//! novo. Nada disso roda com o cursor na barra de endereço: o texto ali é o que o aluno digita.
 //!
 //! Só funciona com avaliação em andamento e `fechar_abas` ligado no painel; fora disso, os avisos
 //! do Windows chegam e são descartados sem olhar nada.
@@ -73,6 +75,8 @@ fn conferir(avisos: Receiver<isize>, alvo: Alvo, fechadas: Sender<Value>, para_t
     let mut reconferir: HashMap<isize, Instant> = HashMap::new();
     // Janelas cujas abas de fundo já foram conferidas nesta avaliação.
     let mut varridas: HashSet<isize> = HashSet::new();
+    // Contagem de abas e título da ativa da última vez que cada janela foi vista.
+    let mut retratos: HashMap<isize, (usize, String)> = HashMap::new();
     let mut fora_da_avaliacao = true;
     let mut proxima_varredura = Instant::now() + VARREDURA;
     loop {
@@ -92,6 +96,7 @@ fn conferir(avisos: Receiver<isize>, alvo: Alvo, fechadas: Sender<Value>, para_t
         let Some((sites, regras)) = alvo.lock().ok().and_then(|a| a.clone()) else {
             reconferir.clear();
             varridas.clear();
+            retratos.clear();
             fora_da_avaliacao = true;
             proxima_varredura = Instant::now() + VARREDURA;
             continue;
@@ -128,8 +133,18 @@ fn conferir(avisos: Receiver<isize>, alvo: Alvo, fechadas: Sender<Value>, para_t
         for janela in vez {
             let mut desta = Vec::new();
             desta.extend(com.fechar_se_proibida(janela, &sites, &regras));
-            if varridas.insert(janela) {
-                desta.extend(com.varrer_fundo(janela, &proibido));
+            // Conferir as abas de fundo seleciona cada uma por um instante: nunca com o aluno
+            // digitando na barra de endereço (fica para a próxima vez).
+            if !com.editando_endereco(janela) {
+                let retrato = com.retrato_das_abas(janela);
+                let aba_nova_no_fundo = matches!((&retrato, retratos.get(&janela)),
+                    (Some((n, ativa)), Some((antes, ativa_antes))) if n > antes && ativa == ativa_antes);
+                if varridas.insert(janela) || aba_nova_no_fundo {
+                    desta.extend(com.varrer_fundo(janela, &proibido));
+                }
+                if let Some(r) = retrato {
+                    retratos.insert(janela, r);
+                }
             }
             for fechada in desta {
                 if let Some(dominio) = fechada["dominio"].as_str() {
@@ -143,6 +158,7 @@ fn conferir(avisos: Receiver<isize>, alvo: Alvo, fechadas: Sender<Value>, para_t
         // Janelas fechadas saem do conjunto (o identificador pode ser reaproveitado).
         if varreu {
             varridas.retain(|j| abertas.contains(j));
+            retratos.retain(|j, _| abertas.contains(j));
         }
     }
 }

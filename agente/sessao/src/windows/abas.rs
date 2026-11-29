@@ -76,12 +76,33 @@ impl Com {
     pub fn fechar_se_proibida(&self, alca: isize, sites: &comum::RegrasDeSite, regras: &Regras) -> Option<Value> {
         let _fechamento = FECHAMENTO.lock().unwrap_or_else(|e| e.into_inner());
         let janela = Self::janelas().into_iter().find(|j| j.alca.0 as isize == alca)?;
-        let host = self.dominio_da_janela(&janela)?;
+        let barra = self.barra(&janela)?;
+        // Com o cursor na barra de endereço, o texto é o que o aluno digita (ou o que o navegador
+        // completa), não a página aberta: confere de novo quando ele sair da barra.
+        if unsafe { barra.CurrentHasKeyboardFocus() }.is_ok_and(|f| f.as_bool()) {
+            return None;
+        }
+        let host = Self::dominio_da_barra(&barra)?;
         let motivo = sites.motivo(&host)?;
         let abas = self.abas_da_janela(&janela).ok()?;
         let aba = abas.iter().find(|a| a.ativa)?;
         self.fechar_com_pagina(&janela, aba, abas.len(), &host, regras).ok()?;
         Some(json!({"dominio": host, "programa": janela.programa, "pid": janela.pid, "motivo": motivo}))
+    }
+
+    /// O cursor está na barra de endereço da janela: o aluno está digitando.
+    pub fn editando_endereco(&self, alca: isize) -> bool {
+        Self::janelas().into_iter().find(|j| j.alca.0 as isize == alca)
+            .and_then(|j| self.barra(&j))
+            .is_some_and(|b| unsafe { b.CurrentHasKeyboardFocus() }.is_ok_and(|f| f.as_bool()))
+    }
+
+    /// Quantas abas a janela tem e o título da ativa, para notar uma aba nova aberta em segundo
+    /// plano (a ativa continua a mesma e a contagem sobe).
+    pub fn retrato_das_abas(&self, alca: isize) -> Option<(usize, String)> {
+        let janela = Self::janelas().into_iter().find(|j| j.alca.0 as isize == alca)?;
+        let abas = self.abas_da_janela(&janela).ok()?;
+        Some((abas.len(), abas.iter().find(|a| a.ativa).map(|a| a.titulo.clone()).unwrap_or_default()))
     }
 
     /// Abas em segundo plano da janela `alca`. A barra de endereço só mostra a aba ativa e a aba
@@ -149,8 +170,8 @@ impl Com {
         }
     }
 
-    /// Domínio na barra de endereço da janela (o da aba ativa).
-    fn dominio_da_janela(&self, janela: &Janela) -> Option<String> {
+    /// Barra de endereço da janela.
+    fn barra(&self, janela: &Janela) -> Option<IUIAutomationElement> {
         unsafe {
             let uia = self.uia().ok()?;
             let raiz = uia.ElementFromHandle(janela.alca).ok()?;
@@ -159,10 +180,18 @@ impl Com {
             } else {
                 self.condicao_tipo(UIA_EditControlTypeId).ok()?
             };
-            let barra = raiz.FindFirst(TreeScope_Descendants, &condicao).ok()?;
-            let valor = barra.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId).ok()?.CurrentValue().ok()?;
-            comum::dominio_de_endereco(&valor.to_string())
+            raiz.FindFirst(TreeScope_Descendants, &condicao).ok()
         }
+    }
+
+    fn dominio_da_barra(barra: &IUIAutomationElement) -> Option<String> {
+        let valor = unsafe { barra.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId).ok()?.CurrentValue().ok()? };
+        comum::dominio_de_endereco(&valor.to_string())
+    }
+
+    /// Domínio na barra de endereço da janela (o da aba ativa).
+    fn dominio_da_janela(&self, janela: &Janela) -> Option<String> {
+        Self::dominio_da_barra(&self.barra(janela)?)
     }
 
     /// Resposta do comando `abas`: `[{programa, pid, abas: [{titulo, ativa, dominio}]}]`.
@@ -289,15 +318,10 @@ impl Com {
             drop(fechamento);
             std::thread::sleep(Duration::from_millis(500));
         }
-        // Nenhuma aba ativa com o site: aberto em segundo plano (Ctrl+clique, "abrir em nova aba").
-        let mesmo = |host: &str| comum::mesmo_site(host, dominio).then_some("bloqueado");
-        for janela in Self::janelas() {
-            if let Some(fechada) = self.varrer_fundo(janela.alca.0 as isize, &mesmo).into_iter().next() {
-                return json!({"ok": true, "programa": fechada["programa"], "pid": fechada["pid"], "dominio": fechada["dominio"],
-                              "titulo": fechada["titulo"]});
-            }
-        }
-        json!({"ok": false, "erro": "nenhuma aba com esse site"})
+        // Sem aba ativa com o site. A consulta de nome sozinha não diz qual aba de fundo a fez (pode
+        // ser recurso de outra página ou serviço do próprio navegador): as abas abertas em segundo
+        // plano ficam com a vigia, que confere a janela quando ela ganha uma aba nova.
+        json!({"ok": false, "erro": "nenhuma aba ativa com esse site"})
     }
 }
 

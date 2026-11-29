@@ -214,12 +214,14 @@ impl AoVivo {
             Some("lista") => "Lista da turma",
             _ => "Aguardando identificação",
         }.into();
-        // A conta do Windows só vale quando é a matrícula (contas genéricas como "aluno" não) e
-        // a central não a recusou por estar em uso em outra máquina.
+        // A conta do Windows só vale quando é a matrícula (contas genéricas como "aluno" não), a
+        // central não a recusou por estar em uso em outra máquina e ninguém foi tirado daqui:
+        // matrícula vazia é a central soltando a máquina ("Não sou eu", prova que mudou de PC).
+        let solta = participante.matricula.as_deref() == Some("");
         let matricula = participante.matricula.filter(|m| !m.is_empty())
-            .or(participante.usuario_so.filter(|u| atalaia_central::parece_matricula(u) && maquina.recusada.as_ref() != Some(u)));
+            .or(participante.usuario_so.filter(|u| !solta && atalaia_central::parece_matricula(u) && maquina.recusada.as_ref() != Some(u)));
         let em_sessao = matches!(sala.fase, atalaia_core::FaseSessao::EmAndamento | atalaia_core::FaseSessao::Pausada);
-        if em_sessao && matricula.is_none() && maquina.recusada.is_some() {
+        if em_sessao && matricula.is_none() && (maquina.recusada.is_some() || solta) {
             sala.maquinas[a].aluno = None;
         }
         if let (true, Some(matricula)) = (em_sessao, matricula) {

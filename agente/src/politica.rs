@@ -251,11 +251,13 @@ const INTERPRETES: &[&str] = &["node", "nodejs", "bun", "deno", "npx", "npm", "b
 /// Windows (71 Wi-Fi, 131 túnel, 23 PPP, 53 virtual, 243/244 banda larga móvel).
 ///
 /// As siglas curtas valem só como palavra inteira: "lte" está dentro de "Realtek" (a placa com
-/// fio mais comum nos laboratórios) e "wsl"/"vpn" podem aparecer no meio de outros nomes.
+/// fio mais comum nos laboratórios). O resto vale em qualquer parte do nome: "TAP-NordVPN" e
+/// "ProtonVPN" são VPN.
 pub fn classificar_rede(descricao: &str, nome: &str, tipo: u32) -> (&'static str, &'static str) {
     let texto = format!("{descricao} {nome}").to_lowercase();
     let palavras: Vec<&str> = texto.split(|c: char| !c.is_alphanumeric()).filter(|p| !p.is_empty()).collect();
-    let tem = |termos: &[&str]| termos.iter().any(|t| if t.contains(' ') || t.contains('-') { texto.contains(t) } else { palavras.contains(t) });
+    const SIGLAS: &[&str] = &["lte", "5g", "4g", "wsl"];
+    let tem = |termos: &[&str]| termos.iter().any(|t| if SIGLAS.contains(t) { palavras.contains(t) } else { texto.contains(t) });
     if tem(&["remote ndis", "rndis", "apple mobile device", "android", "usb tethering", "iphone", "galaxy", "mobile broadband",
              "lte", "wwan", "modem", "5g", "4g"]) || tipo == 243 || tipo == 244 {
         ("celular", "Internet do celular (USB ou modem)")
@@ -647,6 +649,11 @@ mod testes {
         assert_eq!(classificar_rede("Realtek RTL8821CE 802.11ac PCIe Adapter", "Wi-Fi", 71).0, "wifi");
         assert_eq!(classificar_rede("Hyper-V Virtual Ethernet Adapter", "vEthernet (WSL)", 6).0, "virtual");
         assert_eq!(classificar_rede("WireGuard Tunnel", "wg0", 6).0, "vpn");
+        // O nome da VPN vem colado a outras palavras.
+        assert_eq!(classificar_rede("TAP-NordVPN Windows Adapter V9", "Ethernet 3", 6).0, "vpn");
+        assert_eq!(classificar_rede("TAP-ProtonVPN Windows Adapter V9", "Ethernet 4", 6).0, "vpn");
+        assert_eq!(classificar_rede("ExpressVPN TAP Adapter", "Ethernet 5", 6).0, "vpn");
+        assert_eq!(classificar_rede("Generic 802.11n USB Adapter", "Rede", 6).0, "wifi");
     }
 
     use super::*;

@@ -286,7 +286,7 @@ impl Nucleo {
             let guardado = estado::ler_aluno();
             let mensagem = estado::identificacao(guardado.as_ref(), &ativa.id, login, &plataforma::momento_da_sessao());
             if mensagem["retomada"] == false && mensagem["matricula"] == login && parece_matricula(login) {
-                estado::guardar_aluno(login, estado::situacao::ENVIADA);
+                estado::guardar_aluno(login, estado::situacao::PEDIDA);
             }
             self.pendentes.lock().unwrap().push(mensagem);
         }

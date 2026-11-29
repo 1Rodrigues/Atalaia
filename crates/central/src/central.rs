@@ -412,8 +412,9 @@ impl Nucleo {
                 match self.conferir_entrega(sessao_id, maquina_id) {
                     Entrega::Vale(matricula) => {
                         let id = evento["id"].as_str().unwrap_or("").to_string();
+                        let pedido = self.banco.autorizacao_viva(sessao_id, &matricula).ok().flatten();
                         match self.banco.entregar(sessao_id, &matricula, maquina_id, &id, ts.min(agora())) {
-                            Ok(true) => {}
+                            Ok(true) => self.depois_da_entrega(sessao_id, maquina_id, pedido),
                             Ok(false) => {
                                 self.responder_entrega(sessao_id, maquina_id, &matricula);
                                 continue;
@@ -428,7 +429,10 @@ impl Nucleo {
                         self.responder_entrega(sessao_id, maquina_id, &matricula);
                         continue;
                     }
-                    Entrega::NaoVale => continue,
+                    Entrega::NaoVale => {
+                        self.entrega_sem_participacao(maquina_id);
+                        continue;
+                    }
                     Entrega::Falha => {
                         confirmados.pop();
                         continue;
