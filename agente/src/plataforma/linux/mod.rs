@@ -1,9 +1,11 @@
 //! Linux (alvo: Ubuntu). Fachada para o núcleo: as mesmas funções que `win/plataforma.rs` oferece.
 
 mod navegadores;
+mod processos;
+pub mod sessoes;
 
-use crate::detectores::processos::{Avaliador, InfoProcesso};
-use crate::detectores::{extensoes, Contexto, Detector, EmThread, Emissor};
+use crate::detectores::processos::InfoProcesso;
+use crate::detectores::{extensoes, Detector, EmThread, Emissor};
 use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
@@ -36,22 +38,62 @@ pub fn tempo_total_ms() -> u64 {
     (tempo_ligado() * 1000.0) as u64
 }
 
+/// Endereços de difusão das placas com IPv4, para achar o painel na rede local.
 pub fn enderecos_de_difusao() -> Vec<String> {
-    Vec::new()
+    let mut saida = Vec::new();
+    unsafe {
+        let mut lista: *mut libc::ifaddrs = std::ptr::null_mut();
+        if libc::getifaddrs(&mut lista) != 0 {
+            return saida;
+        }
+        let mut atual = lista;
+        while !atual.is_null() {
+            let item = &*atual;
+            let ligada = item.ifa_flags & (libc::IFF_UP as u32) != 0 && item.ifa_flags & (libc::IFF_LOOPBACK as u32) == 0;
+            if ligada && !item.ifa_addr.is_null() && (*item.ifa_addr).sa_family as i32 == libc::AF_INET && !item.ifa_netmask.is_null() {
+                let ip = u32::from_be((*(item.ifa_addr as *const libc::sockaddr_in)).sin_addr.s_addr);
+                let mascara = u32::from_be((*(item.ifa_netmask as *const libc::sockaddr_in)).sin_addr.s_addr);
+                let difusao = std::net::Ipv4Addr::from(ip | !mascara).to_string();
+                if !saida.contains(&difusao) {
+                    saida.push(difusao);
+                }
+            }
+            atual = item.ifa_next;
+        }
+        libc::freeifaddrs(lista);
+    }
+    saida
 }
 
+/// Quem está na frente da tela (o login do laboratório é a matrícula). Fora do logind (um
+/// contêiner de desenvolvimento), o usuário que rodou o agente.
 pub fn usuario_logado() -> Option<String> {
-    std::env::var("USER").ok().filter(|u| !u.is_empty())
+    sessoes::da_frente().map(|s| s.usuario)
+        .or_else(|| (!rodando_como_root()).then(|| std::env::var("USER").ok()).flatten())
+        .filter(|u| !u.is_empty())
 }
 
-/// Ligação do computador e login em que o aluno identificado vale (ver `estado::mesmo_momento`).
+pub fn rodando_como_root() -> bool {
+    unsafe { libc::geteuid() == 0 }
+}
+
+/// Ligação do computador e login em que o aluno identificado vale (ver `estado::mesmo_momento`):
+/// sair da conta e entrar de novo é outra sessão do logind, com outro início.
 pub fn momento_da_sessao() -> serde_json::Value {
-    serde_json::json!({"ligado": ligado_em().round() as i64, "logon": usuario_logado()})
+    let logon = sessoes::da_frente().map(|s| format!("{}@{}", s.usuario, s.inicio / 1_000_000)).or_else(usuario_logado);
+    serde_json::json!({"ligado": ligado_em().round() as i64, "logon": logon})
 }
 
+/// "Ubuntu 24.04.1 LTS (Linux 6.8.0-49-generic)".
 pub fn descricao_do_sistema() -> String {
     let versao = fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
-    format!("Linux {}", versao.trim())
+    let nome = fs::read_to_string("/etc/os-release").ok().and_then(|t| {
+        t.lines().find_map(|l| l.strip_prefix("PRETTY_NAME=")).map(|v| v.trim_matches('"').to_string())
+    });
+    match nome {
+        Some(nome) => format!("{nome} (Linux {})", versao.trim()),
+        None => format!("Linux {}", versao.trim()),
+    }
 }
 
 pub fn rede_ativa() -> bool {
@@ -137,55 +179,32 @@ pub fn listar_processos() -> Vec<InfoProcesso> {
     pids().into_iter().filter_map(ler_processo).collect()
 }
 
+/// Pastas pessoais de quem tem sessão aberta (as extensões de IA dos editores ficam nelas).
 fn casas_de_usuario() -> Vec<PathBuf> {
-    std::env::var("HOME").ok().map(|c| vec![PathBuf::from(c)]).unwrap_or_default()
+    let senhas = fs::read_to_string("/etc/passwd").unwrap_or_default();
+    let mut saida: Vec<PathBuf> = Vec::new();
+    for sessao in sessoes::sessoes() {
+        let casa = senhas.lines().find_map(|l| {
+            let campos: Vec<&str> = l.split(':').collect();
+            (campos.len() > 5 && campos[0] == sessao.usuario).then(|| PathBuf::from(campos[5]))
+        });
+        if let Some(casa) = casa.filter(|c| !saida.contains(c)) {
+            saida.push(casa);
+        }
+    }
+    if saida.is_empty() && !rodando_como_root() {
+        saida.extend(std::env::var("HOME").ok().map(PathBuf::from));
+    }
+    saida
 }
 
 fn ides_abertas() -> HashSet<String> {
     listar_processos().iter().filter_map(|p| crate::politica::ide_de(&p.nome)).map(str::to_string).collect()
 }
 
-fn processos(contexto: Contexto) {
-    let avaliador = Avaliador { emissor: contexto.emissor.clone() };
-    // pid -> executável. No Linux um processo troca de programa sem trocar de pid (exec), então
-    // o executável é conferido a cada passada.
-    let mut vistos: std::collections::HashMap<u32, Option<PathBuf>> = std::collections::HashMap::new();
-    let mut inicio = true;
-    loop {
-        let politica = contexto.politica();
-        let mut atuais = std::collections::HashMap::new();
-        for pid in pids() {
-            let exe = fs::read_link(format!("/proc/{pid}/exe")).ok();
-            // Processo morrendo perde o executável: não é um programa novo.
-            let morrendo = exe.is_none() && vistos.contains_key(&pid);
-            if vistos.get(&pid) != Some(&exe) && !morrendo {
-                if let Some(mut p) = ler_processo(pid) {
-                    p.nome_do_pai = ler_processo(p.pai).map(|pai| pai.nome);
-                    let pegou = avaliador.avaliar(&p, &politica, &contexto, inicio);
-                    // "Bloqueio ativo", como no Windows: programa da lista aberto durante a prova.
-                    if pegou && politica.encerrar_processos && !p.de_sistema && !inicio && encerrar_processo(pid) {
-                        contexto.emissor.emitir("processo_encerrado", crate::protocolo::INFO,
-                            &format!("Programa não autorizado encerrado pelo agente: {}", p.nome),
-                            serde_json::json!({"programa": p.nome, "pid": pid, "motivo": "politica"}));
-                    }
-                    for pasta in Avaliador::pastas_de_extensoes(&p) {
-                        extensoes::registrar_pasta(pasta, extensoes::Origem::Editor);
-                    }
-                }
-            }
-            atuais.insert(pid, exe);
-        }
-        vistos = atuais;
-        inicio = false;
-        if !contexto.dormir(Duration::from_millis(500)) {
-            break;
-        }
-    }
-}
-
 pub fn detectores() -> Vec<Box<dyn Detector>> {
     vec![
-        EmThread::novo("processos", processos),
+        EmThread::novo("processos", processos::rodar),
         extensoes::detector(casas_de_usuario, ides_abertas),
         crate::navegadores::detector(),
     ]

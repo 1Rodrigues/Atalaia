@@ -7,6 +7,7 @@ name = "atalaia-agente"
 version = "0.4.2"
 dependencies = [
  "atalaia-sessao",
+ "libc",
  "ring",
  "rustls",
  "serde_json",
