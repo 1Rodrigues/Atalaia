@@ -232,6 +232,8 @@ const DOMINIOS_SISTEMA: &[&str] = &[
     "ocsp.pki.goog", "symcb.com", "entrust.net", "identrust.com",
     // serviços de fundo do Ubuntu e do GNOME (avaliações da loja, firmware, pacotes e snaps)
     "odrs.gnome.org", "fwupd.org", "launchpadcontent.net", "snapcraftcontent.com",
+    // atualização e telemetria dos navegadores, vistas na VM Ubuntu com o Firefox em snap e o Chrome
+    "mozgcp.net", "firefox-portal-detection.com", "dl.google.com", "clients2.googleusercontent.com",
     // serviços de fundo dos navegadores e do Windows, sob domínios que também têm páginas
     "clients1.google.com", "clients2.google.com", "clients3.google.com", "clients4.google.com",
     "clients5.google.com", "clients6.google.com", "safebrowsing.google.com", "update.google.com",
