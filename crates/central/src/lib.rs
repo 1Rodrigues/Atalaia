@@ -70,13 +70,15 @@ pub fn pasta_padrao() -> std::path::PathBuf {
 }
 
 /// Pasta da central quando o computador é a mesa do professor de um laboratório (Windows:
-/// `%ProgramData%\Atalaia\painel`). `ATALAIA_MESA` troca o endereço nos testes.
+/// `%ProgramData%\Atalaia\painel`; Ubuntu: `/var/lib/atalaia-painel`). Ela só vale depois de
+/// criada pela preparação da mesa (`atalaia --preparar-mesa`). `ATALAIA_MESA` troca o endereço
+/// nos testes.
 pub fn pasta_da_mesa() -> Option<std::path::PathBuf> {
     if let Some(mesa) = std::env::var_os("ATALAIA_MESA") {
         return Some(mesa.into());
     }
     if !cfg!(windows) {
-        return None;
+        return Some(std::path::PathBuf::from("/var/lib/atalaia-painel"));
     }
     let base = std::env::var_os("ProgramData").map(std::path::PathBuf::from).unwrap_or_else(|| r"C:\ProgramData".into());
     Some(base.join("Atalaia").join("painel"))

@@ -1561,13 +1561,16 @@ fn gravar_pareamento(arquivo: &str, laboratorio: Option<&str>) -> Result<(), Str
 }
 
 /// `atalaia --preparar-mesa [--chave-em PASTA]`: o Setup chama na instalação do PC da mesa do
-/// professor, como administrador. Cria a central na pasta do computador (ou aproveita a que já
+/// professor, como administrador (no Ubuntu, o técnico chama pelo `pkexec`). Cria a central na pasta do computador (ou aproveita a que já
 /// existe, numa atualização) e grava a chave de instalação dos alunos em PASTA.
 /// Instalação do PC da mesa (pelo Setup): fixa o laboratório deste computador, cria a central na
 /// pasta do computador e grava a chave de instalação do laboratório (`atalaia-chave-LAB03.atalaia`).
 fn preparar_mesa(destino: Option<&str>, laboratorio: Option<&str>) -> Result<std::path::PathBuf, String> {
-    let pasta = atalaia_central::pasta_da_mesa().ok_or("só o Windows tem a pasta da mesa")?;
-    std::fs::create_dir_all(&pasta).map_err(|e| format!("{}: {e}", pasta.display()))?;
+    let pasta = atalaia_central::pasta_da_mesa().ok_or("este sistema não tem a pasta da mesa")?;
+    std::fs::create_dir_all(&pasta).map_err(|e| {
+        let root = if cfg!(windows) { "" } else { " (rode como administrador: pkexec atalaia-painel --preparar-mesa ...)" };
+        format!("{}: {e}{root}", pasta.display())
+    })?;
     if let Some(lab) = laboratorio.map(str::trim).filter(|l| !l.is_empty()) {
         let aceito = lab.chars().count() <= 32 && lab.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
         if !aceito {
@@ -1597,6 +1600,7 @@ fn preparar_mesa(destino: Option<&str>, laboratorio: Option<&str>) -> Result<std
     let _ = std::fs::write(&labs_arquivo, lab::escrever(&labs));
     let chave = atalaia_central::chave::da_pasta(&pasta, fixo.as_deref().unwrap_or(""), &lab::escrever(&da_chave),
                                                  &Local::now().format("%d/%m/%Y %H:%M").to_string())?;
+    liberar_para_os_professores(&pasta)?;
     depurar(|| format!("preparar mesa: laboratório {} · chave para {:?}", fixo.as_deref().unwrap_or("nenhum"), destino));
     let mut tentativas: Vec<std::path::PathBuf> = destino.map(std::path::PathBuf::from).into_iter().collect();
     // Pasta sem permissão de escrita (CD, pendrive travado): a área de trabalho pública.
@@ -1611,6 +1615,31 @@ fn preparar_mesa(destino: Option<&str>, laboratorio: Option<&str>) -> Result<std
         }
     }
     Err(ultimo_erro)
+}
+
+/// Ubuntu: a preparação roda como root (pelo `pkexec`), mas o painel roda com a conta de quem
+/// entra na mesa. Como a pasta da mesa no Windows (Usuários: modificar), qualquer conta da mesa
+/// lê e grava a central do laboratório.
+#[cfg(unix)]
+fn liberar_para_os_professores(pasta: &std::path::Path) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    let modo = |caminho: &std::path::Path, modo: u32| {
+        std::fs::set_permissions(caminho, std::fs::Permissions::from_mode(modo)).map_err(|e| format!("{}: {e}", caminho.display()))
+    };
+    modo(pasta, 0o777)?;
+    for item in std::fs::read_dir(pasta).map_err(|e| format!("{}: {e}", pasta.display()))?.flatten() {
+        match item.file_type() {
+            Ok(t) if t.is_dir() => liberar_para_os_professores(&item.path())?,
+            Ok(t) if t.is_file() => modo(&item.path(), 0o666)?,
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn liberar_para_os_professores(_pasta: &std::path::Path) -> Result<(), String> {
+    Ok(())   // no Windows, o Setup cria a pasta com a permissão
 }
 
 /// Linha no registro de depuração do painel (só com o modo de depuração ligado).
@@ -2875,5 +2904,25 @@ fn aplicar_escala(ui: &App) {
     let scale_factor = base * ESCALA.get();
     if (ui.window().scale_factor() - scale_factor).abs() > 0.001 {
         ui.window().dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor });
+    }
+}
+
+#[cfg(all(test, unix))]
+mod testes_mesa {
+    use super::liberar_para_os_professores;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn pasta_da_mesa_fica_aberta_para_as_contas_da_mesa() {
+        let pasta = std::env::temp_dir().join(format!("atalaia-mesa-{}", std::process::id()));
+        std::fs::create_dir_all(pasta.join("sub")).unwrap();
+        std::fs::write(pasta.join("atalaia.db"), b"").unwrap();
+        std::fs::write(pasta.join("sub/certificado.pem"), b"").unwrap();
+        liberar_para_os_professores(&pasta).unwrap();
+        let modo = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(modo(&pasta), 0o777);
+        assert_eq!(modo(&pasta.join("atalaia.db")), 0o666);
+        assert_eq!(modo(&pasta.join("sub/certificado.pem")), 0o666);
+        let _ = std::fs::remove_dir_all(&pasta);
     }
 }

@@ -172,6 +172,17 @@ Mesa e alunos podem até ser de sistemas diferentes: o protocolo é o mesmo.
 sudo apt install ./atalaia-painel_<versão>_amd64.deb
 ```
 
+Depois, com o pendrive conectado, prepare a mesa do laboratório (uma vez, como o Setup faz no
+Windows). O Ubuntu pede a senha de administrador:
+
+```
+pkexec atalaia-painel --preparar-mesa --laboratorio LAB01 --chave-em /media/$USER/PENDRIVE
+```
+
+Isso cria a central do laboratório em `/var/lib/atalaia-painel`, aberta para todas as contas da mesa
+(como a pasta da mesa no Windows), e grava a chave `atalaia-chave-LAB01.atalaia` no pendrive.
+Desinstalar o pacote não apaga essa pasta: reinstalar não invalida a chave.
+
 Abra "Atalaia - Painel do Professor" no menu. Se o firewall do Ubuntu (ufw) estiver ligado, o pacote
 libera as portas dos agentes (8443/tcp e 48555/udp).
 
