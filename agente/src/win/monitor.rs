@@ -42,6 +42,7 @@ struct Conhecido {
     nome: String,
     pai: u32,
     de_sistema: bool,
+    caminho: String,
 }
 
 /// Endereço bloqueado conhecido: (domínio, categoria, rede compartilhada?).
@@ -184,9 +185,31 @@ impl Monitor {
             return Some(c.clone());
         }
         let info = processo::info(pid, None, 0)?;
-        let c = Conhecido { nome: info.nome, pai: info.pai, de_sistema: info.de_sistema };
+        let c = Conhecido { nome: info.nome, pai: info.pai, de_sistema: info.de_sistema, caminho: info.caminho.unwrap_or_default() };
         self.conhecidos.insert(pid, c.clone());
         Some(c)
+    }
+
+    /// Componente do Windows que busca conteúdo sozinho (widgets, pesquisa, menu Iniciar): nome
+    /// da lista e executável numa pasta que o aluno não grava. O WebView2 só conta quando quem o
+    /// abriu é um desses componentes; o de outros programas é tráfego como qualquer outro.
+    fn componente_do_windows(&mut self, pid: u32) -> bool {
+        let Some(c) = self.conhecer(pid) else { return false };
+        if c.nome.eq_ignore_ascii_case("msedgewebview2.exe") {
+            let mut pai = c.pai;
+            for _ in 0..3 {
+                let Some(p) = self.conhecer(pai) else { return false };
+                if !p.nome.eq_ignore_ascii_case("msedgewebview2.exe") {
+                    return componente_do_windows(&p.nome, &p.caminho);
+                }
+                if p.pai == 0 || p.pai == pai {
+                    return false;
+                }
+                pai = p.pai;
+            }
+            return false;
+        }
+        componente_do_windows(&c.nome, &c.caminho)
     }
 
     /// A IDE em nome da qual este processo trabalha (ele mesmo ou um ancestral), se houver.
@@ -208,7 +231,8 @@ impl Monitor {
     fn processo_novo(&mut self, pid: u32, pai: u32, imagem: &str, no_inicio: bool) -> bool {
         let Some(mut p) = processo::info(pid, if imagem.is_empty() { None } else { Some(imagem) }, pai) else { return true };
         p.nome_do_pai = self.conhecer(p.pai).map(|c| c.nome);
-        self.conhecidos.insert(pid, Conhecido { nome: p.nome.clone(), pai: p.pai, de_sistema: p.de_sistema });
+        self.conhecidos.insert(pid, Conhecido { nome: p.nome.clone(), pai: p.pai, de_sistema: p.de_sistema,
+                                                caminho: p.caminho.clone().unwrap_or_default() });
         if let Some(usuario) = p.usuario.as_ref().filter(|_| !p.de_sistema) {
             DONOS.lock().unwrap().get_or_insert_with(HashSet::new).insert(usuario.to_lowercase());
         }
@@ -276,7 +300,7 @@ impl Monitor {
     /// "somente sites permitidos", tudo o que o professor não liberou é suspeito.
     fn fora_das_listas(&mut self, politica: &Politica, veredito: &Veredito, de_sistema: bool, navegador: bool,
                        pid: u32, programa: &str, nome: &str) {
-        if componente_do_windows(programa) {
+        if self.componente_do_windows(pid) {
             return;
         }
         let Some(alerta) = politica.suspeita_de_acesso(veredito, de_sistema, navegador) else { return };
@@ -393,7 +417,7 @@ impl Monitor {
             }
             return;
         }
-        if quem.de_sistema || componente_do_windows(&quem.nome) || !matches!(porta, 80 | 443 | 8080 | 8443) {
+        if quem.de_sistema || self.componente_do_windows(pid) || !matches!(porta, 80 | 443 | 8080 | 8443) {
             return;
         }
         let (gravidade, verbo) = match politica.internet {
@@ -487,7 +511,7 @@ pub fn detector() -> Box<dyn Detector> {
         // Retrato inicial: o que já estava aberto quando a avaliação começou.
         let retrato = processo::retrato();
         for (pid, pai, nome) in &retrato {
-            m.conhecidos.insert(*pid, Conhecido { nome: nome.clone(), pai: *pai, de_sistema: false });
+            m.conhecidos.insert(*pid, Conhecido { nome: nome.clone(), pai: *pai, de_sistema: false, caminho: String::new() });
         }
         for (pid, pai, nome) in &retrato {
             if *pid != m.eu {
@@ -581,10 +605,16 @@ const PROGRAMAS_DE_SEGURANCA: &[&str] = &["MsMpEng.exe", "NisSrv.exe", "MpDefend
 const COMPONENTES_DO_WINDOWS: &[&str] = &["Widgets.exe", "WidgetService.exe", "SearchHost.exe", "SearchApp.exe",
     "StartMenuExperienceHost.exe", "ShellExperienceHost.exe", "TextInputHost.exe", "PhoneExperienceHost.exe",
     "backgroundTaskHost.exe", "RuntimeBroker.exe", "smartscreen.exe", "explorer.exe", "OneDrive.exe",
-    "CrossDeviceResume.exe", "LockApp.exe", "SystemSettings.exe", "msedgewebview2.exe"];
+    "CrossDeviceResume.exe", "LockApp.exe", "SystemSettings.exe"];
 
-fn componente_do_windows(programa: &str) -> bool {
-    COMPONENTES_DO_WINDOWS.iter().any(|p| p.eq_ignore_ascii_case(programa))
+/// Nome da lista e executável dentro do Windows ou dos apps do sistema (pastas só do administrador):
+/// um navegador copiado com o nome `SearchApp.exe` noutra pasta não passa.
+fn componente_do_windows(programa: &str, caminho: &str) -> bool {
+    let caminho = caminho.to_lowercase().replace('/', "\\");
+    let raiz = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into()).to_lowercase();
+    let protegido = caminho.starts_with(&format!("{raiz}\\"))
+        || caminho.contains(":\\program files\\windowsapps\\");
+    protegido && COMPONENTES_DO_WINDOWS.iter().any(|p| p.eq_ignore_ascii_case(programa))
 }
 
 /// Com `fechar_abas`, a aba do navegador que abriu o site é fechada na sessão do aluno (o app

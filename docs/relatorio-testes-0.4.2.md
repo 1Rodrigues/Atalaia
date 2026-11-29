@@ -41,8 +41,9 @@ O relatório do teste tinha 75 eventos (55 críticos) em 10 minutos para dois al
   duas vezes (`copilot` e `copilot-chat`): a chave ignora a versão e o rótulo é avisado uma vez.
 - **"Site fora da lista" crítico para anúncios, contadores e telemetria** que a página permitida
   carrega: no modo "somente permitidos", a consulta de nome do navegador é registro informativo e
-  quem acusa é a aba fechada. Componentes do Windows (widgets, pesquisa, WebView2) não contam como o
-  aluno navegando; o tráfego próprio do editor vira aviso.
+  quem acusa é a aba fechada. Componentes do Windows (widgets, pesquisa) não contam como o aluno
+  navegando quando o executável está na pasta do Windows ou dos apps do sistema; o WebView2 só
+  quando quem o abriu é um desses componentes. O tráfego próprio do editor vira aviso.
 - **A mesma janela com "gemini" no título a cada 30 s**: repete por título, a cada 2 min em primeiro
   plano e a cada 15 min atrás das outras.
 - **"'+10 min de avaliação"** na planilha (o "+" ganhava apóstrofo contra fórmulas): agora "Mais 10
