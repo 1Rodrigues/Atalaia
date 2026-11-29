@@ -147,8 +147,17 @@ pub fn programa(texto: &str, extensao: bool) -> Option<RegraPrograma> {
     }
     if extensao {
         // Link do Marketplace: ...items?itemName=publisher.nome
-        let id = t.rsplit("itemName=").next().unwrap_or(t).trim().to_lowercase();
-        if id.contains(' ') || id.is_empty() {
+        let id = match t.split_once("itemName=") {
+            Some((url, resto)) if url.starts_with("https://marketplace.visualstudio.com/") => {
+                resto.split(['&', '#']).next().unwrap_or_default()
+            }
+            Some(_) => return None,
+            None => t,
+        }.trim().to_lowercase();
+        if !id.split_once('.').is_some_and(|(publicador, extensao)| {
+            [publicador, extensao].iter().all(|parte| !parte.is_empty()
+                && parte.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_')))
+        }) {
             return None;
         }
         let nome = id.rsplit('.').next().unwrap_or(&id).replace(['-', '_'], " ");

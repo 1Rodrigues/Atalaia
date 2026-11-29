@@ -196,6 +196,9 @@
   "ifrn.edu.br"
  ],
  "internet": "avisar",
+ "dominios_catalogados": [],
+ "catalogo_desligado": [],
+ "so_registrar": false,
  "extensoes": {
   "github.copilot": "GitHub Copilot",
   "codeium.": "Codeium / Windsurf",

@@ -121,11 +121,11 @@ impl RegrasDeSite {
         if host.is_empty() {
             return None;
         }
-        if dominio_em(&host, &self.bloqueados) {
-            return Some("bloqueado");
-        }
         if dominio_em(&host, &self.liberados) {
             return None;
+        }
+        if dominio_em(&host, &self.bloqueados) {
+            return Some("bloqueado");
         }
         if dominio_em(&host, &self.complementos) {
             return Some("bloqueado");
@@ -245,7 +245,7 @@ mod testes {
             "liberados": ["sider.ai", "chatgpt.com"], "sistema": ["windowsupdate.com"],
             "somente_permitidos": true
         })).unwrap();
-        assert_eq!(r.motivo("chatgpt.com"), Some("bloqueado"));
+        assert_eq!(r.motivo("chatgpt.com"), None);
         assert_eq!(r.motivo("app.sider.ai"), None);
         assert_eq!(r.motivo("chatgpt-com.translate.goog"), Some("bloqueado"));
         assert_eq!(r.motivo("download.windowsupdate.com"), None);

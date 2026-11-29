@@ -32,7 +32,7 @@ pub struct Regras {
 impl Regras {
     /// As regras da avaliação, ou nada se o professor desligou a política do navegador.
     pub fn da_politica(politica: &Politica) -> Option<Regras> {
-        if !politica.politica_navegador {
+        if !politica.politica_navegador || politica.so_registrar {
             return None;
         }
         // Páginas internas do próprio navegador continuam abrindo (configurações, nova aba).
@@ -42,11 +42,11 @@ impl Regras {
             permitir.extend(internas.iter().map(|s| s.to_string()));
             return Some(Regras { bloquear: vec!["*".into()], permitir: sem_repetir(permitir) });
         }
-        // Lista de bloqueio: as categorias do professor (que vencem os liberados), mais os
-        // complementos do agente (que perdem para os liberados) e os resolvedores de DNS cifrado.
+        // A lista de liberados prevalece sobre o catálogo e os complementos.
         let mut bloquear: Vec<String> = politica.dominios.iter().flat_map(|(_, lista)| lista.iter().cloned()).collect();
         let liberado = |d: &str| crate::politica::dominio_em(d, politica.liberados.iter().map(String::as_str)).is_some();
-        for dominio in crate::politica::complementos().chain(DOMINIOS_DOH.iter().copied()) {
+        bloquear.retain(|d| !liberado(d));
+        for dominio in politica.complementos().chain(DOMINIOS_DOH.iter().copied()) {
             if !liberado(dominio) {
                 bloquear.push(dominio.to_string());
             }
