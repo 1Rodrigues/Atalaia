@@ -47,6 +47,7 @@ struct Torrada {
     restante_ms: i32,
     /// `Some` enquanto a animação de saída roda; depois o toast sai da lista.
     saindo_ms: Option<i32>,
+    ocorrencia: Option<(u64, chrono::DateTime<Local>)>,
 }
 
 /// O que um "Desfazer" restaura. A ação já aconteceu; desfazer só a reverte.
@@ -185,7 +186,7 @@ impl Estado {
             _ => 1.0,
         };
         let vida = ((if severidade >= 2 { TOAST_CRITICO_MS } else { TOAST_MS }) as f32 * escala) as i32;
-        self.toasts.insert(0, Torrada { id, restante_ms: vida, saindo_ms: None });
+        self.toasts.insert(0, Torrada { id, restante_ms: vida, saindo_ms: None, ocorrencia: None });
         self.m.toasts.insert(
             0,
             ToastData {
@@ -196,6 +197,7 @@ impl Estado {
                 icon: icone.into(),
                 leaving: false,
                 action: acao.into(),
+                abre_detalhes: false,
             },
         );
         let ativos: Vec<i32> = self.toasts.iter().filter(|t| t.saindo_ms.is_none()).map(|t| t.id).collect();
@@ -521,11 +523,11 @@ impl Estado {
             1 => Severidade::Critico,
             _ => return,
         };
-        let novos: Vec<(i32, String, String, String)> = ids
+        let novos: Vec<_> = ids
             .iter()
             .filter_map(|id| sala.evento(*id))
             .filter(|e| e.severidade >= minimo && !e_pedido_de_volta(&e.tipo))
-            .map(|e| (cod_severidade(e.severidade), e.tipo.icone().to_string(), e.titulo.clone(), e.detalhe.clone()))
+            .cloned()
             .collect();
         // Chamados: um aviso com "Atender" (o "Nenhum" das configurações também cala estes).
         let chamados: Vec<(usize, String, String)> = ids
@@ -541,8 +543,19 @@ impl Estado {
         let pedidos_de_volta: Vec<usize> = ids.iter().filter_map(|id| sala.evento(*id))
             .filter(|e| e_pedido_de_volta(&e.tipo)).filter_map(|e| e.assento).collect();
         let pular = novos.len().saturating_sub(3);
-        for (sev, icone, titulo, detalhe) in novos.into_iter().skip(pular) {
-            self.toast(sev, &icone, &titulo, &detalhe);
+        for evento in novos.into_iter().skip(pular) {
+            let tem_detalhes = evento.assento.is_some_and(|a| {
+                self.sala.as_ref().and_then(|s| s.maquinas.get(a)).is_some_and(|m| m.aluno.is_some())
+            });
+            self.toast_com_acao(cod_severidade(evento.severidade), evento.tipo.icone(),
+                &evento.titulo, &evento.detalhe, if tem_detalhes { "Ver" } else { "" });
+            if tem_detalhes {
+                self.toasts[0].ocorrencia = Some((evento.id, evento.hora));
+                if let Some(mut modelo) = self.m.toasts.row_data(0) {
+                    modelo.abre_detalhes = true;
+                    self.m.toasts.set_row_data(0, modelo);
+                }
+            }
         }
         for (a, titulo, pc) in chamados {
             let id = self.toast_com_acao(0, "hand", &titulo, &pc, "Atender");
@@ -2652,6 +2665,17 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     });
     ligar!(on_acao_toast, |e, u, id| {
+        let ocorrencia = e.toasts.iter().find(|t| t.id == id).and_then(|t| t.ocorrencia);
+        if let Some((evento, hora)) = ocorrencia {
+            e.dispensar(id);
+            if let Some(a) = e.sala.as_ref().and_then(|s| s.evento(evento))
+                .filter(|ev| ev.hora == hora).and_then(|ev| ev.assento)
+            {
+                e.abrir_detalhes(&u, a, 0);
+                e.redesenhar(&u);
+            }
+            return;
+        }
         if let Some(pos) = e.ver_pedido.iter().position(|(t, _, _)| *t == id) {
             let (toast, assento, pedido) = e.ver_pedido.remove(pos);
             e.dispensar(toast);

@@ -825,6 +825,7 @@ export struct ToastData {
     leaving: bool,
     /// Ação oferecida no toast (por exemplo "Desfazer"); vazio, sem botão.
     action: string,
+    abre-detalhes: bool,
 }
 
 component Toast inherits Rectangle {
@@ -868,6 +869,11 @@ component Toast inherits Rectangle {
     drop-shadow-blur: 24px;
     drop-shadow-offset-y: 8px;
     drop-shadow-color: Theme.shadow;
+
+    if root.data.abre-detalhes && !root.data.leaving && (root.expanded || root.index == 0): TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.act(root.data.id); }
+    }
 
     HorizontalLayout {
         padding: 12px;
