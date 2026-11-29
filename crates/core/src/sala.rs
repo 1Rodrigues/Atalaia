@@ -99,6 +99,9 @@ pub struct Sala {
     pub sites_basicos: Vec<SiteBasico>,
     pub programas: Vec<RegraPrograma>,
     pub bloqueio_ativo: bool,
+    /// Sites da lista gravados como política gerenciada do Chrome, Edge e Firefox durante a
+    /// avaliação: o navegador recusa o site antes de abrir.
+    pub politica_navegador: bool,
     /// Detecções ligadas; uma desligada não gera ocorrência.
     pub detectar: Detectar,
     pub transmissao: Option<ModoTransmissao>,
@@ -181,6 +184,7 @@ impl Sala {
             sites_basicos: suap::sites_basicos(),
             programas: suap::programas_bloqueados_padrao(),
             bloqueio_ativo: true,
+            politica_navegador: true,
             detectar: Detectar::default(),
             transmissao: None,
             ao_vivo: false,

@@ -122,6 +122,8 @@ pub const ITENS: &[Item] = &[
     opcoes("ao_acabar", 1, "Tempo", "Quando o tempo acabar", "\"Avisar\" deixa a avaliação aberta até você encerrar.", &["Avisar", "Encerrar"], 0, "fim termino encerrar automatico"),
     liga("bloqueio", 1, "Bloqueio", "Bloquear o que estiver fora das listas", "Desligado, as tentativas só ficam registradas.", true, "bloquear site programa")
         .aviso("Vale a partir da próxima turma aberta."),
+    liga("navegador", 1, "Bloqueio", "Bloquear sites no próprio navegador", "Chrome, Edge e Firefox recusam o site antes de abrir. Desfeito ao encerrar a avaliação.", true, "politica gerenciada navegador chrome edge firefox site bloquear")
+        .aviso("Os navegadores mostram \"gerenciado pela sua organização\" durante a avaliação."),
     acao("sites", 1, "Listas", "Sites permitidos", "", "Editar", false, "dominio url navegador lista"),
     acao("programas", 1, "Listas", "Programas bloqueados", "São fechados assim que abrem.", "Editar", false, "aplicativo processo lista"),
     // ---- alertas

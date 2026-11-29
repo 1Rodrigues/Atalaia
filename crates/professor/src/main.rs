@@ -262,6 +262,7 @@ impl Estado {
         self.v.mostrar_janela = p.liga("janela");
         self.v.captura_ligada = p.liga("captura");
         if let Some(sala) = &mut self.sala {
+            sala.politica_navegador = p.liga("navegador");
             sala.detectar = atalaia_core::Detectar {
                 usb: p.liga("usb"),
                 maquina_virtual: p.liga("vm"),
@@ -922,6 +923,7 @@ impl Estado {
             .unwrap_or_else(|| lab::padrao().remove(0));
         let mut sala = Sala::nova_em(turma, lab);
         sala.bloqueio_ativo = self.prefs.liga("bloqueio");
+        sala.politica_navegador = self.prefs.liga("navegador");
         let mut retomada = false;
         if let Some(av) = &mut self.ao_vivo {
             av.abrir(&mut sala);
