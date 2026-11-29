@@ -692,7 +692,15 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
                     indice: i as i32,
                     cabecalho: cabecalho.into(),
                     nome: p.nome.as_str().into(),
-                    executavel: p.executavel.as_str().into(),
+                    // Item do catálogo: mostra por onde o serviço é detectado, não o identificador interno.
+                    executavel: match atalaia_core::catalogo::item_da_regra(&p.executavel) {
+                        Some(item) => [
+                            (!item.dominios.is_empty()).then_some("Sites"),
+                            (!item.processos.is_empty()).then_some("Programas"),
+                            (!item.extensoes.is_empty()).then_some("Extensões"),
+                        ].into_iter().flatten().collect::<Vec<_>>().join(" · ").into(),
+                        None => p.executavel.as_str().into(),
+                    },
                     ativo: p.ativo,
                     removivel: !fabrica.contains(&p.executavel.to_lowercase()),
                 }
