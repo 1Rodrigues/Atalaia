@@ -289,7 +289,7 @@ pub fn categoria_critica(categoria: &str) -> bool {
     matches!(categoria, "ia" | "mensagem" | "remoto" | "vm" | "vpn" | "proxy")
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 pub fn titulo_e_busca(titulo: &str) -> bool {
     let titulo = titulo.to_lowercase();
     [" - pesquisar", " - pesquisa google", " - google search", " - bing search", " - duckduckgo search"]
@@ -475,7 +475,7 @@ impl Politica {
         }
     }
 
-    #[cfg(any(windows, test))]
+    #[cfg(any(windows, target_os = "linux", test))]
     pub fn gravidade_de_site(&self, dominio: &str) -> &'static str {
         match self.classificar_dominio(dominio) {
             Veredito::Bloqueado(categoria) if categoria_critica(&categoria) => crate::protocolo::ALERTA,

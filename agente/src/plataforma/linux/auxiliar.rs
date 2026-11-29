@@ -15,7 +15,7 @@
 
 use super::sessoes::{da_frente, Sessao};
 use crate::detectores::{Contexto, Detector, EmThread, Emissor};
-use crate::protocolo::{novo_id, ALERTA};
+use crate::protocolo::{novo_id, ALERTA, AVISO};
 use atalaia_sessao::{DoAluno, ParaTela};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
@@ -202,7 +202,10 @@ fn responder(conta: u32, estado: &Value) -> Value {
                 let na_frente = janela["foco"].as_bool() == Some(true);
                 let foco = if na_frente { "em primeiro plano" } else { "aberta" };
                 let (chave, espaco) = if na_frente { ("frente", 120) } else { ("fundo", 900) };
-                emissor.emitir_espacado(&format!("janela|{programa}|{palavra}|{titulo}|{chave}"), Duration::from_secs(espaco), "janela_ia", ALERTA,
+                // A palavra no título de uma página de busca ("gemini - Pesquisa Google") é aviso.
+                let busca = crate::politica::eh_navegador(programa) && crate::politica::titulo_e_busca(&titulo);
+                let gravidade = if busca { AVISO } else { ALERTA };
+                emissor.emitir_espacado(&format!("janela|{programa}|{palavra}|{titulo}|{chave}"), Duration::from_secs(espaco), "janela_ia", gravidade,
                     &format!("Janela {foco} com \"{palavra}\" no título: {titulo} ({programa})"),
                     json!({"palavra": palavra, "programa": programa, "titulo": titulo, "foco": janela["foco"]}));
             }

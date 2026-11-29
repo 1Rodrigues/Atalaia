@@ -344,7 +344,8 @@ impl Monitor {
                 let (gravidade, ressalva) = if navegador && v.via == "dns" {
                     (AVISO, if politica.politica_navegador { "; a política do navegador recusa a página" } else { "; pode ser o próprio navegador" })
                 } else {
-                    (ALERTA, "")
+                    // Crítico só para as categorias graves (IA, mensagens, acesso remoto...).
+                    (politica.gravidade_de_site(&nome), "")
                 };
                 e.emitir_espacado(&format!("site|{programa}|{raiz}|{gravidade}"), Duration::from_secs(30), "site_bloqueado", gravidade,
                     &format!("Acessou {rotulo}: {nome} (pelo {programa}{ressalva})"),
