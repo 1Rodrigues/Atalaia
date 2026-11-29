@@ -10,7 +10,7 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use crate::janela;
 use crate::{
     AbaData, App, BasicoData, CapturaData, DemoData, EventoData, FaltaData, LabData, LugarData, PendenciaData, PresetData, ProcessoData,
-    ProgramaData, ResumoData, SeatData, Sessao, ToastData, TurmaData, VisitaData,
+    CategoriaData, ProgramaData, ResumoData, SeatData, Sessao, ToastData, TurmaData, VisitaData,
 };
 
 pub const MAX_FEED: usize = 80;
@@ -700,6 +700,16 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
             .collect(),
     );
     s.set_bloqueio_ativo(sala.bloqueio_ativo);
+    s.set_politica_navegador(sala.politica_navegador);
+    s.set_internet_livre(sala.internet_livre);
+    let mut categorias: Vec<CategoriaData> = Vec::new();
+    for p in &sala.programas {
+        match categorias.iter_mut().find(|c| c.nome.as_str() == p.categoria) {
+            Some(c) => c.ligada |= p.ativo,
+            None => categorias.push(CategoriaData { nome: p.categoria.as_str().into(), ligada: p.ativo }),
+        }
+    }
+    s.set_categorias(ModelRc::new(VecModel::from(categorias)));
     s.set_programas_ativos(sala.programas.iter().filter(|p| p.ativo).count() as i32);
     s.set_programas_total(sala.programas.len() as i32);
 

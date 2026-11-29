@@ -2,6 +2,7 @@
 // (planta das máquinas), lugares (livres ou marcados) e regras. Também o editor de
 // laboratório (modal 14) e a escolha de outra turma, do SUAP ou criada à mão (modal 13).
 
+import { RegrasRapidas } from "regras.slint";
 import { Theme, Icons, Icon, IconButton, Button, Segmented, TextField, CampoBusca, Avatar, Modal, Foco, LinhaSetor } from "components.slint";
 import { Sessao, TurmaData, LabData, LugarData, FaltaData } from "estado.slint";
 import { Rotulo, Rolagem, Trilho, TituloTrilho, Campo, ItemTrilho, Vazio, IconeCaixa } from "pecas.slint";
@@ -428,12 +429,22 @@ export component Preparar inherits Rectangle {
                     }
                     if root.compacta: Rectangle { height: 18px; }
                     ItemTrilho { so-icone: root.compacta; text: "Avaliação"; icon: Icons.file-text; contagem: Sessao.prep-duracao + " min"; ativo: Sessao.prep-secao == 0; clicked => { Sessao.prep-secao = 0; } }
-                    ItemTrilho { so-icone: root.compacta; text: "Laboratório"; icon: Icons.monitor; contagem: Sessao.labs.length > 0 ? Sessao.labs[Sessao.lab-atual].maquinas + " máquinas" : ""; ativo: Sessao.prep-secao == 1; clicked => { Sessao.prep-secao = 1; } }
                     ItemTrilho { so-icone: root.compacta; text: "Lugares"; icon: Icons.users; contagem: Sessao.lugares-marcados ? "Marcados" : "Livres"; ativo: Sessao.prep-secao == 2; clicked => { Sessao.prep-secao = 2; } }
                     ItemTrilho { so-icone: root.compacta; text: "Regras"; icon: Icons.shield-check; contagem: Sessao.total-sites + " sites"; ativo: Sessao.prep-secao == 3; clicked => { Sessao.prep-secao = 3; } }
                     Rectangle { vertical-stretch: 1; min-height: 16px; }
-                    if !root.compacta: Nota { text: "Os alunos só são monitorados depois que você iniciar a avaliação no painel."; icon: Icons.shield-check; }
-                    if !root.compacta: Rectangle { height: 14px; }
+                    // O laboratório é o deste computador; trocar a planta é plano B, fica discreto.
+                    if !root.compacta: HorizontalLayout {
+                        alignment: start;
+                        padding-bottom: 10px;
+                        Button {
+                            text: "Mudar o laboratório";
+                            kind: "ghost";
+                            compact: true;
+                            icon: Icons.monitor;
+                            has-icon: true;
+                            clicked => { Sessao.prep-secao = 1; }
+                        }
+                    }
                     if !root.compacta: Button {
                         text: "Abrir o painel";
                         kind: "primary";
@@ -715,24 +726,28 @@ export component Preparar inherits Rectangle {
                         spacing: 0;
                         alignment: start;
                         TituloSecao { titulo: "Regras"; texto: "Dá para mudar durante a prova."; }
+                        Rectangle { height: 8px; }
+                        RegrasRapidas { max-width: 640px; }
                         Rectangle { height: 20px; }
+                        VerticalLayout { max-width: 640px; spacing: 0;
                         LinhaIr {
                             icon: Icons.globe;
-                            titulo: "Sites permitidos";
-                            texto: Sessao.total-sites == 1 ? "1 site liberado · o resto é bloqueado" : Sessao.total-sites + " sites liberados · o resto é bloqueado";
+                            titulo: "Sites liberados";
+                            texto: Sessao.total-sites == 1 ? "1 site" : Sessao.total-sites + " sites";
                             clicked => { Sessao.abrir-modal(2); }
                         }
                         LinhaIr {
                             icon: Icons.ban;
-                            titulo: "Programas bloqueados";
-                            texto: Sessao.programas-ativos == 1 ? "1 programa fecha sozinho" : Sessao.programas-ativos + " programas fecham sozinhos";
+                            titulo: "Lista de programas";
+                            texto: Sessao.programas-ativos == 1 ? "1 bloqueado" : Sessao.programas-ativos + " bloqueados";
                             clicked => { Sessao.abrir-modal(3); }
                         }
                         LinhaIr {
                             icon: Icons.scan-eye;
                             titulo: "Detecções e captura de tela";
-                            texto: "USB, máquina virtual, extensões de IDE · nas configurações";
+                            texto: "USB, máquina virtual, extensões de IDE";
                             clicked => { Sessao.config-secao = 3; Sessao.abrir-modal(9); }
+                        }
                         }
                     }
                 }
@@ -740,7 +755,6 @@ export component Preparar inherits Rectangle {
                     padding: 16px;
                     padding-top: 8px;
                     spacing: 10px;
-                    Nota { text: "Os alunos só são monitorados depois que você iniciar a avaliação no painel."; icon: Icons.shield-check; }
                     Button {
                         text: "Abrir o painel";
                         kind: "primary";
@@ -963,7 +977,6 @@ export component ModalOutraTurma inherits Modal {
                 ItemTrilho {
                     text: "Diários do SUAP";
                     icon: Icons.graduation-cap;
-                    contagem: Sessao.modo-manual ? "sem conexão" : "";
                     enabled: !Sessao.modo-manual;
                     ativo: !root.manual;
                     clicked => { Sessao.outra-aba = 0; }

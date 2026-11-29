@@ -785,9 +785,10 @@ impl Estado {
     }
 
     /// "Iniciar": tudo já foi decidido na preparação, então começa direto.
+    /// Iniciar passa pela confirmação com as regras rápidas.
     fn pedir_inicio(&mut self, ui: &App) {
         if self.sala.as_ref().is_some_and(|s| s.fase == FaseSessao::Preparando) {
-            self.iniciar_avaliacao(ui);
+            self.abrir_modal(ui, 10);
         }
     }
 
@@ -2108,6 +2109,26 @@ fn main() -> Result<(), slint::PlatformError> {
 
     // ---- sessão
     ligar!(on_iniciar, |e, u| { e.pedir_inicio(&u); });
+    ligar!(on_iniciar_agora, |e, u| {
+        if e.sala.as_ref().is_some_and(|s| s.fase == FaseSessao::Preparando) {
+            e.iniciar_avaliacao(&u);
+        }
+    });
+    ligar!(on_regra_rapida, |e, _u, id, valor| {
+        let Some(sala) = &mut e.sala else { return };
+        match id.as_str() {
+            "internet-livre" => sala.internet_livre = valor,
+            "navegador" => sala.politica_navegador = valor,
+            "bloquear" => sala.bloqueio_ativo = valor,
+            outro => {
+                if let Some(categoria) = outro.strip_prefix("categoria:") {
+                    for p in sala.programas.iter_mut().filter(|p| p.categoria == categoria) {
+                        p.ativo = valor;
+                    }
+                }
+            }
+        }
+    });
     ligar!(on_pausar, |e, _u| {
         if let Some(sala) = &mut e.sala {
             if let Some(av) = &e.ao_vivo

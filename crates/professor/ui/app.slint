@@ -11,6 +11,7 @@ import { PilulaTransmissao } from "painel.slint";
 import { Entrar } from "entrar.slint";
 import { ModalResumo, ModalHistorico } from "avaliacao.slint";
 import { Preparar, ModalLab, ModalOutraTurma } from "preparar.slint";
+import { ModalIniciar } from "regras.slint";
 import { ModalSobre } from "sobre.slint";
 
 export { Theme, Sessao }
@@ -193,6 +194,7 @@ export component App inherits Window {
         ModalHistorico { }
         ModalLab { }
         ModalOutraTurma { }
+        ModalIniciar { }
         Configuracoes { }
         // Depois das configurações: abre por cima delas pela seção "Sobre".
         ModalSobre { }

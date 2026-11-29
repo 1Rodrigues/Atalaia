@@ -165,6 +165,12 @@ export struct VisitaData {
     permitido: bool,
 }
 
+/// Um grupo de programas bloqueados (IA, mensagens...), para ligar e desligar de uma vez.
+export struct CategoriaData {
+    nome: string,
+    ligada: bool,
+}
+
 export struct ProgramaData {
     indice: int,
     cabecalho: string,
@@ -229,7 +235,7 @@ export global Sessao {
     in-out property <int> tela: 2;            // 0 boas-vindas, 1 painel, 2 entrar, 3 preparar
     in-out property <int> modal: 0;           // 0 nenhum, 1 detalhes, 2 sites, 3 programas, 4 transmitir,
                                               // 5 mensagem, 6 bloquear, 7 relatório, 8 demonstração, 9 configurações,
-                                              // 10 (livre), 11 resumo, 12 avaliações anteriores,
+                                              // 10 iniciar avaliação, 11 resumo, 12 avaliações anteriores,
                                               // 13 outra turma, 14 editor de laboratório, 15 sobre
     callback abrir-modal(int);
     callback fechar-modal();
@@ -338,7 +344,10 @@ export global Sessao {
     in property <string> cronometro-legenda: "restantes";
     in property <bool> tempo-esgotado: false;
     in property <float> progresso: 0;
+    /// Pede o início: abre a confirmação com as regras rápidas (modal 10).
     callback iniciar();
+    /// Começa de fato, da confirmação.
+    callback iniciar-agora();
     callback pausar();
     callback retomar();
     callback encerrar();
@@ -476,6 +485,12 @@ export global Sessao {
     // ---- programas bloqueados
     in property <[ProgramaData]> programas;
     in-out property <bool> bloqueio-ativo: true;
+    // ---- regras rápidas (preparação e confirmação do início)
+    in property <bool> politica-navegador: true;
+    in property <bool> internet-livre: false;
+    in property <[CategoriaData]> categorias;
+    /// "internet-livre", "navegador", "bloquear" ou "categoria:<nome>", e o novo valor.
+    callback regra-rapida(string, bool);
     callback alternar-programa(int, bool);
     in-out property <string> programas-busca;
     in property <int> programas-total;

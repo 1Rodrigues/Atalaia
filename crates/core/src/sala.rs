@@ -102,6 +102,9 @@ pub struct Sala {
     /// Sites da lista gravados como política gerenciada do Chrome, Edge e Firefox durante a
     /// avaliação: o navegador recusa o site antes de abrir.
     pub politica_navegador: bool,
+    /// Internet liberada, menos as listas de bloqueio (IA, mensagens, cola). Desligado (o padrão),
+    /// só abrem os sites da lista.
+    pub internet_livre: bool,
     /// Detecções ligadas; uma desligada não gera ocorrência.
     pub detectar: Detectar,
     pub transmissao: Option<ModoTransmissao>,
@@ -185,6 +188,7 @@ impl Sala {
             programas: suap::programas_bloqueados_padrao(),
             bloqueio_ativo: true,
             politica_navegador: true,
+            internet_livre: false,
             detectar: Detectar::default(),
             transmissao: None,
             ao_vivo: false,

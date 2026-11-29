@@ -590,6 +590,9 @@ pub fn restaurar_regras(sala: &mut Sala, politica: &Value) {
     if let Some(b) = politica["politica_navegador"].as_bool() {
         sala.politica_navegador = b;
     }
+    if let Some(modo) = politica["internet"].as_str() {
+        sala.internet_livre = modo != "permitidos";
+    }
     for (chave, campo) in [
         ("detectar_usb", &mut sala.detectar.usb),
         ("detectar_vm", &mut sala.detectar.maquina_virtual),
@@ -653,7 +656,7 @@ pub fn politica_da_sala(sala: &Sala) -> Value {
         liberados.extend(basico.dominios.iter().cloned());
     }
     politica["dominios_liberados"] = json!(liberados);
-    politica["internet"] = json!("permitidos");
+    politica["internet"] = json!(if sala.internet_livre { "ignorar" } else { "permitidos" });
     politica["encerrar_processos"] = json!(sala.bloqueio_ativo);
     politica["fechar_abas"] = json!(sala.bloqueio_ativo);
     politica["politica_navegador"] = json!(sala.politica_navegador);
