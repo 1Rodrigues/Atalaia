@@ -6,7 +6,9 @@ mod ia_local;
 mod navegadores;
 mod processos;
 mod rede;
+pub mod servico;
 pub mod sessoes;
+pub use servico::comando;
 
 use crate::detectores::processos::InfoProcesso;
 use crate::detectores::{extensoes, Detector, EmThread, Emissor};
@@ -128,7 +130,9 @@ pub fn auxiliar_presente() -> bool {
     auxiliar::presente()
 }
 
-pub fn conferir_parceiro(_papel: &str, _emissor: Option<&Emissor>) {}
+pub fn conferir_parceiro(papel: &str, emissor: Option<&Emissor>) {
+    servico::conferir_parceiro(papel, emissor);
+}
 
 /// O app do aluno, na sessão gráfica (`auxiliar.rs`): a tela, a janela em foco e os pedidos.
 pub fn para_tela(novidade: &atalaia_sessao::ParaTela) {
