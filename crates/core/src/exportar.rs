@@ -82,6 +82,43 @@ fn largura(s: &str, tamanho: f32, negrito: bool) -> f32 {
     em * tamanho * if negrito { 1.06 } else { 1.0 }
 }
 
+/// Quebra na largura disponível, inclusive quando um endereço ocupa mais de uma linha.
+fn quebrar_texto(texto: &str, tamanho: f32, limite: f32) -> Vec<String> {
+    let mut linhas = Vec::new();
+    for trecho in texto.lines() {
+        let mut linha = String::new();
+        let mut usada = 0.0;
+        for palavra in trecho.split_whitespace() {
+            let largura_palavra = largura(palavra, tamanho, false);
+            let intervalo = largura(" ", tamanho, false);
+            if !linha.is_empty() && usada + intervalo + largura_palavra > limite {
+                linhas.push(std::mem::take(&mut linha));
+                usada = 0.0;
+            }
+            if !linha.is_empty() {
+                linha.push(' ');
+                usada += intervalo;
+            }
+            if largura_palavra <= limite {
+                linha.push_str(palavra);
+                usada += largura_palavra;
+            } else {
+                for caractere in palavra.chars() {
+                    let medida = largura(caractere.encode_utf8(&mut [0; 4]), tamanho, false);
+                    if !linha.is_empty() && usada + medida > limite {
+                        linhas.push(std::mem::take(&mut linha));
+                        usada = 0.0;
+                    }
+                    linha.push(caractere);
+                    usada += medida;
+                }
+            }
+        }
+        linhas.push(linha);
+    }
+    linhas
+}
+
 #[derive(Default)]
 struct Pdf {
     paginas: Vec<Vec<u8>>,
@@ -201,6 +238,27 @@ impl Pdf {
         let t = caber(s, tamanho, LARGURA - 2.0 * MARGEM, negrito);
         self.texto(MARGEM, y, tamanho, negrito, cor, &t);
         self.y -= tamanho + depois;
+    }
+
+    fn ocorrencia(&mut self, hora: &str, quem: &str, severidade: Severidade, titulo: &str, detalhe: &str) {
+        const TAMANHO: f32 = 9.5;
+        const ALTURA_LINHA: f32 = 13.0;
+        const RECUO: f32 = 56.0;
+        let limite = (LARGURA - 2.0 * MARGEM - RECUO) * 0.95;
+        let titulo = quebrar_texto(titulo, TAMANHO, limite);
+        let detalhe = quebrar_texto(detalhe, TAMANHO, limite);
+        self.quebrar_se(30.0 + ALTURA_LINHA * (titulo.len() + detalhe.len()).min(4) as f32);
+        self.colunas(9.0, 22.0, &[(0.0, 50.0, hora, false, TEXTO_2), (RECUO, 352.0, quem, true, TEXTO)]);
+        self.severidade(MARGEM + 424.0, self.y + 7.8, severidade);
+        for (linhas, cor) in [(&titulo, TEXTO), (&detalhe, TEXTO_2)] {
+            for linha in linhas {
+                self.quebrar_se(ALTURA_LINHA + 6.0);
+                self.texto(MARGEM + RECUO, self.y - TAMANHO, TAMANHO, false, cor, linha);
+                self.y -= ALTURA_LINHA;
+            }
+        }
+        self.espaco(6.0);
+        self.regua(self.y);
     }
 
     fn espaco(&mut self, h: f32) {
@@ -434,7 +492,7 @@ pub fn relatorio_pdf(sala: &Sala) -> Vec<u8> {
     }
 
     p.espaco(24.0);
-    p.titulo_secao("Ocorrências", &format!("{} · da primeira à última", suspeitas.len()));
+    p.titulo_secao("Ocorrências", &format!("{} · da mais recente à mais antiga", suspeitas.len()));
     if suspeitas.is_empty() {
         p.paragrafo(9.5, false, TEXTO_3, "Nenhuma ocorrência registrada nesta avaliação.", 4.0);
     }
@@ -448,15 +506,8 @@ pub fn relatorio_pdf(sala: &Sala) -> Vec<u8> {
             .unwrap_or_default();
         let titulo = relatorio::sem_nome(&e.titulo, e.assento.and_then(|a| sala.aluno_do_assento(a)).map(|al| al.nome_curto()));
         let hora = e.hora.format("%H:%M:%S").to_string();
-        p.colunas(
-            9.0,
-            20.0,
-            &[(0.0, 50.0, &hora, false, TEXTO_2), (56.0, 150.0, &quem, true, TEXTO), (214.0, 200.0, &titulo, false, TEXTO)],
-        );
-        let y = p.y + 6.6;
-        p.severidade(MARGEM + 424.0, y, e.severidade);
-        let y = p.y;
-        p.regua(y);
+        let detalhe = if e.detalhe == e.titulo || e.detalhe == titulo { "" } else { &e.detalhe };
+        p.ocorrencia(&hora, &quem, e.severidade, &titulo, detalhe);
     }
 
     if let Some(lacre) = &sala.lacre {
@@ -533,6 +584,15 @@ pub fn abrir(caminho: &Path) {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn quebra_endereco_comprido_sem_perder_o_final() {
+        let endereco = format!("https://documentacao.exemplo.org/{}/referencia", "consulta".repeat(38));
+        let linhas = quebrar_texto(&endereco, 9.5, 420.0);
+        assert!(linhas.len() > 1);
+        assert!(linhas.iter().all(|linha| largura(linha, 9.5, false) <= 420.0));
+        assert_eq!(linhas.concat(), endereco);
+    }
 
     #[test]
     fn pdf_bem_formado() {
