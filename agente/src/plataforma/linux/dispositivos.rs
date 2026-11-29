@@ -165,11 +165,21 @@ fn placas() -> BTreeMap<String, Placa> {
         } else {
             6
         };
-        // O driver diz o que é: rndis_host/cdc_ether/ipheth = celular ligado por USB.
+        // O driver diz o que é: rndis_host/cdc_ether/ipheth = celular ligado por USB. O cdc_ether
+        // e o cdc_ncm também servem adaptadores de rede com fio e docks USB-C: aí o nome do
+        // aparelho USB desempata.
         let descricao = match driver.as_str() {
             "rndis_host" | "rndis_wlan" => "Remote NDIS (celular por USB)".to_string(),
             "ipheth" => "Apple Mobile Device (iPhone por USB)".to_string(),
-            "cdc_ether" | "cdc_ncm" => "USB tethering (celular ou modem USB)".to_string(),
+            "cdc_ether" | "cdc_ncm" => {
+                let aparelho = base.join("device/..");
+                let nome_usb = format!("{} {}", ler(aparelho.join("manufacturer")), ler(aparelho.join("product"))).trim().to_string();
+                if adaptador_com_fio(&nome_usb) {
+                    format!("{nome} ({driver}: {nome_usb})")
+                } else {
+                    "USB tethering (celular ou modem USB)".to_string()
+                }
+            }
             "bnep" => "Bluetooth".to_string(),
             "" => nome.clone(),
             outro => format!("{nome} ({outro})"),
@@ -178,6 +188,19 @@ fn placas() -> BTreeMap<String, Placa> {
         saida.insert(nome.clone(), Placa { tem_ipv4: ipv4.contains(&nome), roteador: rotas.get(&nome).cloned(), nome, descricao, ativa, tipo });
     }
     saida
+}
+
+/// Adaptador USB de rede com fio ou dock (pelo nome do aparelho USB), e não um celular.
+fn adaptador_com_fio(nome_usb: &str) -> bool {
+    let texto = nome_usb.to_lowercase();
+    let palavras: Vec<&str> = texto.split(|c: char| !c.is_alphanumeric()).filter(|p| !p.is_empty()).collect();
+    let celular = ["android", "iphone", "ipad", "phone", "pixel", "galaxy", "samsung", "xiaomi", "redmi", "motorola", "moto",
+                   "oneplus", "huawei", "honor", "oppo", "vivo", "realme", "nokia", "rndis", "modem", "lte", "wwan"];
+    if palavras.iter().any(|p| celular.contains(p)) {
+        return false;
+    }
+    let com_fio = ["ethernet", "lan", "gbe", "gigabit", "dock", "r8152", "r8153", "rtl8153", "rtl8152", "ax88179", "ax88772"];
+    palavras.iter().any(|p| com_fio.contains(p)) || texto.contains("10/100")
 }
 
 /// Hipervisor, pelo que o firmware conta ao sistema.
@@ -381,5 +404,18 @@ mod testes {
         assert_eq!(classificar_rede("wg0", "wg0", 131).0, "vpn");
         assert_eq!(classificar_rede("wlp2s0 (iwlwifi)", "wlp2s0", 71).0, "wifi");
         assert_eq!(classificar_rede("enp3s0 (r8169)", "enp3s0", 6).0, "outra");
+    }
+
+    #[test]
+    fn adaptador_usb_com_fio_nao_e_celular() {
+        for nome in ["Realtek USB 10/100/1000 LAN", "Lenovo USB-C Dock Ethernet", "ASIX AX88179 Gigabit Ethernet",
+                     "Dell Inc. Dell USB-C Mobile Adapter Ethernet"] {
+            assert!(adaptador_com_fio(nome), "{nome}");
+            let descricao = format!("enx00e04c680001 (cdc_ether: {nome})");
+            assert_eq!(classificar_rede(&descricao, "enx00e04c680001", 6).0, "outra", "{nome}");
+        }
+        for nome in ["SAMSUNG SAMSUNG_Android", "Google Pixel 7", "motorola moto g(60)", "Xiaomi Redmi Note 12", ""] {
+            assert!(!adaptador_com_fio(nome), "{nome}");
+        }
     }
 }
