@@ -1,13 +1,13 @@
 //! Configurações do painel: o catálogo (seções e opções), a busca e as preferências salvas.
 //!
-//! As preferências ficam num arquivo `chave=valor` na pasta de configuração do usuário
-//! (`%APPDATA%\Atalaia` no Windows, `~/.config/atalaia` nos demais). É o único arquivo
-//! que o protótipo grava.
+//! As preferências, a planta e as turmas locais ficam na pasta de configuração do Atalaia.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::fs::{self, OpenOptions};
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
 
-use atalaia_core::suap;
+use atalaia_core::{Turma, suap};
 
 pub struct Secao {
     pub titulo: &'static str,
@@ -321,9 +321,114 @@ fn arquivo() -> Option<PathBuf> {
     Some(pasta.join("preferencias.ini"))
 }
 
+pub struct TurmasManuais {
+    caminho: Option<PathBuf>,
+    turmas: Vec<Turma>,
+}
+
+impl TurmasManuais {
+    pub fn carregar(persistir: bool) -> Self {
+        let caminho = if persistir { arquivo().map(|p| p.with_file_name("turmas-manuais.json")) } else { None };
+        Self::de_arquivo(caminho)
+    }
+
+    fn de_arquivo(caminho: Option<PathBuf>) -> Self {
+        let turmas = caminho.as_deref().map(ler_turmas).transpose().unwrap_or_else(|erro| {
+            atalaia_core::depuracao::anotar("painel", &format!("turmas manuais: {erro}"));
+            None
+        }).unwrap_or_default();
+        Self { caminho, turmas }
+    }
+
+    pub fn do_professor(&self, professor: &str) -> impl Iterator<Item = &Turma> {
+        let professor = chave_professor(professor);
+        self.turmas.iter().filter(move |t| chave_professor(&t.professor) == professor)
+    }
+
+    pub fn guardar(&mut self, turma: Turma) -> io::Result<()> {
+        atualizar_turma(&mut self.turmas, turma.clone());
+        let Some(caminho) = self.caminho.as_deref() else { return Ok(()) };
+        if let Some(pasta) = caminho.parent() {
+            fs::create_dir_all(pasta)?;
+        }
+
+        // Duas instâncias podem cadastrar turmas usando o mesmo perfil.
+        let trava = OpenOptions::new().read(true).write(true).create(true).truncate(false)
+            .open(caminho.with_extension("lock"))?;
+        trava.lock()?;
+        let mut turmas = ler_turmas(caminho)?;
+        atualizar_turma(&mut turmas, turma);
+        gravar_turmas(caminho, &turmas)?;
+        self.turmas = turmas;
+        Ok(())
+    }
+}
+
+fn chave_professor(nome: &str) -> String {
+    nome.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+}
+
+fn atualizar_turma(turmas: &mut Vec<Turma>, turma: Turma) {
+    let professor = chave_professor(&turma.professor);
+    if let Some(anterior) = turmas.iter_mut().find(|t| {
+        t.codigo.eq_ignore_ascii_case(&turma.codigo)
+            && t.disciplina == turma.disciplina
+            && t.curso == turma.curso
+            && chave_professor(&t.professor) == professor
+    }) {
+        *anterior = turma;
+    } else {
+        turmas.push(turma);
+    }
+}
+
+fn ler_turmas(caminho: &Path) -> io::Result<Vec<Turma>> {
+    match fs::read(caminho) {
+        Ok(dados) => serde_json::from_slice(&dados).map_err(io::Error::other),
+        Err(erro) if erro.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(erro) => Err(erro),
+    }
+}
+
+fn gravar_turmas(caminho: &Path, turmas: &[Turma]) -> io::Result<()> {
+    let temporario = caminho.with_extension("tmp");
+    let mut opcoes = OpenOptions::new();
+    opcoes.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opcoes.mode(0o600);
+    }
+    let mut saida = opcoes.open(&temporario)?;
+    let dados = serde_json::to_vec_pretty(turmas).map_err(io::Error::other)?;
+    saida.write_all(&dados)?;
+    saida.sync_all()?;
+    drop(saida);
+    fs::rename(temporario, caminho)
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn turmas_manuais_voltam_com_lista_e_estimativa() {
+        let identificador = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let pasta = std::env::temp_dir().join(format!("atalaia-turmas-{}-{identificador}", std::process::id()));
+        let caminho = pasta.join("turmas.json");
+        let mut primeira = TurmasManuais::de_arquivo(Some(caminho.clone()));
+        let mut segunda = TurmasManuais::de_arquivo(Some(caminho.clone()));
+        let mut com_lista = suap::turma_manual("BD", "Banco de Dados", "TADS", "2026001 Ana Ribeiro", 20);
+        com_lista.professor = "Maria Souza".into();
+        let mut sem_lista = suap::turma_manual("POO", "", "", "", 27);
+        sem_lista.professor = com_lista.professor.clone();
+        primeira.guardar(com_lista.clone()).unwrap();
+        segunda.guardar(sem_lista.clone()).unwrap();
+        let lidas = TurmasManuais::de_arquivo(Some(caminho));
+        assert_eq!(lidas.do_professor("maria  souza").collect::<Vec<_>>(), vec![&com_lista, &sem_lista]);
+        assert_eq!(lidas.do_professor("Outro Professor").count(), 0);
+        fs::remove_dir_all(pasta).unwrap();
+    }
 
     fn n(s: &str) -> String {
         s.to_lowercase()

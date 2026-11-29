@@ -2,7 +2,7 @@
 
 use chrono::{DateTime, Local};
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Aluno {
     pub matricula: String,
     pub nome: String,
@@ -54,7 +54,7 @@ pub fn chave_ordem(nome: &str) -> String {
         .collect()
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Turma {
     pub codigo: String,
     /// A lista contém dados de demonstração.

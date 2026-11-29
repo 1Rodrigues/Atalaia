@@ -104,6 +104,7 @@ const QUEDA_SEG: u32 = 8;
 
 pub struct Estado {
     turmas: Vec<Turma>,
+    turmas_manuais: config::TurmasManuais,
     sala: Option<Sala>,
     v: Visao,
     m: Modelos,
@@ -938,7 +939,7 @@ impl Estado {
         self.turmas = turmas_iniciais();
         self.outras_suap.clear();
         self.professor_nome = professor_inicial().to_string();
-        s.set_turmas(ModelRc::new(VecModel::from(self.turmas.iter().map(turma_ui).collect::<Vec<_>>())));
+        self.atualizar_turmas_hoje(ui);
         s.set_professor(primeiro_nome(professor_inicial()).into());
         s.set_modo_manual(false);
         s.set_tela(2);
@@ -958,8 +959,18 @@ impl Estado {
         self.atender.retain(|(_, x)| *x != a);
     }
 
+    fn turmas_exibidas(&self) -> impl Iterator<Item = &Turma> {
+        self.turmas.iter().chain(self.turmas_manuais.do_professor(&self.professor_nome))
+    }
+
+    fn atualizar_turmas_hoje(&self, ui: &App) {
+        ui.global::<Sessao>().set_turmas(ModelRc::new(VecModel::from(
+            self.turmas_exibidas().map(turma_ui).collect::<Vec<_>>(),
+        )));
+    }
+
     pub fn abrir_turma(&mut self, ui: &App, indice: usize) {
-        let Some(turma) = self.turmas.get(indice).cloned() else { return };
+        let Some(turma) = self.turmas_exibidas().nth(indice).cloned() else { return };
         self.preparar(ui, turma);
     }
 
@@ -1434,7 +1445,7 @@ impl Estado {
                     self.outras_suap = t.outras;
                     self.info("user", &format!("Conta de servidor · {diarios}"), &corpo);
                 }
-                s.set_turmas(ModelRc::new(VecModel::from(self.turmas.iter().map(turma_ui).collect::<Vec<_>>())));
+                self.atualizar_turmas_hoje(ui);
                 if depuracao {
                     self.exportado(gravar(&registro));
                 }
@@ -1468,7 +1479,7 @@ impl Estado {
         let s = ui.global::<Sessao>();
         s.set_professor(primeiro_nome(nome).into());
         s.set_modo_manual(true);
-        s.set_turmas(ModelRc::default());
+        self.atualizar_turmas_hoje(ui);
         s.set_login_manual(false);
         s.set_login_fase(0);
         s.set_tela(0);
@@ -1744,6 +1755,7 @@ fn main() -> Result<(), slint::PlatformError> {
         atalaia_central::pasta_padrao().display()));
     let estado = Rc::new(RefCell::new(Estado {
         turmas,
+        turmas_manuais: config::TurmasManuais::carregar(cena.is_none()),
         sala: None,
         v: Visao::nova(),
         m: Modelos::novo(&ui),
@@ -2135,6 +2147,11 @@ fn main() -> Result<(), slint::PlatformError> {
             s.get_manual_esperados().max(1) as usize,
         );
         turma.professor = e.professor_nome.clone();
+        if let Err(erro) = e.turmas_manuais.guardar(turma.clone()) {
+            depurar(|| format!("turma manual: {erro}"));
+            e.toast(1, "triangle-alert", "Turma criada para esta sessão", "Não foi possível salvar a turma.");
+        }
+        e.atualizar_turmas_hoje(&u);
         for campo in [Sessao::set_manual_sigla, Sessao::set_manual_disciplina, Sessao::set_manual_curso, Sessao::set_manual_lista] {
             campo(&s, SharedString::new());
         }
@@ -2789,6 +2806,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     s.set_login_fase(0);
                     s.set_login_senha("".into());
                     s.set_tela(0);
+                    e.atualizar_turmas_hoje(&u);
                 } else {
                     e.espera_suap = Some(n - 1);
                 }

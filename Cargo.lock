@@ -487,6 +487,7 @@ version = "0.4.2"
 dependencies = [
  "chrono",
  "rand 0.8.8",
+ "serde",
  "serde_json",
 ]
 
