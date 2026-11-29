@@ -131,10 +131,6 @@ export component App inherits Window {
             }
             // Ctrl+1…4: seções da preparação, abas dos detalhes e da janela "Outra turma".
             if e.modifiers.control && !e.modifiers.shift && (e.text == "1" || e.text == "2" || e.text == "3" || e.text == "4") {
-                if Sessao.modal == 0 && Sessao.tela == 3 {
-                    Sessao.prep-secao = e.text.to-float() - 1;
-                    return accept;
-                }
                 if Sessao.modal == 1 && e.text != "4" {
                     Sessao.detalhe-aba = e.text.to-float() - 1;
                     return accept;

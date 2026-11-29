@@ -305,7 +305,7 @@ export global Sessao {
     callback criar-turma-manual();
 
     // ---- preparar a avaliação (tela 3)
-    in-out property <int> prep-secao: 0;      // 0 avaliação, 1 laboratório, 2 lugares, 3 regras
+    in-out property <int> prep-secao: 0;      // 0 a preparação (uma tela só), 1 trocar o laboratório
     in-out property <string> prep-titulo;
     in property <int> prep-duracao: 90;
     /// "Se começar agora, termina às 10:12".

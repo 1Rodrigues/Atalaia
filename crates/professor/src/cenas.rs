@@ -189,14 +189,14 @@ pub fn montar(ui: &App, e: &mut Estado, cena: &str) {
         match cena {
             "preparar-lab" => s.set_prep_secao(1),
             "preparar-lugares" => {
-                s.set_prep_secao(2);
+                s.set_prep_secao(0);
                 if let Some(sala) = &mut e.sala {
                     sala.distribuir(atalaia_core::Distribuicao::Espacada);
                     // Um aluno escolhido para trocar de lugar.
                     e.v.lugar_aluno = sala.lugares.iter().flatten().nth(3).copied();
                 }
             }
-            "preparar-regras" => s.set_prep_secao(3),
+            "preparar-regras" => s.set_prep_secao(0),
             "lab-editor" => {
                 s.set_prep_secao(1);
                 e.editar_lab(ui, 1);
