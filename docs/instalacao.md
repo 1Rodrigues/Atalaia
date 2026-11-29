@@ -191,7 +191,7 @@ O que a instalação faz, e `sudo apt remove atalaia-agente` desfaz:
 
 | O quê | Onde |
 |---|---|
-| Programa e app do aluno | `/opt/atalaia` |
+| Programa, app do aluno e a página "bloqueado pelo Atalaia" (`bloqueado.html`) | `/opt/atalaia` |
 | Serviços `atalaia-agente` e `atalaia-vigia` (root, início automático, reerguidos em 1 s) | `/etc/systemd/system` |
 | Dados (só o root lê) | `/var/lib/atalaia-agente` |
 | Sessão gráfica em **X11** no GDM (vale a partir do próximo login; o original fica ao lado) | `/etc/gdm3/custom.conf` |

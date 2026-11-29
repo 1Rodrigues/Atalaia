@@ -251,6 +251,9 @@ fn devolver_gdm() {
     }
 }
 
+/// "Este site é bloqueado pelo Atalaia": a mesma página do app do aluno.
+const PAGINA_DE_BLOQUEIO: &str = include_str!("../../../../crates/aluno/web/bloqueado.html");
+
 fn instalar(codigo: &str, painel: Option<&str>, local: Option<estado::Local>, manter_wayland: bool) -> Result<(), String> {
     if !super::rodando_como_root() {
         return Err("rode como root: sudo atalaia-agente instalar --codigo ...".into());
@@ -276,6 +279,10 @@ fn instalar(codigo: &str, painel: Option<&str>, local: Option<estado::Local>, ma
     if let Some(app) = app.filter(|a| a.exists() && *a != destino.join(APP_DO_ALUNO)) {
         copiar(&app, &destino.join(APP_DO_ALUNO))?;
     }
+    // A página que a política dos navegadores libera (`file:///opt/atalaia/`). O `.deb` já a
+    // traz; a instalação sem o pacote (script) a grava aqui, como no Windows.
+    std::fs::write(destino.join("bloqueado.html"), PAGINA_DE_BLOQUEIO)
+        .map_err(|e| format!("não consegui gravar a página de bloqueio: {e}"))?;
     let cfg = estado::configurar(codigo, painel, local)?;
     let _ = std::fs::remove_file(dados.join("pulso-nucleo.json"));
     let _ = std::fs::remove_file(dados.join("pulso-vigia.json"));

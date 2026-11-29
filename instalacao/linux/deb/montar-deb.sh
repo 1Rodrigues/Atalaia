@@ -41,6 +41,8 @@ empacotar() {   # pasta nome
 A="$TRABALHO/agente"
 install -d "$A/DEBIAN" "$A/opt/atalaia" "$A/usr/bin" "$A/usr/share/applications" "$A/usr/share/doc/atalaia-agente"
 install -m 755 "$BIN/atalaia-agente" "$BIN/atalaia-aluno" "$BIN/atalaia-instalador" "$A/opt/atalaia/"
+# Página "Este site é bloqueado pelo Atalaia", liberada na política dos navegadores (file:///opt/atalaia/).
+install -m 644 "$AQUI/../../../crates/aluno/web/bloqueado.html" "$A/opt/atalaia/"
 ln -s /opt/atalaia/atalaia-agente "$A/usr/bin/atalaia-agente"
 ln -s /opt/atalaia/atalaia-instalador "$A/usr/bin/atalaia-instalador"
 install -m 644 "$AQUI/atalaia-instalador.desktop" "$A/usr/share/applications/"
