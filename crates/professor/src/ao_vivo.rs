@@ -766,7 +766,16 @@ mod testes {
         let codigo = av.central.codigo_pareamento();
         assert!(comando(&["configurar", "--codigo", &codigo, "--painel", &painel, "--laboratorio", &prefixo, "--pc", "3"])
             .status().unwrap().success());
-        let mut processo = comando(&["nucleo", "--console"]).spawn().unwrap();
+        // Encerrado também quando o teste falha no meio: um agente órfão continuaria "em
+        // avaliação", com o bloqueio ativo, fechando programas da máquina de quem rodou o teste.
+        struct Agente(std::process::Child);
+        impl Drop for Agente {
+            fn drop(&mut self) {
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+            }
+        }
+        let mut processo = Agente(comando(&["nucleo", "--console"]).spawn().unwrap());
         let esperar = |segundos: u64, av: &mut AoVivo, sala: &mut Sala, ids: &mut Vec<u64>, cond: &dyn Fn(&Sala) -> bool| {
             let limite = Instant::now() + Duration::from_secs(segundos);
             while Instant::now() < limite {
@@ -832,8 +841,8 @@ mod testes {
         ids.extend(av.recolher(&mut sala));
         assert!(sala.maquinas[destino].online && !sala.maquinas[2].online);
 
-        let _ = processo.kill();
-        let _ = processo.wait();
+        let _ = processo.0.kill();
+        let _ = processo.0.wait();
         assert!(esperar(12, &mut av, &mut sala, &mut ids, &|s| !s.maquinas[destino].online), "queda não chegou à sala");
         assert_eq!(sala.status(destino), atalaia_core::Status::Desconectada);
         av.central.parar();
