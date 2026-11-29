@@ -13,8 +13,8 @@ use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::time::Duration;
 
-/// Portas TCP em escuta: (pid, porta). Do `/proc/net/tcp{,6}` (estado 0A) e dos descritores.
-fn ouvintes() -> HashSet<(u32, u16)> {
+/// Portas TCP em escuta: inode do socket -> porta. Só dois arquivos pequenos do `/proc/net`.
+fn portas_em_escuta() -> HashMap<String, u16> {
     let mut por_inode: HashMap<String, u16> = HashMap::new();
     for arquivo in ["/proc/net/tcp", "/proc/net/tcp6"] {
         for linha in fs::read_to_string(arquivo).unwrap_or_default().lines().skip(1) {
@@ -26,17 +26,20 @@ fn ouvintes() -> HashSet<(u32, u16)> {
             }
         }
     }
+    por_inode
+}
+
+/// Dono de cada socket procurado, pelos descritores dos processos. Caro (lê os descritores de
+/// todos): só roda quando aparece uma porta nova em escuta.
+fn donos(procurados: &HashMap<String, u16>) -> HashSet<(u32, u16)> {
     let mut saida = HashSet::new();
-    if por_inode.is_empty() {
-        return saida;
-    }
     for item in fs::read_dir("/proc").into_iter().flatten().flatten() {
         let Ok(pid) = item.file_name().to_string_lossy().parse::<u32>() else { continue };
         for fd in fs::read_dir(item.path().join("fd")).into_iter().flatten().flatten() {
             if let Ok(alvo) = fs::read_link(fd.path()) {
                 let alvo = alvo.to_string_lossy();
                 if let Some(inode) = alvo.strip_prefix("socket:[").and_then(|r| r.strip_suffix(']')) {
-                    if let Some(porta) = por_inode.get(inode) {
+                    if let Some(porta) = procurados.get(inode) {
                         saida.insert((pid, *porta));
                     }
                 }
@@ -44,6 +47,11 @@ fn ouvintes() -> HashSet<(u32, u16)> {
         }
     }
     saida
+}
+
+#[cfg(test)]
+fn ouvintes() -> HashSet<(u32, u16)> {
+    donos(&portas_em_escuta())
 }
 
 fn perguntar(porta: u16, caminho: &str) -> Option<String> {
@@ -89,28 +97,30 @@ pub fn assinatura(porta: u16) -> Option<&'static str> {
 
 pub fn detector() -> Box<dyn Detector> {
     EmThread::novo("ia_local", |contexto: Contexto| {
-        let mut conhecidos: HashSet<(u32, u16)> = HashSet::new();
+        let mut conhecidas: HashMap<String, u16> = HashMap::new();
         let mut primeira = true;
         let eu = std::process::id();
         loop {
-            let atuais = ouvintes();
-            for (pid, porta) in atuais.difference(&conhecidos) {
-                if *pid == eu {
+            let atuais = portas_em_escuta();
+            let novas: HashMap<String, u16> = atuais.iter().filter(|(inode, _)| !conhecidas.contains_key(*inode))
+                .map(|(i, p)| (i.clone(), *p)).collect();
+            for (pid, porta) in if novas.is_empty() { HashSet::new() } else { donos(&novas) } {
+                if pid == eu {
                     continue;
                 }
-                let Some(info) = ler_processo(*pid) else { continue };
+                let Some(info) = ler_processo(pid) else { continue };
                 // Serviços do sistema (CUPS, systemd-resolved, sshd) não são sondados.
                 if info.de_sistema {
                     continue;
                 }
-                if let Some(servidor) = assinatura(*porta) {
+                if let Some(servidor) = assinatura(porta) {
                     let quando = if primeira { " (já estava no ar no início)" } else { "" };
                     contexto.emissor.emitir_espacado(&format!("ia_local|{porta}"), Duration::from_secs(60), "ia_local", ALERTA,
                         &format!("IA local respondendo na porta {porta}: {servidor}, programa {}{quando}", info.nome),
                         json!({"porta": porta, "programa": info.nome, "pid": pid, "caminho": info.caminho, "servidor": servidor}));
                 }
             }
-            conhecidos = atuais;
+            conhecidas = atuais;
             primeira = false;
             if !contexto.dormir(Duration::from_secs(3)) {
                 break;

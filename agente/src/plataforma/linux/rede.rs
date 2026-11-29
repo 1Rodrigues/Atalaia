@@ -236,6 +236,9 @@ struct Monitor {
     conhecidos: HashMap<u32, (Conhecido, Instant)>,
     /// Nomes que um programa acabou de pedir ao resolvedor da máquina.
     pedidos_ao_resolvedor: HashMap<String, Instant>,
+    /// Site (raiz e via) já tratado há pouco: o navegador pede www, api e cdn do mesmo site em
+    /// seguida, e os eventos já são espaçados por site. Evita procurar o dono a cada um.
+    vistos_ha_pouco: HashMap<String, Instant>,
     eu: u32,
 }
 
@@ -279,18 +282,26 @@ impl Monitor {
         if !doh && !matches!(veredito_previo, Veredito::Bloqueado(_)) && politica.suspeita_de_acesso(&veredito_previo, false, true).is_none() {
             return;
         }
-        let quem = dono(v.tcp, v.v6, v.porta_local);
-        let pid = quem.map_or(0, |(pid, _)| pid);
-        if pid == self.eu {
-            return;
-        }
-        let mut c = if pid == 0 { None } else { self.conhecer(pid) };
         if v.via == "dns" && v.para_a_maquina {
             if self.pedidos_ao_resolvedor.len() > 500 {
                 self.pedidos_ao_resolvedor.retain(|_, q| q.elapsed() < Duration::from_secs(5));
             }
             self.pedidos_ao_resolvedor.insert(v.dominio.clone(), Instant::now());
         }
+        let chave = format!("{}|{}", raiz_do_dominio(&v.dominio), v.via);
+        if self.vistos_ha_pouco.get(&chave).is_some_and(|q| q.elapsed() < Duration::from_secs(10)) {
+            return;
+        }
+        if self.vistos_ha_pouco.len() > 500 {
+            self.vistos_ha_pouco.retain(|_, q| q.elapsed() < Duration::from_secs(10));
+        }
+        self.vistos_ha_pouco.insert(chave, Instant::now());
+        let quem = dono(v.tcp, v.v6, v.porta_local);
+        let pid = quem.map_or(0, |(pid, _)| pid);
+        if pid == self.eu {
+            return;
+        }
+        let mut c = if pid == 0 { None } else { self.conhecer(pid) };
         // O resolvedor da máquina repete lá fora a pergunta que um programa fez a ele. Se a do
         // programa já foi vista (no Ubuntu, por UDP no 127.0.0.53), fica só ela; se não (o
         // programa falou com o resolvedor por outro caminho), o dono é desconhecido.
@@ -433,7 +444,7 @@ pub fn detector() -> Box<dyn Detector> {
             let captura = Captura::abrir()?;
             let mut corpo = EmThread::novo("rede", move |contexto: Contexto| {
                 let mut monitor = Monitor { contexto: contexto.clone(), conhecidos: HashMap::new(), pedidos_ao_resolvedor: HashMap::new(),
-                                            eu: std::process::id() };
+                                            vistos_ha_pouco: HashMap::new(), eu: std::process::id() };
                 let mut buffer = vec![0u8; 4096];
                 while !contexto.parando() {
                     match captura.proximo(&mut buffer) {
