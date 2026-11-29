@@ -2,6 +2,7 @@
 
 mod navegadores;
 mod processos;
+mod rede;
 pub mod sessoes;
 
 use crate::detectores::processos::InfoProcesso;
@@ -205,6 +206,7 @@ fn ides_abertas() -> HashSet<String> {
 pub fn detectores() -> Vec<Box<dyn Detector>> {
     vec![
         EmThread::novo("processos", processos::rodar),
+        rede::detector(),
         extensoes::detector(casas_de_usuario, ides_abertas),
         crate::navegadores::detector(),
     ]
