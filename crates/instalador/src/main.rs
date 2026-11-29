@@ -547,7 +547,8 @@ fn main() -> Result<(), slint::PlatformError> {
             let pc = app.get_escolhido() as u32 + 1;
             let direto = estado.borrow().direto;
             app.set_resultado(1);
-            app.set_mensagem(if direto { "Instalando…" } else { "Instalando… confirme a pergunta do Windows." }.into());
+            let confirmar = if cfg!(windows) { "Instalando… confirme a pergunta do Windows." } else { "Instalando… digite a senha de administrador." };
+            app.set_mensagem(if direto { "Instalando…" } else { confirmar }.into());
             let fraco = app.as_weak();
             std::thread::spawn(move || {
                 let resultado = instalar(&codigo, &l.prefixo, pc, direto);
