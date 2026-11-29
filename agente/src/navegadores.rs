@@ -29,6 +29,9 @@ pub struct Regras {
     pub permitir: Vec<String>,
 }
 
+// Chromium usa prefixo de caminho e Firefox usa um padrão com asterisco.
+const PASTA_PAGINA_DE_BLOQUEIO: &str = "file:///C:/Program%20Files/Atalaia/";
+
 impl Regras {
     /// As regras da avaliação, ou nada se o professor desligou a política do navegador.
     pub fn da_politica(politica: &Politica) -> Option<Regras> {
@@ -40,6 +43,7 @@ impl Regras {
         if politica.somente_permitidos() {
             let mut permitir: Vec<String> = politica.liberados.clone();
             permitir.extend(internas.iter().map(|s| s.to_string()));
+            permitir.push(PASTA_PAGINA_DE_BLOQUEIO.into());
             return Some(Regras { bloquear: vec!["*".into()], permitir: sem_repetir(permitir) });
         }
         // A lista de liberados prevalece sobre o catálogo e os complementos.
@@ -61,9 +65,14 @@ impl Regras {
     /// desligado (Gemini no Chrome, barra lateral com o Copilot no Edge). Chave que o navegador
     /// não conhece é ignorada por ele.
     pub fn chromium(&self, edge: bool) -> Value {
+        let mut permitir = self.permitir.clone();
+        if permitir.iter().any(|p| p == PASTA_PAGINA_DE_BLOQUEIO) {
+            // O Chromium decodifica o filtro de arquivo, mas compara com o caminho da URL.
+            permitir.push(PASTA_PAGINA_DE_BLOQUEIO.replace('%', "%25"));
+        }
         let mut valor = json!({
             "URLBlocklist": self.bloquear,
-            "URLAllowlist": self.permitir,
+            "URLAllowlist": permitir,
             "DnsOverHttpsMode": "off",
             "QuicAllowed": false,
             "GeminiSettings": 1,
@@ -80,6 +89,10 @@ impl Regras {
             lista.iter().flat_map(|d| {
                 if d == "*" {
                     vec!["<all_urls>".to_string()]
+                } else if d.starts_with("file:///") {
+                    vec![format!("{d}*")]
+                } else if let Some(host) = d.strip_prefix('.') {
+                    vec![format!("*://{host}/*")]
                 } else if d.contains("://") || d.contains(':') {
                     Vec::new()                              // páginas internas: só do Chromium
                 } else {
@@ -97,7 +110,7 @@ impl Regras {
 fn sem_repetir(lista: Vec<String>) -> Vec<String> {
     let mut saida: Vec<String> = Vec::new();
     for item in lista {
-        let item = item.trim().trim_end_matches('.').to_lowercase();
+        let item = if item.starts_with("file:///") { item } else { item.trim().trim_end_matches('.').to_lowercase() };
         if !item.is_empty() && !saida.contains(&item) {
             saida.push(item);
         }
@@ -173,13 +186,20 @@ mod testes {
 
     #[test]
     fn somente_permitidos_bloqueia_tudo_menos_a_lista() {
-        let r = Regras::da_politica(&politica(json!({"internet": "permitidos", "dominios_liberados": ["ifrn.edu.br", "Moodle.ifrn.edu.br."]}))).unwrap();
+        let r = Regras::da_politica(&politica(json!({"internet": "permitidos", "dominios_liberados": ["ifrn.edu.br", "Moodle.ifrn.edu.br.", ".google.com"]}))).unwrap();
         assert_eq!(r.bloquear, vec!["*"]);
         assert!(r.permitir.contains(&"ifrn.edu.br".to_string()) && r.permitir.contains(&"moodle.ifrn.edu.br".to_string()));
         let ff = r.firefox();
         assert_eq!(ff["WebsiteFilter"]["Block"], json!(["<all_urls>"]));
         assert!(ff["WebsiteFilter"]["Exceptions"].as_array().unwrap().contains(&json!("*://*.ifrn.edu.br/*")));
         assert!(!ff["WebsiteFilter"]["Exceptions"].to_string().contains("chrome://"));
+        let excecoes = ff["WebsiteFilter"]["Exceptions"].as_array().unwrap();
+        assert!(r.permitir.contains(&PASTA_PAGINA_DE_BLOQUEIO.into()));
+        assert!(r.chromium(false)["URLAllowlist"].as_array().unwrap()
+            .contains(&json!("file:///C:/Program%2520Files/Atalaia/")));
+        assert!(excecoes.contains(&json!(format!("{PASTA_PAGINA_DE_BLOQUEIO}*"))));
+        assert!(excecoes.contains(&json!("*://google.com/*")));
+        assert!(!excecoes.contains(&json!("*://*.google.com/*")));
     }
 
     #[test]

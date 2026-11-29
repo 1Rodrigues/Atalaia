@@ -186,9 +186,25 @@ pub fn sites_basicos() -> Vec<SiteBasico> {
         ligado: true,
     };
     vec![
-        g("Google e login do Google", &["www.google.com", "accounts.google.com", "www.gstatic.com", "fonts.googleapis.com"]),
-        g("Login da Microsoft", &["login.microsoftonline.com", "login.live.com"]),
-        g("Certificados de segurança", &["ocsp.digicert.com", "ocsp.pki.goog", "crl.pki.goog"]),
+        g("Buscadores", &[
+            ".google.com", ".google.com.br", "www.google.com", "www.google.com.br",
+            ".bing.com", "www.bing.com", "duckduckgo.com",
+        ]),
+        g("Captcha", &["hcaptcha.com", "recaptcha.net"]),
+        g("Login", &[
+            "accounts.google.com", "login.microsoftonline.com", "login.live.com",
+            "aadcdn.msauth.net", "aadcdn.msftauth.net", "logincdn.msauth.net",
+        ]),
+        g("CDNs e fontes", &[
+            "gstatic.com", "fonts.googleapis.com", "cdnjs.cloudflare.com", "cdn.jsdelivr.net",
+            "code.jquery.com", "unpkg.com", "static.djangoproject.com",
+        ]),
+        g("Certificados de segurança", &[
+            "ocsp.digicert.com", "crl3.digicert.com", "crl4.digicert.com",
+            "ocsp.pki.goog", "crl.pki.goog", "ocsp.sectigo.com", "crl.sectigo.com",
+            "ocsp.globalsign.com", "crl.globalsign.com", "ocsp.usertrust.com",
+            "o.lencr.org", "c.lencr.org",
+        ]),
         g("Conexão e hora do Windows", &["www.msftconnecttest.com", "time.windows.com"]),
     ]
 }
@@ -200,6 +216,7 @@ pub fn presets_de_sites() -> Vec<(String, String)> {
         ("AVA", "ava.ifrn.edu.br"),
         ("Java", "docs.oracle.com"),
         ("Python", "docs.python.org"),
+        ("Django", "docs.djangoproject.com"),
         ("MDN", "developer.mozilla.org"),
         ("PostgreSQL", "postgresql.org"),
         ("C++", "cppreference.com"),

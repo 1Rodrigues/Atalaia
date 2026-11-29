@@ -654,7 +654,7 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
         &m.basicos,
         sala.sites_basicos
             .iter()
-            .map(|b| BasicoData { nome: b.nome.as_str().into(), dominios: b.dominios.join(" · ").into(), ligado: b.ligado })
+            .map(|b| BasicoData { nome: b.nome.as_str().into(), dominios: b.dominios.iter().map(|d| d.trim_start_matches('.')).collect::<Vec<_>>().join(" · ").into(), ligado: b.ligado })
             .collect(),
     );
 

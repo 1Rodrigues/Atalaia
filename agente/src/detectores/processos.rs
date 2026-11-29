@@ -79,7 +79,8 @@ impl Avaliador {
         let quando = if !no_inicio { "" } else if contexto.retomada { " (aberto quando o agente voltou)" } else { " (já estava aberto no início)" };
 
         // 1) Motor de plugin de IA: prova de que o plugin está ATIVO, não só instalado.
-        if let Some(plugin) = politica::motor_de_plugin(&p.nome, caminho, p.nome_original.as_deref(), &p.cmdline) {
+        if let Some(plugin) = politica::motor_de_plugin(&p.nome, caminho, p.nome_original.as_deref(), &p.cmdline)
+            .filter(|plugin| politica.servico_ligado(plugin)) {
             let editor = p.nome_do_pai.as_deref().and_then(politica::ide_de)
                 .or_else(|| p.nome_do_pai.as_deref().filter(|n| !n.is_empty()).map(|_| "outro programa"));
             let onde = match (editor, p.nome_do_pai.as_deref()) {
@@ -111,7 +112,8 @@ impl Avaliador {
                 (AVISO, Duration::from_secs(600),
                  format!("Editor ({}) usou o WSL: {}{quando}", p.nome_do_pai.as_deref().unwrap_or("?"), p.nome))
             } else {
-                (ALERTA, Duration::from_secs(60), format!("Abriu {rotulo}: {}{script}{renomeado}{quando}", p.nome))
+                let gravidade = if politica::categoria_critica(&categoria) { ALERTA } else { AVISO };
+                (gravidade, Duration::from_secs(60), format!("Abriu {rotulo}: {}{script}{renomeado}{quando}", p.nome))
             };
             pegou |= self.registrar(politica,
                 &format!("processo|{}|{categoria}", politica::normalizar_nome(&p.nome)), intervalo, "processo_bloqueado", gravidade,

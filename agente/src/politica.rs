@@ -34,7 +34,8 @@ pub enum Veredito {
 pub struct Politica {
     pub processos: Vec<(String, Vec<String>)>,
     pub dominios: Vec<(String, Vec<String>)>,
-    dominios_catalogados: Vec<String>,
+    dominios_extra: Vec<&'static str>,
+    catalogo_desligado: Vec<String>,
     pub so_registrar: bool,
     pub liberados: Vec<String>,
     pub internet: Internet,
@@ -168,7 +169,7 @@ pub const MOTORES_PLUGIN: &[(&str, &str)] = &[
     ("supermaven*", "Supermaven"), ("sm-agent*", "Supermaven"), ("cody-agent*", "Cody"), ("codeium*", "Codeium"),
     ("continue-binary*", "Continue"), ("kite*", "Kite"), ("amazon-q*", "Amazon Q"), ("codewhisperer*", "Amazon Q"),
     ("aws-lsp-codewhisperer*", "Amazon Q"), ("qchat*", "Amazon Q"), ("augment*", "Augment"),
-    ("gemini-cli*", "Gemini"), ("claude-code*", "Claude Code"), ("cursor-agent*", "Cursor"),
+    ("gemini-cli*", "Gemini CLI"), ("claude-code*", "Claude Code"), ("cursor-agent*", "Cursor"),
     ("intellicode*", "IntelliCode"), ("jetbrains-ai*", "JetBrains AI"), ("full-line*", "JetBrains Full Line"),
 ];
 /// Trechos na linha de comando de `node`/`java`/`python` que denunciam o motor de um plugin.
@@ -236,6 +237,9 @@ const DOMINIOS_SISTEMA: &[&str] = &[
     "login.live.com", "login.windows.net",
     "services.mozilla.com", "telemetry.mozilla.org", "aus5.mozilla.org", "push.services.mozilla.com",
     "events.data.msn.com", "go.microsoft.com", "fwlink.microsoft.com",
+    "hcaptcha.com", "recaptcha.net", "doubleclick.net", "outbrain.com", "googletagmanager.com",
+    "csp.withgoogle.com", "nel.cloudflare.com", "adtrafficquality.google", "adtrafficquality.com",
+    "copilot-telemetry.githubusercontent.com", "copilot-telemetry.servicebus.windows.net", "default.exp-tas.com",
 ];
 
 /// Buscadores e portais: fora do modo "somente permitidos" são ruído (o Windows e os navegadores
@@ -243,7 +247,7 @@ const DOMINIOS_SISTEMA: &[&str] = &[
 /// se pesquisa a resposta.
 const DOMINIOS_PORTAIS: &[&str] = &[
     "windows.com", "live.com", "microsoft.com", "office.com", "office.net", "apple.com", "msn.com",
-    "bing.com", "bing.net", "skype.com", "visualstudio.com", "azure.com", "google.com", "google.com.br",
+    "bing.com", "bing.net", "duckduckgo.com", "skype.com", "visualstudio.com", "azure.com", "google.com", "google.com.br",
     "googleusercontent.com", "mozilla.org", "mozilla.com", "firefox.com", "aka.ms",
 ];
 
@@ -259,6 +263,9 @@ const INTERPRETES: &[&str] = &["node", "nodejs", "bun", "deno", "npx", "npm", "b
 /// fio mais comum nos laboratórios) e "wsl"/"vpn" podem aparecer no meio de outros nomes.
 pub fn classificar_rede(descricao: &str, nome: &str, tipo: u32) -> (&'static str, &'static str) {
     let texto = format!("{descricao} {nome}").to_lowercase();
+    if tipo == 6 && descricao.to_ascii_lowercase().contains("realtek pcie gbe") {
+        return ("outra", "Placa de rede");
+    }
     let palavras: Vec<&str> = texto.split(|c: char| !c.is_alphanumeric()).filter(|p| !p.is_empty()).collect();
     let tem = |termos: &[&str]| termos.iter().any(|t| if t.contains(' ') || t.contains('-') { texto.contains(t) } else { palavras.contains(t) });
     if tem(&["remote ndis", "rndis", "apple mobile device", "android", "usb tethering", "iphone", "galaxy", "mobile broadband",
@@ -276,6 +283,17 @@ pub fn classificar_rede(descricao: &str, nome: &str, tipo: u32) -> (&'static str
     } else {
         ("outra", "Placa de rede")
     }
+}
+
+pub fn categoria_critica(categoria: &str) -> bool {
+    matches!(categoria, "ia" | "mensagem" | "remoto" | "vm" | "vpn" | "proxy")
+}
+
+#[cfg(any(windows, test))]
+pub fn titulo_e_busca(titulo: &str) -> bool {
+    let titulo = titulo.to_lowercase();
+    [" - pesquisar", " - pesquisa google", " - google search", " - bing search", " - duckduckgo search"]
+        .iter().any(|termo| titulo.contains(termo))
 }
 
 pub fn rotulo_categoria(categoria: &str) -> &str {
@@ -323,10 +341,15 @@ impl Politica {
                        else { PALAVRAS_PADRAO.iter().map(|p| p.to_string()).collect() };
         let liberados = if valor["dominios_liberados"].is_array() { lista_de(&valor["dominios_liberados"]) }
                         else { vec!["ifrn.edu.br".to_string()] };
+        let catalogados = lista_de(&valor["dominios_catalogados"]);
+        let dominios_extra = DOMINIOS_IA_EXTRA.iter().copied()
+            .filter(|d| !catalogados.iter().any(|item| item == d))
+            .collect();
         Politica {
             processos: categorias(&valor["processos"], PROCESSOS_PADRAO),
             dominios: categorias(&valor["dominios"], DOMINIOS_PADRAO),
-            dominios_catalogados: lista_de(&valor["dominios_catalogados"]),
+            dominios_extra,
+            catalogo_desligado: lista_de(&valor["catalogo_desligado"]),
             so_registrar: valor["so_registrar"].as_bool().unwrap_or(false),
             liberados,
             internet: match valor["internet"].as_str() {
@@ -364,6 +387,9 @@ impl Politica {
     /// programa renomeado) e, para intérpretes (`node`, `python`...), os primeiros argumentos.
     pub fn classificar_processo(&self, nome: &str, exe: Option<&str>, nome_original: Option<&str>,
                                 cmdline: &[String]) -> Option<(String, String)> {
+        if normalizar_nome(nome) == "wslservice" {
+            return None;
+        }
         let candidatos = candidatos_de(nome, exe, nome_original, cmdline);
         let linha = cmdline.join(" ").to_lowercase().replace('\\', "/");
         for (categoria, padroes) in &self.processos {
@@ -387,7 +413,7 @@ impl Politica {
     }
 
     fn dominios_extra(&self) -> impl Iterator<Item = &'static str> + '_ {
-        DOMINIOS_IA_EXTRA.iter().copied().filter(|d| !self.dominios_catalogados.iter().any(|item| item == d))
+        self.dominios_extra.iter().copied()
     }
 
     pub fn complementos(&self) -> impl Iterator<Item = &'static str> + '_ {
@@ -440,13 +466,45 @@ impl Politica {
             return None;
         }
         match (veredito, self.internet) {
-            (Veredito::Internet, Internet::Alertar | Internet::Permitidos) => Some(true),
-            (Veredito::Internet, Internet::Avisar) => Some(false),
+            (Veredito::Internet, Internet::Alertar) => Some(true),
+            (Veredito::Internet, Internet::Avisar | Internet::Permitidos) => Some(false),
             // Buscador/portal pelo navegador: suspeito, mas a página inicial e a sugestão da barra de
             // endereços também consultam esses nomes sozinhas; por isso é aviso, não alerta.
             (Veredito::Portal, Internet::Permitidos) if navegador => Some(false),
             _ => None,
         }
+    }
+
+    #[cfg(any(windows, test))]
+    pub fn gravidade_de_site(&self, dominio: &str) -> &'static str {
+        match self.classificar_dominio(dominio) {
+            Veredito::Bloqueado(categoria) if categoria_critica(&categoria) => crate::protocolo::ALERTA,
+            _ => crate::protocolo::AVISO,
+        }
+    }
+
+    pub fn servico_ligado(&self, nome: &str) -> bool {
+        if self.catalogo_desligado.is_empty() {
+            return true;
+        }
+        let nome = nome.to_lowercase();
+        let id = match nome.as_str() {
+            "github copilot" => "githubcopilot",
+            "codeium / windsurf" => "windsurf",
+            "gemini cli" => "geminicli",
+            "gemini" => "googlegemini",
+            "claude code" => "claudecode",
+            "gemini code assist" => "geminiassist",
+            "roo code" => "roocode",
+            "amazon q" => "amazonq",
+            "kilo code" => "kilocode",
+            "jetbrains ai" | "jetbrains full line" => "jetbrains",
+            "blackbox ai" => "blackbox",
+            "chatgpt for google" => "chatgpt",
+            "harpa ai" => "harpa",
+            _ => nome.as_str(),
+        };
+        !self.catalogo_desligado.iter().any(|desligado| desligado == id)
     }
 
     /// Nome legível da extensão de IA (VS Code e derivados, JetBrains), ou None.
@@ -609,6 +667,12 @@ pub fn confere(padrao: &str, nome: &str) -> bool {
 /// Devolve a entrada da lista que cobre o domínio (por sufixo), se houver.
 pub fn dominio_em<'a>(dominio: &str, lista: impl Iterator<Item = &'a str>) -> Option<&'a str> {
     for entrada in lista {
+        if let Some(host) = entrada.strip_prefix('.') {
+            if dominio == host {
+                return Some(entrada);
+            }
+            continue;
+        }
         if dominio == entrada || (dominio.len() > entrada.len() && dominio.ends_with(entrada)
             && dominio.as_bytes()[dominio.len() - entrada.len() - 1] == b'.') {
             return Some(entrada);
@@ -748,11 +812,11 @@ mod testes {
         assert_eq!(p.classificar_dominio("pypi.python.org"), Veredito::Internet);
         // nem quem só termina com o mesmo texto
         assert_eq!(p.classificar_dominio("falsoifrn.edu.br"), Veredito::Internet);
-        // qualquer outro site é suspeito: alerta vindo de um programa do estudante
+        // Acesso fora da lista gera ocorrência sem a gravidade de um serviço proibido.
         let outro = p.classificar_dominio("stackoverflow.com");
         assert_eq!(outro, Veredito::Internet);
-        assert_eq!(p.suspeita_de_acesso(&outro, false, true), Some(true));
-        assert_eq!(p.suspeita_de_acesso(&outro, false, false), Some(true));
+        assert_eq!(p.suspeita_de_acesso(&outro, false, true), Some(false));
+        assert_eq!(p.suspeita_de_acesso(&outro, false, false), Some(false));
         assert_eq!(p.suspeita_de_acesso(&outro, true, false), None);
         // buscadores deixam de ser ruído quando quem pergunta é o navegador
         let busca = p.classificar_dominio("www.google.com");
@@ -783,6 +847,23 @@ mod testes {
         // professor pode liberar o buscador explicitamente
         let p = Politica::do_painel(&json!({"internet": "permitidos", "dominios_liberados": ["google.com"]}));
         assert_eq!(p.classificar_dominio("www.google.com"), Veredito::Liberado);
+    }
+
+    #[test]
+    fn diferenca_busca_sites_criticos_e_infraestrutura() {
+        let p = Politica::do_painel(&json!({
+            "internet": "permitidos", "dominios_liberados": [".google.com"],
+            "catalogo_desligado": ["githubcopilot"]
+        }));
+        assert_eq!(p.classificar_dominio("google.com"), Veredito::Liberado);
+        assert_eq!(p.gravidade_de_site("www.google.com"), crate::protocolo::AVISO);
+        assert_eq!(p.gravidade_de_site("gemini.google.com"), crate::protocolo::ALERTA);
+        assert_eq!(p.classificar_dominio("js.hcaptcha.com"), Veredito::Liberado);
+        assert_eq!(p.classificar_dominio("googleads.g.doubleclick.net"), Veredito::Liberado);
+        assert_eq!(p.classificar_processo("wslservice.exe", None, Some("wsl.exe"), &[]), None);
+        assert!(!p.servico_ligado("GitHub Copilot"));
+        assert!(titulo_e_busca("gemini - Pesquisar e mais 1 página - Edge"));
+        assert!(!titulo_e_busca("Gemini - Google Chrome"));
     }
 
     #[test]

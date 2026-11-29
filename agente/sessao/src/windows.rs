@@ -34,6 +34,7 @@ pub(crate) struct Regras {
     pub pagina_bloqueio: bool,
     pub disciplina: String,
     pub inicio: String,
+    pub sites: Option<std::sync::Arc<crate::comum::RegrasDeSite>>,
 }
 
 pub fn conectar() -> Result<Sessao, String> {
@@ -95,9 +96,10 @@ fn conversar(cano: cano::Cano, para_tela: Sender<ParaTela>, do_aluno: Receiver<D
         regras.pagina_bloqueio = resposta["pagina_bloqueio"].as_bool().unwrap_or(true);
         regras.disciplina = resposta["disciplina"].as_str().unwrap_or("").to_string();
         regras.inicio = resposta["inicio"].as_f64().map(hora_local).unwrap_or_default();
-        *alvo.lock().unwrap_or_else(|e| e.into_inner()) = if ativa {
-            crate::comum::RegrasDeSite::de_json(&resposta["regras_de_site"]).map(|sites| (sites, regras.clone()))
+        regras.sites = if ativa {
+            crate::comum::RegrasDeSite::de_json(&resposta["regras_de_site"]).map(std::sync::Arc::new)
         } else { None };
+        *alvo.lock().unwrap_or_else(|e| e.into_inner()) = regras.sites.as_ref().map(|sites| ((**sites).clone(), regras.clone()));
         for linha in resposta["para_tela"].as_array().into_iter().flatten() {
             if let Some(novidade) = ParaTela::de_json(linha) {
                 if para_tela.send(novidade).is_err() {

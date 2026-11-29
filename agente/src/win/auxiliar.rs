@@ -23,7 +23,7 @@ use super::adaptadores::sessoes;
 use super::processo;
 use super::util::{nulo, w, Alca};
 use crate::detectores::{Contexto, Detector, EmThread, Emissor};
-use crate::protocolo::{novo_id, ALERTA};
+use crate::protocolo::{novo_id, ALERTA, AVISO};
 use atalaia_sessao::{DoAluno, ParaTela};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
@@ -72,6 +72,7 @@ struct Central {
     palavras: Vec<String>,
     pagina_bloqueio: bool,
     regras_de_site: Value,
+    politica: Option<std::sync::Arc<crate::politica::Politica>>,
     /// sessão do Windows -> último contato do app (ou do auxiliar)
     vistos: HashMap<u32, Instant>,
     /// Última mensagem de cada tipo que define a tela (sessão, aluno, bloqueio): quem conecta
@@ -94,7 +95,7 @@ static ESCUTA_LIGADA: AtomicBool = AtomicBool::new(false);
 fn central() -> std::sync::MutexGuard<'static, Central> {
     static CENTRAL: std::sync::OnceLock<Mutex<Central>> = std::sync::OnceLock::new();
     CENTRAL.get_or_init(|| Mutex::new(Central {
-        emissor: None, palavras: Vec::new(), pagina_bloqueio: true, regras_de_site: Value::Null, vistos: HashMap::new(), retrato: BTreeMap::new(),
+        emissor: None, palavras: Vec::new(), pagina_bloqueio: true, regras_de_site: Value::Null, politica: None, vistos: HashMap::new(), retrato: BTreeMap::new(),
         saida: HashMap::new(), pedidos: HashMap::new(), esperando: HashMap::new(), janela: None, fechando: HashMap::new(),
     })).lock().unwrap_or_else(|envenenado| envenenado.into_inner())
 }
@@ -217,6 +218,10 @@ pub fn pedir(mut pedido: Value, espera: Duration, retorno: Retorno) {
     });
 }
 
+fn gravidade_de_aba(politica: Option<&crate::politica::Politica>, dominio: &str) -> &'static str {
+    politica.map_or(AVISO, |p| p.gravidade_de_site(dominio))
+}
+
 /// Site proibido acessado por um navegador: se a política manda, fecha a aba e avisa o aluno.
 pub fn fechar_site(dominio: &str, programa: &str, pid: u32) {
     {
@@ -234,8 +239,12 @@ pub fn fechar_site(dominio: &str, programa: &str, pid: u32) {
             return;
         }
         let aberto = resposta["dominio"].as_str().unwrap_or(&dominio).to_string();
-        if let Some(emissor) = central().emissor.clone() {
-            emissor.emitir("aba_fechada", ALERTA, &format!("Aba de {aberto} fechada pelo agente (site não permitido)"),
+        let (emissor, gravidade) = {
+            let central = central();
+            (central.emissor.clone(), gravidade_de_aba(central.politica.as_deref(), &aberto))
+        };
+        if let Some(emissor) = emissor {
+            emissor.emitir("aba_fechada", gravidade, &format!("Aba de {aberto} fechada pelo agente (site não permitido)"),
                 json!({"dominio": aberto, "programa": resposta["programa"].as_str().unwrap_or(&programa),
                        "pid": resposta["pid"].as_u64().unwrap_or(pid as u64), "motivo": "politica"}));
         }
@@ -319,13 +328,16 @@ fn atender(cano: Alca) {
                         // A mesma janela parada atrás das outras não é uma ocorrência nova a cada volta;
                         // na frente, o aluno está usando: repete com espaço menor.
                         let (chave, espaco) = if na_frente { ("frente", 120) } else { ("fundo", 900) };
-                        emissor.emitir_espacado(&format!("janela|{programa}|{palavra}|{titulo}|{chave}"), Duration::from_secs(espaco), "janela_ia", ALERTA,
+                        let busca = crate::politica::eh_navegador(programa) && crate::politica::titulo_e_busca(&titulo);
+                        let gravidade = if busca { AVISO } else { ALERTA };
+                        emissor.emitir_espacado(&format!("janela|{programa}|{palavra}|{titulo}|{chave}"), Duration::from_secs(espaco), "janela_ia", gravidade,
                             &format!("Janela {foco} com \"{palavra}\" no título: {titulo} ({programa})"),
                             json!({"palavra": palavra, "programa": programa, "titulo": titulo, "foco": janela["foco"]}));
                     }
                     for fechada in estado["abas_fechadas"].as_array().into_iter().flatten().take(100) {
                         let dominio: String = fechada["dominio"].as_str().unwrap_or("").chars().take(253).collect();
-                        emissor.emitir("aba_fechada", ALERTA, &format!("Aba de {dominio} fechada pelo agente (site não permitido)"), fechada.clone());
+                        let gravidade = gravidade_de_aba(central.politica.as_deref(), &dominio);
+                        emissor.emitir("aba_fechada", gravidade, &format!("Aba de {dominio} fechada pelo agente (site não permitido)"), fechada.clone());
                     }
                     for acao in estado["do_aluno"].as_array().map(Vec::as_slice).unwrap_or(&[]) {
                         if let Some(acao) = DoAluno::de_json(acao) {
@@ -478,6 +490,7 @@ pub fn detector() -> Box<dyn Detector> {
             central.palavras = politica.palavras_janela.clone();
             central.pagina_bloqueio = politica.pagina_bloqueio;
             central.regras_de_site = if politica.fechar_abas { politica.regras_de_site() } else { Value::Null };
+            central.politica = Some(politica);
         };
         {
             let mut central = central();

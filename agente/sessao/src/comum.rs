@@ -143,9 +143,13 @@ impl RegrasDeSite {
 
 /// O domínio é um da lista ou subdomínio dele ("chat.openai.com" está em "openai.com").
 fn dominio_em(dominio: &str, lista: &[String]) -> bool {
-    lista.iter().any(|entrada| dominio == entrada
-        || (dominio.len() > entrada.len() && dominio.ends_with(entrada.as_str())
-            && dominio.as_bytes()[dominio.len() - entrada.len() - 1] == b'.'))
+    lista.iter().any(|entrada| {
+        if let Some(host) = entrada.strip_prefix('.') {
+            return dominio == host;
+        }
+        dominio == entrada || (dominio.len() > entrada.len() && dominio.ends_with(entrada.as_str())
+            && dominio.as_bytes()[dominio.len() - entrada.len() - 1] == b'.')
+    })
 }
 
 pub fn base64(dados: &[u8]) -> String {
