@@ -12,7 +12,6 @@ mod ao_vivo;
 mod cenas;
 mod config;
 mod diarios;
-#[cfg(feature = "demonstracao")]
 mod simulacao;
 #[path = "../../../ui/janela.rs"]
 mod janela;
@@ -69,6 +68,8 @@ const DEMONSTRACAO: bool = cfg!(feature = "demonstracao");
 
 /// Segundos que a entrada simulada no SUAP leva.
 const ESPERA_SUAP: u8 = 1;
+/// A janela perdeu o foco enquanto esperava o SUAP no navegador (ver o evento `Focused`).
+static FOI_AO_NAVEGADOR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// A entrada no SUAP de verdade e o registro (sem dados pessoais) do que ele respondeu.
 type RespostaSuap = (Result<atalaia_suap::Coleta, (atalaia_suap::Falha, Vec<atalaia_suap::Chamada>)>, serde_json::Value);
@@ -157,10 +158,8 @@ pub struct Estado {
     /// Diários do professor no SUAP que não são de hoje ("Outra turma").
     outras_suap: Vec<Turma>,
     /// Equipe do Atalaia e turmas simuladas (`simulacao.json` no modo de depuração).
-    #[cfg(feature = "demonstracao")]
     simulacao: simulacao::Simulacao,
     /// Quem entrou é da equipe do Atalaia (turmas simuladas, mesmo com o SUAP de verdade).
-    #[cfg(feature = "demonstracao")]
     da_equipe: bool,
 }
 
@@ -873,10 +872,7 @@ impl Estado {
         }
         // A próxima pessoa entra do zero: sem as turmas nem o nome de quem saiu.
         self.modo_manual = false;
-        #[cfg(feature = "demonstracao")]
-        {
-            self.da_equipe = false;
-        }
+        self.da_equipe = false;
         self.turmas = turmas_iniciais();
         self.outras_suap.clear();
         self.professor_nome = professor_inicial().to_string();
@@ -1298,10 +1294,13 @@ impl Estado {
     /// formato das respostas.
     fn resposta_suap(&mut self, ui: &App, (r, registro): RespostaSuap) {
         let s = ui.global::<Sessao>();
+        // Só no modo de depuração: o que o SUAP respondeu (sem senha, tokens nem dados pessoais) vai
+        // para Documentos/Atalaia, para a equipe entender uma resposta inesperada.
         let gravar = |registro: &serde_json::Value| {
             let texto = serde_json::to_string_pretty(registro).unwrap_or_default();
             exportar::gravar(&atalaia_suap::nome_do_registro(), "json", texto.as_bytes())
         };
+        let depuracao = atalaia_core::depuracao::ativo();
         // Pelo navegador, a matrícula só se conhece pela resposta do SUAP.
         let matricula = match &r {
             Ok(c) if !c.matricula.is_empty() => c.matricula.clone(),
@@ -1321,10 +1320,9 @@ impl Estado {
             }
             t
         });
-        #[cfg(feature = "demonstracao")]
-        let da_equipe = simulacao::da_equipe(&matricula, &self.simulacao);
-        #[cfg(not(feature = "demonstracao"))]
-        let da_equipe = false;
+        // A equipe do Atalaia entra como professora, com turmas simuladas, na demonstração e no modo
+        // de depuração (para testar o painel com a conta de aluno do SUAP).
+        let da_equipe = (DEMONSTRACAO || atalaia_core::depuracao::ativo()) && simulacao::da_equipe(&matricula, &self.simulacao);
         match r {
             Ok(c) if !c.servidor() && !da_equipe => {
                 // Conta de aluno (ou outra que não é de servidor): o painel é só para professores.
@@ -1344,8 +1342,7 @@ impl Estado {
                 s.set_login_senha("".into());
                 s.set_tela(0);
                 if !c.servidor() {
-                    // Só na demonstração: a equipe do Atalaia entra com turmas simuladas.
-                    #[cfg(feature = "demonstracao")]
+                    // Na demonstração e no modo de depuração: a equipe do Atalaia entra com turmas simuladas.
                     {
                         self.da_equipe = true;
                         self.turmas = simulacao::turmas_da_equipe(&self.simulacao, &matricula, &self.professor_nome);
@@ -1376,7 +1373,9 @@ impl Estado {
                     self.info("user", &format!("Conta de servidor · {diarios}"), &corpo);
                 }
                 s.set_turmas(ModelRc::new(VecModel::from(self.turmas.iter().map(turma_ui).collect::<Vec<_>>())));
-                self.exportado(gravar(&registro));
+                if depuracao {
+                    self.exportado(gravar(&registro));
+                }
             }
             Err((atalaia_suap::Falha::Credenciais, _)) => {
                 s.set_login_fase(2);
@@ -1388,7 +1387,7 @@ impl Estado {
             Err((falha, _)) => {
                 s.set_login_fase(3);
                 // Resposta estranha (não falta de internet): o registro ajuda a entender.
-                if matches!(falha, atalaia_suap::Falha::Resposta(_)) {
+                if depuracao && matches!(falha, atalaia_suap::Falha::Resposta(_)) {
                     self.exportado(gravar(&registro));
                 }
             }
@@ -1663,6 +1662,7 @@ fn main() -> Result<(), slint::PlatformError> {
         eprintln!("atalaia: ATALAIA_CENA só vale na versão de demonstração (--features demonstracao)");
     }
     s.set_demonstracao(DEMONSTRACAO);
+    s.set_depuracao(atalaia_core::depuracao::ativo());
     let turmas = turmas_iniciais();
     let anteriores = historico_de_demonstracao(&turmas);
     s.set_saudacao(saudacao().into());
@@ -1714,9 +1714,7 @@ fn main() -> Result<(), slint::PlatformError> {
         lab_fixo,
         login_matricula: String::new(),
         outras_suap: Vec::new(),
-        #[cfg(feature = "demonstracao")]
         simulacao: simulacao::carregar(),
-        #[cfg(feature = "demonstracao")]
         da_equipe: false,
     }));
     {
@@ -1764,6 +1762,21 @@ fn main() -> Result<(), slint::PlatformError> {
             if let WindowEvent::ScaleFactorChanged { .. } = evento {
                 let f = fraco.clone();
                 Timer::single_shot(Duration::ZERO, move || { if let Some(u) = f.upgrade() { aplicar_escala(&u); } });
+            }
+            // Entrada pelo navegador: quem foi ao navegador e voltou para o Atalaia sem terminar
+            // (fechou a aba, desistiu) vê de novo o botão de entrar. A escuta continua: se o SUAP
+            // confirmar depois, a entrada segue normalmente.
+            if let WindowEvent::Focused(foco) = evento {
+                if let Some(u) = fraco.upgrade() {
+                    let s = u.global::<Sessao>();
+                    if s.get_login_fase() != 5 {
+                        FOI_AO_NAVEGADOR.store(false, Ordering::Relaxed);
+                    } else if !*foco {
+                        FOI_AO_NAVEGADOR.store(true, Ordering::Relaxed);
+                    } else if FOI_AO_NAVEGADOR.swap(false, Ordering::Relaxed) {
+                        s.set_login_fase(0);
+                    }
+                }
             }
             let teclado = match evento {
                 WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => Some(true),
@@ -1822,6 +1835,10 @@ fn main() -> Result<(), slint::PlatformError> {
     ligar!(on_entrar_navegador, |e, u| {
         let s = u.global::<Sessao>();
         s.set_login_fase(5);
+        // Uma tentativa anterior ainda escutando (o professor voltou e clicou de novo): para.
+        if let Some(c) = e.cancelar_suap.take() {
+            c.store(true, Ordering::Relaxed);
+        }
         if suap_simulado() {
             e.espera_suap = Some(ESPERA_SUAP + 2);
             return;
@@ -2723,7 +2740,6 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
     // Demonstração no modo de depuração, com matrícula e senha no simulacao.json: entra sozinho.
-    #[cfg(feature = "demonstracao")]
     if let Some((matricula, senha)) = estado.borrow().simulacao.entrar.clone() {
         depurar(|| format!("simulacao.json: entrada automática com a matrícula {matricula}"));
         s.set_login_matricula(matricula.into());

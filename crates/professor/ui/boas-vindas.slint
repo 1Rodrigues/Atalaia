@@ -1,6 +1,6 @@
 // Tela de boas-vindas: saudação, a avaliação que ficou aberta (se houver) e as turmas de hoje.
 
-import { Theme, Icons, Icon, StatusDot, Badge, Button, AssinaturaSetor, AssinaturaIF, LinhaSetor, FaixaInstitucional, Foco } from "components.slint";
+import { Theme, Icons, Icon, StatusDot, Badge, Button, AssinaturaSetor, AssinaturaIF, LinhaSetor, FaixaInstitucional, Foco, MarcaAtalaia } from "components.slint";
 import { Sessao, TurmaData } from "estado.slint";
 import { Rotulo, Rolagem } from "pecas.slint";
 
@@ -188,22 +188,32 @@ export component ColunaInstitucional inherits Rectangle {
     background: Theme.faixa;
     VerticalLayout {
         padding: 40px;
-        padding-top: 96px;
+        padding-top: 0;
         spacing: 0;
+        // A marca no centro óptico (um pouco acima do meio); a assinatura do IF embaixo.
         VerticalLayout {
             vertical-stretch: 1;
-            alignment: start;
-            spacing: 24px;
-            AssinaturaSetor { tamanho: 38px; mono: true; nome: "Monitoramento de avaliações"; }
+            alignment: center;
+            padding-bottom: 60px;
+            spacing: 0;
+            HorizontalLayout { alignment: start; MarcaAtalaia { m: 15px; mono: true; } }
+            Rectangle { height: 26px; }
             Text {
-                text: "Acompanhe as avaliações práticas nos laboratórios do campus, com a turma e os horários vindos do SUAP.";
+                text: "Atalaia";
+                color: #ffffff;
+                font-family: Theme.font-display;
+                font-size: 40px;
+                font-weight: 700;
+                letter-spacing: -0.8px;
+            }
+            Rectangle { height: 4px; }
+            Text {
+                text: "Monitoramento de avaliações";
                 color: #ffffffd9;
-                font-size: Theme.fs-body;
-                horizontal-alignment: center;
-                wrap: word-wrap;
+                font-size: Theme.fs-title;
             }
         }
-        AssinaturaIF { m: 10px; mono: true; }
+        AssinaturaIF { m: 9px; mono: true; }
     }
 }
 

@@ -528,6 +528,9 @@ export global Sessao {
 
     // ---- versão de demonstração ("Atalaia Demo"): selo na barra e dados simulados
     in property <bool> demonstracao: false;
+    /// Modo de depuração ligado neste computador (Setup de depuração): mostra o aviso de que as
+    /// respostas do SUAP ficam em Documentos/Atalaia.
+    in property <bool> depuracao: false;
 
     // ---- avaliação que ficou aberta na central (o painel fechou no meio dela)
     /// Nome da avaliação; vazio quando não há nenhuma aberta fora da sala.
