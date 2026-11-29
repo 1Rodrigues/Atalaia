@@ -104,6 +104,7 @@ aluno, a soma do serviço, da vigia e do app.
 | Painel com o renderizador OpenGL (Mesa), WS / privada | ~125 / ~106 MiB | — |
 | Painel ocioso, WS / privada (VM Windows 10, mesmo renderizador) | | 49,3 / 14,9 MiB |
 | Painel com 40 agentes, 1 h, WS / privada (mediana) | | **46,9 / 30,4 MiB** (máx. 48,3 / 31,6) |
+| Painel com 40 agentes, 2 h 10 min, WS / privada (mediana) | | **46,7 / 29,5 MiB** (máx. 47,8 / 30,6) |
 | PC do aluno no Gerenciador (WS privado) | ~40 MB (laboratório real) | **5,7–5,9 MiB** (máx. 8,4) |
 | PC do aluno, privada (mediana) | | **12,8–13,3 MiB** (máx. 13,7) |
 | PC do aluno, WS (mediana) | | 57,0–58,8 MiB |
@@ -114,12 +115,22 @@ A queda do painel vem de desenhar por software: o renderizador OpenGL carregava 
 
 ### Metas
 
-- **Painel ≤ 60 MB ocioso e ≤ 90 MB com 40 agentes**: atendidas nas duas medidas. Em 1 h com 40
-  agentes a memória privada subiu ~2 MiB entre os 10 primeiros e os 10 últimos minutos (29,4 → 31,4
-  MiB), acompanhando o registro de eventos da avaliação (2.562 eventos na hora); não foi feita uma
-  medição longa o bastante para separar isso de um vazamento.
+- **Painel ≤ 60 MB ocioso e ≤ 90 MB com 40 agentes**: atendidas em todas as medidas.
+- **Painel sem crescimento**: o painel guarda as ocorrências da avaliação em memória até ela
+  terminar (linha do tempo, alertas, relatório). Na mesma avaliação, com o mesmo processo por 4 h 40
+  min e 40 conexões o tempo todo, duas medições de 130 min depois de 10 min de aquecimento:
+
+  | Painel, memória privada | 10 min iniciais | 10 min finais | Inclinação |
+  |---|---|---|---|
+  | 38 simulados mandando eventos (um a cada 15–90 s cada) | 28,33 MiB | 30,56 MiB | +1,19 MiB/h |
+  | Mesmos 38 conectados, sem eventos | 30,61 MiB | 30,61 MiB | **0,00 MiB/h** |
+
+  Sem eventos, a memória fica parada; com eventos, cresce ~1,3 KiB por ocorrência registrada (1.774
+  na avaliação). Uma avaliação de 4 h nesse ritmo somaria ~5 MiB.
 - **PC do aluno ≤ 25 MB e CPU < 1 %**: atendidas em memória privada, em WS privado (o que o
   Gerenciador mostra) e na CPU média. Em 10 das ~360 amostras a CPU passou de 1 % (máximo 1,25 %).
+  Nas duas medições de 130 min: privada 12,5–14,4 MiB, crescimento ≤ 0,3 MiB/h com eventos e ≤ 0,05
+  MiB/h sem; CPU média 0,51–0,52 %, p95 ≤ 0,86 %; WS total 35,7–43,2 MiB.
 - **WS total ≤ 25 MB no PC do aluno: não é possível com esta interface.** Uma janela Slint vazia
   no mesmo renderizador ocupa 9,5 MiB de WS; com os dois serviços, o piso já fica em ~31 MiB, acima
   da meta sem desenhar nada. A maior parte é biblioteca do Windows compartilhada (interface gráfica,
