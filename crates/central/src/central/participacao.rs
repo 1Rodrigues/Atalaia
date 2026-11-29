@@ -389,6 +389,18 @@ impl Nucleo {
             if p.is_none() && !self.banco.abrir_participacao(&sessao.id, matricula, maquina_id)? {
                 p = self.banco.participacao(&sessao.id, matricula)?;
             }
+            // A máquina da prova à espera de volta: o professor associar o aluno a ela vale como autorizar.
+            if p.as_ref().is_some_and(|p| p.maquina_id == maquina_id && p.estado == estado_participacao::AGUARDANDO) {
+                if let Some(pedido) = self.banco.autorizacao_viva(&sessao.id, matricula)? {
+                    if pedido.maquina_destino == maquina_id {
+                        return self.autorizar_volta(&pedido.id);
+                    }
+                    self.banco.decidir_volta(&pedido.id, &[estado_autorizacao::PENDENTE, estado_autorizacao::AUTORIZADA],
+                                             estado_autorizacao::SUBSTITUIDA)?;
+                    self.avisar_substituido(&pedido, maquina_id);
+                }
+                self.banco.mudar_participacao(&sessao.id, matricula, estado_participacao::EM_ANDAMENTO, Some(maquina_id))?;
+            }
             if let Some(p) = p.filter(|p| p.maquina_id != maquina_id) {
                 let la = self.rotulo(&p.maquina_id);
                 return Err(match p.estado.as_str() {
@@ -512,7 +524,12 @@ impl Nucleo {
         match self.banco.participacao(sessao_id, &matricula) {
             Err(_) => Entrega::Falha,
             Ok(Some(p)) if p.estado == estado_participacao::ENTREGUE => Entrega::Repetida(matricula),
-            Ok(Some(p)) if p.maquina_id == maquina_id && p.estado == estado_participacao::EM_ANDAMENTO => Entrega::Vale(matricula),
+            // A máquina da prova entrega mesmo com um pedido de volta aberto: o "Terminei" pode ter
+            // ficado na fila do agente enquanto a máquina estava fora do ar.
+            Ok(Some(p)) if p.maquina_id == maquina_id
+                && (p.estado == estado_participacao::EM_ANDAMENTO || p.estado == estado_participacao::AGUARDANDO) => {
+                Entrega::Vale(matricula)
+            }
             Ok(Some(_)) => Entrega::NaoVale,
             // Aluno identificado antes de haver participação (registro de uma versão anterior).
             Ok(None) => match self.banco.abrir_participacao(sessao_id, &matricula, maquina_id) {
@@ -520,6 +537,23 @@ impl Nucleo {
                 Err(_) => Entrega::Falha,
             },
         }
+    }
+
+    /// Entrega gravada: um pedido de volta que esperava em outra máquina perde o sentido.
+    pub(crate) fn depois_da_entrega(&mut self, sessao_id: &str, maquina_id: &str, pedido: Option<Autorizacao>) {
+        if let Some(pedido) = pedido.filter(|a| a.maquina_destino != maquina_id) {
+            self.soltar(sessao_id, &pedido.maquina_destino, &pedido.matricula);
+            self.enviar(&pedido.maquina_destino, recusa(JA_ENTREGOU));
+            self.emitir_maquina(&pedido.maquina_destino);
+        }
+    }
+
+    /// Entrega que não vale para nenhuma participação: fica no registro como alerta, sem contar.
+    pub(crate) fn entrega_sem_participacao(&mut self, maquina_id: &str) {
+        self.registrar(maquina_id, "entrega_sem_participacao", ALERTA,
+                       &format!("{} enviou \"Terminei\", mas a máquina não tem a participação de um aluno nesta \
+                                 avaliação; a entrega não foi contada", self.rotulo(maquina_id)),
+                       json!({}));
     }
 
     /// Entrega repetida: a máquina recebe o que já está registrado.
@@ -813,6 +847,38 @@ mod testes {
         assert!(aceita(&s.identificar("pc2", Como::Pedido)));
         assert_eq!(s.participacao().maquina_id, "pc2");
         assert_eq!(s.nucleo.banco.autorizacao(&pedido.id).unwrap().unwrap().estado, estado_autorizacao::CONSUMIDA);
+    }
+
+    #[test]
+    fn entrega_da_maquina_da_prova_vale_com_pedido_de_volta_aberto() {
+        let mut s = sala("entrega-aguardando");
+        assert!(aceita(&s.identificar("pc1", Como::Pedido)));
+        s.caiu("pc1", 300.0);
+        assert!(aguardando(&s.identificar("pc2", Como::Pedido)));
+        s.caixa("pc2");
+        // O "Terminei" que estava na fila do PC 1 chega quando ele volta, antes da nova identificação.
+        s.voltou("pc1");
+        s.evento_do_aluno("pc1", "e1", "entrega");
+        assert_eq!(s.participacao().estado, estado_participacao::ENTREGUE);
+        assert!(s.caixa("pc2").iter().any(|r| r["motivo"] == JA_ENTREGOU), "quem esperava a volta fica sabendo");
+        assert_eq!(s.matricula_em("pc2"), None);
+        assert!(s.nucleo.pedidos_de_volta().is_empty());
+        // Máquina sem aluno: a entrega não conta, mas fica no registro.
+        s.evento_do_aluno("pc3", "e2", "entrega");
+        assert_eq!(s.eventos("entrega_sem_participacao"), 1);
+    }
+
+    #[test]
+    fn professor_associar_a_maquina_da_prova_vale_como_autorizar() {
+        let mut s = sala("professor-autoriza");
+        assert!(aceita(&s.identificar("pc1", Como::Pedido)));
+        s.voltou("pc1");
+        assert!(aguardando(&s.identificar("pc1", Como::Pedido)));
+        s.caixa("pc1");
+        s.nucleo.identificar_pelo_professor("pc1", X, "").unwrap();
+        assert_eq!(s.participacao().estado, estado_participacao::EM_ANDAMENTO);
+        assert!(s.caixa("pc1").iter().any(aceita));
+        assert!(s.nucleo.pedidos_de_volta().is_empty());
     }
 
     #[test]

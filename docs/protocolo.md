@@ -88,6 +88,7 @@ Além dos eventos dos agentes, o painel grava os seus na mesma cadeia. Os de ses
 | `volta_recusada` | aviso | O professor recusou o pedido (ou cancelou a autorização); `detalhes`: `matricula, pedido` |
 | `participacao_retomada` | info | A prova voltou, com autorização, à mesma máquina em que estava |
 | `identificacao_apos_entrega` | alerta | A matrícula já entregou a avaliação e tentou entrar de novo; a identificação foi recusada. `detalhes`: `matricula, entregue_em, maquina_entrega, recusada_em` |
+| `entrega_sem_participacao` | alerta | A máquina enviou "Terminei" sem ter a participação de um aluno nesta avaliação; a entrega não foi contada. |
 | `participacao_indisponivel` | aviso | Não deu para ler ou gravar a participação no banco: a identificação foi recusada (erro no registro nunca dá acesso) |
 | `captura_tela` | info | Captura pedida pelo professor, inclusive as que falharam |
 | `processos_consultados` | info | O professor pediu a lista de programas abertos |
@@ -214,7 +215,10 @@ e o professor recebe o alerta `matricula_em_uso`. Passados os 2 min sem a máqui
 voltar, a mesma identificação vira pedido de autorização (nunca troca sozinha).
 
 **Entregue é final.** A primeira entrega da participação, feita na máquina em que a prova está,
-grava `entregue_em` e o id do evento. Duplo clique, reenvio com o mesmo id ou com outro, de
+grava `entregue_em` e o id do evento. Vale também com um pedido de volta aberto: o "Terminei"
+pode ter ficado na fila do agente enquanto a máquina estava fora do ar; o pedido perde o sentido
+e a máquina que esperava recebe "Você já entregou esta avaliação.". Entrega de máquina sem
+participação não conta e fica no registro como alerta `entrega_sem_participacao`. Duplo clique, reenvio com o mesmo id ou com outro, de
 outra conexão ou de outra máquina: nenhuma segunda entrega, contagem ou linha de relatório, e a
 máquina que repete recebe a entrega registrada:
 
@@ -228,6 +232,7 @@ entregue não existe.
 
 O professor, ao associar a máquina a alguém (`Central::identificar`), segue as mesmas regras e
 não autoriza nada sem querer: a matrícula que já começou em outra máquina dá erro, com o motivo.
+Associar o aluno à própria máquina da prova quando ela espera a volta vale como autorizar.
 Erro ao ler ou gravar a participação no banco nunca dá acesso: a identificação é recusada com
 "Não foi possível conferir sua matrícula agora. Chame o professor." e fica o aviso
 `participacao_indisponivel`.

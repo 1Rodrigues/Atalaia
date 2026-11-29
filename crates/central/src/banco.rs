@@ -738,9 +738,9 @@ impl Banco {
         let mudou = tx
             .execute(
                 "UPDATE participacoes SET estado = ?4, entregue_em = ?5, entrega_id = ?6, atualizado = ?5 \
-                 WHERE sessao_id = ?1 AND matricula = ?2 AND maquina_id = ?3 AND estado = ?7",
+                 WHERE sessao_id = ?1 AND matricula = ?2 AND maquina_id = ?3 AND estado IN (?7, ?8)",
                 params![sessao_id, matricula, maquina_id, estado_participacao::ENTREGUE, quando, evento_id,
-                        estado_participacao::EM_ANDAMENTO],
+                        estado_participacao::EM_ANDAMENTO, estado_participacao::AGUARDANDO],
             )
             .map_err(erro)?;
         if mudou == 1 {
