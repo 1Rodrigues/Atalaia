@@ -5,8 +5,13 @@ if [ "$1" = "configure" ] && command -v ufw >/dev/null 2>&1 && ufw status 2>/dev
   ufw allow 8443/tcp comment "Atalaia - agentes" >/dev/null || true
   ufw allow 48555/udp comment "Atalaia - descoberta do painel" >/dev/null || true
 fi
-if [ "$1" = "configure" ] && [ ! -d /var/lib/atalaia-painel ]; then
-  echo "Atalaia: para fazer deste computador a mesa de um laboratório e gravar a chave dele no pendrive:"
-  echo "  pkexec atalaia-painel --preparar-mesa --laboratorio LAB01 --chave-em /media/\$USER/PENDRIVE"
+if [ "$1" = "configure" ]; then
+  # Só as contas do grupo atalaia abrem a central do laboratório (/var/lib/atalaia-painel).
+  getent group atalaia >/dev/null || addgroup --system atalaia >/dev/null
+  if [ ! -d /var/lib/atalaia-painel ]; then
+    echo "Atalaia: para fazer deste computador a mesa de um laboratório e gravar a chave dele no pendrive:"
+    echo "  pkexec atalaia-painel --preparar-mesa --laboratorio LAB01 --professor CONTA --chave-em /media/\$USER/PENDRIVE"
+  fi
+  echo "Só as contas do grupo atalaia abrem o painel do laboratório. Outra conta: sudo adduser CONTA atalaia"
 fi
 exit 0

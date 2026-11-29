@@ -447,6 +447,7 @@ dependencies = [
  "atalaia-core",
  "atalaia-suap",
  "chrono",
+ "libc",
  "rfd",
  "serde_json",
  "slint",
