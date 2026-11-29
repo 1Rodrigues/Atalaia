@@ -784,13 +784,26 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
     s.set_bloqueio_ativo(sala.bloqueio_ativo);
     s.set_politica_navegador(sala.politica_navegador);
     s.set_internet_livre(sala.internet_livre);
-    let mut categorias: Vec<CategoriaData> = Vec::new();
+    let mut categorias: Vec<(CategoriaData, Vec<&str>)> = Vec::new();
     for p in &sala.programas {
-        match categorias.iter_mut().find(|c| c.nome.as_str() == p.categoria) {
-            Some(c) => c.ligada |= p.ativo,
-            None => categorias.push(CategoriaData { nome: p.categoria.as_str().into(), ligada: p.ativo }),
+        match categorias.iter_mut().find(|(c, _)| c.nome.as_str() == p.categoria) {
+            Some((c, nomes)) => {
+                c.ligada |= p.ativo;
+                nomes.push(&p.nome);
+            }
+            None => categorias.push((
+                CategoriaData { nome: p.categoria.as_str().into(), ligada: p.ativo, itens: SharedString::new() },
+                vec![&p.nome],
+            )),
         }
     }
+    let categorias: Vec<CategoriaData> = categorias
+        .into_iter()
+        .map(|(mut c, nomes)| {
+            c.itens = nomes.join(", ").into();
+            c
+        })
+        .collect();
     s.set_categorias(ModelRc::new(VecModel::from(categorias)));
     s.set_programas_ativos(sala.programas.iter().filter(|p| p.ativo).count() as i32);
     s.set_programas_total(sala.programas.len() as i32);

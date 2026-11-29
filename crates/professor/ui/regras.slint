@@ -1,7 +1,7 @@
 // Regras rápidas da avaliação: as decisões que mudam de prova para prova, num lugar só. Aparecem
 // na seção Regras da preparação e na confirmação do início (modal 10).
 
-import { Theme, Icons, Icon, Button, Switch, Segmented, Modal, Foco } from "components.slint";
+import { Theme, Icons, Icon, Button, Switch, Segmented, Modal, Foco, Dica } from "components.slint";
 import { Sessao } from "estado.slint";
 
 /// Uma decisão: o que é à esquerda (título e uma linha de efeito), o controle à direita.
@@ -24,6 +24,7 @@ component Decisao inherits HorizontalLayout {
 /// Um grupo de programas: marcado, o grupo inteiro é bloqueado.
 component Grupo inherits Rectangle {
     in property <string> nome;
+    in property <string> itens;
     in property <bool> ligado;
     callback mudar(bool);
     height: 32px;
@@ -36,6 +37,7 @@ component Grupo inherits Rectangle {
     accessible-label: root.nome;
     accessible-checkable: true;
     accessible-checked: root.ligado;
+    accessible-description: root.itens;
     accessible-action-default => { root.mudar(!root.ligado); }
     linha := HorizontalLayout {
         x: 12px;
@@ -50,8 +52,16 @@ component Grupo inherits Rectangle {
             accessible-role: none;
         }
     }
-    TouchArea { mouse-cursor: pointer; clicked => { root.mudar(!root.ligado); } }
+    toque := TouchArea { mouse-cursor: pointer; clicked => { root.mudar(!root.ligado); } }
     foco := Foco { raio: 16px; ativar => { root.mudar(!root.ligado); } }
+    // Parar o mouse (ou o foco do teclado) mostra o que entra no grupo.
+    Dica {
+        text: root.itens;
+        sobre: toque.has-hover || foco.has-focus;
+        alvo-w: root.width;
+        alvo-h: root.height;
+        largura-max: 340px;
+    }
 }
 
 export component RegrasRapidas inherits VerticalLayout {
@@ -100,6 +110,7 @@ export component RegrasRapidas inherits VerticalLayout {
             spacing: 8px;
             for c in Sessao.categorias: Grupo {
                 nome: c.nome;
+                itens: c.itens;
                 ligado: c.ligada;
                 mudar(v) => { Sessao.regra-rapida("categoria:" + c.nome, v); }
             }

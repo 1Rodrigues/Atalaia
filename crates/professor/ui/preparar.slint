@@ -3,6 +3,7 @@
 // laboratório (modal 14) e a escolha de outra turma, do SUAP ou criada à mão (modal 13).
 
 import { RegrasRapidas } from "regras.slint";
+import { RotuloCampo, CampoCurso, Contador } from "campos.slint";
 import { Theme, Icons, Icon, IconButton, Button, Segmented, TextField, CampoBusca, Avatar, Modal, Foco, LinhaSetor } from "components.slint";
 import { Sessao, TurmaData, LabData, LugarData, FaltaData } from "estado.slint";
 import { Rotulo, Rolagem, Trilho, TituloTrilho, Campo, ItemTrilho, Vazio, IconeCaixa } from "pecas.slint";
@@ -1012,7 +1013,6 @@ export component ModalOutraTurma inherits Modal {
 
                 if root.manual: CabecalhoConteudo {
                     titulo: "Criar turma à mão";
-                    subtitulo: "Só a sigla é obrigatória.";
                     fechar => { Sessao.fechar-modal(); }
                 }
                 if root.manual: VerticalLayout {
@@ -1024,7 +1024,7 @@ export component ModalOutraTurma inherits Modal {
                         VerticalLayout {
                             width: 150px;
                             spacing: 6px;
-                            Rotulo { text: "Sigla"; }
+                            RotuloCampo { text: "Sigla"; obrigatorio: true; }
                             sigla := TextField { nome: "Sigla";
                                 placeholder: "Ex.: POO";
                                 text <=> Sessao.manual-sigla;
@@ -1035,17 +1035,17 @@ export component ModalOutraTurma inherits Modal {
                         VerticalLayout {
                             horizontal-stretch: 1;
                             spacing: 6px;
-                            Rotulo { text: "Disciplina"; }
+                            RotuloCampo { text: "Disciplina"; }
                             TextField { nome: "Disciplina"; placeholder: "Ex.: Programação Orientada a Objetos"; text <=> Sessao.manual-disciplina; }
                         }
                     }
                     Rectangle { height: 14px; }
-                    Rotulo { text: "Curso (opcional)"; }
+                    RotuloCampo { text: "Curso"; }
                     Rectangle { height: 6px; }
-                    TextField { nome: "Curso (opcional)"; placeholder: "Ex.: Tecnologia em Análise e Desenvolvimento de Sistemas"; text <=> Sessao.manual-curso; }
+                    CampoCurso { valor <=> Sessao.manual-curso; }
                     Rectangle { height: 14px; }
                     HorizontalLayout {
-                        Rotulo { text: "Lista de alunos (opcional)"; vertical-alignment: center; }
+                        VerticalLayout { alignment: center; RotuloCampo { text: "Lista de alunos"; } }
                         Text {
                             text: Sessao.manual-reconhecidos == 0 ? "" : Sessao.manual-reconhecidos == 1 ? " · 1 aluno reconhecido" : " · " + Sessao.manual-reconhecidos + " alunos reconhecidos";
                             color: Theme.fg-3;
@@ -1100,7 +1100,7 @@ export component ModalOutraTurma inherits Modal {
                         padding-top: 14px;
                         spacing: 12px;
                         if Sessao.manual-reconhecidos == 0: Text { text: "Alunos esperados"; color: Theme.fg-2; font-size: Theme.fs-body; vertical-alignment: center; }
-                        if Sessao.manual-reconhecidos == 0: Passo { valor: Sessao.manual-esperados; minimo: 1; maximo: 80; mudar(v) => { Sessao.manual-esperados = v; } }
+                        if Sessao.manual-reconhecidos == 0: Contador { nome: "Alunos esperados"; valor: Sessao.manual-esperados; minimo: 1; maximo: 200; mudar(v) => { Sessao.manual-esperados = v; } }
                         Rectangle { horizontal-stretch: 1; }
                         Button {
                             text: "Criar turma";
