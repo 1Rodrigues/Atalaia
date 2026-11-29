@@ -1,5 +1,6 @@
 //! Linux (alvo: Ubuntu). Fachada para o núcleo: as mesmas funções que `win/plataforma.rs` oferece.
 
+mod auxiliar;
 mod dispositivos;
 mod ia_local;
 mod navegadores;
@@ -83,12 +84,14 @@ fn ipv4_por_placa() -> Vec<(String, String)> {
     saida
 }
 
-/// Quem está na frente da tela (o login do laboratório é a matrícula). Fora do logind (um
-/// contêiner de desenvolvimento), o usuário que rodou o agente.
+/// Quem está na frente da tela (o login do laboratório é a matrícula). O agente instalado roda
+/// como root e pergunta ao logind; fora do root (desenvolvimento e testes) vale a conta que rodou
+/// o agente.
 pub fn usuario_logado() -> Option<String> {
-    sessoes::da_frente().map(|s| s.usuario)
-        .or_else(|| (!rodando_como_root()).then(|| std::env::var("USER").ok()).flatten())
-        .filter(|u| !u.is_empty())
+    if !rodando_como_root() {
+        return std::env::var("USER").ok().filter(|u| !u.is_empty());
+    }
+    sessoes::da_frente().map(|s| s.usuario).filter(|u| !u.is_empty())
 }
 
 pub fn rodando_como_root() -> bool {
@@ -98,7 +101,8 @@ pub fn rodando_como_root() -> bool {
 /// Ligação do computador e login em que o aluno identificado vale (ver `estado::mesmo_momento`):
 /// sair da conta e entrar de novo é outra sessão do logind, com outro início.
 pub fn momento_da_sessao() -> serde_json::Value {
-    let logon = sessoes::da_frente().map(|s| format!("{}@{}", s.usuario, s.inicio / 1_000_000)).or_else(usuario_logado);
+    let logon = sessoes::da_frente().filter(|_| rodando_como_root()).map(|s| format!("{}@{}", s.usuario, s.inicio / 1_000_000))
+        .or_else(usuario_logado);
     serde_json::json!({"ligado": ligado_em().round() as i64, "logon": logon})
 }
 
@@ -121,20 +125,22 @@ pub fn rede_ativa() -> bool {
 }
 
 pub fn auxiliar_presente() -> bool {
-    false
+    auxiliar::presente()
 }
 
 pub fn conferir_parceiro(_papel: &str, _emissor: Option<&Emissor>) {}
 
-/// Sem app do aluno no Linux: a tela, a janela em foco e os pedidos da sessão são só do Windows.
-pub fn para_tela(_novidade: &atalaia_sessao::ParaTela) {}
-
-pub fn janela_em_foco() -> Option<serde_json::Value> {
-    None
+/// O app do aluno, na sessão gráfica (`auxiliar.rs`): a tela, a janela em foco e os pedidos.
+pub fn para_tela(novidade: &atalaia_sessao::ParaTela) {
+    auxiliar::para_tela(novidade);
 }
 
-pub fn pedir_a_sessao(_pedido: serde_json::Value, _espera: Duration, retorno: Box<dyn FnOnce(serde_json::Value) + Send>) {
-    retorno(serde_json::json!({"ok": false, "erro": "este agente não tem o app do aluno (só no Windows)"}));
+pub fn janela_em_foco() -> Option<serde_json::Value> {
+    auxiliar::janela_em_foco()
+}
+
+pub fn pedir_a_sessao(pedido: serde_json::Value, espera: Duration, retorno: Box<dyn FnOnce(serde_json::Value) + Send>) {
+    auxiliar::pedir(pedido, espera, retorno);
 }
 
 fn ler_processo(pid: u32) -> Option<InfoProcesso> {
@@ -199,6 +205,9 @@ pub fn listar_processos() -> Vec<InfoProcesso> {
 
 /// Pastas pessoais de quem tem sessão aberta (as extensões de IA dos editores ficam nelas).
 fn casas_de_usuario() -> Vec<PathBuf> {
+    if !rodando_como_root() {
+        return std::env::var("HOME").ok().map(PathBuf::from).into_iter().collect();
+    }
     let senhas = fs::read_to_string("/etc/passwd").unwrap_or_default();
     let mut saida: Vec<PathBuf> = Vec::new();
     for sessao in sessoes::sessoes() {
@@ -209,9 +218,6 @@ fn casas_de_usuario() -> Vec<PathBuf> {
         if let Some(casa) = casa.filter(|c| !saida.contains(c)) {
             saida.push(casa);
         }
-    }
-    if saida.is_empty() && !rodando_como_root() {
-        saida.extend(std::env::var("HOME").ok().map(PathBuf::from));
     }
     saida
 }
@@ -226,6 +232,7 @@ pub fn detectores() -> Vec<Box<dyn Detector>> {
         rede::detector(),
         dispositivos::detector(),
         ia_local::detector(),
+        auxiliar::detector(),
         extensoes::detector(casas_de_usuario, ides_abertas),
         crate::navegadores::detector(),
     ]

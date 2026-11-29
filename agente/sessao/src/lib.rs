@@ -13,7 +13,7 @@
 //! O contrato está em `docs/protocolo.md`, seção "Canal entre o núcleo e o app do aluno".
 //!
 //! Divisão: a API, as mensagens e o modo simulado são do Kellyson; o lado Windows
-//! (`windows.rs`) é do Rodrigues.
+//! (`windows.rs`) é do Rodrigues; o lado Linux (`linux.rs`, Ubuntu com X11) segue o mesmo contrato.
 
 #[cfg_attr(not(windows), allow(dead_code))]
 mod comum;
@@ -21,6 +21,8 @@ pub mod mensagens;
 mod simulada;
 #[cfg(windows)]
 mod windows;
+#[cfg(target_os = "linux")]
+mod linux;
 
 use std::sync::mpsc::{Receiver, Sender};
 
@@ -103,15 +105,23 @@ pub fn conectar() -> Result<Sessao, String> {
     {
         windows::conectar()
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
     {
-        Err("o canal com o agente só existe no Windows (use ATALAIA_SESSAO_SIMULADA=1)".into())
+        linux::conectar()
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    {
+        Err("o canal com o agente só existe no Windows e no Linux (use ATALAIA_SESSAO_SIMULADA=1)".into())
     }
 }
 
 /// Mantém a janela do app na área de trabalho virtual atual.
 #[cfg(windows)]
 pub use windows::seguir_area_virtual;
+
+/// Mantém a janela do app (X11) em todas as áreas de trabalho e a pílula fora da barra de tarefas.
+#[cfg(target_os = "linux")]
+pub use linux::fixar_janela;
 
 /// Encerra o processo na hora, sem a rodada de finalização das bibliotecas carregadas.
 ///

@@ -508,8 +508,10 @@ name = "atalaia-sessao"
 version = "0.4.2"
 dependencies = [
  "jpeg-encoder",
+ "libc",
  "serde_json",
  "windows",
+ "x11rb",
 ]
 
 [[package]]
