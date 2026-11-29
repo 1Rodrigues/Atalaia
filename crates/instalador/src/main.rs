@@ -490,6 +490,9 @@ fn main() -> Result<(), slint::PlatformError> {
 
     renderizador::configurar()?;
     let app = App::new()?;
+    if !cfg!(windows) {
+        app.set_onde_ficam_as_chaves("Deixe as chaves no pendrive, junto dos pacotes do Atalaia.".into());
+    }
     match std::env::var("ATALAIA_TEMA").as_deref() {
         Ok("claro") => app.global::<Theme>().set_modo(0),
         Ok("escuro") => app.global::<Theme>().set_modo(1),
