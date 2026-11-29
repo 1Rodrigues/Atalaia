@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+# Remoção (não atualização): desliga e apaga serviços e dados, devolve a política dos navegadores
+# e o GDM. Os arquivos do programa o próprio dpkg remove.
+if [ "$1" = "remove" ] || [ "$1" = "purge" ]; then
+  if [ -x /opt/atalaia/atalaia-agente ]; then
+    /opt/atalaia/atalaia-agente desinstalar --manter-programa || true
+  fi
+fi
+exit 0

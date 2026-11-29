@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+if [ "$1" = "configure" ]; then
+  # Atualização de uma máquina já ligada ao laboratório: os serviços voltam com o programa novo.
+  if [ -f /etc/systemd/system/atalaia-agente.service ]; then
+    systemctl daemon-reload || true
+    systemctl restart atalaia-agente atalaia-vigia || true
+  else
+    echo "Atalaia: para ligar este computador ao laboratório, abra o \"Instalador do Atalaia\" no menu"
+    echo "(com a chave do laboratório no pendrive) ou rode:"
+    echo "  sudo atalaia-agente instalar --codigo ATL1-... --laboratorio LAB3 --pc 12"
+  fi
+fi
+exit 0

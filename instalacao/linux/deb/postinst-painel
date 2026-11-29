@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+if [ "$1" = "configure" ] && command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
+  # Firewall ligado: os agentes conectam em 8443/tcp e procuram o painel em 48555/udp.
+  ufw allow 8443/tcp comment "Atalaia - agentes" >/dev/null || true
+  ufw allow 48555/udp comment "Atalaia - descoberta do painel" >/dev/null || true
+fi
+exit 0
