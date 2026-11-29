@@ -243,37 +243,51 @@ component Conteudo inherits Rectangle {
                     spacing: 0;
                     // Largura dada (não a preferida), para as turmas quebrarem linha só quando faltar espaço.
                     width: min(1080px, root.width - 2 * root.margem);
-                    // Estado da conexão: texto com ponto, não um botão.
+                    // Quem está e como saiu: saudação à esquerda, a conta à direita.
                     HorizontalLayout {
-                        alignment: start;
-                        spacing: 7px;
-                        VerticalLayout { alignment: center; StatusDot { tint: Sessao.modo-manual ? Theme.fg-3 : Theme.ok; width: 8px; height: 8px; } }
-                        Text {
-                            text: Sessao.modo-manual ? "Sem SUAP · modo manual" : "Conectado ao SUAP · turmas simuladas";
-                            color: Theme.fg-2;
-                            font-size: Theme.fs-small;
-                            font-weight: 600;
-                            vertical-alignment: center;
+                        spacing: 16px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            Text {
+                                text: Sessao.saudacao + ", " + Sessao.professor;
+                                color: Theme.fg;
+                                font-family: Theme.font-display;
+                                font-size: root.width < 1000px || root.baixa ? 24px : 28px;
+                                font-weight: 700;
+                                letter-spacing: -0.4px;
+                                wrap: word-wrap;
+                            }
+                            Text { text: Sessao.data-hoje; color: Theme.fg-2; font-size: Theme.fs-title; }
                         }
-                        Text { text: "·"; color: Theme.fg-3; font-size: Theme.fs-small; vertical-alignment: center; }
-                        Button { text: "Sair"; kind: "ghost"; compact: true; clicked => { Sessao.sair(); } }
-                    }
-                    Rectangle { height: root.baixa ? 12px : 18px; }
-                    Text {
-                        text: Sessao.saudacao + ", " + Sessao.professor;
-                        color: Theme.fg;
-                        font-family: Theme.font-display;
-                        font-size: root.width < 1000px || root.baixa ? 30px : 36px;
-                        font-weight: 700;
-                        letter-spacing: -0.6px;
-                        wrap: word-wrap;
-                    }
-                    Rectangle { height: 8px; }
-                    Text {
-                        text: Sessao.data-hoje + " · Escolha a turma para preparar a avaliação.";
-                        color: Theme.fg-2;
-                        font-size: Theme.fs-title;
-                        wrap: word-wrap;
+                        HorizontalLayout {
+                            alignment: end;
+                            spacing: 6px;
+                            // O normal (com o SUAP) não precisa de aviso; sem ele, um selo discreto.
+                            if Sessao.modo-manual: VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    height: 26px;
+                                    width: selo.preferred-width + 20px;
+                                    border-radius: 13px;
+                                    background: Theme.surface-3;
+                                    accessible-role: text;
+                                    accessible-label: "Sem SUAP";
+                                    selo := Text { text: "Sem SUAP"; color: Theme.fg-2; font-size: Theme.fs-small; font-weight: 600; accessible-role: none; }
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                Button {
+                                    text: "Sair";
+                                    kind: "ghost";
+                                    compact: true;
+                                    icon: Icons.log-out;
+                                    has-icon: true;
+                                    clicked => { Sessao.sair(); }
+                                }
+                            }
+                        }
                     }
                     // O painel fechou no meio de uma avaliação: as máquinas seguem monitorando.
                     if Sessao.aberta-nome != "": AvaliacaoAberta { }
@@ -332,14 +346,7 @@ component Conteudo inherits Rectangle {
                                 }
                             }
                             Rectangle { height: 4px; }
-                            Text { text: Sessao.modo-manual ? "Sem turmas do SUAP" : "Nenhuma turma encontrada no SUAP hoje"; color: Theme.fg; font-size: Theme.fs-title; font-weight: 650; horizontal-alignment: center; }
-                            Text {
-                                text: Sessao.modo-manual ? "Você entrou sem o SUAP. Crie a turma à mão para preparar a avaliação."
-                                    : "As turmas vêm dos seus diários no SUAP. Crie a turma à mão, com ou sem a lista de alunos.";
-                                color: Theme.fg-2;
-                                font-size: Theme.fs-body;
-                                horizontal-alignment: center;
-                            }
+                            Text { text: Sessao.modo-manual ? "Nenhuma turma ainda" : "Nenhuma turma no SUAP hoje"; color: Theme.fg; font-size: Theme.fs-title; font-weight: 650; horizontal-alignment: center; }
                             Rectangle { height: 6px; }
                             HorizontalLayout {
                                 alignment: center;
@@ -361,19 +368,6 @@ component Conteudo inherits Rectangle {
                             }
                         }
                     }
-                    Rectangle { height: 22px; }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        alignment: start;
-                        VerticalLayout { alignment: center; Icon { source: Icons.shield-check; width: 14px; height: 14px; tint: Theme.fg-3; } }
-                        Text {
-                            text: "O monitoramento só começa quando você inicia a avaliação e termina ao encerrá-la.";
-                            color: Theme.fg-3;
-                            font-size: Theme.fs-small;
-                            vertical-alignment: center;
-                            wrap: word-wrap;
-                        }
-                    }
                 }
             }
         }
@@ -381,11 +375,10 @@ component Conteudo inherits Rectangle {
 }
 
 export component BoasVindas inherits Rectangle {
-    /// Também diz à barra de título se há verde atrás dela.
-    out property <bool> com-coluna: root.width >= 1300px;
+    /// Diz à barra de título se há verde atrás dela. A tela de trabalho fica sem a coluna verde,
+    /// que é da entrada.
+    out property <bool> com-coluna: false;
     HorizontalLayout {
-        // A coluna verde só aparece quando sobra largura para três turmas lado a lado.
-        if root.com-coluna: ColunaInstitucional { width: 340px; }
         VerticalLayout {
             horizontal-stretch: 1;
             spacing: 0;

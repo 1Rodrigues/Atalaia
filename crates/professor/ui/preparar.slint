@@ -970,11 +970,6 @@ export component ModalOutraTurma inherits Modal {
                 }
                 ItemTrilho { text: "Criar à mão"; icon: Icons.pen; ativo: root.manual; clicked => { Sessao.outra-aba = 1; } }
                 Rectangle { vertical-stretch: 1; min-height: 16px; }
-                if root.manual: Nota { text: "A turma fica só neste computador e não vai para o SUAP."; }
-                if root.manual && Sessao.manual-sigla != "": VerticalLayout {
-                    padding-top: 14px;
-                    Button { text: "Preparar avaliação"; kind: "primary"; icon: Icons.arrow-right; has-icon: true; clicked => { Sessao.criar-turma-manual(); } }
-                }
             }
         }
         HorizontalLayout {
@@ -1029,7 +1024,7 @@ export component ModalOutraTurma inherits Modal {
 
                 if root.manual: CabecalhoConteudo {
                     titulo: "Criar turma à mão";
-                    subtitulo: "Só a sigla é obrigatória. Sem lista, cada aluno se identifica ao entrar.";
+                    subtitulo: "Só a sigla é obrigatória.";
                     fechar => { Sessao.fechar-modal(); }
                 }
                 if root.manual: VerticalLayout {
@@ -1042,7 +1037,7 @@ export component ModalOutraTurma inherits Modal {
                             width: 150px;
                             spacing: 6px;
                             Rotulo { text: "Sigla"; }
-                            TextField { nome: "Sigla";
+                            sigla := TextField { nome: "Sigla";
                                 placeholder: "Ex.: POO";
                                 text <=> Sessao.manual-sigla;
                                 property <int> pedido: Sessao.pedir-novo;
@@ -1092,7 +1087,7 @@ export component ModalOutraTurma inherits Modal {
                             y: 10px;
                             width: parent.width - 24px;
                             visible: Sessao.manual-lista == "";
-                            text: "Cole aqui, uma linha por aluno: matrícula e nome.\n20251094000123  Ana Beatriz Lima\n20251094000456  João Pedro Fernandes";
+                            text: "Uma linha por aluno, matrícula e nome:\n20251094000123  Ana Beatriz Lima\n20251094000456  João Pedro Fernandes";
                             color: Theme.fg-3;
                             font-size: Theme.fs-body;
                             wrap: word-wrap;
@@ -1112,11 +1107,21 @@ export component ModalOutraTurma inherits Modal {
                             edited => { Sessao.manual-lista-editada(self.text); }
                         }
                     }
-                    if Sessao.manual-reconhecidos == 0: HorizontalLayout {
-                        padding-top: 12px;
+                    // Rodapé: quantos alunos (sem lista) e a ação, sempre à vista.
+                    HorizontalLayout {
+                        padding-top: 14px;
                         spacing: 12px;
-                        Text { text: "Alunos esperados"; color: Theme.fg; font-size: Theme.fs-body; vertical-alignment: center; horizontal-stretch: 1; }
-                        Passo { valor: Sessao.manual-esperados; minimo: 1; maximo: 80; mudar(v) => { Sessao.manual-esperados = v; } }
+                        if Sessao.manual-reconhecidos == 0: Text { text: "Alunos esperados"; color: Theme.fg-2; font-size: Theme.fs-body; vertical-alignment: center; }
+                        if Sessao.manual-reconhecidos == 0: Passo { valor: Sessao.manual-esperados; minimo: 1; maximo: 80; mudar(v) => { Sessao.manual-esperados = v; } }
+                        Rectangle { horizontal-stretch: 1; }
+                        Button {
+                            text: "Criar turma";
+                            kind: "primary";
+                            height: 40px;
+                            icon: Icons.arrow-right;
+                            has-icon: true;
+                            clicked => { if Sessao.manual-sigla == "" { sigla.focus(); } else { Sessao.criar-turma-manual(); } }
+                        }
                     }
                 }
             }
