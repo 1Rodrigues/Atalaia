@@ -190,28 +190,16 @@ export component ColunaInstitucional inherits Rectangle {
         padding: 40px;
         padding-top: 0;
         spacing: 0;
-        // A marca no centro óptico (um pouco acima do meio); a assinatura do IF embaixo.
+        // A marca no centro óptico (um pouco acima do meio), com a assinatura de setor do IFRN
+        // (nome, dois traços e o ponto vermelho); a assinatura do IF embaixo.
         VerticalLayout {
             vertical-stretch: 1;
             alignment: center;
             padding-bottom: 60px;
             spacing: 0;
-            HorizontalLayout { alignment: start; MarcaAtalaia { m: 15px; mono: true; } }
-            Rectangle { height: 26px; }
-            Text {
-                text: "Atalaia";
-                color: #ffffff;
-                font-family: Theme.font-display;
-                font-size: 40px;
-                font-weight: 700;
-                letter-spacing: -0.8px;
-            }
-            Rectangle { height: 4px; }
-            Text {
-                text: "Monitoramento de avaliações";
-                color: #ffffffd9;
-                font-size: Theme.fs-title;
-            }
+            HorizontalLayout { alignment: center; MarcaAtalaia { m: 13px; mono: true; } }
+            Rectangle { height: 30px; }
+            AssinaturaSetor { tamanho: 38px; mono: true; nome: "Monitoramento de avaliações"; }
         }
         AssinaturaIF { m: 9px; mono: true; }
     }
