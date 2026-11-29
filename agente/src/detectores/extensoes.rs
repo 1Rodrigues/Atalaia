@@ -403,7 +403,10 @@ pub fn detector(casas_de_usuario: fn() -> Vec<PathBuf>, ides_abertas: fn() -> Ha
                 if vistos.contains_key(&achado.chave) {
                     continue;
                 }
-                if !avisadas.insert(format!("{}|{}", achado.rotulo, achado.onde)) {
+                // Copilot e Copilot Chat têm o mesmo rótulo: um aviso por fase. A instalação durante a
+                // avaliação avisa mesmo que o rótulo já tenha aparecido no início.
+                let fase = if primeira { "inicio" } else { "durante" };
+                if !avisadas.insert(format!("{}|{}|{fase}", achado.rotulo, achado.onde)) {
                     vistos.insert(achado.chave.clone(), achado);
                     continue;
                 }
@@ -426,7 +429,8 @@ pub fn detector(casas_de_usuario: fn() -> Vec<PathBuf>, ides_abertas: fn() -> Ha
                     if vistos.values().any(mesmo) {
                         continue;
                     }
-                    avisadas.remove(&format!("{}|{}", achado.rotulo, achado.onde));
+                    let prefixo = format!("{}|{}|", achado.rotulo, achado.onde);
+                    avisadas.retain(|k| !k.starts_with(&prefixo));
                     contexto.emissor.emitir("extensao_removida", INFO,
                         &format!("Extensão de IA removida: {} ({})", achado.rotulo, achado.onde),
                         json!({"extensao": achado.identificador, "onde": achado.onde}));
@@ -450,7 +454,14 @@ pub fn detector(casas_de_usuario: fn() -> Vec<PathBuf>, ides_abertas: fn() -> Ha
                 for linha in texto.lines() {
                     let Some(id) = extensao_ativada(linha) else { continue };
                     let Some(rotulo) = politica.classificar_extensao(id) else { continue };
-                    if !ativadas.insert(format!("{editor}|{rotulo}")) {
+                    // Um aviso por abertura do editor: o VS Code cria `logs/<hora>/windowN/exthost/exthost.log`
+                    // a cada abertura; janelas da mesma abertura contam uma vez.
+                    let abertura = if arquivo.parent().is_some_and(|p| p.ends_with("exthost")) {
+                        arquivo.ancestors().nth(3).unwrap_or(&arquivo).to_path_buf()
+                    } else {
+                        arquivo.clone()
+                    };
+                    if !ativadas.insert(format!("{}|{editor}|{rotulo}", abertura.display())) {
                         continue;
                     }
                     let antes = primeira && !conhecido;
