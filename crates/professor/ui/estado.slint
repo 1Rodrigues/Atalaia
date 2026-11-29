@@ -172,6 +172,10 @@ export struct CategoriaData {
 }
 
 export struct ProgramaData {
+    marca: image,
+    tem-marca: bool,
+    monograma: string,
+    cor: color,
     indice: int,
     cabecalho: string,
     nome: string,
@@ -497,6 +501,7 @@ export global Sessao {
     callback programas-buscar(string);
     /// Texto digitado e se é uma extensão do VS Code (senão, um programa).
     callback adicionar-programa(string, bool);
+    callback abrir-marketplace();
     callback remover-programa(int);
 
     // ---- importar de arquivo (CSV, TXT ou JSON): "sites", "programas", "alunos", "config"

@@ -34,6 +34,8 @@ pub enum Veredito {
 pub struct Politica {
     pub processos: Vec<(String, Vec<String>)>,
     pub dominios: Vec<(String, Vec<String>)>,
+    dominios_catalogados: Vec<String>,
+    pub so_registrar: bool,
     pub liberados: Vec<String>,
     pub internet: Internet,
     pub extensoes: Vec<(String, String)>,
@@ -137,11 +139,6 @@ const DOMINIOS_PROXY: &[&str] = &[
     "scraperapi.com", "12ft.io", "translate.goog", "translate.yandex.net", "webproxy.to", "holyubofficial.net",
     "interstellarnetwork.org", "nebulaproxy.io", "ultraviolet.rs", "rammerhead.org", "titaniumnetwork.org",
 ];
-
-/// Complementos de bloqueio do agente (serviços de IA e proxies na web), para a política dos navegadores.
-pub fn complementos() -> impl Iterator<Item = &'static str> {
-    DOMINIOS_IA_EXTRA.iter().chain(DOMINIOS_PROXY).copied()
-}
 
 /// Resolvedores de DNS cifrado (DoH/DoT): quem fala com eles esconde os nomes dos sites.
 pub const DOMINIOS_DOH: &[&str] = &[
@@ -329,6 +326,8 @@ impl Politica {
         Politica {
             processos: categorias(&valor["processos"], PROCESSOS_PADRAO),
             dominios: categorias(&valor["dominios"], DOMINIOS_PADRAO),
+            dominios_catalogados: lista_de(&valor["dominios_catalogados"]),
+            so_registrar: valor["so_registrar"].as_bool().unwrap_or(false),
             liberados,
             internet: match valor["internet"].as_str() {
                 Some("alertar") => Internet::Alertar,
@@ -387,18 +386,26 @@ impl Politica {
         None
     }
 
+    fn dominios_extra(&self) -> impl Iterator<Item = &'static str> + '_ {
+        DOMINIOS_IA_EXTRA.iter().copied().filter(|d| !self.dominios_catalogados.iter().any(|item| item == d))
+    }
+
+    pub fn complementos(&self) -> impl Iterator<Item = &'static str> + '_ {
+        self.dominios_extra().chain(DOMINIOS_PROXY.iter().copied())
+    }
+
     /// Decide o que fazer com um domínio acessado.
     pub fn classificar_dominio(&self, dominio: &str) -> Veredito {
         let dominio = dominio.trim().trim_end_matches('.').to_lowercase();
+        if dominio_em(&dominio, self.liberados.iter().map(String::as_str)).is_some() {
+            return Veredito::Liberado;
+        }
         for (categoria, lista) in &self.dominios {
             if dominio_em(&dominio, lista.iter().map(String::as_str)).is_some() {
                 return Veredito::Bloqueado(categoria.clone());
             }
         }
-        if dominio_em(&dominio, self.liberados.iter().map(String::as_str)).is_some() {
-            return Veredito::Liberado;
-        }
-        if dominio_em(&dominio, DOMINIOS_IA_EXTRA.iter().copied()).is_some() {
+        if dominio_em(&dominio, self.dominios_extra()).is_some() {
             return Veredito::Bloqueado("ia".into());
         }
         // Tradutor usado como proxy: "chatgpt-com.translate.goog" carrega o destino no nome.
@@ -458,7 +465,7 @@ impl Politica {
     pub fn regras_de_site(&self) -> Value {
         serde_json::json!({
             "bloqueados": self.dominios.iter().flat_map(|(_, lista)| lista).collect::<Vec<_>>(),
-            "complementos": DOMINIOS_IA_EXTRA.iter().chain(DOMINIOS_PROXY).collect::<Vec<_>>(),
+            "complementos": self.complementos().collect::<Vec<_>>(),
             "liberados": self.liberados,
             "sistema": DOMINIOS_SISTEMA,
             "somente_permitidos": self.somente_permitidos(),
@@ -470,11 +477,15 @@ impl Politica {
         let mut saida = Vec::new();
         for (categoria, lista) in &self.dominios {
             for dominio in lista {
-                saida.push((dominio.clone(), categoria.clone()));
+                if dominio_em(dominio, self.liberados.iter().map(String::as_str)).is_none() {
+                    saida.push((dominio.clone(), categoria.clone()));
+                }
             }
         }
-        for dominio in DOMINIOS_IA_EXTRA {
-            saida.push((dominio.to_string(), "ia".to_string()));
+        for dominio in self.dominios_extra() {
+            if dominio_em(dominio, self.liberados.iter().map(String::as_str)).is_none() {
+                saida.push((dominio.to_string(), "ia".to_string()));
+            }
         }
         saida
     }
@@ -716,11 +727,11 @@ mod testes {
     }
 
     #[test]
-    fn professor_libera_complemento_mas_nao_a_lista_dele() {
+    fn liberados_prevalecem_sobre_catalogo_e_complementos() {
         let p = Politica::do_painel(&json!({"dominios": {"ia": ["chatgpt.com"]},
                                             "dominios_liberados": ["sider.ai", "chatgpt.com"]}));
         assert_eq!(p.classificar_dominio("sider.ai"), Veredito::Liberado);
-        assert_eq!(p.classificar_dominio("chatgpt.com"), Veredito::Bloqueado("ia".into()));
+        assert_eq!(p.classificar_dominio("chatgpt.com"), Veredito::Liberado);
     }
 
     #[test]

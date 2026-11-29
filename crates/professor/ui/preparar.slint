@@ -522,7 +522,7 @@ export component Preparar inherits Rectangle {
                             }
                         }
 
-                        // Resumo: a planta do laboratório e o que já está decidido; cada linha leva à seção.
+                        // Planta do laboratório.
                         if !root.estreita: Rectangle {
                             horizontal-stretch: 1;
                             border-radius: Theme.r-panel;
@@ -530,11 +530,6 @@ export component Preparar inherits Rectangle {
                             VerticalLayout {
                                 padding: 22px;
                                 spacing: 0;
-                                HorizontalLayout {
-                                    Text { text: "Como vai ficar"; color: Theme.fg; font-size: Theme.fs-title; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
-                                    Text { text: Sessao.prep-duracao + " min · " + (Sessao.turma.lista-aberta ? Sessao.alunos(Sessao.total-alunos) + " esperados" : Sessao.alunos(Sessao.total-alunos)); color: Theme.fg-3; font-size: Theme.fs-small; vertical-alignment: center; }
-                                }
-                                Rectangle { height: 16px; }
                                 // A planta, grande, com a mesa do professor em cima.
                                 Rectangle {
                                     vertical-stretch: 1;
@@ -554,27 +549,7 @@ export component Preparar inherits Rectangle {
                                         }
                                     }
                                 }
-                                Rectangle { height: 10px; }
-                                LinhaIr {
-                                    icon: Icons.monitor;
-                                    titulo: Sessao.labs.length > 0 ? Sessao.labs[Sessao.lab-atual].nome : "Laboratório";
-                                    texto: Sessao.labs.length > 0 ? Sessao.labs[Sessao.lab-atual].resumo : "";
-                                    clicked => { Sessao.prep-secao = 1; }
-                                }
-                                LinhaIr {
-                                    icon: Icons.users;
-                                    titulo: Sessao.lugares-marcados ? "Lugares marcados" : "Lugares livres";
-                                    texto: Sessao.lugares-marcados
-                                        ? Sessao.com-lugar + " de " + Sessao.alunos(Sessao.turma.lista-aberta ? Sessao.sem-lugar.length + Sessao.com-lugar : Sessao.total-alunos) + " com máquina marcada"
-                                        : "Cada aluno senta onde quiser";
-                                    clicked => { Sessao.prep-secao = 2; }
-                                }
-                                LinhaIr {
-                                    icon: Icons.shield-check;
-                                    titulo: "Regras";
-                                    texto: Sessao.total-sites + " sites liberados · " + Sessao.programas-ativos + " programas bloqueados";
-                                    clicked => { Sessao.prep-secao = 3; }
-                                }
+
                             }
                         }
                     }
@@ -725,27 +700,27 @@ export component Preparar inherits Rectangle {
                         padding-right: root.compacta ? 16px : 24px;
                         spacing: 0;
                         alignment: start;
-                        TituloSecao { titulo: "Regras"; texto: "Dá para mudar durante a prova."; }
+                        TituloSecao { titulo: "Regras"; }
                         Rectangle { height: 8px; }
-                        RegrasRapidas { max-width: 640px; }
+                        RegrasRapidas { max-width: 640px; mostrar-grupos: false; }
                         Rectangle { height: 20px; }
                         VerticalLayout { max-width: 640px; spacing: 0;
                         LinhaIr {
                             icon: Icons.globe;
-                            titulo: "Sites liberados";
-                            texto: Sessao.total-sites == 1 ? "1 site" : Sessao.total-sites + " sites";
+                            titulo: "Liberados";
+                            texto: "Estes sites sempre abrem, mesmo se estiverem no catálogo.";
                             clicked => { Sessao.abrir-modal(2); }
                         }
                         LinhaIr {
                             icon: Icons.ban;
-                            titulo: "Lista de programas";
-                            texto: Sessao.programas-ativos == 1 ? "1 bloqueado" : Sessao.programas-ativos + " bloqueados";
+                            titulo: "Proibidos";
+                            texto: "Sites, programas e extensões · " + Sessao.programas-ativos + " ativos";
                             clicked => { Sessao.abrir-modal(3); }
                         }
                         LinhaIr {
                             icon: Icons.scan-eye;
-                            titulo: "Detecções e captura de tela";
-                            texto: "USB, máquina virtual, extensões de IDE";
+                            titulo: "Opções de monitoramento";
+                            texto: "USB e captura de tela";
                             clicked => { Sessao.config-secao = 3; Sessao.abrir-modal(9); }
                         }
                         }

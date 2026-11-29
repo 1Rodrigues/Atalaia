@@ -1,0 +1,1 @@
+Ícones disponíveis da biblioteca [Simple Icons](https://github.com/simple-icons/simple-icons), licenciada sob [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Os demais serviços usam monogramas.

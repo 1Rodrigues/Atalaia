@@ -5,13 +5,72 @@ use std::rc::Rc;
 
 use atalaia_core::relatorio::{self, Agrupamento};
 use atalaia_core::{Demo, Evento, FaseSessao, Lado, ModoTransmissao, Sala, Severidade, Status, Tela, TipoEvento, Turma, suap};
-use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use slint::{Color, Image, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::janela;
 use crate::{
     AbaData, App, BasicoData, CapturaData, DemoData, EventoData, FaltaData, LabData, LugarData, PendenciaData, PresetData, ProcessoData,
     CategoriaData, ProgramaData, ResumoData, SeatData, Sessao, ToastData, TurmaData, VisitaData,
 };
+
+thread_local! {
+    static MARCAS: HashMap<&'static str, Image> = [
+        ("amp", include_bytes!("../../../ui/marcas/amp.svg").as_slice()),
+        ("anydesk", include_bytes!("../../../ui/marcas/anydesk.svg").as_slice()),
+        ("chromeremotedesktop", include_bytes!("../../../ui/marcas/chromeremotedesktop.svg").as_slice()),
+        ("claude", include_bytes!("../../../ui/marcas/claude.svg").as_slice()),
+        ("claudecode", include_bytes!("../../../ui/marcas/claudecode.svg").as_slice()),
+        ("cline", include_bytes!("../../../ui/marcas/cline.svg").as_slice()),
+        ("codesandbox", include_bytes!("../../../ui/marcas/codesandbox.svg").as_slice()),
+        ("cursor", include_bytes!("../../../ui/marcas/cursor.svg").as_slice()),
+        ("deepseek", include_bytes!("../../../ui/marcas/deepseek.svg").as_slice()),
+        ("discord", include_bytes!("../../../ui/marcas/discord.svg").as_slice()),
+        ("duckai", include_bytes!("../../../ui/marcas/duckai.svg").as_slice()),
+        ("element", include_bytes!("../../../ui/marcas/element.svg").as_slice()),
+        ("geminiassist", include_bytes!("../../../ui/marcas/geminiassist.svg").as_slice()),
+        ("geminicli", include_bytes!("../../../ui/marcas/geminicli.svg").as_slice()),
+        ("githubcopilot", include_bytes!("../../../ui/marcas/githubcopilot.svg").as_slice()),
+        ("googlegemini", include_bytes!("../../../ui/marcas/googlegemini.svg").as_slice()),
+        ("huggingface", include_bytes!("../../../ui/marcas/huggingface.svg").as_slice()),
+        ("jetbrains", include_bytes!("../../../ui/marcas/jetbrains.svg").as_slice()),
+        ("kde", include_bytes!("../../../ui/marcas/kde.svg").as_slice()),
+        ("kimi", include_bytes!("../../../ui/marcas/kimi.svg").as_slice()),
+        ("lmstudio", include_bytes!("../../../ui/marcas/lmstudio.svg").as_slice()),
+        ("messenger", include_bytes!("../../../ui/marcas/messenger.svg").as_slice()),
+        ("meta", include_bytes!("../../../ui/marcas/meta.svg").as_slice()),
+        ("mistralai", include_bytes!("../../../ui/marcas/mistralai.svg").as_slice()),
+        ("monica", include_bytes!("../../../ui/marcas/monica.svg").as_slice()),
+        ("ollama", include_bytes!("../../../ui/marcas/ollama.svg").as_slice()),
+        ("opencode", include_bytes!("../../../ui/marcas/opencode.svg").as_slice()),
+        ("openrouter", include_bytes!("../../../ui/marcas/openrouter.svg").as_slice()),
+        ("perplexity", include_bytes!("../../../ui/marcas/perplexity.svg").as_slice()),
+        ("pi", include_bytes!("../../../ui/marcas/pi.svg").as_slice()),
+        ("poe", include_bytes!("../../../ui/marcas/poe.svg").as_slice()),
+        ("qemu", include_bytes!("../../../ui/marcas/qemu.svg").as_slice()),
+        ("qwen", include_bytes!("../../../ui/marcas/qwen.svg").as_slice()),
+        ("replicate", include_bytes!("../../../ui/marcas/replicate.svg").as_slice()),
+        ("replit", include_bytes!("../../../ui/marcas/replit.svg").as_slice()),
+        ("rustdesk", include_bytes!("../../../ui/marcas/rustdesk.svg").as_slice()),
+        ("signal", include_bytes!("../../../ui/marcas/signal.svg").as_slice()),
+        ("stackblitz", include_bytes!("../../../ui/marcas/stackblitz.svg").as_slice()),
+        ("teamviewer", include_bytes!("../../../ui/marcas/teamviewer.svg").as_slice()),
+        ("telegram", include_bytes!("../../../ui/marcas/telegram.svg").as_slice()),
+        ("thunderbird", include_bytes!("../../../ui/marcas/thunderbird.svg").as_slice()),
+        ("trae", include_bytes!("../../../ui/marcas/trae.svg").as_slice()),
+        ("v0", include_bytes!("../../../ui/marcas/v0.svg").as_slice()),
+        ("virtualbox", include_bytes!("../../../ui/marcas/virtualbox.svg").as_slice()),
+        ("vmware", include_bytes!("../../../ui/marcas/vmware.svg").as_slice()),
+        ("whatsapp", include_bytes!("../../../ui/marcas/whatsapp.svg").as_slice()),
+        ("windsurf", include_bytes!("../../../ui/marcas/windsurf.svg").as_slice()),
+        ("wolfram", include_bytes!("../../../ui/marcas/wolfram.svg").as_slice()),
+        ("zedindustries", include_bytes!("../../../ui/marcas/zedindustries.svg").as_slice()),
+        ("zoom", include_bytes!("../../../ui/marcas/zoom.svg").as_slice()),
+    ].into_iter().filter_map(|(id, dados)| Image::load_from_svg_data(dados).ok().map(|imagem| (id, imagem))).collect();
+}
+
+fn marca_do_catalogo(id: &str) -> Option<Image> {
+    MARCAS.with(|marcas| marcas.get(id).cloned())
+}
 
 pub const MAX_FEED: usize = 80;
 
@@ -675,29 +734,52 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
         s.set_presets(ModelRc::new(VecModel::from(presets)));
     }
 
-    // ---- programas (filtrados pela busca; os de fábrica só desligam, os acrescentados saem)
+    // A busca inclui as formas pelas quais o serviço é detectado.
     let mut anterior = "";
     let busca = normalizar(v.busca_programas.trim());
-    let fabrica: Vec<String> = suap::programas_bloqueados_padrao().into_iter().map(|p| p.executavel.to_lowercase()).collect();
     sincronizar(
         &m.programas,
-        sala.programas
-            .iter()
-            .enumerate()
-            .filter(|(_, p)| busca.is_empty() || normalizar(&format!("{} {} {}", p.nome, p.executavel, p.categoria)).contains(&busca))
-            .map(|(i, p)| {
-                let cabecalho = if p.categoria != anterior { p.categoria.clone() } else { String::new() };
-                anterior = &p.categoria;
-                ProgramaData {
-                    indice: i as i32,
-                    cabecalho: cabecalho.into(),
-                    nome: p.nome.as_str().into(),
-                    executavel: p.executavel.as_str().into(),
-                    ativo: p.ativo,
-                    removivel: !fabrica.contains(&p.executavel.to_lowercase()),
+        sala.programas.iter().enumerate().filter_map(|(i, p)| {
+            let item = atalaia_core::catalogo::item_da_regra(&p.executavel);
+            let termos = item.into_iter().flat_map(|item| {
+                item.processos.iter().chain(item.dominios).chain(item.extensoes)
+            });
+            if !busca.is_empty()
+                && !normalizar(&format!("{} {} {}", p.nome, p.executavel, p.categoria)).contains(&busca)
+                && !termos.into_iter().any(|termo| normalizar(termo).contains(&busca)) {
+                return None;
+            }
+            let cabecalho = if p.categoria != anterior { p.categoria.clone() } else { String::new() };
+            anterior = &p.categoria;
+            let marca = item.and_then(|item| marca_do_catalogo(item.id));
+            let (texto, monograma, cor) = match item {
+                Some(item) => {
+                    let partes = [
+                        (!item.dominios.is_empty()).then_some("Sites"),
+                        (!item.processos.is_empty()).then_some("Programas"),
+                        (!item.extensoes.is_empty()).then_some("Extensões"),
+                    ];
+                    let texto = partes.into_iter().flatten().collect::<Vec<_>>().join(" · ");
+                    let monograma: String = p.nome.split_whitespace().take(2)
+                        .filter_map(|palavra| palavra.chars().next()).flat_map(char::to_uppercase).collect();
+                    let cor = Color::from_argb_encoded(0xff000000 | item.cor);
+                    (texto, monograma, cor)
                 }
+                None => (p.executavel.clone(), String::new(), Color::default()),
+            };
+            Some(ProgramaData {
+                indice: i as i32,
+                cabecalho: cabecalho.into(),
+                nome: p.nome.as_str().into(),
+                executavel: texto.into(),
+                ativo: p.ativo,
+                removivel: item.is_none(),
+                tem_marca: marca.is_some(),
+                marca: marca.unwrap_or_default(),
+                monograma: monograma.into(),
+                cor,
             })
-            .collect(),
+        }).collect(),
     );
     s.set_bloqueio_ativo(sala.bloqueio_ativo);
     s.set_politica_navegador(sala.politica_navegador);

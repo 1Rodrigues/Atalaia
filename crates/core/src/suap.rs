@@ -210,28 +210,7 @@ pub fn presets_de_sites() -> Vec<(String, String)> {
 }
 
 pub fn programas_bloqueados_padrao() -> Vec<RegraPrograma> {
-    let r = |categoria: &str, nome: &str, executavel: &str| RegraPrograma {
-        categoria: categoria.into(),
-        nome: nome.into(),
-        executavel: executavel.into(),
-        ativo: true,
-    };
-    vec![
-        r("Inteligência artificial", "ChatGPT", "ChatGPT.exe"),
-        r("Inteligência artificial", "Claude", "Claude.exe"),
-        r("Inteligência artificial", "Microsoft Copilot", "Copilot.exe"),
-        r("Extensões de IDE", "GitHub Copilot", "github.copilot"),
-        r("Extensões de IDE", "Codeium / Windsurf", "codeium.codeium"),
-        r("Extensões de IDE", "Tabnine", "tabnine.tabnine-vscode"),
-        r("Extensões de IDE", "Continue", "continue.continue"),
-        r("Editores com IA", "Cursor", "Cursor.exe"),
-        r("Mensagens", "WhatsApp", "WhatsApp.exe"),
-        r("Mensagens", "Telegram", "Telegram.exe"),
-        r("Mensagens", "Discord", "Discord.exe"),
-        r("Acesso remoto", "AnyDesk", "AnyDesk.exe"),
-        r("Acesso remoto", "TeamViewer", "TeamViewer.exe"),
-        r("Máquinas virtuais", "VirtualBox", "VirtualBox.exe"),
-    ]
+    crate::catalogo::regras_padrao()
 }
 
 #[cfg(test)]

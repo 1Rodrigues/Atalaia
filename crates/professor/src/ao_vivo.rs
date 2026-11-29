@@ -576,6 +576,14 @@ pub fn restaurar_regras(sala: &mut Sala, politica: &Value) {
         .collect();
     for regra in &mut sala.programas {
         let executavel = regra.executavel.trim().to_lowercase();
+        if let Some(item) = atalaia_core::catalogo::item_da_regra(&executavel) {
+            if politica["dominios_catalogados"].as_array().is_some_and(|l| !l.is_empty()) {
+                regra.ativo = !politica["catalogo_desligado"].as_array().into_iter().flatten().any(|id| id == item.id);
+            } else if let Some(processo) = item.processos.first() {
+                regra.ativo = processos.iter().any(|p| p == processo);
+            }
+            continue;
+        }
         let extensao = !executavel.ends_with(".exe") && executavel.contains('.');
         regra.ativo = if extensao {
             politica["extensoes"].get(&executavel).is_some()
@@ -612,7 +620,50 @@ pub fn restaurar_regras(sala: &mut Sala, politica: &Value) {
 pub fn politica_da_sala(sala: &Sala) -> Value {
     let mut politica = atalaia_central::politica::padrao();
     politica["processos"]["navegador"] = json!([]);
+    let catalogo: Vec<_> = sala.programas.iter().filter_map(|regra| {
+        atalaia_core::catalogo::item_da_regra(&regra.executavel).map(|item| (item, regra.ativo))
+    }).collect();
+
+    // Cada entrada do catálogo assume os padrões que descrevem o mesmo serviço.
+    for (item, _) in &catalogo {
+        for (chave, padroes) in [("processos", item.processos), ("dominios", item.dominios)] {
+            for lista in politica[chave].as_object_mut().into_iter().flat_map(|m| m.values_mut()) {
+                if let Some(lista) = lista.as_array_mut() {
+                    lista.retain(|p| !padroes.contains(&p.as_str().unwrap_or_default()));
+                }
+            }
+        }
+        if let Some(extensoes) = politica["extensoes"].as_object_mut() {
+            for id in item.extensoes {
+                extensoes.remove(*id);
+            }
+        }
+        if let Some(palavras) = politica["palavras_janela"].as_array_mut() {
+            palavras.retain(|p| !item.palavras.contains(&p.as_str().unwrap_or_default()));
+        }
+    }
+    for (item, ativo) in &catalogo {
+        if !ativo {
+            continue;
+        }
+        for (chave, padroes) in [("processos", item.processos), ("dominios", item.dominios)] {
+            if !padroes.is_empty() {
+                let lista = politica[chave].as_object_mut().unwrap()
+                    .entry(item.categoria).or_insert_with(|| json!([]));
+                lista.as_array_mut().unwrap().extend(padroes.iter().map(|p| json!(p)));
+            }
+        }
+        for id in item.extensoes {
+            politica["extensoes"][*id] = json!(item.nome);
+        }
+        politica["palavras_janela"].as_array_mut().unwrap().extend(item.palavras.iter().map(|p| json!(p)));
+    }
+    politica["dominios_catalogados"] = json!(catalogo.iter().flat_map(|(item, _)| item.dominios).copied().collect::<Vec<_>>());
+    politica["catalogo_desligado"] = json!(catalogo.iter().filter(|(_, ativo)| !ativo).map(|(item, _)| item.id).collect::<Vec<_>>());
     for regra in &sala.programas {
+        if regra.executavel.starts_with("catalogo:") {
+            continue;
+        }
         let executavel = regra.executavel.trim().to_lowercase();
         let nome = executavel.trim_end_matches(".exe").to_string();
         let extensao = !regra.executavel.to_lowercase().ends_with(".exe") && executavel.contains('.');
@@ -660,6 +711,7 @@ pub fn politica_da_sala(sala: &Sala) -> Value {
     politica["encerrar_processos"] = json!(sala.bloqueio_ativo);
     politica["fechar_abas"] = json!(sala.bloqueio_ativo);
     politica["politica_navegador"] = json!(sala.politica_navegador);
+    politica["so_registrar"] = json!(!sala.bloqueio_ativo);
     politica["detectar_usb"] = json!(sala.detectar.usb);
     politica["detectar_vm"] = json!(sala.detectar.maquina_virtual);
     politica["detectar_extensoes"] = json!(sala.detectar.extensao_ide);
@@ -729,13 +781,16 @@ mod testes {
     fn politica_sem_navegador_e_com_os_sites_da_sala() {
         let turma = atalaia_core::suap::turmas_de_hoje().remove(0);
         let mut sala = Sala::nova(turma);
-        sala.programas.iter_mut().find(|r| r.executavel == "Discord.exe").unwrap().ativo = false;
+        sala.programas.iter_mut().find(|r| r.executavel == "catalogo:discord").unwrap().ativo = false;
         let p = politica_da_sala(&sala);
         assert_eq!(p["processos"]["navegador"], json!([]));
         assert_eq!(p["internet"], "permitidos");
         let liberados = p["dominios_liberados"].as_array().unwrap();
         assert!(liberados.iter().any(|d| d == "accounts.google.com"));
         assert!(!p["processos"]["mensagem"].as_array().unwrap().iter().any(|x| x.as_str().unwrap().starts_with("discord")));
+        assert!(!p["dominios"]["mensagem"].as_array().unwrap().iter().any(|x| x == "discord.com"));
+        assert!(!p["palavras_janela"].as_array().unwrap().iter().any(|x| x == "discord"));
+        assert!(p["dominios_catalogados"].as_array().unwrap().iter().any(|x| x == "cursorapi.com"));
         assert!(p["processos"]["ia"].as_array().unwrap().iter().any(|x| x == "chatgpt"));
         assert_eq!(p["extensoes"]["github.copilot"], "GitHub Copilot");
     }
@@ -857,14 +912,14 @@ mod testes {
         let turma = atalaia_core::suap::turmas_de_hoje().remove(0);
         let mut original = Sala::nova(turma.clone());
         original.sites_permitidos = vec!["exemplo.com.br".into()];
-        original.programas.iter_mut().find(|r| r.executavel == "Discord.exe").unwrap().ativo = false;
+        original.programas.iter_mut().find(|r| r.executavel == "catalogo:discord").unwrap().ativo = false;
         original.bloqueio_ativo = false;
         original.politica_navegador = false;
         let politica = politica_da_sala(&original);
         let mut retomada = Sala::nova(turma);
         restaurar_regras(&mut retomada, &politica);
         assert_eq!(retomada.sites_permitidos, original.sites_permitidos);
-        assert!(!retomada.programas.iter().find(|r| r.executavel == "Discord.exe").unwrap().ativo);
+        assert!(!retomada.programas.iter().find(|r| r.executavel == "catalogo:discord").unwrap().ativo);
         assert!(!retomada.bloqueio_ativo);
         assert!(!retomada.politica_navegador);
         assert_eq!(politica_da_sala(&retomada), politica);

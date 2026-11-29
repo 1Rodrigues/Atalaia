@@ -55,10 +55,12 @@ component Grupo inherits Rectangle {
 }
 
 export component RegrasRapidas inherits VerticalLayout {
+    in property <bool> mostrar-grupos: true;
     spacing: 0;
     Decisao {
         titulo: "Internet";
-        efeito: Sessao.internet-livre ? "Tudo abre, menos IA, mensagens e os bloqueados." : "Só abrem os sites liberados.";
+        efeito: Sessao.internet-livre ? "Sites fora das listas abrem."
+            : (Sessao.bloqueio-ativo ? "Só abrem os sites liberados." : "Sites fora de Liberados geram ocorrência.");
         Segmented {
             width: 220px;
             nome: "Internet";
@@ -80,10 +82,9 @@ export component RegrasRapidas inherits VerticalLayout {
         }
     }
     Rectangle { height: 1px; background: Theme.divisor; }
-    Decisao {
+    if Sessao.bloqueio-ativo: Decisao {
         titulo: "Bloquear no próprio navegador";
-        efeito: Sessao.politica-navegador ? "Chrome, Edge e Firefox recusam o site e mostram que está bloqueado."
-            : "O navegador abre o site; o Atalaia fecha a aba depois.";
+        efeito: "Aplica as regras no Chrome, Edge e Firefox.";
         Switch {
             nome: "Bloquear no próprio navegador";
             checked: Sessao.politica-navegador;
@@ -91,10 +92,10 @@ export component RegrasRapidas inherits VerticalLayout {
         }
     }
     Rectangle { height: 1px; background: Theme.divisor; }
-    VerticalLayout {
+    if root.mostrar-grupos: VerticalLayout {
         padding-top: 14px;
         spacing: 10px;
-        Text { text: "Programas bloqueados"; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; }
+        Text { text: "Grupos de proibidos"; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; }
         FlexboxLayout {
             spacing: 8px;
             for c in Sessao.categorias: Grupo {

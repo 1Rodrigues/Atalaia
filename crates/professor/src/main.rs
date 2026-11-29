@@ -2372,12 +2372,20 @@ fn main() -> Result<(), slint::PlatformError> {
                 let corpo = if cobre == dominio { dominio.clone() } else { format!("{dominio} já entra por {cobre}") };
                 e.info("info", "Esse site já está liberado", &corpo);
             } else {
+                let conflito = sala.programas.iter().filter(|p| p.ativo)
+                    .filter_map(|p| atalaia_core::catalogo::item_da_regra(&p.executavel))
+                    .flat_map(|item| item.dominios)
+                    .any(|proibido| {
+                        let cobre = |a: &str, b: &str| a == b || a.strip_suffix(b).is_some_and(|p| p.ends_with('.'));
+                        cobre(&dominio, proibido) || cobre(proibido, &dominio)
+                    });
                 sala.sites_permitidos.push(dominio.clone());
-                match site.descartado {
-                    // O agente vê só o nome do site: o caminho não teria efeito.
-                    Some(caminho) => e.info("globe", &format!("{dominio} liberado"), &format!("O caminho {caminho} não conta")),
-                    None => e.info("globe", "Site permitido", &dominio),
-                }
+                let detalhe = match (conflito, site.descartado) {
+                    (true, _) => "O site e seus subdomínios saíram dos proibidos.".into(),
+                    (false, Some(caminho)) => format!("O caminho {caminho} não conta"),
+                    (false, None) => String::new(),
+                };
+                e.info("globe", &format!("{dominio} liberado"), &detalhe);
             }
         }
     });
@@ -2403,6 +2411,11 @@ fn main() -> Result<(), slint::PlatformError> {
             p.ativo = ativo;
             let nome = p.nome.clone();
             e.info("ban", &nome, if ativo { "Bloqueio ativado" } else { "Bloqueio desativado" });
+        }
+    });
+    ligar!(on_abrir_marketplace, |e, _u| {
+        if let Err(erro) = atalaia_suap::oauth::abrir_navegador("https://marketplace.visualstudio.com/vscode") {
+            e.info("globe", "Não deu para abrir o Marketplace", &erro.to_string());
         }
     });
     ligar!(on_programas_buscar, |e, _u, t| { e.v.busca_programas = t.to_string(); });
