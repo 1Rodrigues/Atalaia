@@ -1,5 +1,7 @@
 //! Linux (alvo: Ubuntu). Fachada para o núcleo: as mesmas funções que `win/plataforma.rs` oferece.
 
+mod dispositivos;
+mod ia_local;
 mod navegadores;
 mod processos;
 mod rede;
@@ -42,6 +44,22 @@ pub fn tempo_total_ms() -> u64 {
 /// Endereços de difusão das placas com IPv4, para achar o painel na rede local.
 pub fn enderecos_de_difusao() -> Vec<String> {
     let mut saida = Vec::new();
+    for (_, difusao) in ipv4_por_placa() {
+        if !saida.contains(&difusao) {
+            saida.push(difusao);
+        }
+    }
+    saida
+}
+
+/// Placas ligadas que têm endereço IPv4.
+fn enderecos_por_placa() -> Vec<String> {
+    ipv4_por_placa().into_iter().map(|(placa, _)| placa).collect()
+}
+
+/// (placa, endereço de difusão) de cada IPv4 das placas ligadas, sem a de loopback.
+fn ipv4_por_placa() -> Vec<(String, String)> {
+    let mut saida = Vec::new();
     unsafe {
         let mut lista: *mut libc::ifaddrs = std::ptr::null_mut();
         if libc::getifaddrs(&mut lista) != 0 {
@@ -55,9 +73,8 @@ pub fn enderecos_de_difusao() -> Vec<String> {
                 let ip = u32::from_be((*(item.ifa_addr as *const libc::sockaddr_in)).sin_addr.s_addr);
                 let mascara = u32::from_be((*(item.ifa_netmask as *const libc::sockaddr_in)).sin_addr.s_addr);
                 let difusao = std::net::Ipv4Addr::from(ip | !mascara).to_string();
-                if !saida.contains(&difusao) {
-                    saida.push(difusao);
-                }
+                let placa = std::ffi::CStr::from_ptr(item.ifa_name).to_string_lossy().into_owned();
+                saida.push((placa, difusao));
             }
             atual = item.ifa_next;
         }
@@ -207,6 +224,8 @@ pub fn detectores() -> Vec<Box<dyn Detector>> {
     vec![
         EmThread::novo("processos", processos::rodar),
         rede::detector(),
+        dispositivos::detector(),
+        ia_local::detector(),
         extensoes::detector(casas_de_usuario, ides_abertas),
         crate::navegadores::detector(),
     ]
