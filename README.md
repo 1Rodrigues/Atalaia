@@ -85,7 +85,7 @@ Como os requisitos dos itens 3.2 e 3.3 do edital aparecem no protótipo. Tudo é
 | 3.3 b | Captura de tela sob demanda | "Capturar tela" nos detalhes do aluno, só durante a avaliação; nada da tela aparece antes do pedido |
 | 3.3 c | Bloqueio ativo (encerrar processo) | Opção "Bloqueio ativo" e botão "Encerrar" nos processos |
 | 3.3 d | USB, máquina virtual, troca de usuário | Eventos de USB e máquina virtual no feed |
-| 3.3 e | Windows e Linux | Slint compila para ambos |
+| 3.3 e | Windows e Linux | Agente, app do aluno e painel no Windows (Setup) e no Ubuntu 22.04 ou mais novo (pacotes `.deb`), com os mesmos eventos |
 | 3.3 f | Associação máquina ↔ matrícula | Tela de matrícula do app do aluno |
 | 3.3 g | Modo de sessão de avaliação | Checagem antes de iniciar; pausar, +10 min e encerrar na barra lateral; resumo ao encerrar; consentimento do aluno |
 
@@ -167,7 +167,7 @@ Os diagramas de classes, sequência e estados estão em Mermaid; os de casos de 
 
 - Rust stable ≥ 1.95 ([rustup.rs](https://rustup.rs))
 - Windows 10/11 (plataforma-alvo)
-- No Linux, para desenvolvimento: compilador C e as bibliotecas de desenvolvimento usadas pelo Slint (fontconfig, xkbcommon e Wayland ou X11)
+- No Linux, para desenvolvimento: compilador C e as bibliotecas de desenvolvimento usadas pelo Slint (fontconfig, xkbcommon e Wayland ou X11). Os pacotes `.deb` saem de `instalacao/linux/deb/montar-deb.sh` (o trabalho `ubuntu` da integração contínua)
 
 ### Rodar
 

@@ -34,5 +34,11 @@ daqui no mesmo commit.
 ## Para testar no laboratório
 
 - Em alguns cliques nos botões de ação a janela fechou (visto no Hyprland). Conferir no Windows.
-- O binário Linux da release foi compilado com glibc 2.43 e não roda no Fedora 43. O de Windows
-  foi compilado a partir do Linux e ainda não foi testado numa máquina Windows.
+- Os executáveis Linux saem agora do Ubuntu 22.04 na integração contínua (glibc 2.35), em pacotes
+  `.deb`; o binário compilado no Arch exigia glibc 2.43.
+- Ubuntu: instalar o `.deb` numa VM Ubuntu 24.04 com GDM e no laboratório: sessão X11 depois do
+  login, app do aluno aberto pelo núcleo, política no Firefox em snap e no Chrome, `apt remove`
+  devolvendo tudo. O agente como root, o filtro de rede e o app numa tela X11 já passam no teste
+  `crates/central/tests/agente_ubuntu.rs`.
+- Política dos navegadores no Windows: conferir numa VM fora de domínio que o Chrome e o Edge
+  aplicam a lista com o navegador aberto e que a remoção devolve a política da TI.

@@ -10,9 +10,9 @@ combinado aconteceu** — e nada sobre o que o estudante faz dentro do combinado
 |---|---|---|
 | a) Monitorar somente durante a avaliação | Os detectores, a janela em foco, as abas e a captura só existem entre "Iniciar" e "Encerrar"; a biblioteca na sessão do estudante também não olha nada fora disso. Fora da avaliação o agente apenas mantém a conexão. Se o painel sumir, o agente para sozinho no prazo máximo da sessão (duração prevista + 30 min, teto de 12 h); a pausa empurra esse prazo no máximo 2 h | `agente/src/nucleo.rs` (`aplicar_sessao`, `conferir_prazo_e_usuario`); no protótipo, `nucleo.py`. Testes `test_fora_de_sessao_nada_e_observado` e `test_prazo_maximo_encerra_sozinho_mesmo_sem_painel` |
 | a) Exclusivamente nos computadores do laboratório | O agente só existe onde o administrador o instalou e só responde ao painel com que foi pareado | `instalacao/` |
-| b) Vedado coletar senhas, mensagens e teclas | Não há captura de teclado, de área de transferência, de conteúdo de rede ou de arquivos. Da rede, lê-se apenas o **nome do domínio**: no Windows, pelo aviso de consulta DNS do próprio sistema (ETW), sem ler pacotes | `agente/src/win/etw.rs`, `win/monitor.rs`; no protótipo, `detectores/farejador.py` |
+| b) Vedado coletar senhas, mensagens e teclas | Não há captura de teclado, de área de transferência, de conteúdo de rede ou de arquivos. Da rede, lê-se apenas o **nome do domínio**: no Windows, pelo aviso de consulta DNS do próprio sistema (ETW), sem ler pacotes; no Ubuntu, de um filtro no kernel que só deixa passar a consulta DNS e o começo do TLS, dos quais se lê só o nome | `agente/src/win/etw.rs`, `win/monitor.rs`; no protótipo, `detectores/farejador.py` |
 | c) Dados na rede local, acessíveis só ao professor | Agente → central por TLS com certificado conferido; a central roda dentro do app do professor e só aceita agentes pareados; não há nenhum envio a servidor externo. Na máquina do estudante, o app do aluno só conversa com o núcleo do agente por um canal local que confere o executável dos dois lados | `crates/central/src/conexao.rs`, `agente/src/canal.rs`, `agente/src/win/auxiliar.rs`, `agente/sessao/src/windows/cano.rs` |
-| d) Remoção completa pelo administrador | Desinstalador remove programa, serviços/tarefas e dados; o instalador não altera registro, DNS, proxy ou firewall nas máquinas dos estudantes | `agente/src/win/servico.rs` (`desinstalar`), `instalacao/*/desinstalar-agente.*` |
+| d) Remoção completa pelo administrador | Desinstalador remove programa, serviços/tarefas e dados. O Atalaia não altera DNS, proxy, firewall nem o arquivo `hosts`. Faz duas alterações, anotadas e desfeitas: durante a avaliação, a **política dos navegadores** (lista de sites; padrão ligado, desligável), apagada no fim da avaliação, ao religar o agente sem avaliação e na desinstalação, devolvendo a política que a TI já tivesse; e, no Ubuntu, a **sessão X11** no GDM, com o original guardado ao lado e devolvido na desinstalação | `agente/src/win/servico.rs` e `agente/src/plataforma/linux/servico.rs` (`desinstalar`), `agente/src/navegadores.rs`, `win/navegadores.rs`, `plataforma/linux/navegadores.rs`, `instalacao/*/desinstalar-agente.*` |
 
 Itens 11.2 a 11.4: os testes devem ocorrer em equipamentos próprios ou laboratórios autorizados;
 os estudantes são avisados (ver abaixo); o uso de IA no desenvolvimento está declarado no README.
@@ -67,7 +67,8 @@ da máquina.
   valor é substituído no sinal seguinte.
 - **Abas:** a lista de títulos das abas e o domínio da aba ativa só são lidos quando o professor
   pede. Para isso o agente usa a acessibilidade do Windows (UI Automation), que expõe o que a
-  própria janela do navegador mostra: nenhum conteúdo de página é lido.
+  própria janela do navegador mostra: nenhum conteúdo de página é lido. No Ubuntu, só o título da
+  aba ativa de cada janela (o que o X11 mostra), sem o domínio.
 
 Na versão anterior, o agente para Windows não capturava a tela (decisão 14 em
 [`decisoes.md`](decisoes.md)). Com o app do aluno na sessão do estudante, a captura passou a ser
@@ -84,7 +85,10 @@ Além de observar, durante a avaliação o agente pode:
   estiver ligada) ou escolhida pelo professor, abrindo no lugar a página "Este site é bloqueado
   pelo Atalaia";
 - **cobrir a tela** com um aviso quando o professor bloqueia as telas ou pausa a avaliação, e
-  mostrar mensagens do professor.
+  mostrar mensagens do professor;
+- **gravar a política dos navegadores** com a lista de sites da avaliação (padrão ligado), para o
+  próprio navegador recusar o site proibido. Enquanto ela existe, o navegador mostra "gerenciado
+  pela sua organização". No fim da avaliação ela é apagada e a política anterior volta.
 
 Cada uma dessas ações vira um evento (`processo_encerrado`, `aba_fechada`), com o motivo
 (`politica` ou `professor`).
@@ -108,7 +112,7 @@ projetar antes da prova está em [`aviso-aos-estudantes.md`](aviso-aos-estudante
 | Registro de eventos, participantes e lista da turma | Banco da central, no computador do professor | Quem usa o painel nesse computador (no protótipo Python, a interface só responde em `127.0.0.1`) |
 | Janela em foco | Só na memória da central, substituída a cada sinal | Quem usa o painel durante a avaliação |
 | Capturas de tela | `capturas/<sessão>/`, ao lado do banco | Idem |
-| Fila de eventos ainda não entregues | `%ProgramData%\Atalaia\fila`, na máquina do estudante | Só o administrador e o próprio agente |
+| Fila de eventos ainda não entregues | `%ProgramData%\Atalaia\fila` (Windows) ou `/var/lib/atalaia-agente/fila` (Ubuntu), na máquina do estudante | Só o administrador e o próprio agente |
 | Segredo de pareamento | `config.json` no agente; `atalaia.db` no painel | Administrador; quem usa o painel |
 | Lista da turma | Só no painel | Nunca vai para as máquinas dos estudantes |
 

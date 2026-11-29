@@ -69,3 +69,7 @@ app do aluno.)*
 > laboratório. O monitoramento termina quando o professor encerra a avaliação.
 >
 > **[ Estou ciente ]**
+
+Durante a avaliação, com a política dos navegadores ligada (o padrão), o Chrome, o Edge e o Firefox
+mostram "gerenciado pela sua organização" e recusam os sites proibidos. É o Atalaia; no fim da
+avaliação a política é retirada.

@@ -28,7 +28,7 @@ os testes (veja [Modo de depuração](#modo-de-depuração)).
 
 | Item | Requisito |
 |---|---|
-| Sistema | Windows 10 ou 11, 64 bits. Nada mais para instalar (nem Python, nem Visual C++ Redistributable) |
+| Sistema | Windows 10 ou 11, 64 bits. Nada mais para instalar (nem Python, nem Visual C++ Redistributable). Para Ubuntu, veja [Ubuntu](#ubuntu) |
 | Rede | Mesa do professor e computadores dos alunos **na mesma rede local** (a mesma faixa de IP). Não precisa ser cabo, mas o Wi-Fi do campus costuma ser outra rede |
 | Administrador | O técnico, uma vez em cada computador (o Setup pede o UAC no início) |
 | Pendrive | Com o `Atalaia-Setup-0.4.2.exe`. As chaves dos laboratórios vão para a mesma pasta |
@@ -152,6 +152,60 @@ professor clicar em **Iniciar avaliação**. Aí a janela do Atalaia abre sozinh
 3. Fica só a pílula "Monitorado · POO · 00:02:19" no canto da tela.
 
 <img src="imagens/instalacao/5-painel-em-andamento.png" width="640" alt="Painel da mesa com a avaliação em andamento e Ana Lima no PC 07">
+
+## Ubuntu
+
+Para laboratórios com Ubuntu 22.04 ou mais novo (64 bits), há dois pacotes `.deb` na release:
+
+| Pacote | Computador | O que traz |
+|---|---|---|
+| `atalaia-agente_<versão>_amd64.deb` | Aluno | Agente, app do aluno e o "Instalador do Atalaia" |
+| `atalaia-painel_<versão>_amd64.deb` | Mesa do professor | O painel (o mesmo do Windows), com a central que recebe os agentes |
+
+A ideia é a mesma do Windows: a mesa do professor cria a chave do laboratório
+(`atalaia-chave-LAB03.atalaia`), e cada computador de aluno é ligado a uma sala e a uma cadeira.
+Mesa e alunos podem até ser de sistemas diferentes: o protocolo é o mesmo.
+
+### Mesa do professor
+
+```
+sudo apt install ./atalaia-painel_<versão>_amd64.deb
+```
+
+Abra "Atalaia - Painel do Professor" no menu. Se o firewall do Ubuntu (ufw) estiver ligado, o pacote
+libera as portas dos agentes (8443/tcp e 48555/udp).
+
+### Cada computador de aluno
+
+1. `sudo apt install ./atalaia-agente_<versão>_amd64.deb` (ou dois cliques no arquivo).
+2. Com a chave do laboratório no pendrive, abra **Instalador do Atalaia** no menu. Ele acha a chave no
+   pendrive (ou em Downloads), mostra a planta, o técnico escolhe a cadeira, e o Ubuntu pede a senha
+   de administrador (`pkexec`), como o Windows pede o UAC.
+3. Sem interface, o mesmo pelo terminal:
+
+   ```
+   sudo atalaia-agente instalar --codigo ATL1-... --laboratorio LAB3 --pc 12
+   ```
+
+O que a instalação faz, e `sudo apt remove atalaia-agente` desfaz:
+
+| O quê | Onde |
+|---|---|
+| Programa e app do aluno | `/opt/atalaia` |
+| Serviços `atalaia-agente` e `atalaia-vigia` (root, início automático, reerguidos em 1 s) | `/etc/systemd/system` |
+| Dados (só o root lê) | `/var/lib/atalaia-agente` |
+| Sessão gráfica em **X11** no GDM (vale a partir do próximo login; o original fica ao lado) | `/etc/gdm3/custom.conf` |
+| Durante a avaliação, se ligada: política dos navegadores, apagada no fim | `/etc/opt/chrome`, `/etc/chromium`, `/etc/opt/edge`, `/etc/brave`, `/etc/firefox` |
+
+> **Por que X11.** No Wayland (o padrão do Ubuntu) um programa não vê as janelas dos outros nem
+> captura a tela sem perguntar ao usuário. Para manter o Wayland, instale com `--manter-wayland`:
+> o resto funciona (programas, sites, dispositivos, mensagens, pausa), e o professor recebe o aviso
+> "Sessão gráfica Wayland" na avaliação.
+
+Os alunos entram com a própria conta (usuário = matrícula) e **não** podem ter `sudo`: com ele, a
+conta pode parar os serviços (o painel registra a parada).
+
+Conferir: `atalaia-agente estado` e `journalctl -u atalaia-agente`.
 
 ## Teste em Windows limpo (27/11/2026)
 
