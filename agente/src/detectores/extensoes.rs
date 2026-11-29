@@ -303,6 +303,23 @@ impl Varredor {
 
 // ------------------------------------------------------------------ ativação (registro do editor)
 
+/// Copilot e Copilot Chat têm o mesmo rótulo: um aviso de instalação por rótulo, lugar e fase.
+/// A instalação durante a avaliação avisa mesmo que o rótulo já tenha aparecido no início.
+fn chave_de_aviso(rotulo: &str, onde: &str, primeira: bool) -> String {
+    format!("{rotulo}|{onde}|{}", if primeira { "inicio" } else { "durante" })
+}
+
+/// A abertura do editor a que pertence um registro de ativação: o VS Code cria
+/// `logs/<hora>/windowN/exthost/exthost.log` a cada abertura, e as janelas da mesma abertura
+/// contam uma vez. Um aviso de ativação por abertura.
+fn abertura_do_editor(arquivo: &Path) -> &Path {
+    if arquivo.parent().is_some_and(|p| p.ends_with("exthost")) {
+        arquivo.ancestors().nth(3).unwrap_or(arquivo)
+    } else {
+        arquivo
+    }
+}
+
 /// Extrai o identificador de uma linha `... ExtensionService#_doActivateExtension <id>, ...`.
 pub fn extensao_ativada(linha: &str) -> Option<&str> {
     let resto = linha.split("_doActivateExtension ").nth(1)?;
@@ -403,10 +420,7 @@ pub fn detector(casas_de_usuario: fn() -> Vec<PathBuf>, ides_abertas: fn() -> Ha
                 if vistos.contains_key(&achado.chave) {
                     continue;
                 }
-                // Copilot e Copilot Chat têm o mesmo rótulo: um aviso por fase. A instalação durante a
-                // avaliação avisa mesmo que o rótulo já tenha aparecido no início.
-                let fase = if primeira { "inicio" } else { "durante" };
-                if !avisadas.insert(format!("{}|{}|{fase}", achado.rotulo, achado.onde)) {
+                if !avisadas.insert(chave_de_aviso(&achado.rotulo, &achado.onde, primeira)) {
                     vistos.insert(achado.chave.clone(), achado);
                     continue;
                 }
@@ -454,14 +468,7 @@ pub fn detector(casas_de_usuario: fn() -> Vec<PathBuf>, ides_abertas: fn() -> Ha
                 for linha in texto.lines() {
                     let Some(id) = extensao_ativada(linha) else { continue };
                     let Some(rotulo) = politica.classificar_extensao(id) else { continue };
-                    // Um aviso por abertura do editor: o VS Code cria `logs/<hora>/windowN/exthost/exthost.log`
-                    // a cada abertura; janelas da mesma abertura contam uma vez.
-                    let abertura = if arquivo.parent().is_some_and(|p| p.ends_with("exthost")) {
-                        arquivo.ancestors().nth(3).unwrap_or(&arquivo).to_path_buf()
-                    } else {
-                        arquivo.clone()
-                    };
-                    if !ativadas.insert(format!("{}|{editor}|{rotulo}", abertura.display())) {
+                    if !ativadas.insert(format!("{}|{editor}|{rotulo}", abertura_do_editor(&arquivo).display())) {
                         continue;
                     }
                     let antes = primeira && !conhecido;
@@ -576,6 +583,18 @@ mod testes {
         assert_eq!(achados.len(), 1);
         assert_eq!(achados[0].rotulo, "Sider");
         fs::remove_dir_all(casa).unwrap();
+    }
+
+    #[test]
+    fn copilot_reaberto_ou_instalado_durante_a_prova_avisa_de_novo() {
+        let janela = |hora: &str, n: u8| PathBuf::from(format!("/c/Code/logs/{hora}/window{n}/exthost/exthost.log"));
+        // Duas janelas da mesma abertura: um aviso; editor reaberto (outra pasta de hora): outro.
+        assert_eq!(abertura_do_editor(&janela("20261129T005000", 1)), abertura_do_editor(&janela("20261129T005000", 2)));
+        assert_ne!(abertura_do_editor(&janela("20261129T005000", 1)), abertura_do_editor(&janela("20261129T005400", 1)));
+        assert_eq!(abertura_do_editor(&janela("20261129T005000", 1)), Path::new("/c/Code/logs/20261129T005000"));
+        // Rótulo visto no início não engole a instalação durante a prova.
+        assert_ne!(chave_de_aviso("GitHub Copilot", "VS Code", true), chave_de_aviso("GitHub Copilot", "VS Code", false));
+        assert_eq!(chave_de_aviso("GitHub Copilot", "VS Code", false), chave_de_aviso("GitHub Copilot", "VS Code", false));
     }
 
     #[test]
