@@ -2,8 +2,8 @@
 // e as avaliações anteriores. Os dois seguem o mesmo desenho dos detalhes do aluno: trilho
 // tonal à esquerda (o que é, os números e as ações) e a lista à direita.
 
-import { Theme, Severity, Icons, Icon, IconButton, Button, StatusDot, Avatar, Modal, Foco } from "components.slint";
-import { Sessao, PendenciaData, RegistroData } from "estado.slint";
+import { Theme, Severity, Icons, Icon, IconButton, Button, StatusDot, Avatar, Modal, Foco, Segmented, TextField } from "components.slint";
+import { Sessao, PendenciaData, RegistroData, OcorrenciaData } from "estado.slint";
 import { Rotulo, Rolagem, IconeCaixa, Trilho, TituloTrilho, Campo, ItemTrilho, Vazio, Coluna } from "pecas.slint";
 import { Nota, CabecalhoConteudo } from "modais.slint";
 
@@ -168,7 +168,17 @@ component LinhaRegistro inherits Rectangle {
     border-radius: Theme.r-card;
     background: !cabecalho && ta.has-hover ? Theme.hover : transparent;
     animate background { duration: Theme.t-fast; easing: ease-out; }
-    ta := TouchArea { enabled: !root.cabecalho; }
+    if !root.cabecalho: Rectangle {
+        accessible-role: button;
+        accessible-label: root.d.sigla + " · " + root.d.disciplina + " · " + root.d.data;
+        accessible-action-default => { Sessao.historico-abrir(root.d.id); }
+    }
+    ta := TouchArea {
+        enabled: !root.cabecalho;
+        mouse-cursor: pointer;
+        clicked => { Sessao.historico-abrir(root.d.id); }
+    }
+    Foco { enabled: !root.cabecalho; raio: root.border-radius; ativar => { Sessao.historico-abrir(root.d.id); } }
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 6px;
@@ -310,6 +320,144 @@ export component ModalHistorico inherits Modal {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+
+component OcorrenciaRelatorio inherits VerticalLayout {
+    in property <OcorrenciaData> d;
+    private property <bool> aberta: false;
+    spacing: 4px;
+    Rectangle {
+        height: 48px;
+        border-radius: Theme.r-control;
+        background: area.has-hover ? Theme.hover : transparent;
+        accessible-role: button;
+        accessible-label: root.d.hora + " · " + root.d.titulo;
+        accessible-action-default => { root.aberta = !root.aberta; }
+        area := TouchArea { mouse-cursor: pointer; clicked => { root.aberta = !root.aberta; } }
+        Foco { raio: parent.border-radius; ativar => { root.aberta = !root.aberta; } }
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 8px;
+            spacing: 12px;
+            VerticalLayout {
+                alignment: center;
+                Icon { source: root.aberta ? Icons.chevron-down : Icons.chevron-right; width: 14px; height: 14px; tint: Theme.fg-3; }
+            }
+            Text { text: root.d.hora; color: Theme.fg-3; font-size: Theme.fs-small; vertical-alignment: center; }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                spacing: 2px;
+                Text { text: root.aberta ? root.d.tipo : root.d.titulo; color: Theme.fg; font-size: Theme.fs-body; overflow: elide; }
+                Text { text: root.d.maquina == "" ? root.d.tipo : (root.aberta ? root.d.maquina : root.d.tipo + " · " + root.d.maquina); color: Theme.fg-3; font-size: Theme.fs-small; overflow: elide; }
+            }
+            Estado { text: Severity.label(root.d.severidade); tint: Severity.fill(root.d.severidade); }
+        }
+    }
+    if root.aberta: VerticalLayout {
+        padding-left: 87px;
+        padding-right: 16px;
+        padding-bottom: 12px;
+        spacing: 4px;
+        Text { text: root.d.titulo; color: Theme.fg; font-size: Theme.fs-body; wrap: word-wrap; }
+        if root.d.detalhe != "" && root.d.detalhe != root.d.titulo: Text {
+            text: root.d.detalhe; color: Theme.fg-2; font-size: Theme.fs-small; wrap: word-wrap;
+        }
+    }
+}
+
+export component ModalRelatorioAnterior inherits Modal {
+    open: Sessao.modal == 16;
+    instant: Sessao.via-teclado;
+    card-width: 880px;
+    card-height: 660px;
+    title: "Relatório da avaliação";
+    subtitle: Sessao.relatorio-avaliacao;
+    close => { Sessao.fechar-modal(); }
+    VerticalLayout {
+        padding: 24px;
+        padding-top: 6px;
+        spacing: 14px;
+        if Sessao.relatorio-erro == "": HorizontalLayout {
+            spacing: 12px;
+            VerticalLayout {
+                width: 312px;
+                spacing: 5px;
+                Text { text: "Gravidade"; color: Theme.fg-2; font-size: Theme.fs-small; }
+                Segmented {
+                    nome: "Gravidade";
+                    options: ["Todas", "Crítico", "Alerta", "Info"];
+                    selected: Sessao.relatorio-gravidade;
+                    changed(i) => { Sessao.relatorio-gravidade = i; Sessao.relatorio-anterior-filtrar(); }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 5px;
+                Text { text: "Tipo"; color: Theme.fg-2; font-size: Theme.fs-small; }
+                TextField {
+                    nome: "Tipo de ocorrência";
+                    placeholder: "Ex.: site";
+                    text <=> Sessao.relatorio-tipo;
+                    edited => { Sessao.relatorio-anterior-filtrar(); }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 5px;
+                Text { text: "Aluno"; color: Theme.fg-2; font-size: Theme.fs-small; }
+                TextField {
+                    nome: "Aluno";
+                    placeholder: "Nome ou matrícula";
+                    text <=> Sessao.relatorio-aluno;
+                    edited => { Sessao.relatorio-anterior-filtrar(); }
+                }
+            }
+        }
+        if Sessao.relatorio-erro != "" || Sessao.relatorio-grupos.length == 0: Vazio {
+            vertical-stretch: 1;
+            icon: Sessao.relatorio-erro == "" ? Icons.file-down : Icons.triangle-alert;
+            titulo: Sessao.relatorio-erro == "" ? "Nenhuma ocorrência encontrada" : "Não foi possível abrir o relatório";
+            texto: Sessao.relatorio-erro;
+        }
+        if Sessao.relatorio-erro == "" && Sessao.relatorio-grupos.length > 0: rolagem := Rolagem {
+            vertical-stretch: 1;
+            content-height: grupos.preferred-height;
+            grupos := VerticalLayout {
+                width: rolagem.width - 12px;
+                alignment: start;
+                spacing: 8px;
+                for grupo[i] in Sessao.relatorio-grupos: grupo-lista := VerticalLayout {
+                    property <bool> aberta: i == 0;
+                    spacing: 4px;
+                    ItemTrilho {
+                        text: grupo.aluno;
+                        icon: parent.aberta ? Icons.chevron-down : Icons.chevron-right;
+                        contagem: grupo.ocorrencias.length == 1 ? "1 ocorrência" : grupo.ocorrencias.length + " ocorrências";
+                        ativo: parent.aberta;
+                        clicked => { parent.aberta = !parent.aberta; }
+                    }
+                    if grupo-lista.aberta: VerticalLayout {
+                        spacing: 2px;
+                        for e in grupo.ocorrencias: OcorrenciaRelatorio { d: e; }
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 10px;
+            Button { text: "Voltar"; kind: "ghost"; clicked => { Sessao.fechar-modal(); } }
+            if Sessao.relatorio-erro == "": Button {
+                text: "Exportar PDF";
+                kind: "primary";
+                icon: Icons.file-down;
+                has-icon: true;
+                clicked => { Sessao.relatorio-anterior-exportar(); }
             }
         }
     }

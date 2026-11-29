@@ -9,7 +9,7 @@ import { Configuracoes } from "config.slint";
 import { BarraMenus } from "menus.slint";
 import { PilulaTransmissao } from "painel.slint";
 import { Entrar } from "entrar.slint";
-import { ModalResumo, ModalHistorico } from "avaliacao.slint";
+import { ModalResumo, ModalHistorico, ModalRelatorioAnterior } from "avaliacao.slint";
 import { Preparar, ModalLab, ModalOutraTurma } from "preparar.slint";
 import { ModalIniciar } from "regras.slint";
 import { ModalSobre } from "sobre.slint";
@@ -192,6 +192,7 @@ export component App inherits Window {
         Modais { }
         ModalResumo { }
         ModalHistorico { }
+        ModalRelatorioAnterior { }
         ModalLab { }
         ModalOutraTurma { }
         ModalIniciar { }

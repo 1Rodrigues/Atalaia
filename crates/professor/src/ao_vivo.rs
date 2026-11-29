@@ -6,7 +6,7 @@
 //! `respostas`, recolhida no temporizador do painel.
 
 use atalaia_central::{Central, Configuracao, MaquinaPublica, NovaSessao, Novidade, ResumoSessao, Sessao};
-use atalaia_core::historico::Registro;
+use atalaia_core::historico::{Ocorrencia, Registro};
 use atalaia_core::{Aba, Aluno, Processo, Sala, Severidade, Tela, TipoEvento, Turma};
 use chrono::{Local, TimeZone};
 use serde_json::{json, Value};
@@ -124,6 +124,17 @@ impl AoVivo {
             }
         };
         sessoes.iter().filter(|r| r.sessao.fim.is_some()).enumerate().map(|(i, r)| registro_de(100_000 + i as u32, r)).collect()
+    }
+
+    pub fn ocorrencias(&self, sessao_id: &str) -> Result<Vec<Ocorrencia>, String> {
+        let eventos = self.central.eventos(sessao_id)?;
+        let participantes = self.central.participantes(sessao_id)?;
+        let maquinas = self.central.maquinas().into_iter().map(|m| {
+            let nome = m.local.map(|(lab, numero)| format!("{lab}-PC{numero:02}"))
+                .or(m.apelido).unwrap_or(m.hostname);
+            (m.id, nome)
+        }).collect();
+        Ok(ocorrencias_do_registro(eventos, &participantes, &maquinas))
     }
 
     /// Aplica as novidades da central e devolve os ids dos eventos novos da sala (para os avisos).
@@ -252,36 +263,9 @@ impl AoVivo {
             return None;
         }
         let assento = self.assento_de.get(&evento.maquina_id).copied();
-        let severidade = match evento.gravidade.as_str() {
-            "alerta" => Severidade::Critico,
-            "aviso" => Severidade::Alerta,
-            _ => Severidade::Info,
-        };
+        let severidade = severidade_de(evento);
+        let tipo = tipo_de(evento, sala.decorrido_seg > 600);
         let d = &evento.detalhes;
-        let texto = |campo: &str| d[campo].as_str().unwrap_or_default().to_string();
-        let tipo = match evento.tipo.as_str() {
-            "processo_bloqueado" => TipoEvento::ProgramaBloqueado(texto("programa")),
-            "site_bloqueado" => TipoEvento::SiteBloqueado(texto("dominio")),
-            // A aba que a política fechou é um site bloqueado; a que o professor fechou, não.
-            "aba_fechada" if texto("motivo") != "professor" => TipoEvento::SiteBloqueado(texto("dominio")),
-            "plugin_ia_ativo" => TipoEvento::ExtensaoIde(texto("plugin")),
-            "extensao_ia" => TipoEvento::ExtensaoIde(if texto("nome").is_empty() { texto("extensao") } else { texto("nome") }),
-            "armazenamento" | "usb" => TipoEvento::Usb,
-            "maquina_virtual" => TipoEvento::MaquinaVirtual,
-            "desconectada" => TipoEvento::Desconexao,
-            "reconectou" => TipoEvento::Reconexao,
-            "agente_caiu" | "agente_suspenso" | "vigia_caiu" | "agente_parando" | "agente_interrompido" => {
-                TipoEvento::AgenteEncerrado
-            }
-            "agente_retomado" => TipoEvento::AgenteRestaurado,
-            "processo_encerrado" => TipoEvento::ProcessoEncerrado(texto("programa")),
-            "chamado" => TipoEvento::Chamado,
-            "entrega" => TipoEvento::Entrega,
-            "identificacao" => {
-                if sala.decorrido_seg > 600 { TipoEvento::EntradaAtrasada } else { TipoEvento::Entrada }
-            }
-            outro => TipoEvento::Outro(outro.to_string()),
-        };
         if let Some(a) = assento {
             let m = &mut sala.maquinas[a];
             match evento.tipo.as_str() {
@@ -522,6 +506,119 @@ pub fn turma_da_sessao(sessao: &Sessao, laboratorio: &str) -> Turma {
 
 /// Linha das avaliações anteriores a partir do que está no banco. O que o banco não guarda (o
 /// laboratório) fica vazio, em vez de inventado.
+/// Registros mais antigos guardavam a identificação na descrição.
+fn identidade_registrada(evento: &atalaia_central::Evento) -> (Option<&str>, Option<&str>) {
+    let d = &evento.detalhes;
+    if let Some(matricula) = d["matricula"].as_str() {
+        return (Some(matricula), d["nome"].as_str());
+    }
+    let Some((inicio, fim)) = evento.descricao.rsplit_once(" (matrícula ") else { return (None, None) };
+    let nome = inicio.strip_prefix("Estudante identificou-se: ")
+        .or_else(|| inicio.strip_prefix("Professor associou a máquina a "));
+    (fim.split([',', ')']).next(), nome)
+}
+
+/// A identificação em vigor no instante da ocorrência é a do registro, mesmo se o aluno trocou de máquina.
+fn ocorrencias_do_registro(
+    mut eventos: Vec<atalaia_central::Evento>,
+    participantes: &HashMap<String, atalaia_central::banco::Participante>,
+    maquinas: &HashMap<String, String>,
+) -> Vec<Ocorrencia> {
+    eventos.sort_by(|a, b| a.ts.total_cmp(&b.ts).then(a.seq.cmp(&b.seq)));
+    let define_identificacao = |tipo: &str| matches!(tipo,
+        "identificacao" | "troca_de_computador" | "participacao_retomada");
+    let tem_identificacao: HashSet<_> = eventos.iter().filter(|e| define_identificacao(&e.tipo))
+        .map(|e| e.maquina_id.as_str()).collect();
+    let nomes: HashMap<_, _> = participantes.values().filter_map(|p| {
+        Some((p.matricula.as_deref()?, p.nome.as_deref().filter(|n| !n.is_empty())?))
+    }).collect();
+    let mut identificados = HashMap::new();
+    let mut ocorrencias = Vec::new();
+    for evento in &eventos {
+        let d = &evento.detalhes;
+        if define_identificacao(&evento.tipo) {
+            let (matricula, nome) = identidade_registrada(evento);
+            if let Some(matricula) = matricula.filter(|m| !m.is_empty() && *m != "—") {
+                if let Some(anterior) = d["maquina_anterior"].as_str() {
+                    identificados.remove(anterior);
+                }
+                let nome = nome.filter(|n| !n.is_empty() && *n != "—")
+                    .or_else(|| nomes.get(matricula).copied()).unwrap_or(matricula);
+                identificados.insert(evento.maquina_id.as_str(), (matricula, nome));
+            } else {
+                identificados.remove(evento.maquina_id.as_str());
+            }
+            if evento.tipo != "troca_de_computador" {
+                continue;
+            }
+        }
+        if matches!(evento.tipo.as_str(), "usuario_saiu" | "nao_sou_eu") {
+            identificados.remove(evento.maquina_id.as_str());
+        }
+        let tipo = tipo_de(evento, false);
+        let severidade = severidade_de(evento);
+        if !tipo.suspeito() && severidade == Severidade::Info {
+            continue;
+        }
+        let identidade = identificados.get(evento.maquina_id.as_str()).copied().or_else(|| {
+            let p = participantes.get(&evento.maquina_id)?;
+            let matricula = p.matricula.as_deref().filter(|m| !m.is_empty())?;
+            (!tem_identificacao.contains(evento.maquina_id.as_str()))
+                .then_some((matricula, p.nome.as_deref().filter(|n| !n.is_empty()).unwrap_or(matricula)))
+        });
+        let maquina = if evento.maquina_id == "painel" { String::new() } else {
+            maquinas.get(&evento.maquina_id).cloned().unwrap_or_else(|| "Computador sem identificação".into())
+        };
+        let (chave_aluno, matricula, aluno) = match identidade {
+            Some((matricula, nome)) => (format!("aluno:{matricula}"), matricula.into(), nome.to_string()),
+            None if evento.maquina_id == "painel" => ("sessao".into(), String::new(), "Avaliação".into()),
+            None => (format!("maquina:{}", evento.maquina_id), String::new(), format!("Sem identificação · {maquina}")),
+        };
+        let hora = Local.timestamp_opt(evento.ts as i64, 0).single().unwrap_or_else(Local::now);
+        ocorrencias.push(Ocorrencia {
+            hora, chave_aluno, aluno, matricula, maquina, tipo: tipo.rotulo(), severidade,
+            titulo: evento.descricao.clone(), detalhe: resumo_detalhes(d).unwrap_or_default(),
+        });
+    }
+    ocorrencias
+}
+
+fn severidade_de(evento: &atalaia_central::Evento) -> Severidade {
+    match evento.gravidade.as_str() {
+        "alerta" => Severidade::Critico,
+        "aviso" => Severidade::Alerta,
+        _ => Severidade::Info,
+    }
+}
+
+fn tipo_de(evento: &atalaia_central::Evento, atrasado: bool) -> TipoEvento {
+    let d = &evento.detalhes;
+    let texto = |campo: &str| d[campo].as_str().unwrap_or_default().to_string();
+    match evento.tipo.as_str() {
+        "processo_bloqueado" => TipoEvento::ProgramaBloqueado(texto("programa")),
+        "site_bloqueado" => TipoEvento::SiteBloqueado(texto("dominio")),
+        // A aba que a política fechou é um site bloqueado; a que o professor fechou, não.
+        "aba_fechada" if texto("motivo") != "professor" => TipoEvento::SiteBloqueado(texto("dominio")),
+        "plugin_ia_ativo" => TipoEvento::ExtensaoIde(texto("plugin")),
+        "extensao_ia" => TipoEvento::ExtensaoIde(if texto("nome").is_empty() { texto("extensao") } else { texto("nome") }),
+        "armazenamento" | "usb" => TipoEvento::Usb,
+        "maquina_virtual" => TipoEvento::MaquinaVirtual,
+        "desconectada" => TipoEvento::Desconexao,
+        "reconectou" => TipoEvento::Reconexao,
+        "agente_caiu" | "agente_suspenso" | "vigia_caiu" | "agente_parando" | "agente_interrompido" => {
+            TipoEvento::AgenteEncerrado
+        }
+        "agente_retomado" => TipoEvento::AgenteRestaurado,
+        "processo_encerrado" => TipoEvento::ProcessoEncerrado(texto("programa")),
+        "chamado" => TipoEvento::Chamado,
+        "entrega" => TipoEvento::Entrega,
+        "identificacao" => {
+            if atrasado { TipoEvento::EntradaAtrasada } else { TipoEvento::Entrada }
+        }
+        outro => TipoEvento::Outro(outro.to_string()),
+    }
+}
+
 fn registro_de(id: u32, r: &ResumoSessao) -> Registro {
     let s = &r.sessao;
     let hora = |t: f64| Local.timestamp_opt(t as i64, 0).single();
@@ -551,6 +648,7 @@ fn registro_de(id: u32, r: &ResumoSessao) -> Registro {
         criticas: r.alertas as usize,
         desta_sessao: false,
         lacre: r.lacre.as_ref().map(|(n, h)| (*n as usize, h.clone())),
+        eventos_locais: Vec::new(),
     }
 }
 
@@ -776,6 +874,27 @@ fn resumo_detalhes(detalhes: &Value) -> Option<String> {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn historico_usa_a_identificacao_da_epoca_em_cada_maquina() {
+        let evento = |seq: i64, tipo: &str, descricao: &str| atalaia_central::Evento {
+            seq, id: seq.to_string(), sessao_id: "avaliacao".into(), maquina_id: "pc1".into(),
+            ts: seq as f64, ts_recebido: seq as f64, tipo: tipo.into(),
+            gravidade: if tipo == "identificacao" { "info".into() } else { "aviso".into() },
+            descricao: descricao.into(), detalhes: json!({}), hash: String::new(), visto: None,
+        };
+        let eventos = vec![
+            evento(1, "site_nao_permitido", "Antes da identificação"),
+            evento(2, "identificacao", "Estudante identificou-se: Ana (matrícula 2026001, nome não conferido)"),
+            evento(3, "site_nao_permitido", "Primeira ocorrência"),
+            evento(4, "identificacao", "Professor associou a máquina a Bruno (matrícula 2026002)"),
+            evento(5, "site_nao_permitido", "Segunda ocorrência"),
+        ];
+        let ocorrencias = ocorrencias_do_registro(eventos, &HashMap::new(), &HashMap::new());
+        assert!(ocorrencias[0].matricula.is_empty());
+        assert_eq!((ocorrencias[1].aluno.as_str(), ocorrencias[1].matricula.as_str()), ("Ana", "2026001"));
+        assert_eq!((ocorrencias[2].aluno.as_str(), ocorrencias[2].matricula.as_str()), ("Bruno", "2026002"));
+    }
 
     #[test]
     fn politica_sem_navegador_e_com_os_sites_da_sala() {

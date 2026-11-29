@@ -1161,6 +1161,10 @@ impl Central {
         self.nucleo().banco.eventos(sessao_id, None)
     }
 
+    pub fn participantes(&self, sessao_id: &str) -> R<HashMap<String, Participante>> {
+        self.nucleo().banco.participantes(sessao_id)
+    }
+
     pub fn eventos_da_maquina(&self, sessao_id: &str, maquina_id: &str) -> R<Vec<Evento>> {
         self.nucleo().banco.eventos(sessao_id, Some(maquina_id))
     }

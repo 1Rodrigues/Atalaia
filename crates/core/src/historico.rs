@@ -10,6 +10,19 @@ use crate::model::Severidade;
 use crate::sala::Sala;
 
 #[derive(Clone, Debug, PartialEq)]
+pub struct Ocorrencia {
+    pub hora: DateTime<Local>,
+    pub chave_aluno: String,
+    pub aluno: String,
+    pub matricula: String,
+    pub maquina: String,
+    pub tipo: &'static str,
+    pub severidade: Severidade,
+    pub titulo: String,
+    pub detalhe: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct Registro {
     pub id: u32,
     /// Id da avaliação no banco da central. `None`: só existe nesta execução (ou é da demonstração).
@@ -34,6 +47,8 @@ pub struct Registro {
     pub desta_sessao: bool,
     /// Lacre gravado no encerramento: total de eventos e último hash da cadeia.
     pub lacre: Option<(usize, String)>,
+    /// Ocorrências da sala encerrada sem central, disponíveis durante esta execução.
+    pub eventos_locais: Vec<Ocorrencia>,
 }
 
 impl Registro {
@@ -93,6 +108,7 @@ pub fn anteriores(turmas: &[crate::model::Turma], hoje: NaiveDate, semanas: u32)
                 criticas: ocorrencias / 3,
                 desta_sessao: false,
                 lacre: None,
+                eventos_locais: Vec::new(),
             });
         }
     }
@@ -121,6 +137,18 @@ pub fn de_sala(sala: &Sala, id: u32, hoje: DateTime<Local>) -> Registro {
         criticas: suspeitas.iter().filter(|e| e.severidade == Severidade::Critico).count(),
         desta_sessao: true,
         lacre: sala.lacre.as_ref().map(|l| (l.eventos, l.hash.clone())),
+        eventos_locais: suspeitas.iter().map(|e| {
+            let aluno = e.assento.and_then(|a| sala.aluno_do_assento(a));
+            let maquina = e.assento.and_then(|a| sala.assentos.get(a)).map(|a| a.pc.clone()).unwrap_or_default();
+            let matricula = aluno.map(|a| a.matricula.clone()).unwrap_or_default();
+            let chave_aluno = if matricula.is_empty() { format!("maquina:{maquina}") } else { format!("aluno:{matricula}") };
+            Ocorrencia {
+                hora: e.hora, chave_aluno,
+                aluno: aluno.map(|a| a.nome.clone()).unwrap_or_else(|| format!("Sem identificação · {maquina}")),
+                matricula, maquina, tipo: e.tipo.rotulo(), severidade: e.severidade,
+                titulo: e.titulo.clone(), detalhe: e.detalhe.clone(),
+            }
+        }).collect(),
     }
 }
 

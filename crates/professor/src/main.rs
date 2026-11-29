@@ -12,6 +12,7 @@ mod ao_vivo;
 mod cenas;
 mod config;
 mod diarios;
+mod relatorio_anterior;
 mod simulacao;
 #[path = "../../../ui/janela.rs"]
 mod janela;
@@ -123,6 +124,7 @@ pub struct Estado {
     abrir: Vec<(i32, std::path::PathBuf)>,
     /// Avaliações anteriores, da mais recente à mais antiga.
     historico: Vec<Registro>,
+    relatorio_anterior: relatorio_anterior::RelatorioAnterior,
     prox_registro: u32,
     /// O histórico mudou fora de um callback com acesso à janela (desfazer).
     historico_pendente: bool,
@@ -730,6 +732,52 @@ impl Estado {
             }
             Err(erro) => { self.toast(2, "triangle-alert", "A avaliação não foi encerrada", &erro); }
         }
+    }
+
+    fn ocorrencias_do_registro(&self, r: &Registro) -> Result<Vec<historico::Ocorrencia>, String> {
+        let Some(id) = &r.sessao_id else { return Ok(r.eventos_locais.clone()) };
+        self.ao_vivo.as_ref().ok_or_else(|| "O registro está indisponível.".to_string())?.ocorrencias(id)
+    }
+
+    fn abrir_relatorio_anterior(&mut self, ui: &App, id: u32) {
+        let Some(r) = self.historico.iter().find(|r| r.id == id) else { return };
+        let s = ui.global::<Sessao>();
+        let data = r.data.format("%d/%m/%Y");
+        s.set_relatorio_avaliacao(format!("{} · {} · {data}", r.sigla, r.disciplina).into());
+        let (eventos, erro) = match self.ocorrencias_do_registro(r) {
+            Ok(eventos) => (eventos, ""),
+            Err(erro) => {
+                depurar(|| format!("relatório anterior: {erro}"));
+                (Vec::new(), "Volte à lista e tente abrir de novo.")
+            }
+        };
+        s.set_relatorio_erro(erro.into());
+        self.relatorio_anterior = relatorio_anterior::RelatorioAnterior::novo(r.clone(), eventos);
+        self.relatorio_anterior.iniciar(ui);
+        self.abrir_modal(ui, 16);
+    }
+
+    fn exportar_registro(&mut self, r: &Registro) {
+        let nome = format!("{} {}", r.sigla, r.data.format("%Y-%m-%d"));
+        let id_atual = self.ao_vivo.as_ref().and_then(|av| av.sessao_id());
+        let desta_sala = r.desta_sessao && r.sessao_id.is_some() && r.sessao_id.as_deref() == id_atual;
+        if desta_sala && let (Some(av), Some(sala)) = (&self.ao_vivo, &mut self.sala) {
+            av.lacrar(sala);
+        }
+        let dados = match &self.sala {
+            Some(sala) if desta_sala => {
+                exportar::relatorio_pdf(sala)
+            }
+            _ => match self.ocorrencias_do_registro(r) {
+                Ok(eventos) => exportar::registro_pdf(r, &eventos),
+                Err(erro) => {
+                    depurar(|| format!("exportação do relatório anterior: {erro}"));
+                    self.info("file-down", "Não foi possível exportar o PDF", "Abra a avaliação e tente de novo.");
+                    return;
+                }
+            },
+        };
+        self.exportado(exportar::gravar(&nome, "pdf", &dados));
     }
 
     /// Avaliações anteriores dentro do prazo de guarda, com o filtro de turma.
@@ -1710,6 +1758,7 @@ fn main() -> Result<(), slint::PlatformError> {
         ver_pedido: Vec::new(),
         abrir: Vec::new(),
         historico: anteriores,
+        relatorio_anterior: relatorio_anterior::RelatorioAnterior::default(),
         prox_registro: 1000,
         historico_pendente: false,
         retorno: None,
@@ -2110,6 +2159,10 @@ fn main() -> Result<(), slint::PlatformError> {
     ligar!(on_abrir_modal, |e, u, n| { e.abrir_modal(&u, n); });
     ligar!(on_fechar_modal, |e, u| {
         let s = u.global::<Sessao>();
+        if s.get_modal() == 16 {
+            e.relatorio_anterior = relatorio_anterior::RelatorioAnterior::default();
+            s.set_relatorio_grupos(ModelRc::default());
+        }
         // Mensagem aberta a partir dos detalhes volta para os detalhes.
         if s.get_modal() == 5 && e.v.msg_unico.take().is_some() {
             s.set_modal(1);
@@ -2192,18 +2245,16 @@ fn main() -> Result<(), slint::PlatformError> {
 
     // ---- avaliações anteriores
     ligar!(on_historico_filtrar, |e, u, _i| { e.historico_ui(&u); });
+    ligar!(on_historico_abrir, |e, u, id| { e.abrir_relatorio_anterior(&u, id as u32); });
+    ligar!(on_relatorio_anterior_filtrar, |e, u| { e.relatorio_anterior.atualizar(&u); });
     ligar!(on_historico_exportar, |e, _u, id| {
         if let Some(r) = e.historico.iter().find(|r| r.id == id as u32).cloned() {
-            if let (Some(av), Some(sala)) = (&e.ao_vivo, &mut e.sala) {
-                av.lacrar(sala);
-            }
-            let nome = format!("{} {}", r.sigla, r.data.format("%Y-%m-%d"));
-            // A avaliação desta sessão ainda tem os eventos: sai o relatório completo.
-            let dados = match &e.sala {
-                Some(sala) if r.desta_sessao && sala.turma.sigla == r.sigla => exportar::relatorio_pdf(sala),
-                _ => exportar::registro_pdf(&r),
-            };
-            e.exportado(exportar::gravar(&nome, "pdf", &dados));
+            e.exportar_registro(&r);
+        }
+    });
+    ligar!(on_relatorio_anterior_exportar, |e, _u| {
+        if let Some(r) = e.relatorio_anterior.registro.clone() {
+            e.exportar_registro(&r);
         }
     });
     ligar!(on_historico_apagar, |e, u, id| {

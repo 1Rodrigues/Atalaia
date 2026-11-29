@@ -5,7 +5,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::historico::Registro;
+use crate::historico::{Ocorrencia, Registro};
 use crate::model::Severidade;
 use crate::relatorio::{self, Agrupamento};
 use crate::sala::Sala;
@@ -521,10 +521,11 @@ pub fn relatorio_pdf(sala: &Sala) -> Vec<u8> {
     p.fechar("Atalaia · Monitoramento de avaliações · IFRN Campus Pau dos Ferros")
 }
 
-/// Resumo de uma avaliação anterior (só os números guardados).
-pub fn registro_pdf(r: &Registro) -> Vec<u8> {
+/// Relatório de uma avaliação anterior, com as ocorrências guardadas.
+pub fn registro_pdf(r: &Registro, ocorrencias: &[Ocorrencia]) -> Vec<u8> {
     let mut p = Pdf::novo();
-    p.cabecalho("Resumo da avaliação", &r.data.format("%d/%m/%Y").to_string());
+    p.cabecalho("Relatório da avaliação", &r.data.format("%d/%m/%Y").to_string());
+    p.continuacao = format!("{} · {} · Relatório da avaliação", r.sigla, r.disciplina);
     let metas: Vec<String> = [&r.nome, &r.horario, &r.laboratorio].iter().filter(|t| !t.trim().is_empty()).map(|t| t.to_string()).collect();
     p.turma(&r.sigla, &r.disciplina, "", &metas);
     // Estimativa (turma sem lista), lista da turma, ou só quem entrou.
@@ -542,12 +543,22 @@ pub fn registro_pdf(r: &Registro) -> Vec<u8> {
         ],
         (r.criticas > 0).then(|| (3, plural(r.criticas, "crítica", "críticas"), VERMELHO)),
     );
+    if !ocorrencias.is_empty() {
+        p.titulo_secao("Ocorrências", &format!("{} · da mais recente à mais antiga", ocorrencias.len()));
+        for e in ocorrencias.iter().rev() {
+            let quem = if e.matricula.is_empty() || e.maquina.is_empty() {
+                e.aluno.clone()
+            } else {
+                format!("{} · {}", e.aluno, e.maquina)
+            };
+            p.ocorrencia(&e.hora.format("%H:%M:%S").to_string(), &quem, e.severidade, &e.titulo, &e.detalhe);
+        }
+    }
     if let Some((eventos, hash)) = &r.lacre {
         p.titulo_secao("Registro", &format!("{} no lacre do encerramento", plural(*eventos, "evento", "eventos")));
         p.paragrafo(8.5, true, TEXTO, hash, 4.0);
         p.paragrafo(9.0, false, TEXTO_2, "Último hash (SHA-256) da cadeia de eventos guardada no computador do professor.", 2.0);
     }
-    p.paragrafo(9.0, false, TEXTO_3, "Os eventos de cada aluno ficam no relatório exportado ao encerrar a avaliação.", 0.0);
     p.fechar("Atalaia · Monitoramento de avaliações · IFRN Campus Pau dos Ferros")
 }
 
@@ -647,7 +658,7 @@ mod testes {
         sala.maquinas[0].online = true;
         let completo = relatorio_pdf(&sala);
         let registro = crate::historico::de_sala(&sala, 1, chrono::Local::now());
-        let resumo = registro_pdf(&registro);
+        let resumo = registro_pdf(&registro, &registro.eventos_locais);
         for pdf in [&completo, &resumo] {
             let texto = String::from_utf8_lossy(pdf);
             assert!(texto.contains("esperados"));

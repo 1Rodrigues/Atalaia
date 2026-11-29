@@ -211,6 +211,20 @@ export struct PendenciaData {
 }
 
 /// Uma avaliação anterior.
+export struct OcorrenciaData {
+    hora: string,
+    maquina: string,
+    tipo: string,
+    severidade: int,
+    titulo: string,
+    detalhe: string,
+}
+
+export struct OcorrenciasAlunoData {
+    aluno: string,
+    ocorrencias: [OcorrenciaData],
+}
+
 export struct RegistroData {
     id: int,
     data: string,
@@ -566,6 +580,16 @@ export global Sessao {
     in property <string> historico-retencao;
     callback historico-filtrar(int);
     callback historico-exportar(int);
+    callback historico-abrir(int);
+
+    in property <string> relatorio-avaliacao;
+    in property <string> relatorio-erro;
+    in property <[OcorrenciasAlunoData]> relatorio-grupos;
+    in-out property <string> relatorio-aluno;
+    in-out property <string> relatorio-tipo;
+    in-out property <int> relatorio-gravidade;
+    callback relatorio-anterior-filtrar();
+    callback relatorio-anterior-exportar();
     callback historico-apagar(int);
 
     // ---- demonstração

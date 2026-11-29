@@ -354,7 +354,7 @@ impl Nucleo {
             };
             self.registrar(maquina_id, "identificacao", INFO,
                            &format!("Estudante identificou-se: {} (matrícula {}{conferido})", mostrar(&nome), mostrar(matricula)),
-                           json!({"nome_origem": de_onde}));
+                           json!({"matricula": matricula, "nome": nome, "nome_origem": de_onde}));
         }
         self.emitir_maquina(maquina_id);
         // Sem nome (fora da lista e sem nome da conta): o app pede o nome em vez de mostrar o número.
@@ -413,7 +413,7 @@ impl Nucleo {
         let traco = |t: &str| if t.is_empty() { "—".to_string() } else { t.to_string() };
         self.registrar(maquina_id, "identificacao", INFO,
                        &format!("Professor associou a máquina a {} (matrícula {})", traco(&nome), traco(matricula)),
-                       json!({}));
+                       json!({"matricula": matricula, "nome": nome}));
         self.enviar(maquina_id, json!({"t": "aluno", "matricula": matricula, "nome": nome, "aceito": !matricula.is_empty()}));
         self.emitir_maquina(maquina_id);
         Ok(())
