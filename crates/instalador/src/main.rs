@@ -26,6 +26,9 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+#[path = "../../../ui/renderizador.rs"]
+mod renderizador;
+
 slint::include_modules!();
 
 /// Linha que separa, no arquivo de pareamento, os laboratórios do resto do texto.
@@ -440,6 +443,7 @@ fn main() -> Result<(), slint::PlatformError> {
         return Ok(());
     }
 
+    renderizador::configurar()?;
     let app = App::new()?;
     match std::env::var("ATALAIA_TEMA").as_deref() {
         Ok("claro") => app.global::<Theme>().set_modo(0),

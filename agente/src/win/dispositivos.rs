@@ -2,7 +2,7 @@
 //! celular por USB ou Bluetooth, VPN), troca de rede, troca de usuário, sessão remota e máquina
 //! virtual.
 
-use super::adaptadores::{adaptadores, sessoes, Adaptador, Sessao, TIPO_PPP, TIPO_TUNEL, TIPO_VIRTUAL, TIPO_WIFI};
+use super::adaptadores::{adaptadores, sessoes, Adaptador, Sessao};
 use super::processo;
 use super::util::{de_w, registro_texto, w};
 use crate::detectores::{Contexto, Detector, EmThread};
@@ -92,23 +92,7 @@ fn dispositivos_usb() -> HashMap<String, String> {
 
 /// Que tipo de rede é esta placa, para o professor.
 pub fn classificar_adaptador(a: &Adaptador) -> (&'static str, &'static str) {
-    let texto = format!("{} {}", a.descricao, a.nome).to_lowercase();
-    let tem = |palavras: &[&str]| palavras.iter().any(|p| texto.contains(p));
-    if tem(&["remote ndis", "rndis", "apple mobile device", "android", "usb tethering", "iphone", "galaxy", "mobile broadband", "lte", "wwan", "modem"])
-        || a.tipo == 243 || a.tipo == 244 {
-        ("celular", "Internet do celular (USB ou modem)")
-    } else if tem(&["bluetooth"]) {
-        ("bluetooth", "Rede por Bluetooth")
-    } else if tem(&["tap-windows", "wireguard", "wintun", "openvpn", "vpn", "tailscale", "zerotier", "nordlynx", "proton", "cloudflare warp",
-                    "fortinet", "anyconnect", "hamachi", "softether", "psiphon", "tunnel"]) || a.tipo == TIPO_TUNEL || a.tipo == TIPO_PPP {
-        ("vpn", "VPN ou túnel")
-    } else if tem(&["hyper-v", "virtualbox", "vmware", "wsl", "vethernet", "docker", "virtual"]) || a.tipo == TIPO_VIRTUAL {
-        ("virtual", "Rede de máquina virtual")
-    } else if a.tipo == TIPO_WIFI || tem(&["wi-fi", "wireless", "wlan", "802.11"]) {
-        ("wifi", "Wi-Fi (possível roteador do celular)")
-    } else {
-        ("outra", "Placa de rede")
-    }
+    crate::politica::classificar_rede(&a.descricao, &a.nome, a.tipo)
 }
 
 /// Fabricante de máquina virtual, se o sistema estiver dentro de uma.

@@ -215,7 +215,7 @@ impl Monitor {
         let politica = self.contexto.politica();
         let pegou = self.avaliador.avaliar(&p, &politica, &self.contexto, no_inicio);
         self.pastas_do_programa(&p);
-        if pegou && politica.encerrar_processos && !p.de_sistema && !no_inicio && processo::encerrar(pid) {
+        if pegou && politica.encerrar_processos && !p.de_sistema && processo::encerrar(pid) {
             self.contexto.emissor.emitir("processo_encerrado", INFO,
                 &format!("Programa não autorizado encerrado pelo agente: {}", p.nome), json!({"programa": p.nome, "pid": pid, "motivo": "politica"}));
         }
@@ -276,13 +276,23 @@ impl Monitor {
     /// "somente sites permitidos", tudo o que o professor não liberou é suspeito.
     fn fora_das_listas(&mut self, politica: &Politica, veredito: &Veredito, de_sistema: bool, navegador: bool,
                        pid: u32, programa: &str, nome: &str) {
+        if componente_do_windows(programa) {
+            return;
+        }
         let Some(alerta) = politica.suspeita_de_acesso(veredito, de_sistema, navegador) else { return };
-        let gravidade = if alerta { ALERTA } else { AVISO };
+        // O editor busca atualização, extensões e telemetria sozinho; o plugin de IA tem regra própria.
+        let editor = !navegador && self.ide_de(pid).is_some();
+        let mut gravidade = if alerta && !editor { ALERTA } else { AVISO };
         let raiz = raiz_do_dominio(nome);
         let e = self.contexto.emissor.clone();
         if politica.somente_permitidos() {
             if navegador {
                 fechar_aba_se_preciso(politica, programa, pid, nome);
+                // A consulta sozinha é prova fraca: anúncios, contadores e recursos que a página
+                // permitida carrega também consultam nomes. Quem acusa é a aba fechada.
+                if politica.fechar_abas {
+                    gravidade = INFO;
+                }
             }
             let texto = if *veredito == Veredito::Portal {
                 format!("Site fora da lista de permitidos: {nome} (buscador ou portal, pelo {programa})")
@@ -383,7 +393,7 @@ impl Monitor {
             }
             return;
         }
-        if quem.de_sistema || !matches!(porta, 80 | 443 | 8080 | 8443) {
+        if quem.de_sistema || componente_do_windows(&quem.nome) || !matches!(porta, 80 | 443 | 8080 | 8443) {
             return;
         }
         let (gravidade, verbo) = match politica.internet {
@@ -396,7 +406,11 @@ impl Monitor {
         // começar (aberto antes da avaliação): sem o nome, é só um aviso. Os sites que ele abre
         // depois passam pela consulta de nome e pelo título da aba.
         let navegador = politica::eh_navegador(&quem.nome);
-        let gravidade = if navegador && gravidade == ALERTA { AVISO } else { gravidade };
+        let editor = !navegador && self.ide_de(pid).is_some();
+        let gravidade = if (navegador || editor) && gravidade == ALERTA { AVISO } else { gravidade };
+        // Com o fechamento de abas, quem decide é a barra de endereço: o navegador fala sem parar
+        // com CDNs e serviços próprios por endereço, e isso sozinho não diz que site está aberto.
+        let gravidade = if navegador && politica.fechar_abas { INFO } else { gravidade };
         let ressalva = if navegador { "; pode ser uma conexão aberta antes do monitoramento" } else { "" };
         e.emitir_espacado(&format!("internet-ip|{}", quem.nome), Duration::from_secs(120), "internet", gravidade,
             &format!("{verbo} sem consulta de nome visível: {texto_ip}:{porta}{} (pelo {}{ressalva})", if udp { " por UDP" } else { "" }, quem.nome),
@@ -561,6 +575,17 @@ mod testes {
 /// Antivírus do Windows: conferem nomes de sites por conta própria e podem rodar protegidos (o
 /// dono do processo nem sempre é legível).
 const PROGRAMAS_DE_SEGURANCA: &[&str] = &["MsMpEng.exe", "NisSrv.exe", "MpDefenderCoreService.exe", "MsSense.exe", "SecurityHealthService.exe"];
+
+/// Partes da área de trabalho do Windows que buscam conteúdo sozinhas (notícias dos widgets,
+/// sugestões do menu Iniciar e da pesquisa). Rodam na conta do aluno, mas não são ele navegando.
+const COMPONENTES_DO_WINDOWS: &[&str] = &["Widgets.exe", "WidgetService.exe", "SearchHost.exe", "SearchApp.exe",
+    "StartMenuExperienceHost.exe", "ShellExperienceHost.exe", "TextInputHost.exe", "PhoneExperienceHost.exe",
+    "backgroundTaskHost.exe", "RuntimeBroker.exe", "smartscreen.exe", "explorer.exe", "OneDrive.exe",
+    "CrossDeviceResume.exe", "LockApp.exe", "SystemSettings.exe", "msedgewebview2.exe"];
+
+fn componente_do_windows(programa: &str) -> bool {
+    COMPONENTES_DO_WINDOWS.iter().any(|p| p.eq_ignore_ascii_case(programa))
+}
 
 /// Com `fechar_abas`, a aba do navegador que abriu o site é fechada na sessão do aluno (o app
 /// confere o domínio na barra de endereço; consulta de fundo do navegador não fecha nada).

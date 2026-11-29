@@ -10,6 +10,7 @@ export struct TurmaData {
     laboratorio: string,
     codigo: string,
     alunos: int,
+    lista-aberta: bool,
     duracao: string,
 }
 
@@ -208,6 +209,8 @@ export struct RegistroData {
     detalhe: string,
     duracao: string,
     presenca: string,
+    presenca-descricao: string,
+    lista-aberta: bool,
     entregas: int,
     ocorrencias: int,
     criticas: int,
@@ -220,6 +223,8 @@ export struct DemoData {
 }
 
 export global Sessao {
+    /// "1 aluno", "2 alunos".
+    public pure function alunos(n: int) -> string { n == 1 ? "1 aluno" : n + " alunos" }
     // ---- navegação
     in-out property <int> tela: 2;            // 0 boas-vindas, 1 painel, 2 entrar, 3 preparar
     in-out property <int> modal: 0;           // 0 nenhum, 1 detalhes, 2 sites, 3 programas, 4 transmitir,
@@ -417,13 +422,22 @@ export global Sessao {
     in property <bool> ao-vivo: false;
     in property <string> detalhe-entrada;
     in property <string> detalhe-lugar;
+    in property <string> detalhe-origem;
     in property <[EventoData]> detalhe-eventos;
     in property <[ProcessoData]> detalhe-processos;
     in property <[AbaData]> detalhe-abas;
     in property <[VisitaData]> detalhe-sites;
     in-out property <int> detalhe-aba: 0;
+    in-out property <string> detalhe-busca;
     in property <string> detalhe-chamado;     // "" sem chamado aberto
     in property <string> detalhe-entrega;     // "" se ainda não terminou
+    /// Pedido de volta à avaliação (o aluno religou, saiu da conta ou foi para outra máquina):
+    /// onde e por quê. "" sem pedido.
+    in property <string> detalhe-pedido;
+    /// O professor já autorizou; falta a máquina reconectar.
+    in property <bool> detalhe-pedido-autorizado;
+    callback autorizar-volta();
+    callback recusar-volta();
     callback marcar-visto();
     callback atender-chamado();
     callback encerrar-processo(int);
@@ -511,6 +525,16 @@ export global Sessao {
     in property <[PendenciaData]> resumo-pendencias;
     in property <string> resumo-ausentes;
     in property <int> resumo-ausentes-n;
+
+    // ---- versão de demonstração ("Atalaia Demo"): selo na barra e dados simulados
+    in property <bool> demonstracao: false;
+
+    // ---- avaliação que ficou aberta na central (o painel fechou no meio dela)
+    /// Nome da avaliação; vazio quando não há nenhuma aberta fora da sala.
+    in property <string> aberta-nome;
+    in property <string> aberta-turma;
+    callback voltar-aberta();
+    callback encerrar-aberta();
 
     // ---- avaliações anteriores
     in property <[RegistroData]> historico;

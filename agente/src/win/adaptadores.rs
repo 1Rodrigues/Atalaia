@@ -6,17 +6,13 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use windows_sys::Win32::NetworkManagement::IpHelper::{GetAdaptersAddresses, IP_ADAPTER_ADDRESSES_LH};
 use windows_sys::Win32::Networking::WinSock::{SOCKADDR, SOCKADDR_IN, SOCKADDR_IN6};
 use windows_sys::Win32::System::RemoteDesktop::{WTSEnumerateSessionsW, WTSFreeMemory, WTSQuerySessionInformationW,
-    WTSClientProtocolType, WTSUserName, WTSGetActiveConsoleSessionId, WTS_SESSION_INFOW};
+    WTSClientProtocolType, WTSUserName, WTSGetActiveConsoleSessionId, WTS_SESSION_INFOW, WTSSessionInfo, WTSINFOW};
 
 const GAA_FLAG_INCLUDE_GATEWAYS: u32 = 0x80;
 const GAA_FLAG_SKIP_ANYCAST: u32 = 0x2;
 const GAA_FLAG_SKIP_MULTICAST: u32 = 0x4;
 const GAA_FLAG_SKIP_DNS_SERVER: u32 = 0x8;
 pub const TIPO_LOOPBACK: u32 = 24;
-pub const TIPO_WIFI: u32 = 71;
-pub const TIPO_TUNEL: u32 = 131;
-pub const TIPO_PPP: u32 = 23;
-pub const TIPO_VIRTUAL: u32 = 53;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Adaptador {
@@ -117,6 +113,23 @@ unsafe fn consulta_texto(sessao: u32, classe: i32) -> String {
     let texto = de_ponteiro(ponteiro);
     WTSFreeMemory(ponteiro as *mut c_void);
     texto
+}
+
+/// Quando o usuário da sessão do console entrou no Windows (FILETIME), para saber se houve
+/// logoff/login entre dois momentos. `None` sem ninguém no console.
+pub fn logon_do_console() -> Option<i64> {
+    unsafe {
+        let sessao = WTSGetActiveConsoleSessionId();
+        let mut ponteiro: *mut u16 = std::ptr::null_mut();
+        let mut bytes = 0u32;
+        if WTSQuerySessionInformationW(std::ptr::null_mut(), sessao, WTSSessionInfo, &mut ponteiro, &mut bytes) == 0
+            || ponteiro.is_null() || (bytes as usize) < std::mem::size_of::<WTSINFOW>() {
+            return None;
+        }
+        let info = std::ptr::read_unaligned(ponteiro as *const WTSINFOW);
+        WTSFreeMemory(ponteiro as *mut c_void);
+        (info.LogonTime != 0).then_some(info.LogonTime)
+    }
 }
 
 /// Sessões de usuário abertas na máquina (com alguém logado).

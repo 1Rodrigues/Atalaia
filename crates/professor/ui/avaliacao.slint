@@ -84,7 +84,7 @@ export component ModalResumo inherits Modal {
                 VerticalLayout {
                     spacing: 16px;
                     Campo { rotulo: "Duração"; valor: Sessao.resumo-duracao; grande: true; }
-                    Campo { rotulo: "Presença"; valor: Sessao.presentes + " de " + Sessao.total-alunos; grande: true; }
+                    Campo { rotulo: Sessao.turma.lista-aberta ? "Presença / esperados" : "Presença"; valor: Sessao.presentes + " de " + Sessao.total-alunos; grande: true; }
                     Campo { rotulo: "Avisaram que terminaram"; valor: Sessao.entregas + " de " + Sessao.presentes; grande: true; }
                     Campo {
                         rotulo: "Ocorrências";
@@ -148,7 +148,7 @@ export component ModalResumo inherits Modal {
                     spacing: 4px;
                     Rotulo { text: Sessao.resumo-ausentes-n == 0 ? "Presença" : Sessao.resumo-ausentes-n == 1 ? "Não compareceu" : "Não compareceram · " + Sessao.resumo-ausentes-n; }
                     Text {
-                        text: Sessao.resumo-ausentes-n > 0 ? Sessao.resumo-ausentes : "Todos os matriculados compareceram.";
+                        text: Sessao.resumo-ausentes;
                         color: Theme.fg;
                         font-size: Theme.fs-small;
                         wrap: word-wrap;
@@ -194,7 +194,15 @@ component LinhaRegistro inherits Rectangle {
             if !root.cabecalho: Text { text: root.d.detalhe + " · " + root.d.duracao; color: Theme.fg-3; font-size: Theme.fs-small; overflow: elide; }
         }
         if root.cabecalho: Coluna { width: 70px; text: "Presença"; horizontal-alignment: right; }
-        if !root.cabecalho: Text { width: 70px; text: root.d.presenca; color: Theme.fg-2; font-size: Theme.fs-small; horizontal-alignment: right; vertical-alignment: center; }
+        if !root.cabecalho: VerticalLayout {
+            width: 70px;
+            alignment: center;
+            spacing: 2px;
+            accessible-role: text;
+            accessible-label: "Presença: " + root.d.presenca-descricao;
+            Text { text: root.d.presenca; color: Theme.fg-2; font-size: Theme.fs-small; horizontal-alignment: right; accessible-role: none; }
+            if root.d.lista-aberta: Text { text: "esperados"; color: Theme.fg-3; font-size: Theme.fs-caption; horizontal-alignment: right; accessible-role: none; }
+        }
         if root.cabecalho: Coluna { width: 78px; text: "Terminaram"; horizontal-alignment: right; }
         if !root.cabecalho: Text { width: 78px; text: root.d.entregas; color: Theme.fg-2; font-size: Theme.fs-small; horizontal-alignment: right; vertical-alignment: center; }
         if root.cabecalho: Coluna { width: 120px; text: "Ocorrências"; horizontal-alignment: right; }

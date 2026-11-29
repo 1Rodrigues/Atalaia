@@ -64,7 +64,7 @@ Código em `crates/suap/src/lib.rs` (cliente), `crates/suap/src/oauth.rs` (naveg
 - **Período letivo** pela data (o semestre do calendário; em janeiro e fevereiro, também o 2º do ano anterior). `meus-periodos-letivos` só completa, e só com um ano de verdade.
 - **Listas paginadas** seguem o `next` (até 10 páginas).
 - **Instabilidade**: um GET sem resposta ou com 5xx é repetido uma vez, depois de 0,6 s. 4xx não se repete.
-- **Quem pode entrar**: conta com `tipo_usuario` ou vínculo de servidor. Conta de aluno só se for da equipe (com turmas simuladas).
+- **Quem pode entrar**: conta com `tipo_usuario` ou vínculo de servidor. Na versão normal, qualquer outra conta é recusada. Só na versão de demonstração (`--features demonstracao`) a conta de aluno da equipe entra, com turmas simuladas.
 
 ## Entrada pelo navegador (OAuth2)
 

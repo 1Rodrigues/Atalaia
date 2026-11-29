@@ -46,8 +46,11 @@ fn turma(d: &Diario, professor: &str, horario: String, duracao_min: u32, sala_da
         .iter()
         .flatten()
         .map(|p| Aluno { matricula: p.matricula.clone(), nome: p.nome.clone(), curso: curso.clone(), matiz: matiz(&p.matricula, &p.nome) })
-        .collect();
+        .collect::<Vec<_>>();
     Turma {
+        // Sem a lista na resposta do SUAP, a turma não inventa alunos: a presença conta quem entrou.
+        alunos_esperados: d.participantes.as_ref().map(Vec::len),
+        lista_simulada: false,
         codigo: if codigo.is_empty() { format!("Diário {}", d.id) } else { format!("{codigo} · diário {}", d.id) },
         sigla: suap::sigla(&disciplina),
         disciplina,

@@ -8,7 +8,8 @@ que precisamos saber para a adoção. Tudo foi ensaiado antes em máquinas virtu
 
 - **Autorização:** o teste e a coleta são combinados com o professor e a coordenação do
   laboratório. A coleta não lê arquivos pessoais, histórico de navegação, senhas nem a tela; o que
-  ela lê está no começo do `coletar-dados.ps1`.
+  ela lê está no começo do `coletar-dados.ps1` e do `retratar-windows.ps1`. Nomes completos de
+  pessoas só entram contados e mascarados ("Fu*** de T**").
 - **Pendrive** com a pasta do pacote (o artefato `atalaia-windows-*` do CI, ou `cargo build` para
   `x86_64-pc-windows-gnu`), mais os scripts de `instalacao/windows`:
 
@@ -19,7 +20,7 @@ que precisamos saber para a adoção. Tudo foi ensaiado antes em máquinas virtu
   | `atalaia-instalador.exe` | instalação com a planta, na tela (opcional) |
   | `preparar-professor.ps1` | painel, atalho e firewall no computador do professor |
   | `instalar-agente.ps1`, `desinstalar-agente.ps1` | agente nos computadores dos alunos |
-  | `coletar-dados.ps1`, `resumir-coleta.ps1` | coleta para a adoção e a planilha final |
+  | `coletar-dados.ps1`, `retratar-windows.ps1`, `resumir-coleta.ps1` | coleta para a adoção (os dois primeiros vão juntos; o segundo é chamado pelo primeiro) e a planilha final |
 
 - **Senha de administrador** dos computadores (instalar o agente e liberar o firewall pedem).
 - Saber **em qual laboratório** (LAB01 a LAB04 ou REDES) e o **número de cada PC** na planta.
@@ -32,8 +33,16 @@ Em cada computador, num PowerShell de administrador, na pasta do pendrive:
 powershell -ExecutionPolicy Bypass -File .\coletar-dados.ps1
 ```
 
-Grava `coleta\<COMPUTADOR>-<data>.json` e `.txt`. Leva uns 20 segundos. Vale fazer **antes** de
-instalar, para registrar o estado original da máquina.
+Grava `coleta\<COMPUTADOR>-<data>.json` e `.txt`, mais o `gpresult` cru
+(`-gpresult-computador.txt`, `-gpresult-usuario.txt` e, se o aluno estiver logado em outra conta,
+`-gpresult-aluno.txt`). Leva menos de um minuto. Vale fazer **antes** de instalar, para
+registrar o estado original da máquina.
+
+As configurações de cada conta (Visão de Tarefas, teclas do Windows, Gerenciador de Tarefas,
+navegador padrão) só são lidas de contas com sessão aberta. Por isso, rode **com o aluno logado**:
+na sessão da conta de aluno, abra o PowerShell "como administrador" com a senha do técnico. A
+coleta avalia a sessão aberta que não é de administrador (`conta_avaliada`). Sem administrador
+ela também roda, mas lê só a conta atual e deixa vazio o que pede permissão.
 
 ## 2. Computador do professor
 
@@ -118,3 +127,27 @@ sozinho depois de alguns segundos.
 | `video`, `telas` | o painel e o app desenham sem placa de vídeo dedicada; telas de 1024×768 abrem o painel maximizado |
 | `antivirus`, `applocker` | podem barrar programas não assinados (o agente e o app) |
 | `chrome`, `edge`, `firefox` | fechar abas foi testado com o Edge; os outros precisam ser conferidos |
+| `conta_avaliada` | conta cujas configurações foram lidas; se for a do técnico, o aluno não estava logado e as colunas por conta não valem para ele |
+| `gpu`, `opengl`, `opengl_icd`, `direct3d11` | o painel e o app desenham com OpenGL (femtovg); "só software (GDI Generic 1.1)" ou nenhum ICD significa driver genérico, sem o OpenGL 2.0+ de que o femtovg precisa: a interface pode não abrir ou depender do desenho por software |
+| `monitores` | resolução, frequência e escala de cada tela; escala acima de 100% muda o tamanho da pílula e das coberturas |
+| `visao_de_tarefas`, `areas_de_trabalho` | Win+Tab e Win+Ctrl+D abrem outra área de trabalho, onde a pílula e as coberturas não aparecem; se ficam liberados, o agente precisa vigiar as áreas virtuais |
+| `teclas_windows` | NoWinKeys desliga os atalhos do Windows (Win+Tab inclusive), mas não o botão da Visão de Tarefas nem os gestos do touchpad |
+| `gerenciador_tarefas`, `cmd`, `powershell_modo` | se o laboratório já bloqueia o Gerenciador de Tarefas e o CMD, fechar o agente fica mais difícil; o modo de linguagem restrito do PowerShell indica AppLocker ou WDAC para scripts |
+| `applocker_regras`, `wdac`, `srp` | regras de execução podem barrar o agente e o app (não assinados) e, do outro lado, já impedir o aluno de abrir programas trazidos no pendrive |
+| `uac` | "nunca notificar" ou UAC desligado deixa programas subirem a administrador sem aviso |
+| `congelamento_quais` | qual congelador (Deep Freeze, Reboot Restore, UWF...) e se está congelado: o agente tem de ir para a imagem descongelada ou para a área excluída |
+| `shell` | Explorer trocado, quiosque ou Shell Launcher mudam onde a pílula aparece e o que o aluno consegue abrir |
+| `navegadores`, `navegador_padrao` | cada navegador instalado é um caminho para sites de IA; os que não são o Edge precisam ser testados |
+| `modo_anonimo` | janela anônima ou InPrivate liberada esconde abas e extensões; a política do navegador pode desligá-la |
+| `alunos_admin`, `administradores` | conta de aluno administradora (ou grupo amplo como INTERATIVO no Administradores) consegue parar os serviços do Atalaia |
+| `nomes_completos` | se o nome completo da conta guarda o nome do aluno, a identificação pode usá-lo em vez da matrícula digitada |
+| `acesso_remoto`, `rdp` | Veyon, NetSupport e similares já vigiam a tela e podem disputar com o Atalaia; TeamViewer, AnyDesk e RDP ligados deixam outra pessoa resolver a prova de fora |
+| `virtualizacao` | Hyper-V, WSL ou Sandbox ligados permitem rodar outro sistema dentro do PC, fora da vista do agente |
+| `ferramentas_ia` | extensões e programas de IA (Copilot, Codeium, Ollama...) que o agente precisa listar como proibidos nos editores |
+| `usb`, `wifi` | pendrive liberado e Wi-Fi ligado são saídas para outra rede ou para arquivos de fora |
+| `energia`, `hora` | suspensão no meio da prova derruba a conexão; relógio sem sincronismo desalinha os horários do registro |
+| `erros` | seções que falharam naquela máquina (o resto da coleta continua valendo) |
+
+O `.json` traz o detalhe de tudo isso em `windows` (políticas cruas por conta, serviços e tarefas que
+não são da Microsoft, extensões por perfil de navegador, sub-rede e broadcast, firewall, filtros
+de arquivo do congelamento). O `.txt` mostra os destaques numa tela.

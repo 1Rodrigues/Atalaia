@@ -1,4 +1,4 @@
-// Atalaia — painel do professor (protótipo de interface, tudo simulado).
+// Atalaia — painel do professor. Dados simulados só na versão de demonstração (Sessao.demonstracao).
 
 import { Theme, TitleBar, Toaster, Camada } from "components.slint";
 import { Sessao } from "estado.slint";
@@ -22,7 +22,7 @@ export component App inherits Window {
     callback janela-maximizar();
     callback janela-fechar();
 
-    title: "Atalaia · Painel do professor";
+    title: Sessao.demonstracao ? "Atalaia Demo · Painel do professor" : "Atalaia · Painel do professor";
     no-frame: true;
     preferred-width: 1440px;
     preferred-height: 900px;
@@ -38,6 +38,10 @@ export component App inherits Window {
     teclado := FocusScope {
         capture-key-pressed(e) => {
             // Nas configurações, Esc primeiro limpa a busca.
+            if e.text == Key.Escape && Sessao.modal == 1 && Sessao.detalhe-busca != "" {
+                Sessao.detalhe-busca = "";
+                return accept;
+            }
             if e.text == Key.Escape && Sessao.modal == 9 && Sessao.config-busca != "" {
                 Sessao.config-busca = "";
                 Sessao.config-buscar("");
@@ -83,7 +87,7 @@ export component App inherits Window {
             }
             // Ctrl+F: a busca do que estiver na frente (grade, configurações, programas, diários).
             if e.modifiers.control && !e.modifiers.shift && (e.text == "f" || e.text == "F" || e.text == "\u{6}")
-                && ((Sessao.tela == 1 && Sessao.modal == 0) || Sessao.modal == 3 || Sessao.modal == 9 || (Sessao.modal == 13 && !Sessao.modo-manual)) {
+                && ((Sessao.tela == 1 && Sessao.modal == 0) || (Sessao.modal == 1 && Sessao.detalhe-aba != 2) || Sessao.modal == 3 || Sessao.modal == 9 || (Sessao.modal == 13 && !Sessao.modo-manual)) {
                 if Sessao.modal == 13 { Sessao.outra-aba = 0; }
                 Sessao.pedir-busca += 1;
                 return accept;
@@ -141,7 +145,7 @@ export component App inherits Window {
                 return reject;
             }
             if e.modifiers.control && e.modifiers.shift && (e.text == "D" || e.text == "d" || e.text == "\u{4}") {
-                if Sessao.tela == 1 {
+                if Sessao.tela == 1 && Sessao.demonstracao {
                     if Sessao.modal == 8 {
                         Sessao.fechar-modal();
                     } else {
@@ -171,6 +175,7 @@ export component App inherits Window {
             width: parent.width;
             // A boas-vindas tira a coluna verde em janela estreita (ver `BoasVindas.com-coluna`).
             sobre-faixa: root.faixa;
+            selo: Sessao.demonstracao ? "DEMO · DADOS SIMULADOS" : "";
             title: Sessao.tela == 1 ? Sessao.turma.sigla + " · " + (Sessao.prep-titulo == "" ? "" : Sessao.prep-titulo + " · ") + Sessao.turma.laboratorio
                 : Sessao.tela == 3 ? "Preparar avaliação · " + Sessao.turma.sigla
                 : Sessao.tela == 2 ? "" : "Painel do professor";

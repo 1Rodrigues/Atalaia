@@ -73,11 +73,11 @@ def tela_de_mentira(nome: str) -> str:
     return base64.b64encode(saida.getvalue()).decode()
 
 
-async def maquina(indice: int, dados: dict, host: str, ritmo: float, semente: int):
+async def maquina(indice: int, dados: dict, host: str, ritmo: float, semente: int, quedas: bool = True):
     sorte = random.Random(semente * 1000 + indice)
     nome = f"SIM-LAB-{indice:02d}"
     maquina_id = hashlib.sha256(f"simulador|{nome}".encode()).hexdigest()[:32]
-    aluno = NOMES[(indice - 1) % len(NOMES)]
+    aluno = NOMES[(indice - 1) % len(NOMES)] + " (simulado)"
     matricula = f"2024109404{indice:04d}"
     comportado = sorte.random() < 0.6                # a maioria da turma não gera alerta
     impressao = aiohttp.Fingerprint(bytes.fromhex(dados["impressao_digital"]))
@@ -95,7 +95,7 @@ async def maquina(indice: int, dados: dict, host: str, ritmo: float, semente: in
                     sessao = bemvindo.get("sessao")
                     identificado = None
                     proximo = time.monotonic() + sorte.uniform(4, 25) * ritmo
-                    cair_em = time.monotonic() + sorte.uniform(40, 400) * ritmo if sorte.random() < 0.2 else None
+                    cair_em = time.monotonic() + sorte.uniform(40, 400) * ritmo if quedas and sorte.random() < 0.2 else None
 
                     async def ler():
                         nonlocal sessao
@@ -149,10 +149,11 @@ async def principal():
     leitor.add_argument("--maquinas", type=int, default=24)
     leitor.add_argument("--ritmo", type=float, default=1.0, help="menor = mais ocorrências por minuto")
     leitor.add_argument("--semente", type=int, default=7)
+    leitor.add_argument("--sem-quedas", action="store_true", help="mantém todas as máquinas conectadas durante ensaios de carga")
     opcoes = leitor.parse_args()
     dados = pareamento.abrir_codigo(opcoes.codigo)
     print(f"Simulando {opcoes.maquinas} máquinas contra {opcoes.painel}:{dados['porta']} (Ctrl+C para parar)")
-    await asyncio.gather(*(maquina(i, dados, opcoes.painel, opcoes.ritmo, opcoes.semente)
+    await asyncio.gather(*(maquina(i, dados, opcoes.painel, opcoes.ritmo, opcoes.semente, not opcoes.sem_quedas)
                            for i in range(1, opcoes.maquinas + 1)))
 
 

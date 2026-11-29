@@ -21,7 +21,8 @@ pub mod politica;
 mod central;
 
 pub use banco::{Evento, Integridade, Participante, ResumoSessao, Sessao};
-pub use central::{codigo_da_pasta, endereco_local, parece_matricula, Central, Configuracao, MaquinaPublica, NovaSessao, Novidade, Situacao};
+pub use banco::{estado_autorizacao, estado_participacao, origem, Autorizacao, Participacao};
+pub use central::{codigo_da_pasta, endereco_local, limpar_nome, parece_matricula, Central, Configuracao, MaquinaPublica, NovaSessao, Novidade, PedidoDeVolta, Situacao};
 
 pub const VERSAO_PROTOCOLO: i64 = 1;
 pub const PORTA_AGENTES: u16 = 8443;

@@ -113,7 +113,7 @@ Atalaia/
 ├── ferramentas/, empacotamento/, planejamento/, apresentacao/, referencias/
 ```
 
-O estado da tela fica em `atalaia_core::Sala`. Ao vivo, a camada `crates/professor/src/ao_vivo.rs` põe nela o que a central recebe dos agentes e repassa à central as ações do professor; na demonstração (`ATALAIA_SIMULADO=1`), `Sala::passo()` gera eventos fictícios a cada segundo.
+O estado da tela fica em `atalaia_core::Sala`. Ao vivo, a camada `crates/professor/src/ao_vivo.rs` põe nela o que a central recebe dos agentes e repassa à central as ações do professor; na versão de demonstração (`ATALAIA_SIMULADO=1`), `Sala::passo()` gera eventos fictícios a cada segundo.
 
 ```mermaid
 flowchart LR
@@ -176,6 +176,14 @@ cargo run -p atalaia          # painel do professor
 cargo run -p atalaia-aluno    # app do aluno
 ```
 
+Turmas, avaliações e ocorrências simuladas existem só na versão de demonstração ("Atalaia Demo",
+com o selo na barra de título):
+
+```sh
+cargo run -p atalaia --features demonstracao
+cargo run -p atalaia-aluno --features demonstracao
+```
+
 ### Build de release
 
 ```sh
@@ -185,6 +193,8 @@ cargo build --release
 Os executáveis ficam em `target/release/`: `atalaia.exe` e `atalaia-aluno.exe` no Windows (sem a extensão no Linux).
 
 ### Variáveis de ambiente para demonstração
+
+`ATALAIA_CENA`, `ATALAIA_SIMULADO` e `ATALAIA_SESSAO_SIMULADA` só valem na versão de demonstração.
 
 | Variável | Efeito |
 | --- | --- |

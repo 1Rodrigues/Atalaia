@@ -33,6 +33,8 @@ jobs:
             agente -> target
       - name: testes do núcleo, do SUAP, do painel, da central e do instalador
         run: cargo test -p atalaia-core -p atalaia-suap -p atalaia -p atalaia-central -p atalaia-instalador
+      - name: versão de demonstração (Atalaia Demo) compila e passa nos testes
+        run: cargo test -p atalaia -p atalaia-aluno --features atalaia/demonstracao,atalaia-aluno/demonstracao
       - name: painel, app do aluno, instalador e teste do SUAP
         run: cargo build --release -p atalaia -p atalaia-aluno -p atalaia-instalador -p atalaia-suap
       - name: agente

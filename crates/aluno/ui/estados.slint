@@ -280,3 +280,48 @@ export component Encerrada inherits Rectangle {
         Button { text: "Fechar"; kind: "primary"; clicked => { root.fechar(); } }
     }
 }
+
+/// Aberto sem o agente do Atalaia (à mão, ou o serviço não respondeu): o app só diz isso. Nada é
+/// monitorado nesta máquina e nada é simulado.
+export component Inativo inherits Rectangle {
+    callback fechar();
+    VerticalLayout {
+        padding-left: 28px;
+        padding-right: 28px;
+        padding-top: 14px;
+        padding-bottom: 24px;
+        spacing: 0;
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 56px;
+                height: 56px;
+                border-radius: 28px;
+                background: Theme.surface-3;
+                Icon { source: Icons.shield-check; tint: Theme.fg; width: 28px; height: 28px; }
+            }
+        }
+        Rectangle { height: 16px; }
+        Text {
+            text: "O Atalaia não está ativo nesta máquina";
+            color: Theme.fg;
+            font-family: Theme.font-display;
+            font-size: 22px;
+            font-weight: 650;
+            letter-spacing: -0.4px;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        Rectangle { height: 8px; }
+        Text {
+            text: "Nada está sendo monitorado. Quando o professor iniciar uma avaliação neste laboratório, o Atalaia abre sozinho.";
+            color: Theme.fg-2;
+            font-size: Theme.fs-body;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        Rectangle { vertical-stretch: 1; }
+        Button { text: "Fechar"; kind: "primary"; clicked => { root.fechar(); } }
+    }
+}

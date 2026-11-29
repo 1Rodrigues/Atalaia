@@ -52,6 +52,12 @@ pub fn usuario_logado() -> Option<String> {
     usuario_ativo()
 }
 
+/// Ligação do computador e login do Windows em que o aluno identificado vale (ver
+/// `estado::mesmo_momento`).
+pub fn momento_da_sessao() -> serde_json::Value {
+    auxiliar::momento_do_windows()
+}
+
 pub fn descricao_do_sistema() -> String {
     let chave = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
     let mut nome = registro_texto(chave, "ProductName").unwrap_or_else(|| "Windows".into());

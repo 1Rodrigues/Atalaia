@@ -117,7 +117,8 @@ export component Entrar inherits Rectangle {
                             Text {
                                 horizontal-stretch: 1;
                                 text: Sessao.login-fase == 2 ? "Matrícula ou senha incorretas. Confira e tente de novo."
-                                    : Sessao.login-fase == 4 ? "Esta conta do SUAP não é de professor. O painel é para professores e para a equipe do Atalaia."
+                                    : Sessao.login-fase == 4 ? (Sessao.demonstracao ? "Esta conta do SUAP não é de professor. O painel é para professores e para a equipe do Atalaia."
+                                        : "Esta conta do SUAP não é de professor. Para usar o painel sem o SUAP, entre sem o SUAP e crie a turma à mão.")
                                     : Sessao.login-fase == 6 ? "O acesso foi negado no SUAP. Para entrar, clique em Autorizar na página do SUAP."
                                     : Sessao.login-fase == 7 ? "O SUAP não voltou ao Atalaia a tempo. Tente de novo ou use a matrícula e a senha."
                                     : "Não foi possível falar com o SUAP. Confira a internet do laboratório e tente de novo.";

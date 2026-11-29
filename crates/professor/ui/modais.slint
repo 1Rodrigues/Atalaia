@@ -69,7 +69,7 @@ component LinhaProcesso inherits Rectangle {
                 if root.d.suspeito: HorizontalLayout {
                     spacing: 5px;
                     VerticalLayout { alignment: center; StatusDot { width: 6px; height: 6px; tint: Theme.danger; } }
-                    Text { text: "Suspeito"; color: Theme.danger; font-size: Theme.fs-caption; font-weight: 600; vertical-alignment: center; }
+                    Text { text: "Suspeito"; color: Theme.danger-text; font-size: Theme.fs-caption; font-weight: 600; vertical-alignment: center; }
                 }
                 if root.d.protegido: Text { text: "Do sistema"; color: Theme.fg-3; font-size: Theme.fs-caption; vertical-alignment: center; }
             }
@@ -226,11 +226,42 @@ component ModalDetalhes inherits Modal {
                         }
                     }
                     Campo { rotulo: "Matrícula"; valor: Sessao.detalhe.matricula; }
+                    if Sessao.detalhe-origem != "": Campo { rotulo: "Identificação"; valor: Sessao.detalhe-origem; }
                     Campo { rotulo: "Entrada"; valor: Sessao.detalhe-entrada; }
                     Campo { rotulo: "Ocorrências"; valor: Sessao.detalhe.ocorrencias == 0 ? "Nenhuma" : Sessao.detalhe.ocorrencias; }
                     if Sessao.detalhe-entrega != "": Campo { rotulo: "Terminou"; valor: Sessao.detalhe-entrega; }
                 }
                 Rectangle { vertical-stretch: 1; min-height: 16px; }
+                // Pedido de volta: a prova só continua com a decisão do professor.
+                if Sessao.detalhe-pedido != "": VerticalLayout {
+                    padding-bottom: 10px;
+                    Rectangle {
+                        border-radius: Theme.r-card;
+                        background: Theme.dark ? #303137 : Theme.elevated;
+                        accessible-role: groupbox;
+                        accessible-label: "Pede para voltar à avaliação. " + Sessao.detalhe-pedido;
+                        VerticalLayout {
+                            padding: 12px;
+                            spacing: 10px;
+                            HorizontalLayout {
+                                spacing: 10px;
+                                VerticalLayout { alignment: start; IconeCaixa { icon: Icons.user; size: 30px; tint: Theme.fg-on-accent; fill: Theme.warn; } }
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 1px;
+                                    Text { text: "Pede para voltar à avaliação"; color: Theme.fg; font-size: Theme.fs-small; font-weight: 600; }
+                                    Text { text: Sessao.detalhe-pedido; color: Theme.fg-2; font-size: Theme.fs-caption; wrap: word-wrap; }
+                                }
+                            }
+                            if !Sessao.detalhe-pedido-autorizado: HorizontalLayout {
+                                spacing: 8px;
+                                Button { text: "Recusar"; compact: true; clicked => { Sessao.recusar-volta(); } }
+                                Button { text: "Autorizar"; kind: "primary"; compact: true; horizontal-stretch: 1; clicked => { Sessao.autorizar-volta(); } }
+                            }
+                            if Sessao.detalhe-pedido-autorizado: Button { text: "Cancelar autorização"; compact: true; clicked => { Sessao.recusar-volta(); } }
+                        }
+                    }
+                }
                 // Chamado aberto: o pedido do aluno vem antes das outras ações.
                 if Sessao.detalhe-chamado != "": VerticalLayout {
                     padding-bottom: 10px;
@@ -250,7 +281,8 @@ component ModalDetalhes inherits Modal {
                                     Text { text: Sessao.detalhe-chamado; color: Theme.fg-2; font-size: Theme.fs-caption; overflow: elide; }
                                 }
                             }
-                            Button { text: "Atender"; kind: "primary"; compact: true; clicked => { Sessao.atender-chamado(); } }
+                            // Um verde por vez: o pedido de volta pede decisão primeiro.
+                            Button { text: "Atender"; kind: Sessao.detalhe-pedido != "" && !Sessao.detalhe-pedido-autorizado ? "secondary" : "primary"; compact: true; clicked => { Sessao.atender-chamado(); } }
                         }
                     }
                 }
@@ -275,7 +307,7 @@ component ModalDetalhes inherits Modal {
                     Button {
                         text: "Marcar como visto";
                         // Um verde por vez: com chamado aberto, "Atender" é a ação principal.
-                        kind: Sessao.detalhe-chamado != "" ? "secondary" : "primary";
+                        kind: Sessao.detalhe-chamado != "" || (Sessao.detalhe-pedido != "" && !Sessao.detalhe-pedido-autorizado) ? "secondary" : "primary";
                         icon: Icons.check;
                         has-icon: true;
                         clicked => { Sessao.marcar-visto(); }
@@ -316,10 +348,18 @@ component ModalDetalhes inherits Modal {
                     }
                 }
 
+                if Sessao.detalhe-aba != 2: CampoBusca {
+                    nome: "Buscar nos detalhes";
+                    placeholder: Sessao.detalhe-aba == 1 ? "Buscar programa ou PID" : Sessao.detalhe-aba == 3 ? "Buscar aba ou site" : "Buscar ocorrência";
+                    text <=> Sessao.detalhe-busca;
+                    property <int> pedido: Sessao.pedir-busca;
+                    changed pedido => { if Sessao.modal == 1 { self.focus(); } }
+                }
                 Rectangle {
                     vertical-stretch: 1;
 
                     if Sessao.detalhe-aba == 0 && Sessao.detalhe-eventos.length > 0: Rolagem {
+                        busca: Sessao.detalhe-busca;
                         content-height: Sessao.detalhe-eventos.length * 64px;
                         for e[i] in Sessao.detalhe-eventos: MarcoTempo {
                             x: 0;
@@ -332,7 +372,7 @@ component ModalDetalhes inherits Modal {
                     }
                     if Sessao.detalhe-aba == 0 && Sessao.detalhe-eventos.length == 0: Vazio {
                         icon: Icons.clock;
-                        titulo: "Nada registrado ainda";
+                        titulo: Sessao.detalhe-busca != "" ? "Nenhuma ocorrência encontrada" : "Nada registrado ainda";
                         texto: "O que acontecer na máquina de " + Sessao.detalhe.nome + " aparece aqui, com a hora.";
                     }
 
@@ -346,7 +386,8 @@ component ModalDetalhes inherits Modal {
                             Text { text: "Memória"; color: Theme.fg-3; font-size: Theme.fs-caption; horizontal-alignment: right; }
                             Rectangle { width: 92px; }
                         }
-                        rp := Rolagem {
+                        if Sessao.detalhe-processos.length > 0: rp := Rolagem {
+                            busca: Sessao.detalhe-busca;
                             vertical-stretch: 1;
                             content-height: Sessao.detalhe-processos.length * 58px;
                             for p[i] in Sessao.detalhe-processos: LinhaProcesso {
@@ -357,6 +398,11 @@ component ModalDetalhes inherits Modal {
                                 pode-encerrar: Sessao.detalhe-pode-encerrar;
                                 encerrar => { Sessao.encerrar-processo(p.pid); }
                             }
+                        }
+                        if Sessao.detalhe-processos.length == 0: Vazio {
+                            icon: Icons.cpu;
+                            titulo: Sessao.detalhe-busca != "" ? "Nenhum programa encontrado" : "Nenhum programa na lista";
+                            texto: Sessao.detalhe-busca != "" ? "Tente outro nome ou PID." : "Os programas aparecem quando a máquina responde.";
                         }
                     }
 
@@ -499,6 +545,7 @@ component ModalDetalhes inherits Modal {
                     // Navegador: as abas abertas agora e o histórico de sites da avaliação (só o
                     // endereço e o título, nunca o conteúdo da página).
                     if Sessao.detalhe-aba == 3 && (Sessao.detalhe-abas.length > 0 || Sessao.detalhe-sites.length > 0): rn := Rolagem {
+                        busca: Sessao.detalhe-busca;
                         content-height: 34px + max(1, Sessao.detalhe-abas.length) * 52px + 50px + max(1, Sessao.detalhe-sites.length) * 44px;
                         VerticalLayout {
                             width: rn.width - 12px;
@@ -1454,7 +1501,7 @@ component ModalRelatorio inherits Modal {
                         ponto: Theme.danger;
                     }
                     Campo { rotulo: "Alunos com ocorrência"; valor: Sessao.relatorio-envolvidos; grande: true; }
-                    Campo { rotulo: "Presença"; valor: Sessao.presentes + " de " + Sessao.total-alunos; grande: true; }
+                    Campo { rotulo: Sessao.turma.lista-aberta ? "Presença / esperados" : "Presença"; valor: Sessao.presentes + " de " + Sessao.total-alunos; grande: true; }
                     if Sessao.relatorio-registro != "": VerticalLayout {
                         spacing: 2px;
                         Campo {

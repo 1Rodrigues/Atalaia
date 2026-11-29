@@ -13,7 +13,10 @@ pub struct Aluno {
 
 impl Aluno {
     pub fn iniciais(&self) -> String {
-        let partes: Vec<&str> = self.nome.split_whitespace().collect();
+        // Só palavras que começam com letra: sem nome informado, o "nome" é a matrícula, e o
+        // avatar mostraria o primeiro dígito como se fosse uma inicial.
+        let partes: Vec<&str> = self.nome.trim_end_matches(" (simulado)").split_whitespace()
+            .filter(|p| p.chars().next().is_some_and(char::is_alphabetic)).collect();
         let primeira = partes.first().and_then(|p| p.chars().next());
         let ultima = partes.last().and_then(|p| p.chars().next());
         match (primeira, ultima) {
@@ -25,12 +28,14 @@ impl Aluno {
 
     /// Primeiro e último nome.
     pub fn nome_curto(&self) -> String {
-        let partes: Vec<&str> = self.nome.split_whitespace().collect();
-        match partes.as_slice() {
+        let nome = self.nome.strip_suffix(" (simulado)").unwrap_or(&self.nome);
+        let partes: Vec<&str> = nome.split_whitespace().collect();
+        let curto = match partes.as_slice() {
             [] => String::new(),
             [um] => um.to_string(),
             [primeiro, .., ultimo] => format!("{primeiro} {ultimo}"),
-        }
+        };
+        if nome != self.nome { format!("{curto} (simulado)") } else { curto }
     }
 }
 
@@ -52,6 +57,10 @@ pub fn chave_ordem(nome: &str) -> String {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Turma {
     pub codigo: String,
+    /// A lista contém dados de demonstração.
+    pub lista_simulada: bool,
+    /// Estimativa informada pelo professor quando não há lista nominal. Não cria alunos.
+    pub alunos_esperados: Option<usize>,
     pub disciplina: String,
     pub sigla: String,
     pub curso: String,
@@ -60,6 +69,13 @@ pub struct Turma {
     pub laboratorio: String,
     pub duracao_min: u32,
     pub alunos: Vec<Aluno>,
+}
+
+impl Turma {
+    /// Referência para presença. A estimativa pode ser ultrapassada por entradas reais.
+    pub fn total_esperado(&self) -> usize {
+        self.alunos_esperados.unwrap_or(self.alunos.len())
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -266,7 +282,7 @@ fn rotulo_do_agente(codigo: &str) -> &'static str {
         "programa_portatil" => "Programa portátil",
         "auxiliar_ausente" | "auxiliar_falso" | "detector_indisponivel" => "Agente",
         "painel_inacessivel" | "painel_reencontrado" | "painel_falso" => "Conexão com o painel",
-        "matricula_desconhecida" | "matricula_repetida" => "Identificação",
+        "matricula_desconhecida" | "matricula_repetida" | "matricula_em_uso" | "troca_de_computador" => "Identificação",
         "extensao_removida" => "Extensão de IDE",
         "aba_fechada" => "Aba fechada",
         "chamado_cancelado" => "Chamado",
@@ -284,7 +300,8 @@ fn icone_do_agente(codigo: &str) -> &'static str {
         "interface_rede" | "rede_voltou" | "painel_reencontrado" => "wifi",
         "interface_rede_caiu" | "rede_caiu" | "painel_inacessivel" => "wifi-off",
         "relogio_alterado" | "maquina_suspensa" => "clock-plus",
-        "matricula_desconhecida" | "matricula_repetida" | "nao_sou_eu" | "troca_usuario" | "sessao_remota" => "log-out",
+        "matricula_desconhecida" | "matricula_repetida" | "matricula_em_uso" | "troca_de_computador" | "nao_sou_eu" | "troca_usuario"
+        | "sessao_remota" => "log-out",
         "chamado_cancelado" => "hand",
         "aviso_aceito" => "check",
         "extensao_removida" => "puzzle",
@@ -398,6 +415,8 @@ pub fn titulo_do_site(dominio: &str) -> String {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Maquina {
     pub aluno: Option<usize>,
+    /// Origem do nome recebida da central, visível nos detalhes.
+    pub nome_origem: String,
     pub online: bool,
     pub entrou_em: Option<DateTime<Local>>,
     pub atrasado: bool,

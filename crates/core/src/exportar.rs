@@ -375,7 +375,10 @@ pub fn relatorio_pdf(sala: &Sala) -> Vec<u8> {
         &[
             format!("{} · {} min", t.horario, t.duracao_min),
             format!("{} · início às {}", t.laboratorio, quando.format("%H:%M")),
-            format!("{} · {}", plural(t.alunos.len(), "aluno matriculado", "alunos matriculados"), t.codigo),
+            format!("{} · {}", match t.alunos_esperados {
+                Some(n) => format!("{} · sem lista nominal", plural(n, "aluno esperado", "alunos esperados")),
+                None => plural(t.alunos.len(), "aluno matriculado", "alunos matriculados"),
+            }, t.codigo),
         ],
     );
 
@@ -385,7 +388,7 @@ pub fn relatorio_pdf(sala: &Sala) -> Vec<u8> {
     p.numeros(
         &[
             ("Duração", duracao(sala.decorrido_seg)),
-            ("Presença", format!("{presentes} de {total}")),
+            (if t.alunos_esperados.is_some() { "Presença / esperados" } else { "Presença" }, format!("{presentes} de {total}")),
             ("Terminaram", format!("{}", sala.entregas())),
             ("Ocorrências", format!("{}", suspeitas.len())),
         ],
@@ -471,16 +474,28 @@ pub fn relatorio_pdf(sala: &Sala) -> Vec<u8> {
 pub fn registro_pdf(r: &Registro) -> Vec<u8> {
     let mut p = Pdf::novo();
     p.cabecalho("Resumo da avaliação", &r.data.format("%d/%m/%Y").to_string());
-    p.turma(&r.sigla, &r.disciplina, "", &[r.horario.clone(), r.laboratorio.clone()]);
+    let metas: Vec<String> = [&r.nome, &r.horario, &r.laboratorio].iter().filter(|t| !t.trim().is_empty()).map(|t| t.to_string()).collect();
+    p.turma(&r.sigla, &r.disciplina, "", &metas);
+    // Estimativa (turma sem lista), lista da turma, ou só quem entrou.
+    let presenca = match r.esperados {
+        Some(n) => ("Presença / esperados", format!("{} de {n}", r.presentes)),
+        None if r.matriculados > 0 => ("Presença", format!("{} de {}", r.presentes, r.matriculados)),
+        None => ("Presença", r.presentes.to_string()),
+    };
     p.numeros(
         &[
             ("Duração", duracao(r.duracao_seg)),
-            ("Presença", format!("{} de {}", r.presentes, r.matriculados)),
+            presenca,
             ("Terminaram", format!("{}", r.entregas)),
             ("Ocorrências", format!("{}", r.ocorrencias)),
         ],
         (r.criticas > 0).then(|| (3, plural(r.criticas, "crítica", "críticas"), VERMELHO)),
     );
+    if let Some((eventos, hash)) = &r.lacre {
+        p.titulo_secao("Registro", &format!("{} no lacre do encerramento", plural(*eventos, "evento", "eventos")));
+        p.paragrafo(8.5, true, TEXTO, hash, 4.0);
+        p.paragrafo(9.0, false, TEXTO_2, "Último hash (SHA-256) da cadeia de eventos guardada no computador do professor.", 2.0);
+    }
     p.paragrafo(9.0, false, TEXTO_3, "Os eventos de cada aluno ficam no relatório exportado ao encerrar a avaliação.", 0.0);
     p.fechar("Atalaia · Monitoramento de avaliações · IFRN Campus Pau dos Ferros")
 }
@@ -559,6 +574,31 @@ mod testes {
         assert!(b.starts_with(b"%PDF-1.4"));
         if let Some(dir) = std::env::var_os("ATALAIA_PDF_TESTE") {
             fs::write(PathBuf::from(dir).join("relatorio.pdf"), &b).unwrap();
+        }
+    }
+
+    #[test]
+    fn relatorios_sem_lista_distinguem_estimativa_de_pessoas_reais() {
+        let mut sala = Sala::nova(crate::suap::turma_manual("MAN", "Avaliação manual", "", "", 25));
+        sala.ligar_ao_vivo();
+        sala.iniciar();
+        let aluno = sala.aluno_por_matricula("20251094000001", "Pessoa Teste");
+        sala.maquinas[0].aluno = Some(aluno);
+        sala.maquinas[0].online = true;
+        let completo = relatorio_pdf(&sala);
+        let registro = crate::historico::de_sala(&sala, 1, chrono::Local::now());
+        let resumo = registro_pdf(&registro);
+        for pdf in [&completo, &resumo] {
+            let texto = String::from_utf8_lossy(pdf);
+            assert!(texto.contains("esperados"));
+            assert!(texto.contains("(1 de 25)"));
+        }
+        assert_eq!(registro.matriculados, 1);
+        assert_eq!(registro.esperados, Some(25));
+        if let Some(dir) = std::env::var_os("ATALAIA_PDF_TESTE") {
+            let dir = PathBuf::from(dir);
+            fs::write(dir.join("relatorio-sem-lista.pdf"), completo).unwrap();
+            fs::write(dir.join("resumo-sem-lista.pdf"), resumo).unwrap();
         }
     }
 

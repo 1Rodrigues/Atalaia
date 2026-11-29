@@ -121,7 +121,7 @@ component Menu inherits Rectangle {
                             spacing: 16px;
                             Text {
                                 text: it.texto;
-                                color: !it.ativo ? Theme.fg-3 : linha.em-foco ? Theme.fg-on-accent : it.perigo ? Theme.danger : Theme.fg;
+                                color: !it.ativo ? Theme.fg-3 : linha.em-foco ? Theme.fg-on-accent : it.perigo ? Theme.danger-text : Theme.fg;
                                 font-size: Theme.fs-small;
                                 font-weight: 500;
                                 vertical-alignment: center;
@@ -214,7 +214,13 @@ export component BarraMenus inherits HorizontalLayout {
             titulo: "Alunos";
             indice: 1;
             itens: [
-                { texto: Sessao.transmitindo ? "Encerrar transmissão" : Sessao.ao-vivo ? "Transmitir tela (só na demonstração)" : "Transmitir tela…", ativo: !Sessao.ao-vivo },
+                // A transmissão de tela ainda é só simulada: existe na demonstração, sem as máquinas de verdade.
+                {
+                    texto: Sessao.transmitindo ? "Encerrar transmissão"
+                        : !Sessao.demonstracao ? "Transmitir tela (em breve)"
+                        : Sessao.ao-vivo ? "Transmitir tela (só na demonstração)" : "Transmitir tela…",
+                    ativo: Sessao.transmitindo || (Sessao.demonstracao && !Sessao.ao-vivo),
+                },
                 { texto: "Bloquear telas…", ativo: true },
                 { texto: "Mensagem…", ativo: true },
                 {
@@ -247,16 +253,20 @@ export component BarraMenus inherits HorizontalLayout {
             largura: 260px;
             // Antes de entrar não há o que configurar: o menu leva só ao "Sobre", que não
             // depende de conta (os atalhos ficam nas configurações).
-            itens: Sessao.tela == 2 ? [{ texto: "Sobre o Atalaia…", ativo: true }] : [
+            // "Demonstração" (ocorrências simuladas) só na versão de demonstração.
+            itens: Sessao.tela == 2 ? [{ texto: "Sobre o Atalaia…", ativo: true }] : Sessao.demonstracao ? [
                 { texto: "Atalhos de teclado", ativo: true },
                 { texto: "Demonstração", atalho: "Ctrl+Shift+D", ativo: root.no-painel },
+                { texto: "Sobre o Atalaia…", ativo: true, separador: true },
+            ] : [
+                { texto: "Atalhos de teclado", ativo: true },
                 { texto: "Sobre o Atalaia…", ativo: true, separador: true },
             ];
             escolher(i) => {
                 if Sessao.tela == 2 { Sessao.abrir-modal(15); }
                 else if i == 0 { Sessao.config-secao = 6; Sessao.abrir-modal(9); }
-                else if i == 1 { Sessao.abrir-modal(8); }
-                else if i == 2 { Sessao.abrir-modal(15); }
+                else if i == 1 && Sessao.demonstracao { Sessao.abrir-modal(8); }
+                else { Sessao.abrir-modal(15); }
             }
         }
     }

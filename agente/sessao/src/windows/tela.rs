@@ -153,3 +153,77 @@ pub fn capturar(largura_max: i32) -> Result<(Vec<u8>, u32, u32), String> {
         resultado
     }
 }
+
+/// A própria janela acompanha a área virtual atual. A sonda precisa ser uma janela de
+/// aplicativo: o Shell não atribui área a toolwindows/no-activate sem WS_EX_APPWINDOW.
+/// Mantém a sonda entre tiques enquanto o Shell registra a janela, sem bloquear a UI.
+pub fn seguir_area_virtual(alca: isize, cobertura: bool) -> Result<bool, String> {
+    use ::windows::core::{w, GUID};
+    use ::windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
+    use ::windows::Win32::UI::Shell::{IVirtualDesktopManager, VirtualDesktopManager};
+    use ::windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow, ShowWindow,
+        SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        SW_SHOWNOACTIVATE, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_POPUP};
+    use std::cell::RefCell;
+
+    struct Sonda(HWND, Instant);
+    impl Drop for Sonda {
+        fn drop(&mut self) { unsafe { let _ = DestroyWindow(self.0); } }
+    }
+    struct Areas {
+        gerente: Result<IVirtualDesktopManager, String>,
+        sonda: Option<Sonda>,
+    }
+    thread_local! {
+        static AREAS: RefCell<Areas> = RefCell::new(Areas {
+            gerente: unsafe {
+                let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+                CoCreateInstance(&VirtualDesktopManager, None, CLSCTX_INPROC_SERVER)
+                    .map_err(|e| format!("gerente de áreas virtuais: {e}"))
+            },
+            sonda: None,
+        });
+    }
+    AREAS.with(|areas| unsafe {
+        let mut areas = areas.borrow_mut();
+        let gerente = areas.gerente.as_ref().map_err(Clone::clone)?.clone();
+        let janela = HWND(alca as *mut _);
+        // O Shell sobe a barra de tarefas ao trocar de área. Reafirma a cobertura sem
+        // roubar foco nem alterar a ordem das janelas durante o uso normal da pílula.
+        if cobertura && GetForegroundWindow() != janela {
+            SetWindowPos(janela, Some(HWND_TOPMOST), 0, 0, 0, 0,
+                SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE)
+                .map_err(|e| format!("manter cobertura da tela: {e}"))?;
+        }
+        if gerente.IsWindowOnCurrentVirtualDesktop(janela)
+            .map_err(|e| format!("consultar área da janela: {e}"))?.as_bool() {
+            areas.sonda = None;
+            return Ok(false);
+        }
+        // Uma janela comum em foco evita criar sonda. Explorer/área vazia podem não ter GUID.
+        let foco = GetForegroundWindow();
+        let area_atual = |alvo| {
+            if !gerente.IsWindowOnCurrentVirtualDesktop(alvo).ok()?.as_bool() { return None; }
+            gerente.GetWindowDesktopId(alvo).ok().filter(|id| *id != GUID::zeroed())
+        };
+        let mut destino = area_atual(foco);
+        if destino.is_none() {
+            if areas.sonda.as_ref().is_some_and(|s| s.1.elapsed() > Duration::from_secs(1)) {
+                areas.sonda = None;
+            }
+            if areas.sonda.is_none() {
+                let sonda = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_APPWINDOW, w!("STATIC"), w!(""),
+                    WS_POPUP, -32000, -32000, 1, 1, None, None, None, None)
+                    .map_err(|e| format!("sonda de área virtual: {e}"))?;
+                let _ = ShowWindow(sonda, SW_SHOWNOACTIVATE);
+                areas.sonda = Some(Sonda(sonda, Instant::now()));
+            }
+            destino = area_atual(areas.sonda.as_ref().unwrap().0);
+        }
+        let Some(destino) = destino else { return Ok(false) };
+        gerente.MoveWindowToDesktop(janela, &destino)
+            .map_err(|e| format!("mover janela para área atual: {e}"))?;
+        areas.sonda = None;
+        Ok(true)
+    })
+}
