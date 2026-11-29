@@ -33,6 +33,51 @@ export component MarcaIF inherits Rectangle {
     Rectangle { x: root.m + root.g; y: 3 * (root.m + root.g); width: root.m; height: root.m; border-radius: root.r; background: root.verde; }
 }
 
+/// Marca do Atalaia: um "A" de pontos em degraus, com o ponto de alerta vermelho (o mesmo desenho
+/// do ícone do app, `atalaia-icone.png`). Em formas, sem imagem, para ficar nítida em qualquer tamanho.
+///
+/// `ladrilho`: o quadrado verde de cantos redondos por trás, como no ícone (barra de título).
+/// Sem ele, os pontos ficam brancos (sobre a coluna verde) ou verdes (`mono: false` sobre fundo claro).
+export component MarcaAtalaia inherits Rectangle {
+    /// Lado de um ponto.
+    in property <length> m: 6px;
+    in property <bool> ladrilho: false;
+    /// Pontos brancos (sobre o verde). Sem ladrilho e sem `mono`, os pontos ficam verdes.
+    in property <bool> mono: true;
+    // Passo entre os centros de dois pontos vizinhos da mesma fileira.
+    private property <length> p: root.m / 0.62;
+    private property <length> h: root.p / 2;
+    private property <length> folga: root.ladrilho ? root.m * 1.15 : 0;
+    private property <color> ponto: root.ladrilho || root.mono ? #ffffff : Theme.ifrn-verde;
+    private property <length> r: root.m * 0.16;
+    width: 3 * root.p + root.m + 2 * root.folga;
+    height: 3 * root.p * 0.9 + root.m + 2 * root.folga;
+    background: root.ladrilho ? Theme.ifrn-verde : transparent;
+    border-radius: root.ladrilho ? root.width * 0.22 : 0;
+    accessible-role: image;
+    accessible-label: "Atalaia";
+
+    // fileira 0: o topo do A
+    Rectangle { x: root.folga + 3 * root.h; y: root.folga; width: root.m; height: root.m; border-radius: root.r; background: root.ponto; }
+    // fileira 1
+    Rectangle { x: root.folga + 2 * root.h; y: root.folga + root.p * 0.9; width: root.m; height: root.m; border-radius: root.r; background: root.ponto; }
+    Rectangle { x: root.folga + 4 * root.h; y: root.folga + root.p * 0.9; width: root.m; height: root.m; border-radius: root.r; background: root.ponto; }
+    // fileira 2: a trave do A e o ponto de alerta
+    Rectangle { x: root.folga + 1 * root.h; y: root.folga + 2 * root.p * 0.9; width: root.m; height: root.m; border-radius: root.r; background: root.ponto; }
+    Rectangle { x: root.folga + 3 * root.h; y: root.folga + 2 * root.p * 0.9; width: root.m; height: root.m; border-radius: root.r; background: root.ponto; }
+    Rectangle {
+        x: root.folga + 5 * root.h - root.m * 0.05;
+        y: root.folga + 2 * root.p * 0.9 - root.m * 0.05;
+        width: root.m * 1.1;
+        height: root.m * 1.1;
+        border-radius: root.m * 0.55;
+        background: Theme.ifrn-vermelho;
+    }
+    // fileira 3: as pernas
+    Rectangle { x: root.folga; y: root.folga + 3 * root.p * 0.9; width: root.m; height: root.m; border-radius: root.r; background: root.ponto; }
+    Rectangle { x: root.folga + 6 * root.h; y: root.folga + 3 * root.p * 0.9; width: root.m; height: root.m; border-radius: root.r; background: root.ponto; }
+}
+
 /// Assinatura institucional horizontal: símbolo + "INSTITUTO FEDERAL" + estado + campus.
 export component AssinaturaIF inherits HorizontalLayout {
     in property <length> m: 9px;

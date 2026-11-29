@@ -3,11 +3,11 @@
 
 import { Theme, Severity } from "theme.slint";
 import { Icons } from "icons.slint";
-import { MarcaIF } from "marca.slint";
+import { MarcaIF, MarcaAtalaia } from "marca.slint";
 
 export { Theme, Status, Severity } from "theme.slint";
 export { Icons } from "icons.slint";
-export { MarcaIF, AssinaturaIF, LinhaSetor, AssinaturaSetor, AssinaturaSetorH, FaixaInstitucional } from "marca.slint";
+export { MarcaIF, MarcaAtalaia, AssinaturaIF, LinhaSetor, AssinaturaSetor, AssinaturaSetorH, FaixaInstitucional } from "marca.slint";
 
 // ---------------------------------------------------------------- Ícone
 
@@ -976,7 +976,7 @@ component WinControl inherits Rectangle {
     ta := TouchArea { clicked => { root.clicked(); } }
 }
 
-/// Barra de título da janela sem moldura: símbolo do IF, "ATALAIA" e o contexto (`title`).
+/// Barra de título da janela sem moldura: a marca do Atalaia, "ATALAIA" e o contexto (`title`).
 /// O Rust trata `drag`, `minimize`, `maximize` e `close`.
 export component TitleBar inherits Rectangle {
     in property <string> title;
@@ -1008,8 +1008,7 @@ export component TitleBar inherits Rectangle {
         HorizontalLayout {
             spacing: 10px;
             alignment: start;
-            VerticalLayout { alignment: center; MarcaIF { m: 4.4px; mono: root.sobre-faixa > 0; } }
-            VerticalLayout { alignment: center; Rectangle { width: 1px; height: 16px; background: root.sobre-faixa > 0 ? #ffffff40 : Theme.divisor; } }
+            VerticalLayout { alignment: center; MarcaAtalaia { m: 3px; ladrilho: true; } }
             Text {
                 text: "ATALAIA";
                 color: root.sobre-faixa > 0 ? #ffffff : Theme.fg;
