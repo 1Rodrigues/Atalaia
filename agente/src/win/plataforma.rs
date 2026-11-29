@@ -143,5 +143,11 @@ pub fn detectores() -> Vec<Box<dyn Detector>> {
         dispositivos::detector(),
         ia_local::detector(),
         auxiliar::detector(),
+        crate::navegadores::detector(),
     ]
+}
+
+/// Grava (`Some`) ou desfaz (`None`) a política gerenciada dos navegadores.
+pub fn politica_dos_navegadores(regras: Option<&crate::navegadores::Regras>) -> Result<Vec<String>, String> {
+    super::navegadores::aplicar(regras)
 }

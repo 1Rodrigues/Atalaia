@@ -51,6 +51,9 @@ pub struct Politica {
     pub detectar_usb: bool,
     pub detectar_vm: bool,
     pub detectar_extensoes: bool,
+    /// Grava a lista de sites como política gerenciada dos navegadores durante a avaliação
+    /// (`navegadores.rs`): o navegador recusa o site antes de abrir. Ligada por padrão.
+    pub politica_navegador: bool,
 }
 
 // ------------------------------------------------------------------ padrões do painel
@@ -134,6 +137,11 @@ const DOMINIOS_PROXY: &[&str] = &[
     "scraperapi.com", "12ft.io", "translate.goog", "translate.yandex.net", "webproxy.to", "holyubofficial.net",
     "interstellarnetwork.org", "nebulaproxy.io", "ultraviolet.rs", "rammerhead.org", "titaniumnetwork.org",
 ];
+
+/// Complementos de bloqueio do agente (serviços de IA e proxies na web), para a política dos navegadores.
+pub fn complementos() -> impl Iterator<Item = &'static str> {
+    DOMINIOS_IA_EXTRA.iter().chain(DOMINIOS_PROXY).copied()
+}
 
 /// Resolvedores de DNS cifrado (DoH/DoT): quem fala com eles esconde os nomes dos sites.
 pub const DOMINIOS_DOH: &[&str] = &[
@@ -336,6 +344,7 @@ impl Politica {
             detectar_usb: valor["detectar_usb"].as_bool().unwrap_or(true),
             detectar_vm: valor["detectar_vm"].as_bool().unwrap_or(true),
             detectar_extensoes: valor["detectar_extensoes"].as_bool().unwrap_or(true),
+            politica_navegador: valor["politica_navegador"].as_bool().unwrap_or(true),
         }
     }
 

@@ -298,6 +298,10 @@ impl Nucleo {
         let canal = Canal::novo(self.cfg.clone(), self.fila.clone(), self.parar.clone())?;
         estado::registrar(&format!("núcleo {VERSAO} no ar ({})", plataforma::descricao_do_sistema()));
         self.conferir_retomada();
+        // Sem avaliação em curso, nenhuma política de navegador pode ter ficado para trás.
+        if self.sessao.lock().unwrap().is_none() {
+            crate::navegadores::desfazer_restos();
+        }
         estado::carimbar_pulso("nucleo", None);
         let eu = self.clone();
         let linha = std::thread::Builder::new().name("canal".into())
