@@ -57,6 +57,12 @@ pub fn aplicar(ctx: &Rc<Ctx>, nome: &str) {
         "atendido" => ctx.executar("atendido"),
         "terminou" => ctx.terminar(),
         "site-bloqueado" => ctx.executar("site"),
+        // O cartão que abre no início da prova: os sites permitidos (fechado e com todos).
+        "sites" => ctx.ver_sites(),
+        "sites-todos" => {
+            ctx.ver_sites();
+            app.set_sites_abertos(true);
+        }
         "pagina-bloqueio" => ctx.executar("pagina-bloqueio"),
         "mensagem" => ctx.executar("mensagem"),
         "bloqueada" | "transmissao-cheia" | "transmissao-janela" | "encerrada" => ctx.executar(nome),

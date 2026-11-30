@@ -10,6 +10,8 @@
     disciplina  nome da avaliação ou da disciplina     &disciplina=Programação Orientada a Objetos
     sigla       sigla da turma, na linha de baixo      &sigla=POO
     inicio      hora em que a avaliação começou        &inicio=07:02
+    permitidos  sites liberados, separados por vírgula &permitidos=classroom.google.com,docs.python.org
+    mais        quantos liberados não couberam na URL  &mais=12
 -->
 <html lang="pt-BR" translate="no">
 <head>
@@ -45,7 +47,8 @@
     }
   }
   * { box-sizing: border-box; }
-  html, body { height: 100%; margin: 0; }
+  html { height: 100%; }
+  body { min-height: 100%; margin: 0; }
   body {
     background: var(--bg);
     color: var(--fg);
@@ -64,7 +67,7 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 40px 24px 96px;
+    padding: 40px 24px 32px;
     text-align: center;
     animation: entra 300ms cubic-bezier(.25, 1, .5, 1) both;
   }
@@ -104,6 +107,26 @@
   .explica { margin-top: 18px; font-size: 16px; color: var(--fg-2); line-height: 1.45; }
   .registro { margin-top: 6px; font-size: 14px; color: var(--fg-3); }
 
+  /* Sites permitidos: os primeiros à vista; com muitos, "Mostrar todos" abre a lista inteira,
+     que rola dentro de uma altura máxima. Endereço grande quebra em qualquer caractere. */
+  .permitidos {
+    margin-top: 24px; width: min(520px, 100%);
+    border-radius: 14px; background: var(--surface-2);
+    padding: 14px 16px; text-align: left;
+  }
+  .permitidos h2 { margin: 0 0 8px; font-size: 14px; font-weight: 650; }
+  .permitidos ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+  .permitidos.aberta ul { max-height: 40vh; overflow-y: auto; }
+  .permitidos li { display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; border-radius: 8px; background: var(--surface-3); }
+  .permitidos li[hidden] { display: none; }
+  .permitidos li::before { content: ""; flex: 0 0 6px; height: 6px; margin-top: 7px; border-radius: 50%; background: var(--accent); }
+  .permitidos a { color: var(--fg); font-size: 14px; font-weight: 600; text-decoration: none; overflow-wrap: anywhere; min-width: 0; }
+  .permitidos a:hover { text-decoration: underline; }
+  .permitidos a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+  .permitidos .mais { margin-top: 6px; font-size: 13px; color: var(--fg-3); }
+  .permitidos button { margin-top: 8px; height: 32px; padding: 0 12px; background: transparent; color: var(--fg); }
+  .permitidos button:hover { background: var(--surface-3); }
+
   .acoes { display: flex; gap: 10px; margin-top: 28px; flex-wrap: wrap; justify-content: center; }
   button {
     display: inline-flex; align-items: center; gap: 8px;
@@ -122,8 +145,9 @@
   .secundario:hover { filter: brightness(0.96); }
   .dica { margin-top: 14px; font-size: 13px; color: var(--fg-3); min-height: 18px; }
 
+  /* No fim da página (não fixo): com a lista de sites aberta, não cobre nada. */
   footer {
-    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+    align-self: center; margin: 0 0 24px;
     height: 32px; padding: 0 15px 0 14px;
     border-radius: 12px; background: var(--surface-2);
     display: flex; align-items: center; gap: 8px;
@@ -146,6 +170,13 @@
 
     <p class="explica">Durante a avaliação<span id="de-disciplina"></span>, só abrem os sites liberados pelo professor.</p>
     <p class="registro">A tentativa fica registrada para o professor.</p>
+
+    <section class="permitidos" id="permitidos" hidden aria-labelledby="titulo-permitidos">
+      <h2 id="titulo-permitidos">Sites permitidos nesta prova</h2>
+      <ul id="lista-permitidos"></ul>
+      <p class="mais" id="nao-couberam" hidden></p>
+      <button type="button" id="todos" hidden aria-expanded="false"></button>
+    </section>
 
     <div class="acoes">
       <button class="principal" id="voltar" type="button">
@@ -182,6 +213,46 @@
     document.getElementById("sigla").textContent = sigla;
     if (inicio) document.getElementById("desde").textContent = " desde " + inicio;
     document.getElementById("sessao").hidden = false;
+  }
+
+  // Sites permitidos: até 5 à vista; o resto atrás de "Mostrar todos".
+  const VISIVEIS = 5;
+  const permitidos = (q.get("permitidos") || "").split(",").map((s) => s.trim().slice(0, 253)).filter(Boolean).slice(0, 200);
+  const naoCouberam = Math.max(0, parseInt(q.get("mais") || "0", 10) || 0);
+  if (permitidos.length) {
+    const secao = document.getElementById("permitidos");
+    const lista = document.getElementById("lista-permitidos");
+    for (const s of permitidos) {
+      const li = document.createElement("li");
+      const a = document.createElement("a");
+      a.textContent = s;
+      // Só http e https: o texto vem de fora.
+      try {
+        const url = new URL(/^https?:\/\//i.test(s) ? s : "https://" + s);
+        if (url.protocol === "https:" || url.protocol === "http:") a.href = url.href;
+      } catch (_) {}
+      li.appendChild(a);
+      lista.appendChild(li);
+    }
+    const botao = document.getElementById("todos");
+    const mostrar = (todos) => {
+      lista.querySelectorAll("li").forEach((li, i) => { li.hidden = !todos && i >= VISIVEIS; });
+      secao.classList.toggle("aberta", todos);
+      botao.textContent = todos ? "Mostrar menos" : "Mostrar todos (" + permitidos.length + ")";
+      botao.setAttribute("aria-expanded", String(todos));
+    };
+    if (permitidos.length > VISIVEIS) {
+      botao.hidden = false;
+      let todos = false;
+      botao.addEventListener("click", () => { todos = !todos; mostrar(todos); });
+    }
+    mostrar(false);
+    if (naoCouberam) {
+      const p = document.getElementById("nao-couberam");
+      p.textContent = "E mais " + naoCouberam + (naoCouberam === 1 ? " site. Veja a lista na pílula do Atalaia." : " sites. Veja a lista na pílula do Atalaia.");
+      p.hidden = false;
+    }
+    secao.hidden = false;
   }
 
   const dica = document.getElementById("dica");

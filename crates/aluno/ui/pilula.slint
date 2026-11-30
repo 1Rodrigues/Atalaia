@@ -25,7 +25,7 @@ component Batida inherits Rectangle {
 export component Pilula inherits Rectangle {
     in property <bool> expandida;
     /// Conteúdo do cartão: 0 dados da sessão, 1 site bloqueado, 2 mensagem do professor,
-    /// 3 confirmar que terminou, 4 chamado atendido.
+    /// 3 confirmar que terminou, 4 chamado atendido, 5 sites permitidos.
     in property <int> visao;
     /// Chamado ao professor aberto.
     in property <bool> chamado;
@@ -41,20 +41,32 @@ export component Pilula inherits Rectangle {
     in property <string> professor;
     in property <string> mensagem;
     in property <string> site;
+    /// Sites que o professor liberou nesta avaliação.
+    in property <[string]> permitidos;
+    /// Lista inteira aberta (com muitos sites, fechada mostra só os primeiros).
+    in-out property <bool> sites-abertos: false;
+    // Abrir ou fechar a lista muda a altura do cartão: o Rust redimensiona a janela.
+    changed sites-abertos => { root.ver-sites(); }
     in property <length> margem: 14px;
     in property <length> largura-cartao: 316px;
     /// Altura do cartão expandido para a visão atual (o Rust usa para dimensionar a janela).
     out property <length> altura-expandida: root.alt-cab
         + (visao == 1 ? aviso.preferred-height : visao == 2 ? msg.preferred-height
-            : visao == 3 ? confirma.preferred-height : visao == 4 ? atendido.preferred-height : info.preferred-height);
+            : visao == 3 ? confirma.preferred-height : visao == 4 ? atendido.preferred-height
+            : visao == 5 ? sites.preferred-height : info.preferred-height);
     callback hover(bool);
     callback ok();
     callback chamar();
     callback terminar();
     callback cancelar-termino();
     callback confirmar-termino();
+    /// Abrir o cartão com os sites permitidos.
+    callback ver-sites();
 
     private property <length> alt-cab: 36px;
+    /// Fechada, a lista mostra até 3 sites; aberta, rola dentro de uma altura máxima.
+    private property <int> sites-fechada: 3;
+    private property <length> alt-max-sites: 230px;
     /// Altura máxima do texto de uma mensagem do professor (8 linhas; os 2px descontados escondem
     /// o topo dos acentos da linha seguinte); acima disso, rola.
     private property <length> alt-max-msg: 8 * (linhas-msg.preferred-height - linha-msg.preferred-height) - 2px;
@@ -187,6 +199,30 @@ export component Pilula inherits Rectangle {
                                 }
                             }
                         }
+                        if root.permitidos.length > 0: Batida {
+                            t: root.t2;
+                            subida: 4px;
+                            Rectangle {
+                                height: 34px;
+                                border-radius: Theme.r-control;
+                                background: ta-sites.has-hover ? Theme.hover : transparent;
+                                border-width: 1px;
+                                border-color: Theme.hover;
+                                accessible-role: button;
+                                accessible-label: "Ver os sites permitidos";
+                                accessible-action-default => { root.ver-sites(); }
+                                ta-sites := TouchArea { mouse-cursor: pointer; clicked => { root.ver-sites(); } }
+                                HorizontalLayout {
+                                    padding-left: 11px;
+                                    padding-right: 11px;
+                                    spacing: 7px;
+                                    VerticalLayout { alignment: center; Icon { source: Icons.globe; width: 14px; height: 14px; tint: Theme.fg-3; } }
+                                    Text { text: "Sites permitidos"; color: Theme.fg; font-size: Theme.fs-small; font-weight: 600; vertical-alignment: center; }
+                                    Rectangle { horizontal-stretch: 1; }
+                                    Text { text: root.permitidos.length; color: Theme.fg-3; font-size: Theme.fs-small; vertical-alignment: center; }
+                                }
+                            }
+                        }
                         Batida {
                             t: root.t3;
                             HorizontalLayout {
@@ -315,6 +351,83 @@ export component Pilula inherits Rectangle {
                                         wrap: word-wrap;
                                     }
                                 }
+                            }
+                        }
+                        if root.permitidos.length > 0: Batida {
+                            t: root.t2;
+                            subida: 4px;
+                            HorizontalLayout {
+                                padding-top: 10px;
+                                alignment: end;
+                                Button { text: "Ver sites permitidos"; compact: true; icon: Icons.globe; has-icon: true; clicked => { root.ver-sites(); } }
+                            }
+                        }
+                    }
+
+                    sites := VerticalLayout {
+                        visible: root.visao == 5;
+                        padding: 14px;
+                        padding-top: 8px;
+                        spacing: 10px;
+                        alignment: start;
+                        Batida {
+                            t: root.t1;
+                            subida: 6px;
+                            HorizontalLayout {
+                                spacing: 11px;
+                                VerticalLayout { alignment: start; IconeSuave { icone: Icons.globe; lado: 34px; } }
+                                VerticalLayout {
+                                    spacing: 2px;
+                                    alignment: center;
+                                    Text { text: "Sites permitidos nesta prova"; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; wrap: word-wrap; }
+                                    Text { text: "Os outros sites são bloqueados."; color: Theme.fg-2; font-size: Theme.fs-small; wrap: word-wrap; }
+                                }
+                            }
+                        }
+                        Batida {
+                            t: root.t2;
+                            subida: 4px;
+                            // Fechada: os primeiros. Aberta: todos, rolando numa altura máxima.
+                            // Endereços grandes quebram em qualquer caractere (não há espaço para quebrar).
+                            lista-sites := Flickable {
+                                height: min(itens-sites.preferred-height, root.sites-abertos ? root.alt-max-sites : 1000px);
+                                content-height: itens-sites.preferred-height;
+                                itens-sites := VerticalLayout {
+                                    x: 0;
+                                    y: 0;
+                                    width: lista-sites.width;
+                                    spacing: 4px;
+                                    for s[i] in root.permitidos: VerticalLayout {
+                                        if root.sites-abertos || i < root.sites-fechada: Rectangle {
+                                            border-radius: Theme.r-control;
+                                            background: Theme.hover;
+                                            height: linha-site.preferred-height;
+                                            linha-site := HorizontalLayout {
+                                                padding: 7px;
+                                                padding-left: 10px;
+                                                spacing: 8px;
+                                                VerticalLayout { alignment: center; Rectangle { width: 6px; height: 6px; border-radius: 3px; background: Theme.ok; } }
+                                                Text { horizontal-stretch: 1; text: s; color: Theme.fg; font-size: Theme.fs-small; font-weight: 550; wrap: char-wrap; }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Batida {
+                            t: root.t3;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                if root.permitidos.length > root.sites-fechada: Button {
+                                    text: root.sites-abertos ? "Mostrar menos" : "Mostrar todos (" + root.permitidos.length + ")";
+                                    kind: "ghost";
+                                    compact: true;
+                                    icon: root.sites-abertos ? Icons.minus : Icons.chevron-down;
+                                    has-icon: true;
+                                    clicked => { root.sites-abertos = !root.sites-abertos; }
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                                Button { text: "Ok"; kind: "primary"; compact: true; min-width: 64px; clicked => { root.ok(); } }
                             }
                         }
                     }
