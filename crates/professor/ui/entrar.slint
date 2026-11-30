@@ -100,8 +100,6 @@ export component Entrar inherits Rectangle {
     accessible-label: Sessao.login-manual ? "Entrar sem o SUAP" : "Entrar no Atalaia";
     /// A coluna verde só aparece quando cabe ao lado do formulário com folga.
     out property <bool> com-coluna: root.width >= 880px;
-    /// Matrícula e senha ficam escondidas até o professor pedir (ou até errar a senha).
-    in-out property <bool> com-senha: false;
     private property <bool> ocupado: Sessao.login-fase == 1 || Sessao.login-fase == 5;
     private property <string> erro: Sessao.login-fase == 3 ? "Sem conexão com o SUAP. Confira a internet e tente de novo."
         : Sessao.login-fase == 6 ? "O acesso foi negado no SUAP."
@@ -138,27 +136,59 @@ export component Entrar inherits Rectangle {
                         Text {
                             text: Sessao.login-manual
                                 ? "Sem o SUAP, você cria a turma à mão ao preparar a avaliação."
-                                : "Entre com a sua conta do SUAP. O Atalaia recebe só o seu nome e as turmas de hoje.";
+                                : "Use a matrícula e a senha do SUAP.";
                             color: Theme.fg-2;
                             font-size: Theme.fs-title;
                             wrap: word-wrap;
                         }
                         Rectangle { height: 28px; }
 
-                        // ---- com o SUAP (o normal)
-                        if !Sessao.login-manual: VerticalLayout {
+                        // ---- com o SUAP (o normal): matrícula e senha do SUAP direto na tela
+                        if !Sessao.login-manual: form := VerticalLayout {
                             spacing: 0;
-                            // Pelo navegador: a senha não passa pelo Atalaia.
+                            /// Entra com a matrícula e a senha; um campo vazio recebe o foco.
+                            function entrar() {
+                                if Sessao.login-matricula == "" { mat.focus(); }
+                                else if Sessao.login-senha == "" { senha.focus(); }
+                                else { Sessao.entrar(); }
+                            }
+                            mat := TextField { nome: "Matrícula do SUAP";
+                                height: 44px;
+                                placeholder: "Matrícula";
+                                icon: Icons.user;
+                                has-icon: true;
+                                invalid: Sessao.login-fase == 2;
+                                text <=> Sessao.login-matricula;
+                                accepted => { senha.focus(); }
+                                init => { if Sessao.login-matricula == "" { self.focus(); } }
+                            }
+                            Rectangle { height: 10px; }
+                            senha := TextField { nome: "Senha do SUAP";
+                                height: 44px;
+                                placeholder: "Senha";
+                                icon: Icons.lock;
+                                has-icon: true;
+                                input-type: InputType.password;
+                                invalid: Sessao.login-fase == 2;
+                                text <=> Sessao.login-senha;
+                                accepted => { if !root.ocupado { form.entrar(); } }
+                            }
+                            if Sessao.login-fase == 2: VerticalLayout {
+                                padding-top: 10px;
+                                LinhaDeErro { text: "Matrícula ou senha incorretas."; }
+                            }
+                            if root.erro != "": VerticalLayout {
+                                padding-top: 10px;
+                                LinhaDeErro { text: root.erro; }
+                            }
+                            Rectangle { height: 18px; }
                             if !root.ocupado: Button {
                                 height: 48px;
-                                text: "Entrar com o SUAP";
-                                icon: Icons.external-link;
-                                has-icon: true;
+                                text: "Entrar";
                                 kind: "primary";
-                                nome: "Entrar com o SUAP pelo navegador";
-                                clicked => { Sessao.entrar-navegador(); }
+                                clicked => { form.entrar(); }
                             }
-                            if Sessao.login-fase == 1: Rectangle {
+                            if root.ocupado: Rectangle {
                                 height: 48px;
                                 border-radius: Theme.r-control;
                                 background: Theme.surface-2;
@@ -167,89 +197,6 @@ export component Entrar inherits Rectangle {
                                     spacing: 10px;
                                     VerticalLayout { alignment: center; Girando { } }
                                     Text { text: "Entrando…"; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; vertical-alignment: center; }
-                                }
-                            }
-                            // Esperando o navegador. Voltar para o Atalaia sem terminar devolve o botão
-                            // (o painel percebe quando a janela recebe o foco de novo).
-                            if Sessao.login-fase == 5: Rectangle {
-                                border-radius: Theme.r-card;
-                                background: Theme.surface-2;
-                                height: espera.preferred-height;
-                                espera := VerticalLayout {
-                                    padding: 18px;
-                                    spacing: 14px;
-                                    HorizontalLayout {
-                                        spacing: 12px;
-                                        VerticalLayout { alignment: start; padding-top: 2px; Girando { } }
-                                        VerticalLayout {
-                                            spacing: 3px;
-                                            Text { text: "Continue no navegador"; color: Theme.fg; font-size: Theme.fs-title; font-weight: 600; }
-                                            Text { text: "Entre no SUAP e clique em Autorizar."; color: Theme.fg-2; font-size: Theme.fs-body; wrap: word-wrap; }
-                                        }
-                                    }
-                                    HorizontalLayout {
-                                        spacing: 8px;
-                                        alignment: end;
-                                        Button { text: "Cancelar"; kind: "ghost"; compact: true; clicked => { Sessao.cancelar-entrada(); } }
-                                        Button { text: "Abrir de novo"; kind: "secondary"; compact: true; clicked => { Sessao.entrar-navegador(); } }
-                                    }
-                                }
-                            }
-                            if root.erro != "": VerticalLayout {
-                                padding-top: 14px;
-                                LinhaDeErro { text: root.erro; }
-                            }
-
-                            // ---- matrícula e senha: só quando pedir
-                            Rectangle { height: 20px; }
-                            if !root.com-senha && Sessao.login-fase != 2: HorizontalLayout {
-                                alignment: center;
-                                Button {
-                                    text: "Usar matrícula e senha";
-                                    kind: "ghost";
-                                    compact: true;
-                                    enabled: !root.ocupado;
-                                    clicked => { root.com-senha = true; }
-                                }
-                            }
-                            if root.com-senha || Sessao.login-fase == 2: VerticalLayout {
-                                spacing: 0;
-                                mat := TextField { nome: "Matrícula do SUAP";
-                                    height: 44px;
-                                    placeholder: "Matrícula";
-                                    icon: Icons.user;
-                                    has-icon: true;
-                                    invalid: Sessao.login-fase == 2;
-                                    text <=> Sessao.login-matricula;
-                                    accepted => { senha.focus(); }
-                                    init => { if Sessao.login-matricula == "" { self.focus(); } }
-                                }
-                                Rectangle { height: 10px; }
-                                senha := TextField { nome: "Senha do SUAP";
-                                    height: 44px;
-                                    placeholder: "Senha";
-                                    icon: Icons.lock;
-                                    has-icon: true;
-                                    input-type: InputType.password;
-                                    invalid: Sessao.login-fase == 2;
-                                    text <=> Sessao.login-senha;
-                                    accepted => { if !root.ocupado { Sessao.entrar(); } }
-                                }
-                                if Sessao.login-fase == 2: VerticalLayout {
-                                    padding-top: 10px;
-                                    LinhaDeErro { text: "Matrícula ou senha incorretas."; }
-                                }
-                                Rectangle { height: 14px; }
-                                Button {
-                                    height: 44px;
-                                    text: "Entrar";
-                                    kind: "secondary";
-                                    enabled: !root.ocupado;
-                                    clicked => {
-                                        if Sessao.login-matricula == "" { mat.focus(); }
-                                        else if Sessao.login-senha == "" { senha.focus(); }
-                                        else { Sessao.entrar(); }
-                                    }
                                 }
                             }
                         }
