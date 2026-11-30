@@ -919,14 +919,14 @@ mod testes {
         assert_eq!(p["extensoes"]["github.copilot"], "GitHub Copilot");
     }
 
-    /// Avaliação nova: buscadores e GitHub bloqueados; Django e Classroom liberados.
+    /// Avaliação nova: buscadores, GitHub e a documentação do Django fora; o Classroom liberado.
     #[test]
     fn padroes_bloqueiam_busca_e_github() {
         let turma = atalaia_core::suap::turmas_de_hoje().remove(0);
         let sala = Sala::nova(turma);
         let p = politica_da_sala(&sala);
         let liberados = p["dominios_liberados"].as_array().unwrap();
-        assert!(liberados.iter().any(|d| d == "docs.djangoproject.com"));
+        assert!(!liberados.iter().any(|d| d == "docs.djangoproject.com"));
         assert!(liberados.iter().any(|d| d == "classroom.google.com"));
         assert!(!liberados.iter().any(|d| d == "www.google.com" || d == "duckduckgo.com"));
         assert!(p["dominios"]["busca"].as_array().unwrap().iter().any(|d| d == "www.google.com"));

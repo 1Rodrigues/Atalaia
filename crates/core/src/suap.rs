@@ -169,10 +169,10 @@ pub fn buscar_aluno(matricula: &str) -> Option<(Aluno, Turma)> {
     })
 }
 
-/// Ligados numa avaliação nova: a documentação do Django e o Google Classroom. As outras
-/// sugestões (`presets_de_sites`) começam desligadas.
+/// Ligado numa avaliação nova: o Google Classroom. As outras sugestões (`presets_de_sites`),
+/// como a documentação do Django, começam desligadas.
 pub fn sites_permitidos_padrao() -> Vec<String> {
-    ["docs.djangoproject.com", "classroom.google.com"]
+    ["classroom.google.com"]
         .into_iter()
         .map(String::from)
         .collect()
