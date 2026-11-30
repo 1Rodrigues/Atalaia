@@ -805,6 +805,11 @@ pub fn politica_da_sala(sala: &Sala) -> Value {
         liberados.extend(basico.dominios.iter().cloned());
     }
     politica["dominios_liberados"] = json!(liberados);
+    // Buscadores desligados (o padrão): as páginas de busca são bloqueadas de fato, também com a
+    // internet liberada. Só os endereços de busca: o login e o Classroom, no mesmo domínio, abrem.
+    if sala.sites_basicos.iter().any(|b| b.nome == "Buscadores" && !b.ligado) {
+        politica["dominios"]["busca"] = json!(atalaia_core::suap::paginas_de_busca());
+    }
     politica["internet"] = json!(if sala.internet_livre { "ignorar" } else { "permitidos" });
     politica["encerrar_processos"] = json!(sala.bloqueio_ativo);
     politica["fechar_abas"] = json!(sala.bloqueio_ativo);
@@ -912,6 +917,20 @@ mod testes {
         assert!(p["dominios_catalogados"].as_array().unwrap().iter().any(|x| x == "cursorapi.com"));
         assert!(p["processos"]["ia"].as_array().unwrap().iter().any(|x| x == "chatgpt"));
         assert_eq!(p["extensoes"]["github.copilot"], "GitHub Copilot");
+    }
+
+    /// Avaliação nova: buscadores e GitHub bloqueados; Django e Classroom liberados.
+    #[test]
+    fn padroes_bloqueiam_busca_e_github() {
+        let turma = atalaia_core::suap::turmas_de_hoje().remove(0);
+        let sala = Sala::nova(turma);
+        let p = politica_da_sala(&sala);
+        let liberados = p["dominios_liberados"].as_array().unwrap();
+        assert!(liberados.iter().any(|d| d == "docs.djangoproject.com"));
+        assert!(liberados.iter().any(|d| d == "classroom.google.com"));
+        assert!(!liberados.iter().any(|d| d == "www.google.com" || d == "duckduckgo.com"));
+        assert!(p["dominios"]["busca"].as_array().unwrap().iter().any(|d| d == "www.google.com"));
+        assert!(p["dominios"]["codigo"].as_array().unwrap().iter().any(|d| d == "github.com"));
     }
 
     /// O agente de verdade, instalado no PC 3 deste laboratório, aparece no assento certo, entra

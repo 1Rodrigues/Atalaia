@@ -169,8 +169,10 @@ pub fn buscar_aluno(matricula: &str) -> Option<(Aluno, Turma)> {
     })
 }
 
+/// Ligados numa avaliação nova: a documentação do Django e o Google Classroom. As outras
+/// sugestões (`presets_de_sites`) começam desligadas.
 pub fn sites_permitidos_padrao() -> Vec<String> {
-    ["suap.ifrn.edu.br", "ava.ifrn.edu.br", "docs.oracle.com", "docs.python.org", "developer.mozilla.org"]
+    ["docs.djangoproject.com", "classroom.google.com"]
         .into_iter()
         .map(String::from)
         .collect()
@@ -186,10 +188,11 @@ pub fn sites_basicos() -> Vec<SiteBasico> {
         ligado: true,
     };
     vec![
-        g("Buscadores", &[
+        // Desligado por padrão: buscar a resposta é justamente o que a prova não deixa.
+        SiteBasico { ligado: false, ..g("Buscadores", &[
             ".google.com", ".google.com.br", "www.google.com", "www.google.com.br",
             ".bing.com", "www.bing.com", "duckduckgo.com",
-        ]),
+        ]) },
         g("Captcha", &["hcaptcha.com", "recaptcha.net"]),
         g("Login", &[
             "accounts.google.com", "login.microsoftonline.com", "login.live.com",
@@ -209,14 +212,20 @@ pub fn sites_basicos() -> Vec<SiteBasico> {
     ]
 }
 
+/// Páginas de busca bloqueadas quando o grupo "Buscadores" está desligado.
+pub fn paginas_de_busca() -> Vec<&'static str> {
+    vec!["www.google.com", "www.google.com.br", "www.bing.com", "duckduckgo.com", "search.yahoo.com", "search.brave.com"]
+}
+
 /// Sugestões rápidas no modal de sites permitidos.
 pub fn presets_de_sites() -> Vec<(String, String)> {
     [
+        ("Django", "docs.djangoproject.com"),
+        ("Classroom", "classroom.google.com"),
         ("SUAP", "suap.ifrn.edu.br"),
         ("AVA", "ava.ifrn.edu.br"),
         ("Java", "docs.oracle.com"),
         ("Python", "docs.python.org"),
-        ("Django", "docs.djangoproject.com"),
         ("MDN", "developer.mozilla.org"),
         ("PostgreSQL", "postgresql.org"),
         ("C++", "cppreference.com"),
