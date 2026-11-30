@@ -1009,6 +1009,7 @@ impl Estado {
         self.labs_ui(ui);
         let s = ui.global::<Sessao>();
         s.set_prep_titulo(titulo.into());
+        s.set_prep_etapa(0);
         s.set_prep_secao(0);
         s.set_busca("".into());
         s.set_programas_busca("".into());
@@ -1504,7 +1505,7 @@ impl Estado {
 
     /// Checagem, resumo e avaliações anteriores voltam a abrir depois do modal aberto a partir deles.
     fn lembrar_retorno(&mut self, atual: i32, novo: i32) {
-        if matches!(atual, 10..=12 | 17) && atual != novo {
+        if matches!(atual, 10..=12) && atual != novo {
             self.retorno = Some(atual);
         }
     }
@@ -1964,6 +1965,7 @@ fn main() -> Result<(), slint::PlatformError> {
             e.labs_ui(&u);
             let s = u.global::<Sessao>();
             s.set_modal(0);
+            s.set_prep_etapa(1);
             s.set_tela(3);
         }
     });

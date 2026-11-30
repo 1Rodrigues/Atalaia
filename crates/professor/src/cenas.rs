@@ -197,7 +197,7 @@ pub fn montar(ui: &App, e: &mut Estado, cena: &str) {
                     e.v.lugar_aluno = sala.lugares.iter().flatten().nth(3).copied();
                 }
             }
-            "preparar-regras" => e.abrir_modal(ui, 17),
+            "preparar-regras" => s.set_prep_etapa(1),
             "lab-editor" => {
                 s.set_prep_secao(1);
                 e.editar_lab(ui, 1);
