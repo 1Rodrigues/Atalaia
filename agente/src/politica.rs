@@ -234,6 +234,10 @@ const DOMINIOS_SISTEMA: &[&str] = &[
     "odrs.gnome.org", "fwupd.org", "launchpadcontent.net", "snapcraftcontent.com",
     // atualização e telemetria dos navegadores, vistas na VM Ubuntu com o Firefox em snap e o Chrome
     "mozgcp.net", "firefox-portal-detection.com", "dl.google.com", "clients2.googleusercontent.com",
+    // vistos no primeiro uso do Firefox em snap (30/11): codec, relé de privacidade, CDN da
+    // Mozilla, lista de complementos e o teste de IPv6 do sistema
+    "openh264.org", "mozilla-ohttp.fastly-edge.com", "www-mozilla.fastly-edge.com",
+    "mozilla.map.fastly.net", "services.addons.mozilla.org", "ipv4only.arpa",
     // serviços de fundo dos navegadores e do Windows, sob domínios que também têm páginas
     "clients1.google.com", "clients2.google.com", "clients3.google.com", "clients4.google.com",
     "clients5.google.com", "clients6.google.com", "safebrowsing.google.com", "update.google.com",
@@ -870,6 +874,11 @@ mod testes {
         let fundo = p.classificar_dominio("clients2.google.com");
         assert_eq!(fundo, Veredito::Liberado);
         assert_eq!(p.suspeita_de_acesso(&fundo, false, true), None);
+        // serviços de fundo do Firefox em snap no Ubuntu
+        for d in ["ciscobinary.openh264.org", "mozilla-ohttp.fastly-edge.com", "services.addons.mozilla.org", "ipv4only.arpa"] {
+            assert_eq!(p.classificar_dominio(d), Veredito::Liberado, "{d}");
+        }
+        assert_ne!(p.classificar_dominio("addons.mozilla.org"), Veredito::Liberado);
         // as listas de bloqueio continuam valendo (IA vira alerta de IA, não "fora da lista")
         assert_eq!(p.classificar_dominio("chatgpt.com"), Veredito::Bloqueado("ia".into()));
         assert_eq!(p.classificar_dominio("gemini.google.com"), Veredito::Bloqueado("ia".into()));

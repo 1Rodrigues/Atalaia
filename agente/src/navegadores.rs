@@ -105,9 +105,16 @@ impl Regras {
                 }
             }).collect()
         };
+        // A página inicial do Firefox abre conexões sozinha com os atalhos e os patrocinados
+        // (Amazon, YouTube, Reddit...) e o navegador adianta conexões com o que acha que o
+        // estudante vai abrir: na VM Ubuntu isso virou uma dúzia de "site fora da lista" que a
+        // aluna nunca acessou. Durante a prova, os atalhos, os patrocinados e a previsão saem.
         json!({
             "WebsiteFilter": {"Block": padroes(&self.bloquear), "Exceptions": padroes(&self.permitir)},
             "DNSOverHTTPS": {"Enabled": false, "Locked": true},
+            "FirefoxHome": {"TopSites": false, "SponsoredTopSites": false, "Highlights": false,
+                            "Pocket": false, "SponsoredPocket": false, "Snippets": false},
+            "NetworkPrediction": false,
         })
     }
 }
@@ -210,6 +217,10 @@ mod testes {
         assert!(excecoes.contains(&json!(format!("{PASTA_PAGINA_DE_BLOQUEIO}*"))));
         assert!(excecoes.contains(&json!("*://google.com/*")));
         assert!(!excecoes.contains(&json!("*://*.google.com/*")));
+        // a página inicial do Firefox não abre conexões sozinha durante a prova
+        assert_eq!(ff["FirefoxHome"]["TopSites"], json!(false));
+        assert_eq!(ff["FirefoxHome"]["SponsoredTopSites"], json!(false));
+        assert_eq!(ff["NetworkPrediction"], json!(false));
     }
 
     #[test]
