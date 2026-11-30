@@ -457,6 +457,25 @@ impl Estado {
     }
 
     /// Avisa onde o arquivo foi gravado e oferece abrir.
+    /// Salva um relatório onde o professor escolher, como o "Salvar como" do navegador: a pasta
+    /// Documentos/Atalaia e o nome vêm sugeridos. Cancelado, nada é gravado.
+    fn salvar_relatorio(&mut self, nome: &str, ext: &str, dados: &[u8]) {
+        let tipo = if ext == "csv" { "Planilha CSV" } else { "PDF" };
+        let mut dialogo = rfd::FileDialog::new()
+            .set_title("Salvar relatório")
+            .set_file_name(format!("{nome}.{ext}"))
+            .add_filter(tipo, &[ext]);
+        if let Ok(pasta) = exportar::pasta() {
+            dialogo = dialogo.set_directory(pasta);
+        }
+        let Some(mut caminho) = dialogo.save_file() else { return };
+        if caminho.extension().is_none_or(|e| !e.eq_ignore_ascii_case(ext)) {
+            caminho.set_extension(ext);
+        }
+        let r = std::fs::write(&caminho, dados).map(|()| caminho);
+        self.exportado(r);
+    }
+
     fn exportado(&mut self, r: std::io::Result<std::path::PathBuf>) {
         match r {
             Ok(caminho) => {
@@ -778,7 +797,7 @@ impl Estado {
                 }
             },
         };
-        self.exportado(exportar::gravar(&nome, "pdf", &dados));
+        self.salvar_relatorio(&nome, "pdf", &dados);
     }
 
     /// Avaliações anteriores dentro do prazo de guarda, com o filtro de turma.
@@ -2618,15 +2637,15 @@ fn main() -> Result<(), slint::PlatformError> {
         }
         let Some(sala) = &e.sala else { return };
         let nome = format!("{} {}", sala.turma.sigla, chrono::Local::now().format("%Y-%m-%d %Hh%M"));
-        let r = if formato.as_str() == "CSV" {
+        if formato.as_str() == "CSV" {
             // BOM para o Excel reconhecer os acentos.
             let mut b = "\u{feff}".as_bytes().to_vec();
             b.extend(relatorio::csv(sala).into_bytes());
-            exportar::gravar(&nome, "csv", &b)
+            e.salvar_relatorio(&nome, "csv", &b);
         } else {
-            exportar::gravar(&nome, "pdf", &exportar::relatorio_pdf(sala))
-        };
-        e.exportado(r);
+            let pdf = exportar::relatorio_pdf(sala);
+            e.salvar_relatorio(&nome, "pdf", &pdf);
+        }
     });
 
     // ---- demonstração (as ocorrências simuladas só existem na versão Demo)
