@@ -5,6 +5,7 @@ pub mod depuracao;
 pub mod exportar;
 pub mod historico;
 pub mod importar;
+pub mod catalogo;
 pub mod lab;
 pub mod model;
 pub mod relatorio;

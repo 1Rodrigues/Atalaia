@@ -1,4 +1,5 @@
-// Entrada do aluno: matrícula (valida enquanto digita) → confirmação → consentimento.
+// Entrada do aluno: matrícula (valida enquanto digita) → confirmação → consentimento. Ao vivo, a
+// prova que já tinha começado espera o professor autorizar a volta (`busca` 3).
 // Passos deslizam no eixo X: avançar = esquerda, voltar = direita, mesmo caminho na ida e na volta.
 
 import { Theme, Icons, Icon, Avatar, Button, TextField, AssinaturaSetor } from "components.slint";
@@ -25,8 +26,11 @@ export component Entrada inherits Rectangle {
     in-out property <string> matricula <=> campo.text;
     /// 0 matrícula, 1 consentimento.
     in property <int> passo;
-    /// 0 digitando, 1 encontrado, 2 não encontrado.
+    /// 0 digitando, 1 encontrado, 2 não encontrado (ou recusado: ver `aviso`), 3 aguardando o
+    /// professor autorizar a volta à avaliação (o motivo vem em `aviso`).
     in property <int> busca;
+    /// O que dizer quando `busca` é 2 ou 3. Ao vivo, a central pode recusar a matrícula com um motivo.
+    in property <string> aviso: "Matrícula não encontrada na turma de hoje";
     in property <string> laboratorio;
     in property <string> pc;
     in property <string> nome;
@@ -38,13 +42,18 @@ export component Entrada inherits Rectangle {
     in property <bool> ao-vivo;
     /// Ao vivo, a conta do Windows não é a do aluno (conta do laboratório): ele digita a matrícula.
     in property <bool> pedir-matricula;
+    in property <bool> pedir-nome;
     callback editada(string);
     callback informar(string);
     callback sou-eu();
     callback nao-sou-eu();
     callback voltar();
     callback ciente();
-    public function focar-campo() { campo.focus(); }
+    /// Na espera pela autorização: o aluno não é quem pediu e quer digitar a própria matrícula.
+    callback outra-matricula();
+    public function focar-campo() {
+        if root.busca == 3 { outra.focus(); } else { campo.focus(); }
+    }
 
     private property <float> p: passo;
     animate p { duration: 280ms; easing: ease-out-quart; }
@@ -52,6 +61,8 @@ export component Entrada inherits Rectangle {
     animate achou { duration: Theme.t-base; easing: ease-out-quart; }
     private property <float> nao-achou: busca == 2 ? 1 : 0;
     animate nao-achou { duration: Theme.t-fast; easing: ease-out-quart; }
+    private property <float> espera: busca == 3 ? 1 : 0;
+    animate espera { duration: Theme.t-base; easing: ease-out-quart; }
 
     // ------------------------------------------------------------ Passo 0: matrícula
     Rectangle {
@@ -76,19 +87,20 @@ export component Entrada inherits Rectangle {
             }
             Rectangle { height: 28px; }
             Text {
-                text: root.ao-vivo && !root.pedir-matricula ? "Sua conta no computador" : "Matrícula";
+                text: root.busca == 3 ? "Avaliação já iniciada"
+                    : root.pedir-nome ? "Seu nome" : root.ao-vivo && !root.pedir-matricula ? "Sua conta no computador" : "Matrícula";
                 color: Theme.fg-2;
                 font-size: Theme.fs-small;
                 font-weight: 550;
             }
             Rectangle { height: 7px; }
-            campo := TextField { nome: "Matrícula";
-                visible: !root.ao-vivo || root.pedir-matricula;
+            campo := TextField { nome: root.pedir-nome ? "Seu nome" : "Matrícula";
+                visible: (!root.ao-vivo || root.pedir-matricula) && root.busca != 3;
                 height: self.visible ? 48px : 0px;
                 border-radius: Theme.r-card;
                 font-size: 18px;
-                placeholder: "Digite sua matrícula";
-                input-type: InputType.number;
+                placeholder: root.pedir-nome ? "Digite seu nome completo" : "Digite sua matrícula";
+                input-type: root.pedir-nome ? InputType.text : InputType.number;
                 edited(t) => { root.editada(t); }
                 accepted => {
                     if root.busca == 1 {
@@ -97,6 +109,12 @@ export component Entrada inherits Rectangle {
                         root.informar(self.text);
                     }
                 }
+            }
+
+            if root.pedir-nome && root.busca != 3: Button {
+                text: "Trocar matrícula";
+                kind: "ghost";
+                clicked => { root.nao-sou-eu(); }
             }
 
             Rectangle {
@@ -108,27 +126,28 @@ export component Entrada inherits Rectangle {
                     y: 10px;
                     width: parent.width;
                     text: !root.ao-vivo ? "Use os 14 dígitos da sua matrícula do SUAP."
+                        : root.pedir-nome ? "Nome fora da lista da turma. Digite e tecle Enter."
                         : root.pedir-matricula ? "Digite sua matrícula do SUAP e tecle Enter."
                         : "Conectando ao Atalaia deste computador…";
                     color: Theme.fg-3;
                     font-size: Theme.fs-small;
-                    opacity: (1 - root.achou) * (1 - root.nao-achou);
+                    opacity: (1 - root.achou) * (1 - root.nao-achou) * (1 - root.espera);
                 }
+                // O motivo da recusa pode ocupar duas linhas: o ícone fica na primeira.
                 HorizontalLayout {
                     x: 0;
                     y: 10px;
                     width: parent.width;
-                    height: 16px;
                     spacing: 6px;
                     alignment: start;
                     opacity: root.nao-achou;
-                    VerticalLayout { alignment: center; Icon { source: Icons.info; width: 13px; height: 13px; tint: Theme.warn; } }
+                    VerticalLayout { alignment: start; padding-top: 2px; Icon { source: Icons.info; width: 13px; height: 13px; tint: Theme.warn; } }
                     Text {
-                        text: "Matrícula não encontrada na turma de hoje";
+                        text: root.aviso;
                         color: Theme.fg-2;
                         font-size: Theme.fs-small;
-                        vertical-alignment: center;
-                        overflow: elide;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
                     }
                 }
 
@@ -172,6 +191,57 @@ export component Entrada inherits Rectangle {
                             spacing: 8px;
                             Button { text: "Não sou eu"; width: (botoes.width - 8px) / 2; clicked => { root.nao-sou-eu(); } }
                             Button { text: "Sou eu"; kind: "primary"; clicked => { root.sou-eu(); } }
+                        }
+                    }
+                }
+
+                // Espera pela autorização do professor: mesmo cartão, sem verde (nada a confirmar).
+                Rectangle {
+                    x: 0;
+                    y: 14px + (1 - root.espera) * 8px;
+                    width: parent.width;
+                    height: espera-cartao.preferred-height;
+                    opacity: root.espera;
+                    visible: self.opacity > 0.01;
+                    border-radius: Theme.r-panel;
+                    background: Theme.surface-2;
+                    accessible-role: groupbox;
+                    accessible-label: "Aguardando o professor autorizar sua volta. " + root.aviso;
+
+                    espera-cartao := VerticalLayout {
+                        padding: 16px;
+                        spacing: 16px;
+                        HorizontalLayout {
+                            spacing: 12px;
+                            VerticalLayout {
+                                alignment: start;
+                                IconeSuave { icone: Icons.clock; lado: 44px; }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 4px;
+                                Text {
+                                    text: "Aguardando o professor autorizar sua volta";
+                                    color: Theme.fg;
+                                    font-size: Theme.fs-title;
+                                    font-weight: 650;
+                                    letter-spacing: -0.2px;
+                                    wrap: word-wrap;
+                                }
+                                Text { text: root.aviso; color: Theme.fg-2; font-size: Theme.fs-small; wrap: word-wrap; }
+                                Text {
+                                    text: "Fique neste computador. Quando o professor autorizar, a avaliação continua aqui.";
+                                    color: Theme.fg-3;
+                                    font-size: Theme.fs-small;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+                        outra := Button {
+                            text: "Usar outra matrícula";
+                            kind: "ghost";
+                            enabled: root.busca == 3;
+                            clicked => { root.outra-matricula(); }
                         }
                     }
                 }

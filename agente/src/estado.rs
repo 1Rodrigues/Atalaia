@@ -1,7 +1,8 @@
 //! O que o agente guarda no disco da máquina do estudante.
 //!
-//! `config.json` (credencial do laboratório), `sessao.json` (a avaliação em curso), `pulso-*.json`
-//! (prova de vida de cada processo) e a pasta `fila/` (eventos ainda não confirmados pelo painel).
+//! `config.json` (credencial do laboratório), `sessao.json` (a avaliação em curso), `aluno.json`
+//! (quem está identificado nela, com o login do Windows em que vale), `pulso-*.json` (prova de
+//! vida de cada processo) e a pasta `fila/` (eventos ainda não confirmados pelo painel).
 //! No Windows tudo fica em `%ProgramData%\Atalaia\agente`, com acesso só para SYSTEM e
 //! Administradores.
 
@@ -201,6 +202,88 @@ pub fn gravar_sessao(sessao: &Value, desvio: f64, pausada_desde: Option<f64>) {
 
 pub fn limpar_sessao() {
     let _ = fs::remove_file(pasta().join("sessao.json"));
+    esquecer_aluno();
+}
+
+// --- Aluno identificado ------------------------------------------------------------------
+
+/// Situação do aluno guardado em `aluno.json`.
+pub mod situacao {
+    /// A identificação saiu para a central e a resposta ainda não chegou.
+    pub const ENVIADA: &str = "enviada";
+    /// A central aceitou: a prova é desta máquina.
+    pub const ACEITO: &str = "aceito";
+    /// A central pediu a autorização do professor.
+    pub const AGUARDANDO: &str = "aguardando";
+}
+
+/// Em que ligação do computador e em que login vale o aluno guardado: depois de reiniciar ou de
+/// sair da conta, o aluno saiu da sessão de trabalho e não volta sozinho.
+pub fn mesmo_momento(guardado: &Value, agora: &Value) -> bool {
+    let ligado = |v: &Value| v["ligado"].as_i64();
+    // O horário de ligar vem do relógio menos o tempo ligado: varia alguns segundos se o relógio
+    // for acertado.
+    matches!((ligado(guardado), ligado(agora)), (Some(a), Some(b)) if (a - b).abs() <= 30)
+        && !guardado["logon"].is_null() && guardado["logon"] == agora["logon"]
+}
+
+/// Guarda quem está identificado nesta máquina na avaliação em curso, para o agente que
+/// reconecta (ou reinicia no mesmo login) continuar com o mesmo aluno sem pedir de novo.
+pub fn guardar_aluno(matricula: &str, situacao: &str) {
+    let Some((sessao, _, _)) = ler_sessao() else { return };
+    let dados = json!({"sessao": sessao["id"], "matricula": matricula, "situacao": situacao,
+                       "usuario": crate::plataforma::usuario_logado(), "momento": crate::plataforma::momento_da_sessao()});
+    let _ = gravar_atomico(&pasta().join("aluno.json"), dados.to_string().as_bytes());
+}
+
+pub fn ler_aluno() -> Option<Value> {
+    serde_json::from_slice(&fs::read(pasta().join("aluno.json")).ok()?).ok()
+}
+
+pub fn esquecer_aluno() {
+    let _ = fs::remove_file(pasta().join("aluno.json"));
+}
+
+/// A identificação que o agente manda à central quando conecta (ou quando o login muda).
+///
+/// Com o mesmo aluno guardado nesta avaliação, no mesmo login e na mesma ligação do computador,
+/// é a continuação dele (`retomada: true`), ou a repetição do pedido que espera o professor.
+/// Senão, é um pedido novo com a conta do Windows (`retomada: false`).
+pub fn identificacao(guardado: Option<&Value>, sessao_id: &str, usuario: &str, momento: &Value) -> Value {
+    let vale = guardado.filter(|g| {
+        g["sessao"].as_str() == Some(sessao_id) && g["usuario"].as_str() == Some(usuario) && mesmo_momento(&g["momento"], momento)
+            && g["matricula"].as_str().is_some_and(|m| !m.is_empty())
+    });
+    match vale {
+        Some(g) => json!({"t": "identificacao", "matricula": g["matricula"], "nome": "",
+                          "retomada": g["situacao"] != situacao::AGUARDANDO}),
+        None => json!({"t": "identificacao", "matricula": usuario, "nome": "", "retomada": false}),
+    }
+}
+
+/// O que fazer com o aluno guardado depois de uma resposta `aluno` da central.
+#[derive(Debug, PartialEq)]
+pub enum Guardar {
+    Aluno(String, &'static str),
+    Esquecer,
+    /// Resposta sem decisão (conta genérica do laboratório, sem nome): fica como estava.
+    Manter,
+}
+
+pub fn aluno_da_resposta(resposta: &Value) -> Guardar {
+    if resposta["aguardando"] == true {
+        return match resposta["matricula_pedida"].as_str().filter(|m| !m.is_empty()) {
+            Some(m) => Guardar::Aluno(m.to_string(), situacao::AGUARDANDO),
+            None => Guardar::Esquecer,
+        };
+    }
+    if resposta["recusado"] == true {
+        return Guardar::Esquecer;
+    }
+    match (resposta["aceito"] == true, resposta["matricula"].as_str().filter(|m| !m.is_empty())) {
+        (true, Some(m)) => Guardar::Aluno(m.to_string(), situacao::ACEITO),
+        _ => Guardar::Manter,
+    }
 }
 
 // --- Pulso -------------------------------------------------------------------------------
@@ -225,6 +308,44 @@ pub fn em_manutencao() -> bool {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn reconexao_no_mesmo_login_continua_com_o_aluno() {
+        let momento = json!({"ligado": 1000, "logon": 7});
+        let guardado = |situacao: &str| json!({"sessao": "s1", "matricula": "20231234", "situacao": situacao,
+                                                "usuario": "aluno", "momento": {"ligado": 1010, "logon": 7}});
+        let aceito = guardado(situacao::ACEITO);
+        let msg = identificacao(Some(&aceito), "s1", "aluno", &momento);
+        assert_eq!((msg["matricula"].as_str(), msg["retomada"].as_bool()), (Some("20231234"), Some(true)));
+        // Identificação que saiu sem resposta (a linha caiu): também continua.
+        let enviada = guardado(situacao::ENVIADA);
+        assert_eq!(identificacao(Some(&enviada), "s1", "aluno", &momento)["retomada"], true);
+        // Esperando o professor: repete o pedido, nunca diz que é continuação.
+        let espera = guardado(situacao::AGUARDANDO);
+        let msg = identificacao(Some(&espera), "s1", "aluno", &momento);
+        assert_eq!((msg["matricula"].as_str(), msg["retomada"].as_bool()), (Some("20231234"), Some(false)));
+        // Reiniciou, saiu da conta, trocou de usuário ou é outra avaliação: pedido novo com o login.
+        for (sessao, usuario, momento) in [("s1", "aluno", json!({"ligado": 5000, "logon": 7})),
+                                           ("s1", "aluno", json!({"ligado": 1000, "logon": 8})),
+                                           ("s1", "outro", json!({"ligado": 1000, "logon": 7})),
+                                           ("s2", "aluno", json!({"ligado": 1000, "logon": 7}))] {
+            let msg = identificacao(Some(&aceito), sessao, usuario, &momento);
+            assert_eq!((msg["matricula"].as_str(), msg["retomada"].as_bool()), (Some(usuario), Some(false)));
+        }
+        assert_eq!(identificacao(None, "s1", "20231234", &momento)["retomada"], false);
+    }
+
+    #[test]
+    fn resposta_da_central_decide_o_que_guardar() {
+        let aceito = json!({"t": "aluno", "matricula": "20231234", "nome": "Ana", "aceito": true});
+        assert_eq!(aluno_da_resposta(&aceito), Guardar::Aluno("20231234".into(), situacao::ACEITO));
+        let espera = json!({"t": "aluno", "matricula": "", "recusado": true, "aguardando": true, "matricula_pedida": "20231234"});
+        assert_eq!(aluno_da_resposta(&espera), Guardar::Aluno("20231234".into(), situacao::AGUARDANDO));
+        assert_eq!(aluno_da_resposta(&json!({"t": "aluno", "matricula": "", "recusado": true})), Guardar::Esquecer);
+        // Conta genérica e central anterior (sem `aceito`): não decide nada.
+        assert_eq!(aluno_da_resposta(&json!({"t": "aluno", "matricula": "aluno", "nome": ""})), Guardar::Manter);
+        assert_eq!(aluno_da_resposta(&json!({"t": "aluno", "matricula": "20231234", "nome": "Ana"})), Guardar::Manter);
+    }
 
     #[test]
     fn gravacao_atomica_substitui_o_arquivo() {

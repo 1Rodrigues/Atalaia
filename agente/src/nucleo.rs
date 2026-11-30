@@ -278,11 +278,17 @@ impl Nucleo {
             Self::encerrar(atual.take());
             return;
         }
-        // O usuário logado é a matrícula do estudante.
+        // O usuário logado é a matrícula do estudante, a menos que o agente já esteja com um
+        // aluno identificado neste login (reconexão, núcleo reiniciado): aí continua com ele.
         let usuario = plataforma::usuario_logado();
-        if usuario.is_some() && usuario != ativa.usuario_informado {
+        if let (true, Some(login)) = (usuario != ativa.usuario_informado, usuario.as_deref()) {
             ativa.usuario_informado = usuario.clone();
-            self.pendentes.lock().unwrap().push(json!({"t": "identificacao", "matricula": usuario, "nome": ""}));
+            let guardado = estado::ler_aluno();
+            let mensagem = estado::identificacao(guardado.as_ref(), &ativa.id, login, &plataforma::momento_da_sessao());
+            if mensagem["retomada"] == false && mensagem["matricula"] == login && parece_matricula(login) {
+                estado::guardar_aluno(login, estado::situacao::ENVIADA);
+            }
+            self.pendentes.lock().unwrap().push(mensagem);
         }
     }
 
@@ -292,6 +298,10 @@ impl Nucleo {
         let canal = Canal::novo(self.cfg.clone(), self.fila.clone(), self.parar.clone())?;
         estado::registrar(&format!("núcleo {VERSAO} no ar ({})", plataforma::descricao_do_sistema()));
         self.conferir_retomada();
+        // Sem avaliação em curso, nenhuma política de navegador pode ter ficado para trás.
+        if self.sessao.lock().unwrap().is_none() {
+            crate::navegadores::desfazer_restos();
+        }
         estado::carimbar_pulso("nucleo", None);
         let eu = self.clone();
         let linha = std::thread::Builder::new().name("canal".into())
@@ -350,6 +360,11 @@ impl Nucleo {
                     json!({"programa": programa.nome, "pid": pid, "motivo": "professor"}));
         json!({"ok": true})
     }
+}
+
+/// Matrícula do SUAP (só dígitos), não uma conta genérica do laboratório.
+fn parece_matricula(texto: &str) -> bool {
+    (4..=20).contains(&texto.len()) && texto.bytes().all(|b| b.is_ascii_digit())
 }
 
 /// O que o app do aluno mostra da sessão. A central manda o nome da avaliação em `nome`.
@@ -494,9 +509,19 @@ impl Ouvinte for Nucleo {
     }
 
     fn aluno(&self, dados: &Value) {
-        if let Some(matricula) = dados["matricula"].as_str() {
-            plataforma::para_tela(&ParaTela::Aluno { matricula: matricula.to_string(),
-                                                     nome: dados["nome"].as_str().unwrap_or("").to_string() });
+        if !self.em_sessao() {
+            return;
+        }
+        match estado::aluno_da_resposta(dados) {
+            estado::Guardar::Aluno(matricula, situacao) => estado::guardar_aluno(&matricula, situacao),
+            estado::Guardar::Esquecer => estado::esquecer_aluno(),
+            estado::Guardar::Manter => {}
+        }
+        // Resposta à identificação (aceita, recusada ou à espera do professor): o mesmo formato
+        // vai para o app.
+        if let Some(novidade @ (ParaTela::Aluno { .. } | ParaTela::AlunoRecusado { .. } | ParaTela::AlunoAguardando { .. }))
+            = ParaTela::de_json(dados) {
+            plataforma::para_tela(&novidade);
         }
     }
 

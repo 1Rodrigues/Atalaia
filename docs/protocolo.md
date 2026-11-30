@@ -24,7 +24,7 @@ está em [`arquitetura.md`](arquitetura.md).
 | `ola.so` | Ex.: `"Windows 11 Pro 24H2 (compilação 26100)"` |
 | `sinal.resumo` | `{usuario, em_sessao, auxiliar, fila, agente}`. `fila` = eventos ainda não confirmados. Não há mais `farejador` |
 | Sinal de vida | Além do `sinal`, o agente manda um *ping* de WebSocket a cada 2 s; sem nenhuma resposta do painel por 6 s ele dá a conexão como morta e reconecta |
-| `identificacao` | Enviada sozinha no início da sessão, com `matricula` = usuário logado no Windows e `nome` vazio |
+| `identificacao` | Enviada sozinha no início da sessão, com `matricula` = usuário logado no Windows e `nome` vazio. Campo `retomada` (ver "Participação única" abaixo): `true` quando o agente reconecta com o mesmo aluno, no mesmo login e na mesma ligação do computador; `false` num pedido novo. Sem o campo (agente anterior), a máquina que já tinha a prova continua com ela |
 | Comando `processos` | Responde `{ok, processos: [{pid, nome, usuario}]}` só com os programas do usuário |
 | Comando `captura` | Responde `{ok: false, erro: "captura de tela não é feita por este agente"}` |
 | Vigia no lugar do núcleo | Se o núcleo cair durante a avaliação, o vigia conecta com o **mesmo** `maquina_id` até ele voltar. O `resumo` traz `vigia_no_lugar_do_nucleo: true` |
@@ -79,8 +79,16 @@ Além dos eventos dos agentes, o painel grava os seus na mesma cadeia. Os de ses
 | `reconectou` | info | A máquina voltou; traz os segundos fora do ar |
 | `conexao_substituida` | aviso | Uma nova conexão com o mesmo `maquina_id` derrubou a anterior (código 4409) |
 | `ip_mudou` | aviso | A máquina voltou de outro endereço durante a avaliação |
-| `identificacao` | info | O estudante se identificou, ou o professor associou a máquina a alguém |
-| `matricula_desconhecida`, `matricula_repetida` | aviso | Matrícula fora da lista da turma, ou já usada em outra máquina |
+| `identificacao` | info | O estudante se identificou, ou o professor associou a máquina a alguém (uma vez por participação) |
+| `matricula_desconhecida` | aviso | Matrícula fora da lista da turma |
+| `matricula_em_uso` | alerta | A matrícula já está em outra máquina ainda ativa nesta avaliação: a identificação foi recusada. A descrição traz as duas máquinas; `detalhes`: `matricula, em_uso_em, maquina_em_uso, recusada_em` |
+| `troca_de_computador` | aviso | Com a autorização do professor, a prova passou de outra máquina para esta; `detalhes`: `matricula, de, maquina_anterior, para` |
+| `volta_pedida` | alerta | A prova da matrícula já tinha começado (aqui, antes de reiniciar ou sair da conta, ou em outra máquina) e o aluno pede para continuar nesta. `detalhes`: `matricula, pedido, maquina_anterior, de, para, motivo` |
+| `volta_autorizada` | info | O professor autorizou o pedido; `detalhes`: `matricula, pedido` |
+| `volta_recusada` | aviso | O professor recusou o pedido (ou cancelou a autorização); `detalhes`: `matricula, pedido` |
+| `participacao_retomada` | info | A prova voltou, com autorização, à mesma máquina em que estava |
+| `identificacao_apos_entrega` | alerta | A matrícula já entregou a avaliação e tentou entrar de novo; a identificação foi recusada. `detalhes`: `matricula, entregue_em, maquina_entrega, recusada_em` |
+| `participacao_indisponivel` | aviso | Não deu para ler ou gravar a participação no banco: a identificação foi recusada (erro no registro nunca dá acesso) |
 | `captura_tela` | info | Captura pedida pelo professor, inclusive as que falharam |
 | `processos_consultados` | info | O professor pediu a lista de programas abertos |
 | `excesso_eventos` | aviso | A máquina passou de 50 eventos/s; no máximo um por minuto |
@@ -129,7 +137,8 @@ Quem muda este contrato avisa o outro antes, no grupo, e muda este arquivo no me
 | Mensagem | Campos | O que o agente faz |
 |---|---|---|
 | `sessao` (já existe) | `estado`: `iniciada` ou `encerrada` (como hoje); `sessao.pausada: bool`; `sessao.limite` atualizado | **A pausa não muda o `estado`**: o agente atual trata qualquer `estado` diferente de `iniciada` como fim da sessão. A central reenvia `iniciada` com `pausada: true`; o agente congela o cronômetro e cobre a tela do aluno com "Avaliação pausada" (como `bloquear_tela`), mas os detectores continuam ligados. `pausada: false` libera a tela. "Mais tempo" e a retomada reenviam `iniciada` com o novo `limite` |
-| `aluno` | `matricula, nome` | Resposta da central à `identificacao`: o nome que o app do aluno mostra em "Você é Fulano?". `nome` vazio = matrícula fora da turma |
+| `aluno` | `matricula, nome, aceito: true`; ou `recusado, motivo` (e `aguardando, matricula_pedida`) | Resposta da central à `identificacao` (ou à matrícula informada no app): o nome que o app do aluno mostra em "Você é Fulano?". `nome` vazio = matrícula fora da turma. Ver "Participação única" abaixo |
+| `entrega` | `matricula, estado, entregue_em, maquina` | Resposta a uma entrega repetida: a que ficou registrada |
 | `comando` `mensagem` | `texto, de` | Mostra a mensagem no app do aluno. Responde `{ok}` quando foi exibida |
 | `comando` `bloquear_tela` | `bloquear: bool, texto` | Cobre a tela do aluno (ou libera). `{ok}` |
 | `comando` `chamado_atendido` | — | Tira o "Chamando" do app do aluno. `{ok}` |
@@ -137,6 +146,102 @@ Quem muda este contrato avisa o outro antes, no grupo, e muda este arquivo no me
 | `comando` `encerrar` | `pid` | Encerra o programa do usuário. `{ok}` ou `{ok: false, erro}`. Gera `processo_encerrado` com `motivo: "professor"` |
 | `comando` `abas` | — | `{ok, navegadores: [{programa, pid, abas: [{titulo, ativa, dominio}]}]}`. `dominio` só vem na aba ativa (barra de endereço); nas outras é `null` |
 | `comando` `fechar_aba` | `pid, titulo` | Fecha a aba por UI Automation. `{ok}` ou `{ok: false, erro}` |
+
+#### Participação única
+
+Cada matrícula tem **uma participação** por avaliação (`participacoes`, chave sessão +
+matrícula), num de três estados: `em_andamento` (a prova está numa máquina),
+`aguardando_autorizacao` (o aluno pediu para continuar e o professor ainda não decidiu) e
+`entregue` (final). A primeira identificação aceita abre a participação na máquina; duas
+máquinas pedindo a mesma matrícula ao mesmo tempo dão uma participação só (a outra é recusada).
+Encerrada a avaliação, ninguém entra; uma avaliação nova começa sem participações.
+
+Resposta aceita:
+
+```json
+{"t": "aluno", "matricula": "20231234", "nome": "Ana Lima", "pedir_nome": false, "aceito": true}
+```
+
+**Continua sozinha** a prova da máquina em que ela está quando:
+
+- a identificação se repete na mesma conexão (o aluno digitou de novo, o login reenviou);
+- o agente reconecta (rede caiu, painel reiniciou, núcleo reiniciou) e manda `retomada: true`:
+  o agente guarda em `aluno.json` quem está identificado, com o login do Windows e a hora em que
+  o computador ligou, e só diz que é retomada no mesmo login e na mesma ligação;
+- o agente é de uma versão anterior e não manda `retomada`.
+
+**Espera o professor** toda nova identificação (`retomada: false`) de uma matrícula que já
+começou: na mesma máquina depois de reiniciar ou sair da conta, ou em outra máquina quando a da
+prova está fora do ar há mais de 2 min ou com outra identificação. A participação vai para
+`aguardando_autorizacao`, a central grava o pedido (`autorizacoes`), avisa o professor
+(`volta_pedida`, com o aluno, a máquina anterior, a que pede e o motivo) e responde:
+
+```json
+{"t": "aluno", "matricula": "", "nome": "", "recusado": true, "aguardando": true,
+ "matricula_pedida": "20231234", "motivo": "Sua avaliação começou no LAB03-PC01."}
+```
+
+Na mesma máquina, o motivo é "Sua avaliação já tinha começado neste computador e foi
+interrompida.". O app mostra "Aguardando o professor autorizar sua volta" com o motivo. O mesmo
+pedido repetido (o agente reconectou) recebe a mesma espera, sem outro alerta; um pedido de
+outra máquina toma o lugar do anterior, e quem esperava recebe "Esta matrícula passou a ser
+usada no LAB03-PC03. Chame o professor.". Se a máquina da prova volta só da queda da linha
+(`retomada: true`), ela continua e o pedido em aberto cai do mesmo jeito.
+
+A autorização vale para aquela avaliação, aquela participação e a máquina que pediu, **uma vez**:
+cai quando é usada, recusada, substituída por outro pedido, quando o aluno entrega ou quando a
+avaliação termina. Fica no banco, então o painel fechado e aberto no meio não a perde.
+
+- **Autorizar** (detalhes do aluno no painel, `Central::autorizar_volta`): com a máquina que
+  pediu conectada, ela recebe na hora a resposta aceita; fora do ar, recebe na próxima
+  identificação. Em outra máquina, a prova passa para ela (`troca_de_computador`); a anterior
+  perde o aluno: o que ela mandar depois não vale pela participação, e se ela voltar recebe a
+  recusa "Sua avaliação continua no LAB03-PC02.". Na mesma máquina, fica
+  `participacao_retomada`.
+- **Recusar** (`Central::recusar_volta`): a máquina que pediu fica sem o aluno e recebe a recusa
+  "O professor não autorizou. Chame o professor."; fica o aviso `volta_recusada`. O aluno pode
+  pedir de novo.
+
+**Recusada sem pedido:** com a máquina da prova ativa (conectada, ou desconectada há menos de
+2 min), outra máquina recebe
+
+```json
+{"t": "aluno", "matricula": "", "nome": "", "recusado": true,
+ "motivo": "Esta matrícula já está em uso no LAB03-PC01. Chame o professor."}
+```
+
+e o professor recebe o alerta `matricula_em_uso`. Passados os 2 min sem a máquina da prova
+voltar, a mesma identificação vira pedido de autorização (nunca troca sozinha).
+
+**Entregue é final.** A primeira entrega da participação, feita na máquina em que a prova está,
+grava `entregue_em` e o id do evento. Duplo clique, reenvio com o mesmo id ou com outro, de
+outra conexão ou de outra máquina: nenhuma segunda entrega, contagem ou linha de relatório, e a
+máquina que repete recebe a entrega registrada:
+
+```json
+{"t": "entrega", "matricula": "20231234", "estado": "entregue", "entregue_em": 1764000000.0, "maquina": "LAB03-PC01"}
+```
+
+Nova identificação da matrícula que entregou, de qualquer máquina, é recusada com "Você já
+entregou esta avaliação." e alerta `identificacao_apos_entrega`. Reabrir uma participação
+entregue não existe.
+
+O professor, ao associar a máquina a alguém (`Central::identificar`), segue as mesmas regras e
+não autoriza nada sem querer: a matrícula que já começou em outra máquina dá erro, com o motivo.
+Erro ao ler ou gravar a participação no banco nunca dá acesso: a identificação é recusada com
+"Não foi possível conferir sua matrícula agora. Chame o professor." e fica o aviso
+`participacao_indisponivel`.
+
+Presença e entregas de uma avaliação contam participações, não máquinas: quem trocou de
+computador conta uma vez.
+
+`matricula` vai vazia nas recusas e na espera de propósito: o app anterior, que não conhece
+`recusado` nem `aguardando`, trata a resposta como conta genérica do laboratório e pede a
+matrícula. A máquina é nomeada pelo lugar na planta ("LAB03-PC01") ou, sem ele, pelo apelido
+ou nome do computador.
+
+As identificações de uma máquina (login e matrícula informada) seguem o limite de uma a cada
+5 s.
 
 ### Agente → painel
 
@@ -168,7 +273,7 @@ estudante e confere o executável, como hoje. A conversa é JSON por linha no me
 | Direção | `t` | Campos |
 |---|---|---|
 | núcleo → aluno | `sessao` | `estado, disciplina, turma, professor, inicio, limite` |
-| núcleo → aluno | `aluno` | `matricula, nome` |
+| núcleo → aluno | `aluno` | `matricula, nome`; recusada: `recusado: true, motivo`; à espera do professor: também `aguardando: true` |
 | núcleo → aluno | `mensagem`, `bloquear_tela`, `chamado_atendido` | iguais aos comandos acima |
 | núcleo → aluno | `site_bloqueado` | `dominio` (a pílula fica âmbar) |
 | aluno → núcleo | `ciente`, `chamar`, `cancelar_chamado`, `terminei` | — |
@@ -188,6 +293,8 @@ impl Sessao {
 pub enum ParaTela {
     Sessao { estado: String, disciplina: String, turma: String, professor: String, inicio: f64, limite: Option<f64> },
     Aluno { matricula: String, nome: String },
+    AlunoRecusado { motivo: String },                 // em uso, já entregou, prova em outra máquina, não autorizado
+    AlunoAguardando { motivo: String },               // à espera da autorização do professor
     Mensagem { texto: String, de: String },
     BloquearTela { bloquear: bool, texto: String },   // também usado na pausa
     ChamadoAtendido,
@@ -214,3 +321,19 @@ Os comandos `captura`, `abas`, `fechar_aba` e o envio da janela em foco ficam po
 biblioteca, em segundo plano: o app não precisa saber deles. Fora do Windows, `conectar()` aceita
 a variável `ATALAIA_SESSAO_SIMULADA=1` e devolve uma sessão que solta uma sequência de exemplo, para
 a tela ser desenvolvida no Linux.
+
+### Nome fora da lista e retomada do app
+
+O aluno envia `{"t":"informar_nome","nome":"Ana Lima"}` pelo canal local; o agente registra
+`nome_informado` e a central associa o nome à matrícula já identificada. Nome da lista ou
+informado pelo professor tem precedência. `participantes.nome_origem` distingue `lista`,
+`professor`, `windows` e `aluno`; as duas últimas origens são mostradas como não conferidas.
+
+Na mesma avaliação, após `ciente`, o núcleo guarda a confirmação junto ao retrato da tela.
+Quando o app reconecta, recebe identidade, bloqueio, sessão e então `{"t":"monitorado"}`.
+Trocar de matrícula, negar a identidade ou encerrar limpa essa confirmação.
+
+A resposta ao estado local pode incluir `regras_de_site`, com `bloqueados`, `complementos`,
+`liberados`, `sistema` e `somente_permitidos`; `null` desliga a verificação local de abas.
+A sessão devolve `abas_fechadas` no estado seguinte para registrar os fechamentos automáticos.
+Os comandos de captura, listagem e fechamento pedidos pelo professor continuam disponíveis.

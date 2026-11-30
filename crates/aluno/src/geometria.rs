@@ -33,7 +33,9 @@ pub fn aplicar(ctx: &Rc<Ctx>, troca_de_modo: bool) {
     let modo = ctx.modo.get();
     ctx.t_janela.stop();
 
-    app.set_no_topo(matches!(modo, Modo::Pilula | Modo::Bloqueada | Modo::TransmissaoCheia));
+    // A identificação também fica na frente: atrás de um navegador em tela cheia, o aluno não a vê
+    // e segue sem confirmar (e sem ser acompanhado) a avaliação inteira.
+    app.set_no_topo(matches!(modo, Modo::Entrada | Modo::Pilula | Modo::Bloqueada | Modo::TransmissaoCheia));
     // A pílula é um indicador, não uma janela de trabalho: fica fora da barra de tarefas.
     #[cfg(windows)]
     {
@@ -53,6 +55,12 @@ pub fn aplicar(ctx: &Rc<Ctx>, troca_de_modo: bool) {
         ctx.t_janela.start(TimerMode::SingleShot, Duration::from_millis(40), move || {
             let app = ctx2.app();
             app.set_tela(ctx2.modo.get().nome().into());
+            // No Windows, mantém a mesma janela sem moldura cobrindo o monitor. Alternar
+            // o fullscreen nativo de uma janela transparente pode deixar uma faixa de título
+            // e danificar a transparência ao voltar à pílula (winit 0.30, issue #4733).
+            #[cfg(windows)]
+            cobrir_monitor(&app);
+            #[cfg(not(windows))]
             app.window().set_fullscreen(true);
             app.invoke_focar();
         });
@@ -105,6 +113,20 @@ pub fn aplicar(ctx: &Rc<Ctx>, troca_de_modo: bool) {
     if troca_de_modo {
         posicionar(&app, tamanho, &ancora);
     }
+}
+
+/// Cobertura sem mudar estilos nativos. Também acompanha mudanças de resolução/DPI.
+#[cfg(windows)]
+pub fn cobrir_monitor(app: &crate::App) {
+    let janela = app.window();
+    let area = janela.with_winit_window(|w| {
+        w.current_monitor().or_else(|| w.primary_monitor()).map(|m| (m.position(), m.size()))
+    }).flatten();
+    let Some((origem, tamanho)) = area else { return };
+    let posicao = PhysicalPosition::new(origem.x, origem.y);
+    let tamanho = slint::PhysicalSize::new(tamanho.width, tamanho.height);
+    if janela.position() != posicao { janela.set_position(posicao); }
+    if janela.size() != tamanho { janela.set_size(tamanho); }
 }
 
 fn posicionar(app: &crate::App, tamanho: LogicalSize, ancora: &Ancora) {

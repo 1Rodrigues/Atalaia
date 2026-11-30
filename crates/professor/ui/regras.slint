@@ -1,0 +1,149 @@
+// Regras rápidas da avaliação: as decisões que mudam de prova para prova, num lugar só. Aparecem
+// no modal de regras da preparação (17) e na confirmação do início (10).
+
+import { Theme, Icons, Icon, Button, Switch, Segmented, Modal, Foco, Dica } from "components.slint";
+import { Sessao } from "estado.slint";
+
+/// Uma decisão: o que é à esquerda (título e uma linha de efeito), o controle à direita.
+component Decisao inherits HorizontalLayout {
+    in property <string> titulo;
+    in property <string> efeito;
+    spacing: 20px;
+    padding-top: 14px;
+    padding-bottom: 14px;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 3px;
+        Text { text: root.titulo; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; wrap: word-wrap; }
+        Text { text: root.efeito; color: Theme.fg-3; font-size: Theme.fs-small; wrap: word-wrap; }
+    }
+    VerticalLayout { alignment: center; @children }
+}
+
+/// Um grupo de programas: marcado, o grupo inteiro é bloqueado.
+component Grupo inherits Rectangle {
+    in property <string> nome;
+    in property <string> itens;
+    in property <bool> ligado;
+    callback mudar(bool);
+    height: 32px;
+    width: linha.preferred-width + 24px;
+    border-radius: 16px;
+    background: root.ligado ? (Theme.dark ? #23402a : #e3f1e5) : Theme.surface-3;
+    border-width: foco.has-focus ? 2px : 0;
+    border-color: Theme.accent;
+    accessible-role: checkbox;
+    accessible-label: root.nome;
+    accessible-checkable: true;
+    accessible-checked: root.ligado;
+    accessible-description: root.itens;
+    accessible-action-default => { root.mudar(!root.ligado); }
+    linha := HorizontalLayout {
+        x: 12px;
+        spacing: 6px;
+        if root.ligado: VerticalLayout { alignment: center; Icon { source: Icons.check; width: 14px; height: 14px; tint: Theme.accent-text; } }
+        Text {
+            text: root.nome;
+            color: root.ligado ? Theme.accent-text : Theme.fg-2;
+            font-size: Theme.fs-small;
+            font-weight: 600;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+    toque := TouchArea { mouse-cursor: pointer; clicked => { root.mudar(!root.ligado); } }
+    foco := Foco { raio: 16px; ativar => { root.mudar(!root.ligado); } }
+    // Parar o mouse (ou o foco do teclado) mostra o que entra no grupo.
+    Dica {
+        text: root.itens;
+        sobre: toque.has-hover || foco.has-focus;
+        alvo-w: root.width;
+        alvo-h: root.height;
+        largura-max: 340px;
+    }
+}
+
+export component RegrasRapidas inherits VerticalLayout {
+    in property <bool> mostrar-grupos: true;
+    spacing: 0;
+    Decisao {
+        titulo: "Internet";
+        efeito: Sessao.internet-livre ? "Sites fora das listas abrem."
+            : (Sessao.bloqueio-ativo ? "Só abrem os sites liberados." : "Sites fora de Liberados geram ocorrência.");
+        Segmented {
+            width: 220px;
+            nome: "Internet";
+            options: ["Só a lista", "Liberada"];
+            selected: Sessao.internet-livre ? 1 : 0;
+            changed(i) => { Sessao.regra-rapida("internet-livre", i == 1); }
+        }
+    }
+    Rectangle { height: 1px; background: Theme.divisor; }
+    Decisao {
+        titulo: "Ao achar algo proibido";
+        efeito: Sessao.bloqueio-ativo ? "Fecha o programa ou a aba na hora e registra." : "Deixa aberto e só registra no relatório.";
+        Segmented {
+            width: 220px;
+            nome: "Ao achar algo proibido";
+            options: ["Bloquear", "Só registrar"];
+            selected: Sessao.bloqueio-ativo ? 0 : 1;
+            changed(i) => { Sessao.regra-rapida("bloquear", i == 0); }
+        }
+    }
+    Rectangle { height: 1px; background: Theme.divisor; }
+    if Sessao.bloqueio-ativo: Decisao {
+        titulo: "Bloquear no próprio navegador";
+        efeito: "Aplica as regras no Chrome, Edge e Firefox.";
+        Switch {
+            nome: "Bloquear no próprio navegador";
+            checked: Sessao.politica-navegador;
+            toggled(v) => { Sessao.regra-rapida("navegador", v); }
+        }
+    }
+    Rectangle { height: 1px; background: Theme.divisor; }
+    if root.mostrar-grupos: VerticalLayout {
+        padding-top: 14px;
+        spacing: 10px;
+        Text { text: "Grupos de proibidos"; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; }
+        FlexboxLayout {
+            spacing: 8px;
+            for c in Sessao.categorias: Grupo {
+                nome: c.nome;
+                itens: c.itens;
+                ligado: c.ligada;
+                mudar(v) => { Sessao.regra-rapida("categoria:" + c.nome, v); }
+            }
+        }
+    }
+}
+
+/// Confirmação do início: as regras à vista, uma última chance de mudar, e começar.
+export component ModalIniciar inherits Modal {
+    open: Sessao.modal == 10;
+    instant: Sessao.via-teclado;
+    card-width: 560px;
+    title: "Iniciar avaliação";
+    subtitle: Sessao.turma.sigla + (Sessao.prep-titulo == "" ? "" : " · " + Sessao.prep-titulo) + " · " + Sessao.prep-duracao + " min";
+    close => { Sessao.fechar-modal(); }
+    VerticalLayout {
+        padding: 24px;
+        padding-top: 4px;
+        spacing: 0;
+        RegrasRapidas { }
+        Rectangle { height: 26px; }
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: end;
+            Button { text: "Voltar"; kind: "ghost"; height: 40px; clicked => { Sessao.fechar-modal(); } }
+            Button {
+                text: "Iniciar agora";
+                kind: "primary";
+                height: 40px;
+                icon: Icons.play;
+                has-icon: true;
+                clicked => { Sessao.iniciar-agora(); }
+            }
+        }
+    }
+}

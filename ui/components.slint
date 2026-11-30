@@ -3,11 +3,11 @@
 
 import { Theme, Severity } from "theme.slint";
 import { Icons } from "icons.slint";
-import { MarcaIF } from "marca.slint";
+import { MarcaIF, MarcaAtalaia } from "marca.slint";
 
 export { Theme, Status, Severity } from "theme.slint";
 export { Icons } from "icons.slint";
-export { MarcaIF, AssinaturaIF, LinhaSetor, AssinaturaSetor, AssinaturaSetorH, FaixaInstitucional } from "marca.slint";
+export { MarcaIF, MarcaAtalaia, AssinaturaIF, LinhaSetor, AssinaturaSetor, AssinaturaSetorH, FaixaInstitucional } from "marca.slint";
 
 // ---------------------------------------------------------------- Ícone
 
@@ -232,7 +232,7 @@ export component Button inherits Rectangle {
         : kind == "ghost" ? transparent
         : Theme.surface-3;
     private property <color> fg: kind == "primary" || kind == "danger" ? Theme.fg-on-accent
-        : kind == "danger-soft" ? Theme.danger
+        : kind == "danger-soft" ? Theme.danger-text
         : Theme.fg;
 
     min-height: compact ? 28px : 34px;
@@ -299,7 +299,7 @@ export component IconButton inherits Rectangle {
     animate background { duration: Theme.t-fast; easing: ease-out; }
     Icon {
         source: root.icon;
-        tint: root.perigo && ta.has-hover ? Theme.danger : root.active ? Theme.fg : root.tint;
+        tint: root.perigo && ta.has-hover ? Theme.danger-text : root.active ? Theme.fg : root.tint;
         animate tint { duration: Theme.t-fast; easing: ease-out; }
         width: root.size * 0.5;
         height: self.width;
@@ -520,7 +520,7 @@ export component TextField inherits Rectangle {
     border-radius: Theme.r-control;
     background: Theme.surface-3;
     border-width: input.has-focus || invalid ? 1.5px : 0;
-    border-color: invalid ? Theme.danger : Theme.accent;
+    border-color: invalid ? Theme.danger-text : Theme.accent;
     animate border-color { duration: Theme.t-fast; easing: ease-out; }
     HorizontalLayout {
         padding-left: 12px;
@@ -825,6 +825,7 @@ export struct ToastData {
     leaving: bool,
     /// Ação oferecida no toast (por exemplo "Desfazer"); vazio, sem botão.
     action: string,
+    abre-detalhes: bool,
 }
 
 component Toast inherits Rectangle {
@@ -868,6 +869,11 @@ component Toast inherits Rectangle {
     drop-shadow-blur: 24px;
     drop-shadow-offset-y: 8px;
     drop-shadow-color: Theme.shadow;
+
+    if root.data.abre-detalhes && !root.data.leaving && (root.expanded || root.index == 0): TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.act(root.data.id); }
+    }
 
     HorizontalLayout {
         padding: 12px;
@@ -976,7 +982,7 @@ component WinControl inherits Rectangle {
     ta := TouchArea { clicked => { root.clicked(); } }
 }
 
-/// Barra de título da janela sem moldura: símbolo do IF, "ATALAIA" e o contexto (`title`).
+/// Barra de título da janela sem moldura: a marca do Atalaia, "ATALAIA" e o contexto (`title`).
 /// O Rust trata `drag`, `minimize`, `maximize` e `close`.
 export component TitleBar inherits Rectangle {
     in property <string> title;
@@ -985,6 +991,8 @@ export component TitleBar inherits Rectangle {
     in property <bool> show-config: false;
     /// Largura da coluna verde por baixo da barra (0 = sem coluna): a marca fica branca sobre ela.
     in property <length> sobre-faixa: 0;
+    /// Selo ao lado da marca ("Demo" na versão de demonstração). Vazio, não aparece.
+    in property <string> selo;
     callback config();
     callback drag();
     callback minimize();
@@ -1006,8 +1014,7 @@ export component TitleBar inherits Rectangle {
         HorizontalLayout {
             spacing: 10px;
             alignment: start;
-            VerticalLayout { alignment: center; MarcaIF { m: 4.4px; mono: root.sobre-faixa > 0; } }
-            VerticalLayout { alignment: center; Rectangle { width: 1px; height: 16px; background: root.sobre-faixa > 0 ? #ffffff40 : Theme.divisor; } }
+            VerticalLayout { alignment: center; MarcaAtalaia { m: 3px; ladrilho: true; } }
             Text {
                 text: "ATALAIA";
                 color: root.sobre-faixa > 0 ? #ffffff : Theme.fg;
@@ -1016,6 +1023,30 @@ export component TitleBar inherits Rectangle {
                 font-weight: 700;
                 letter-spacing: 0.6px;
                 vertical-alignment: center;
+            }
+            // Cor cheia com texto escuro, como o âmbar de alerta: ninguém confunde com dado real.
+            if root.selo != "": VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    height: 20px;
+                    border-radius: 5px;
+                    background: Theme.warn;
+                    accessible-role: text;
+                    accessible-label: "Versão de demonstração, dados simulados";
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        Text {
+                            text: root.selo;
+                            color: Theme.fg-on-warn;
+                            font-size: Theme.fs-caption;
+                            font-weight: 700;
+                            letter-spacing: 0.4px;
+                            vertical-alignment: center;
+                            accessible-role: none;
+                        }
+                    }
+                }
             }
             if root.title != "": Text {
                 text: root.title;

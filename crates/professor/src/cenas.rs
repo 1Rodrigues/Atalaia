@@ -6,7 +6,8 @@
 //! configuracoes-vazia, menu-avaliacao, menu-alunos, menu-ajuda,
 //! atividade-alertas, entrar-manual, modo-manual, outra-turma, outra-turma-manual, preparar,
 //! preparar-lab, preparar-lugares, preparar-regras, lab-editor, lab-novo, faltando, grade-busca,
-//! sobre, sobre-entrar, configuracoes-sobre, configuracoes-sem-suap.
+//! sobre, sobre-entrar, configuracoes-sobre, configuracoes-sem-suap, relatorio-anterior,
+//! relatorio-anterior-aluno.
 //! Pior caso (nomes longos, 42 máquinas em alerta, 500+ eventos): estresse,
 //! estresse-detalhes, estresse-relatorio, estresse-toasts, estresse-selecao.
 
@@ -128,6 +129,8 @@ pub fn montar(ui: &App, e: &mut Estado, cena: &str) {
     match cena {
         "entrar" => return,
         "entrar-aguardando" => return s.set_login_fase(1),
+        "entrar-navegador" => return s.set_login_fase(5),
+        "entrar-negado" => return s.set_login_fase(6),
         "entrar-erro" => {
             s.set_login_matricula("20231094010".into());
             return s.set_login_fase(2);
@@ -187,14 +190,14 @@ pub fn montar(ui: &App, e: &mut Estado, cena: &str) {
         match cena {
             "preparar-lab" => s.set_prep_secao(1),
             "preparar-lugares" => {
-                s.set_prep_secao(2);
+                s.set_prep_secao(0);
                 if let Some(sala) = &mut e.sala {
                     sala.distribuir(atalaia_core::Distribuicao::Espacada);
                     // Um aluno escolhido para trocar de lugar.
                     e.v.lugar_aluno = sala.lugares.iter().flatten().nth(3).copied();
                 }
             }
-            "preparar-regras" => s.set_prep_secao(3),
+            "preparar-regras" => e.abrir_modal(ui, 17),
             "lab-editor" => {
                 s.set_prep_secao(1);
                 e.editar_lab(ui, 1);
@@ -368,6 +371,19 @@ pub fn montar(ui: &App, e: &mut Estado, cena: &str) {
         "encerrada" => {
             if let Some(sala) = &mut e.sala {
                 sala.encerrar();
+            }
+        }
+        // O relatório de uma avaliação já guardada, aberto a partir de "Avaliações anteriores".
+        "relatorio-anterior" | "relatorio-anterior-aluno" => {
+            let Some(sala) = &mut e.sala else { return };
+            sala.encerrar();
+            let registro = atalaia_core::historico::de_sala(sala, 9_000, chrono::Local::now());
+            let id = registro.id;
+            e.historico.insert(0, registro);
+            s.set_tela(0);
+            e.abrir_relatorio_anterior(ui, id);
+            if cena == "relatorio-anterior-aluno" {
+                e.relatorio_anterior.escolher(ui, 0);
             }
         }
         // Encerrada e com um modal do menu "Avaliação" aberto por cima.

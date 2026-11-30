@@ -6,7 +6,7 @@ import { Theme, Icons, TitleBar } from "components.slint";
 import { LinhaSessao } from "comum.slint";
 import { Entrada } from "entrada.slint";
 import { Pilula } from "pilula.slint";
-import { Bloqueada, Encerrada, PaginaBloqueio } from "estados.slint";
+import { Bloqueada, Encerrada, PaginaBloqueio, Inativo } from "estados.slint";
 import { TelaProfessor, TransmissaoCheia, ChipTransmissao, AlcasRedimensionar } from "transmissao.slint";
 import { PopoverDemo, SobreposicaoDemo } from "demo.slint";
 
@@ -25,12 +25,18 @@ export component App inherits Window {
     in property <bool> no-topo;
     in property <bool> demo-aberto;
     in property <string> fonte-mono: "Consolas";
+    /// Sem o agente, fora da versão de demonstração: a entrada só diz que o Atalaia não está ativo.
+    in property <bool> inativo;
+    /// Versão de demonstração: selo na barra de título e Ctrl+Shift+D.
+    in property <bool> demonstracao;
 
     // Entrada
     in-out property <string> matricula <=> entrada.matricula;
     in property <int> passo <=> entrada.passo;
     in property <int> busca <=> entrada.busca;
+    in property <string> aviso-entrada <=> entrada.aviso;
     in property <bool> pedir-matricula <=> entrada.pedir-matricula;
+    in property <bool> pedir-nome <=> entrada.pedir-nome;
     in property <string> laboratorio;
 
     // Aluno e sessão
@@ -70,6 +76,7 @@ export component App inherits Window {
     callback matricula-informada(string);
     callback sou-eu();
     callback nao-sou-eu();
+    callback outra-matricula();
     callback voltar();
     callback ciente();
     callback pilula-hover(bool);
@@ -109,7 +116,7 @@ export component App inherits Window {
 
     fs := FocusScope {
         capture-key-pressed(e) => {
-            if e.modifiers.control && e.modifiers.shift && (e.text == "D" || e.text == "d" || e.text == "\u{4}") {
+            if root.demonstracao && e.modifiers.control && e.modifiers.shift && (e.text == "D" || e.text == "d" || e.text == "\u{4}") {
                 root.alternar-demo();
                 return accept;
             }
@@ -124,9 +131,19 @@ export component App inherits Window {
             background: root.tela == "transmissao-janela" ? Theme.bg : Theme.surface;
 
             // Entrada (matrícula + consentimento)
-            VerticalLayout {
-                visible: root.tela == "entrada";
+            if root.tela == "entrada" && root.inativo: VerticalLayout {
                 TitleBar {
+                    show-maximize: false;
+                    drag => { root.arrastar(); }
+                    minimize => { root.minimizar(); }
+                    close => { root.fechar(); }
+                }
+                Inativo { fechar => { root.fechar(); } }
+            }
+            VerticalLayout {
+                visible: root.tela == "entrada" && !root.inativo;
+                TitleBar {
+                    selo: root.demonstracao ? "DEMO" : "";
                     show-maximize: false;
                     drag => { root.arrastar(); }
                     minimize => { root.minimizar(); }
@@ -145,6 +162,7 @@ export component App inherits Window {
                     informar(t) => { root.matricula-informada(t); }
                     sou-eu => { root.sou-eu(); }
                     nao-sou-eu => { root.nao-sou-eu(); }
+                    outra-matricula => { root.outra-matricula(); }
                     voltar => { root.voltar(); }
                     ciente => { root.ciente(); }
                 }

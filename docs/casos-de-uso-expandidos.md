@@ -135,11 +135,11 @@ Sumário:
 1. O professor clica em "Pausar".
 2. A central guarda a hora da pausa (`pausada_em`) e registra `sessao_pausada`.
 3. A central reenvia a sessão aos agentes com `estado: "iniciada"` e `pausada: true`.
-4. O agente cobre a tela do aluno com "Avaliação pausada", pelo app do aluno. Os detectores **continuam ligados**. **(previsto)**
+4. O agente cobre a tela do aluno com "Avaliação pausada", pelo app do aluno, inclusive durante identificação e aviso de monitoramento. A cobertura acompanha a área virtual atual no Windows. Os detectores **continuam ligados**.
 5. O cronômetro do painel para.
 6. O professor clica em "Retomar".
 7. A central soma o tempo da pausa ao prazo máximo, registra `sessao_retomada` com a duração da pausa e reenvia a sessão com `pausada: false`.
-8. O agente libera a tela. **(previsto)**
+8. O agente libera a tela, salvo bloqueio individual ainda ativo. Se a identificação ou o aviso estavam pendentes, o app volta ao mesmo passo; não presume ciência do aluno.
 
 **Fluxos alternativos**
 
@@ -190,7 +190,7 @@ Sumário:
 **Exceções**
 
 - **E1 (3) Matrícula fora da lista.** A central registra `matricula_desconhecida` e responde com `nome` vazio.
-- **E2 (3) Matrícula já usada em outra máquina.** A central registra `matricula_repetida`.
+- **E2 (3) Matrícula em uso em outra máquina.** Se a outra máquina ainda está na avaliação (conectada, ou caída há menos de 2 min, e o aluno não terminou), a identificação é recusada: a central registra o alerta `matricula_em_uso` com as duas máquinas e o app mostra o motivo e pede a matrícula de novo. Se a outra máquina já saiu, vale, com o aviso `troca_de_computador`.
 - **E3 (1) Estudante encerra o app.** O núcleo percebe, registra `auxiliar_ausente` e abre outro. Um programa que imita o app no canal vira `auxiliar_falso`.
 
 **Pós-condições**

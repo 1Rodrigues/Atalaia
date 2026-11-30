@@ -94,7 +94,6 @@
    "vmwp",
    "wsl",
    "wslhost",
-   "wslservice",
    "bluestacks*",
    "nox*"
   ],
@@ -197,6 +196,9 @@
   "ifrn.edu.br"
  ],
  "internet": "avisar",
+ "dominios_catalogados": [],
+ "catalogo_desligado": [],
+ "so_registrar": false,
  "extensoes": {
   "github.copilot": "GitHub Copilot",
   "codeium.": "Codeium / Windsurf",
@@ -247,5 +249,6 @@
  "pagina_bloqueio": true,
  "detectar_usb": true,
  "detectar_vm": true,
- "detectar_extensoes": true
+ "detectar_extensoes": true,
+ "politica_navegador": true
 }

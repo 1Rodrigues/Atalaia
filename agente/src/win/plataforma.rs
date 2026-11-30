@@ -52,6 +52,12 @@ pub fn usuario_logado() -> Option<String> {
     usuario_ativo()
 }
 
+/// Ligação do computador e login do Windows em que o aluno identificado vale (ver
+/// `estado::mesmo_momento`).
+pub fn momento_da_sessao() -> serde_json::Value {
+    auxiliar::momento_do_windows()
+}
+
 pub fn descricao_do_sistema() -> String {
     let chave = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
     let mut nome = registro_texto(chave, "ProductName").unwrap_or_else(|| "Windows".into());
@@ -137,5 +143,11 @@ pub fn detectores() -> Vec<Box<dyn Detector>> {
         dispositivos::detector(),
         ia_local::detector(),
         auxiliar::detector(),
+        crate::navegadores::detector(),
     ]
+}
+
+/// Grava (`Some`) ou desfaz (`None`) a política gerenciada dos navegadores.
+pub fn politica_dos_navegadores(regras: Option<&crate::navegadores::Regras>) -> Result<Vec<String>, String> {
+    super::navegadores::aplicar(regras)
 }

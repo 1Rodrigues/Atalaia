@@ -33,6 +33,15 @@ pub enum ParaTela {
     /// Quem a central acha que está na máquina (login do Windows conferido com a lista da turma).
     /// `nome` vazio: matrícula fora da lista.
     Aluno { matricula: String, nome: String },
+    /// A central recusou a identificação (a matrícula está em uso em outra máquina, já entregou,
+    /// a prova foi para outra máquina, o professor não autorizou a volta). O app mostra o motivo
+    /// e pede a matrícula de novo.
+    AlunoRecusado { motivo: String },
+    /// A prova deste aluno já tinha começado (aqui, antes de reiniciar ou sair da conta, ou em
+    /// outra máquina): ela só continua se o professor autorizar. O app mostra a espera e o motivo.
+    AlunoAguardando { motivo: String },
+    /// Identidade e aviso já confirmados nesta avaliação, após reabrir o app.
+    Monitorado,
     Mensagem { texto: String, de: String },
     /// Cobre a tela (ou libera). Também usado na pausa.
     BloquearTela { bloquear: bool, texto: String },
@@ -57,6 +66,8 @@ pub enum DoAluno {
     /// Matrícula digitada pelo aluno, quando a conta do Windows não é a dele (conta genérica do
     /// laboratório). A central confere com a lista e responde com `aluno`.
     Identificar { matricula: String },
+    /// Nome informado pelo aluno quando não consta na lista da turma.
+    InformarNome { nome: String },
 }
 
 /// Ligação do app com o núcleo do agente.
@@ -96,4 +107,23 @@ pub fn conectar() -> Result<Sessao, String> {
     {
         Err("o canal com o agente só existe no Windows (use ATALAIA_SESSAO_SIMULADA=1)".into())
     }
+}
+
+/// Mantém a janela do app na área de trabalho virtual atual.
+#[cfg(windows)]
+pub use windows::seguir_area_virtual;
+
+/// Encerra o processo na hora, sem a rodada de finalização das bibliotecas carregadas.
+///
+/// Na saída normal o Windows chama a finalização de cada DLL com as outras threads já mortas; a
+/// da UI Automation espera uma delas e o processo fica preso, segurando o executável (o núcleo não
+/// consegue abrir outro app nem a atualização consegue trocar o arquivo). Aqui não há nada a
+/// gravar na saída: o estado está no núcleo.
+pub fn encerrar() -> ! {
+    #[cfg(windows)]
+    unsafe {
+        use ::windows::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
+        let _ = TerminateProcess(GetCurrentProcess(), 0);
+    }
+    std::process::exit(0)
 }

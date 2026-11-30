@@ -70,13 +70,13 @@ Tudo o que roda no Windows do aluno, nesta ordem.
   - [x] SQLite com gatilhos que recusam `UPDATE`/`DELETE` e a cadeia de hash
   - [x] comandos com resposta (`id`), sessões, pausa, mais tempo, política, `aluno` como resposta à `identificacao`
   - [x] teste com o agente de verdade (`crates/central/tests/agente_real.rs`) e CI (`.github/workflows/central.yml`)
-- [x] Painel ligado à central (`crates/professor/src/ao_vivo.rs`; `ATALAIA_SIMULADO=1` volta à demonstração): gravidades, eventos novos, máquina na planta pelo `local`, código de pareamento, ações do professor, regras reenviadas, botões conforme `recursos`, hash no relatório
+- [x] Painel ligado à central (`crates/professor/src/ao_vivo.rs`; na versão de demonstração, `ATALAIA_SIMULADO=1` volta ao simulador): gravidades, eventos novos, máquina na planta pelo `local`, código de pareamento, ações do professor, regras reenviadas, botões conforme `recursos`, hash no relatório
 - [x] Branches `correcao/sites-permitidos` e `feature/documentacao-casos-de-uso` trazidas para esta
 - [x] Esqueleto da `agente/sessao`: API do contrato, mensagens do canal (`mensagens.rs`, usadas pelos dois lados) e modo simulado
 - [x] Endurecer a central com os casos de `tests/test_brechas.py` (`crates/central/tests/brechas.rs`, 13 casos) que valem para ela: formato do `maquina_id`, nome do arquivo da captura, cache de sessões inventadas, resposta de outra máquina, rajada de eventos e de identificações, conexões por IP, `conexao_substituida` e `ip_mudou`, prazo de entrega depois do fim
 - [x] CSV do relatório neutraliza fórmulas vindas do aluno
 - [x] Painel e app do aluno compilando no CI do Windows (`.github/workflows/interface.yml`; os `.exe` com o agente ficam como artefato da execução)
-- [x] App do aluno ligado à `atalaia-sessao` (testado com `ATALAIA_SESSAO_SIMULADA=1`; sem agente, abre a demonstração)
+- [x] App do aluno ligado à `atalaia-sessao` (testado com `ATALAIA_SESSAO_SIMULADA=1` na versão de demonstração; sem agente, diz que o Atalaia não está ativo)
 - [x] Instalador (`crates/instalador`): lê o `atalaia-pareamento.txt` ao lado ou aberto, mostra as plantas do painel e chama `atalaia-agente instalar` com elevação
 - [x] 0.4.0: `Atalaia-Setup.exe` (Inno Setup, `instalacao/windows/setup/atalaia.iss`) para mesa ou aluno; central da mesa em `%ProgramData%\Atalaia\painel`; chave de instalação cifrada (`crates/central/src/chave.rs`) ao lado do Setup; "Chave de instalação" e "Gerar nova chave" nas Configurações, só com o SUAP. O agente não mudou
 - [x] 0.4.1: a mesa escolhe o laboratório no Setup e a central recusa agentes de outro laboratório (código 4403); chave por laboratório (`atalaia-chave-LAB03.atalaia`), várias no mesmo pendrive; no aluno, sala e cadeira. `Atalaia-Setup-…-depuracao.exe` com registros e diagnóstico de rede (`crates/core/src/depuracao.rs`, `crates/central/src/diagnostico.rs`). Equipe do Atalaia entra com o SUAP de verdade e turmas simuladas (`crates/professor/src/simulacao.rs`). O agente não mudou (só a versão)

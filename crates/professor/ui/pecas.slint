@@ -281,6 +281,9 @@ export component Secao inherits Rectangle {
 /// Área rolável com indicador fino (sem barra de rolagem do sistema).
 export component Rolagem inherits Rectangle {
     in property <length> content-height;
+    /// Uma nova busca começa pelo primeiro resultado, sem perder a rolagem nas atualizações.
+    in property <string> busca;
+    changed busca => { fl.content-y = 0px; }
     out property <length> scroll-y: -fl.content-y;
     clip: true;
 
@@ -308,7 +311,7 @@ export component Rolagem inherits Rectangle {
     changed na-janela => { if self.na-janela { Camada.estouro = max(Camada.estouro, self.sobra); } }
     changed sobra => { if self.na-janela { Camada.estouro = max(Camada.estouro, self.sobra); } }
     fl := Flickable {
-        interactive: false;
+        interactive: true;
         content-width: root.width;
         content-height: max(root.content-height, root.height);
         @children

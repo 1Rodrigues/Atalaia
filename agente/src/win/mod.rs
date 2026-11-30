@@ -6,6 +6,7 @@ pub mod dispositivos;
 pub mod etw;
 pub mod ia_local;
 pub mod monitor;
+pub mod navegadores;
 pub mod plataforma;
 pub mod processo;
 pub mod servico;

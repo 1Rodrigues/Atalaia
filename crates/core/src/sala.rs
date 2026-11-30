@@ -99,6 +99,12 @@ pub struct Sala {
     pub sites_basicos: Vec<SiteBasico>,
     pub programas: Vec<RegraPrograma>,
     pub bloqueio_ativo: bool,
+    /// Sites da lista gravados como política gerenciada do Chrome, Edge e Firefox durante a
+    /// avaliação: o navegador recusa o site antes de abrir.
+    pub politica_navegador: bool,
+    /// Internet liberada, menos as listas de bloqueio (IA, mensagens, cola). Desligado (o padrão),
+    /// só abrem os sites da lista.
+    pub internet_livre: bool,
     /// Detecções ligadas; uma desligada não gera ocorrência.
     pub detectar: Detectar,
     pub transmissao: Option<ModoTransmissao>,
@@ -181,6 +187,8 @@ impl Sala {
             sites_basicos: suap::sites_basicos(),
             programas: suap::programas_bloqueados_padrao(),
             bloqueio_ativo: true,
+            politica_navegador: true,
+            internet_livre: false,
             detectar: Detectar::default(),
             transmissao: None,
             ao_vivo: false,
@@ -329,7 +337,7 @@ impl Sala {
 
     pub fn presenca(&self) -> (usize, usize) {
         let presentes = self.maquinas.iter().filter(|m| m.aluno.is_some()).count();
-        (presentes, self.turma.alunos.len())
+        (presentes, self.turma.total_esperado())
     }
 
     /// (online com aluno, em alerta/crítico, desconectadas)
@@ -385,6 +393,10 @@ impl Sala {
         self.fase = FaseSessao::EmAndamento;
         self.inicio = Some(Local::now());
         self.registrar(None, TipoEvento::SessaoIniciada, Severidade::Info, "Avaliação iniciada", "Monitoramento ativo em todas as máquinas");
+        if self.ao_vivo || self.turma.alunos.is_empty() {
+            self.fila_entrada.clear();
+            return;
+        }
         // Quem vai entrar e quando: a maioria nos primeiros 20 s, alguns atrasados, alguns faltam.
         let mut alunos: Vec<usize> = (0..self.turma.alunos.len()).collect();
         alunos.shuffle(&mut self.rng);
@@ -444,7 +456,7 @@ impl Sala {
 
     pub fn adicionar_tempo(&mut self, minutos: u32) {
         self.duracao_min += minutos;
-        self.registrar(None, TipoEvento::TempoAdicionado, Severidade::Info, &format!("+{minutos} min de avaliação"), "");
+        self.registrar(None, TipoEvento::TempoAdicionado, Severidade::Info, &format!("Mais {minutos} min de avaliação"), "");
     }
 
     /// Marca as ocorrências do assento como revisadas e devolve a severidade que estava pendente.
@@ -553,7 +565,7 @@ impl Sala {
             ModoTransmissao::TelaCheia => "tela cheia, entrada bloqueada",
             ModoTransmissao::Janela => "em janela",
         };
-        self.registrar(None, TipoEvento::TransmissaoIniciada, Severidade::Info, &format!("Transmitindo para {n} alunos"), modo_txt);
+        self.registrar(None, TipoEvento::TransmissaoIniciada, Severidade::Info, &if n == 1 { "Transmitindo para 1 aluno".to_string() } else { format!("Transmitindo para {n} alunos") }, modo_txt);
     }
 
     pub fn encerrar_transmissao(&mut self) {
@@ -587,6 +599,9 @@ impl Sala {
     /// Aluno da turma com esta matrícula; quem não está na lista entra nela.
     pub fn aluno_por_matricula(&mut self, matricula: &str, nome: &str) -> usize {
         if let Some(i) = self.turma.alunos.iter().position(|a| a.matricula == matricula) {
+            if !nome.trim().is_empty() {
+                self.turma.alunos[i].nome = nome.trim().to_string();
+            }
             return i;
         }
         let matiz = matricula.bytes().fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32)) % 360;
@@ -928,6 +943,39 @@ fn processos_base(rng: &mut SmallRng) -> Vec<Processo> {
 mod testes {
     use super::*;
 
+    #[test]
+    fn turma_sem_lista_so_inclui_quem_se_identificou() {
+        let mut sala = Sala::nova(suap::turma_manual("X", "Y", "Z", "", 1));
+        sala.ligar_ao_vivo();
+        sala.iniciar();
+        for _ in 0..60 { sala.passo(); }
+        assert!(sala.turma.alunos.is_empty());
+        assert_eq!(sala.presenca(), (0, 1));
+        assert!(sala.ausentes().is_empty());
+        let ana = sala.aluno_por_matricula("20251094000001", "Ana Lima");
+        sala.maquinas[0].aluno = Some(ana);
+        let bruno = sala.aluno_por_matricula("20251094000002", "Bruno Sena");
+        sala.maquinas[1].aluno = Some(bruno);
+        assert_eq!(sala.presenca(), (2, 1));
+        assert_eq!(sala.turma.alunos_esperados, Some(1));
+        assert_eq!(sala.aluno_por_matricula("20251094000001", "Ana Lima"), ana);
+        assert_eq!(sala.turma.alunos.len(), 2);
+        let registro = crate::historico::de_sala(&sala, 1, Local::now());
+        assert_eq!(registro.esperados, Some(1));
+        assert_eq!(registro.matriculados, 2);
+        assert_eq!(registro.presenca_texto(), "2 de 1 esperados");
+    }
+
+    #[test]
+    fn demonstracao_sem_lista_tambem_pode_iniciar_vazia() {
+        let mut sala = Sala::nova(suap::turma_manual("X", "Y", "Z", "", 25));
+        sala.iniciar();
+        for _ in 0..60 { sala.passo(); }
+        assert_eq!(sala.fase, FaseSessao::EmAndamento);
+        assert_eq!(sala.presenca(), (0, 25));
+        assert!(sala.turma.alunos.is_empty());
+    }
+
     fn sala_rodando(passos: u32) -> Sala {
         let mut sala = Sala::nova(suap::turmas_de_hoje().remove(0));
         sala.iniciar();
@@ -1004,6 +1052,7 @@ mod testes {
 fn maquina_vazia() -> Maquina {
     Maquina {
         aluno: None,
+        nome_origem: String::new(),
         online: false,
         entrou_em: None,
         atrasado: false,
@@ -1026,6 +1075,7 @@ fn maquinas_novas(n: usize, rng: &mut SmallRng) -> Vec<Maquina> {
             let online = rng.gen_bool(0.93);
             Maquina {
                 aluno: None,
+        nome_origem: String::new(),
                 online,
                 entrou_em: None,
                 atrasado: false,

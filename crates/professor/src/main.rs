@@ -1,20 +1,32 @@
-//! Atalaia — painel do professor (protótipo de interface).
-//! Tudo é simulado: cada ação só altera a `Sala` em memória e mostra um toast.
+//! Atalaia — painel do professor.
+//!
+//! A `Sala` é o modelo da tela; com a central ligada (`ao_vivo`), ela mostra as máquinas de
+//! verdade, e as avaliações anteriores vêm do banco da central. Turmas, alunos, avaliações
+//! anteriores e ocorrências simulados existem só na versão de demonstração (`--features
+//! demonstracao`, "Atalaia Demo"), que leva o selo na barra de título.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod ao_vivo;
+#[cfg(feature = "demonstracao")]
 mod cenas;
 mod config;
+mod diarios;
+mod relatorio_anterior;
 mod simulacao;
 #[path = "../../../ui/janela.rs"]
 mod janela;
 mod visao;
 
+#[path = "../../../ui/renderizador.rs"]
+mod renderizador;
+
 slint::include_modules!();
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use atalaia_core::historico::{self, Registro};
@@ -36,6 +48,7 @@ struct Torrada {
     restante_ms: i32,
     /// `Some` enquanto a animação de saída roda; depois o toast sai da lista.
     saindo_ms: Option<i32>,
+    ocorrencia: Option<(u64, chrono::DateTime<Local>)>,
 }
 
 /// O que um "Desfazer" restaura. A ação já aconteceu; desfazer só a reverte.
@@ -52,21 +65,46 @@ enum Desfazer {
     Registro { pos: usize, registro: Registro },
 }
 
+/// Versão de demonstração: turmas, alunos, histórico e ocorrências simulados.
+const DEMONSTRACAO: bool = cfg!(feature = "demonstracao");
+
 /// Segundos que a entrada simulada no SUAP leva.
 const ESPERA_SUAP: u8 = 1;
+/// A janela perdeu o foco enquanto esperava o SUAP no navegador (ver o evento `Focused`).
+static FOI_AO_NAVEGADOR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// A entrada no SUAP de verdade e o registro (sem dados pessoais) do que ele respondeu.
 type RespostaSuap = (Result<atalaia_suap::Coleta, (atalaia_suap::Falha, Vec<atalaia_suap::Chamada>)>, serde_json::Value);
 
-/// `ATALAIA_SUAP=simulado`: a entrada antiga, que aceita qualquer matrícula (demonstração sem internet).
+/// `ATALAIA_SUAP=simulado` (só na demonstração): a entrada que aceita qualquer matrícula, sem internet.
 fn suap_simulado() -> bool {
-    std::env::var("ATALAIA_SUAP").is_ok_and(|v| v == "simulado")
+    DEMONSTRACAO && std::env::var("ATALAIA_SUAP").is_ok_and(|v| v == "simulado")
+}
+
+/// Turmas antes de entrar: as de demonstração na versão Demo; na normal, nenhuma (vêm do SUAP
+/// ou são criadas à mão).
+fn turmas_iniciais() -> Vec<Turma> {
+    if DEMONSTRACAO { suap::turmas_de_hoje() } else { Vec::new() }
+}
+
+/// Avaliações anteriores inventadas, só na versão Demo. As de verdade vêm do banco da central.
+fn historico_de_demonstracao(_turmas: &[Turma]) -> Vec<Registro> {
+    #[cfg(feature = "demonstracao")]
+    return historico::anteriores(_turmas, Local::now().date_naive(), 16);
+    #[cfg(not(feature = "demonstracao"))]
+    Vec::new()
+}
+
+/// Nome do professor antes de entrar: o fictício na demonstração; na normal, vem da entrada.
+fn professor_inicial() -> &'static str {
+    if DEMONSTRACAO { suap::PROFESSOR } else { "" }
 }
 /// Duração da queda de conexão simulada.
 const QUEDA_SEG: u32 = 8;
 
 pub struct Estado {
     turmas: Vec<Turma>,
+    turmas_manuais: config::TurmasManuais,
     sala: Option<Sala>,
     v: Visao,
     m: Modelos,
@@ -80,10 +118,14 @@ pub struct Estado {
     config_pendente: bool,
     /// Toasts de chamado com o botão "Atender": (toast, assento).
     atender: Vec<(i32, usize)>,
+    /// Toasts de pedido de volta à avaliação: (toast, assento dos detalhes, pedido). Sem assento
+    /// com o aluno, o botão autoriza direto.
+    ver_pedido: Vec<(i32, Option<usize>, String)>,
     /// Toasts com "Abrir": o arquivo exportado que o botão abre.
     abrir: Vec<(i32, std::path::PathBuf)>,
     /// Avaliações anteriores, da mais recente à mais antiga.
     historico: Vec<Registro>,
+    relatorio_anterior: relatorio_anterior::RelatorioAnterior,
     prox_registro: u32,
     /// O histórico mudou fora de um callback com acesso à janela (desfazer).
     historico_pendente: bool,
@@ -93,6 +135,10 @@ pub struct Estado {
     espera_suap: Option<u8>,
     /// Entrada no SUAP de verdade em andamento: a resposta chega por aqui.
     suap_real: Option<std::sync::mpsc::Receiver<RespostaSuap>>,
+    /// Entrada pelo navegador em andamento: `true` faz a espera desistir (botão "Cancelar").
+    cancelar_suap: Option<Arc<AtomicBool>>,
+    /// Token OAuth de quem entrou pelo navegador, para encerrá-lo no SUAP ao sair.
+    token_suap: Option<atalaia_suap::Segredo>,
     /// Nome completo de quem entrou (do SUAP ou digitado).
     professor_nome: String,
     /// Queda de conexão simulada: (segundos sem conexão, segundos até voltar, eventos guardados).
@@ -113,6 +159,8 @@ pub struct Estado {
     lab_fixo: Option<String>,
     /// Matrícula digitada na entrada com o SUAP (para conferir se é da equipe do Atalaia).
     login_matricula: String,
+    /// Diários do professor no SUAP que não são de hoje ("Outra turma").
+    outras_suap: Vec<Turma>,
     /// Equipe do Atalaia e turmas simuladas (`simulacao.json` no modo de depuração).
     simulacao: simulacao::Simulacao,
     /// Quem entrou é da equipe do Atalaia (turmas simuladas, mesmo com o SUAP de verdade).
@@ -141,7 +189,7 @@ impl Estado {
             _ => 1.0,
         };
         let vida = ((if severidade >= 2 { TOAST_CRITICO_MS } else { TOAST_MS }) as f32 * escala) as i32;
-        self.toasts.insert(0, Torrada { id, restante_ms: vida, saindo_ms: None });
+        self.toasts.insert(0, Torrada { id, restante_ms: vida, saindo_ms: None, ocorrencia: None });
         self.m.toasts.insert(
             0,
             ToastData {
@@ -152,6 +200,7 @@ impl Estado {
                 icon: icone.into(),
                 leaving: false,
                 action: acao.into(),
+                abre_detalhes: false,
             },
         );
         let ativos: Vec<i32> = self.toasts.iter().filter(|t| t.saindo_ms.is_none()).map(|t| t.id).collect();
@@ -217,6 +266,7 @@ impl Estado {
         self.v.mostrar_janela = p.liga("janela");
         self.v.captura_ligada = p.liga("captura");
         if let Some(sala) = &mut self.sala {
+            sala.politica_navegador = p.liga("navegador");
             sala.detectar = atalaia_core::Detectar {
                 usb: p.liga("usb"),
                 maquina_virtual: p.liga("vm"),
@@ -240,7 +290,8 @@ impl Estado {
                     let endereco = av.central.endereco_local().unwrap_or_else(|| "este computador".into());
                     format!("{} · {endereco}:{}", plural(conectadas, "conectada", "conectadas"), av.central.porta())
                 }
-                None => "Demonstração".into(),
+                None if DEMONSTRACAO => "Demonstração".into(),
+                None => "Central desligada".into(),
             },
             "lab_mesa" => match &self.lab_fixo {
                 Some(lab) => format!("Mesa do {lab}"),
@@ -255,7 +306,7 @@ impl Estado {
     fn dica_config(&self, it: &config::Item) -> String {
         match it.id {
             "sincronizar" if self.modo_manual => "Sem o SUAP, as turmas não vêm sozinhas.".into(),
-            "chave" | "nova_chave" if self.ao_vivo.is_none() => "Só com a central ligada (fora da demonstração).".into(),
+            "chave" | "nova_chave" if self.ao_vivo.is_none() => "Só com a central ligada.".into(),
             "chave" | "nova_chave" if self.modo_manual => "Só para quem entrou com o SUAP.".into(),
             _ => it.dica.into(),
         }
@@ -272,6 +323,8 @@ impl Estado {
         } else {
             config::ITENS.iter().filter(|i| i.secao == secao).collect()
         };
+        // O atalho do painel de ocorrências simuladas só existe na demonstração.
+        let itens: Vec<&config::Item> = itens.into_iter().filter(|i| DEMONSTRACAO || i.id != "at_demo").collect();
         let grupo_de = |it: &config::Item| if buscando { SECOES[it.secao].titulo } else { it.grupo };
         let com_turma = self.sala.is_some();
         let linhas: Vec<ConfigItem> = itens
@@ -456,7 +509,11 @@ impl Estado {
                 self.toasts.remove(i);
                 self.m.toasts.remove(i);
                 // Passou a chance de desfazer: a ação fica valendo.
-                self.desfazer.retain(|(t, _)| *t != id);
+                if let Some(pos) = self.desfazer.iter().position(|(t, _)| *t == id) {
+                    if let (_, Desfazer::Registro { registro, .. }) = self.desfazer.remove(pos) {
+                        self.apagar_registro(&registro);
+                    }
+                }
             }
         }
     }
@@ -469,11 +526,11 @@ impl Estado {
             1 => Severidade::Critico,
             _ => return,
         };
-        let novos: Vec<(i32, String, String, String)> = ids
+        let novos: Vec<_> = ids
             .iter()
             .filter_map(|id| sala.evento(*id))
-            .filter(|e| e.severidade >= minimo)
-            .map(|e| (cod_severidade(e.severidade), e.tipo.icone().to_string(), e.titulo.clone(), e.detalhe.clone()))
+            .filter(|e| e.severidade >= minimo && !e_pedido_de_volta(&e.tipo))
+            .cloned()
             .collect();
         // Chamados: um aviso com "Atender" (o "Nenhum" das configurações também cala estes).
         let chamados: Vec<(usize, String, String)> = ids
@@ -486,13 +543,63 @@ impl Estado {
                 Some((a, nome, format!("Chamou o professor · {}", sala.assentos[a].pc)))
             })
             .collect();
+        let pedidos_de_volta: Vec<usize> = ids.iter().filter_map(|id| sala.evento(*id))
+            .filter(|e| e_pedido_de_volta(&e.tipo)).filter_map(|e| e.assento).collect();
         let pular = novos.len().saturating_sub(3);
-        for (sev, icone, titulo, detalhe) in novos.into_iter().skip(pular) {
-            self.toast(sev, &icone, &titulo, &detalhe);
+        for evento in novos.into_iter().skip(pular) {
+            let tem_detalhes = evento.assento.is_some_and(|a| {
+                self.sala.as_ref().and_then(|s| s.maquinas.get(a)).is_some_and(|m| m.aluno.is_some())
+            });
+            self.toast_com_acao(cod_severidade(evento.severidade), evento.tipo.icone(),
+                &evento.titulo, &evento.detalhe, if tem_detalhes { "Ver" } else { "" });
+            if tem_detalhes {
+                self.toasts[0].ocorrencia = Some((evento.id, evento.hora));
+                if let Some(mut modelo) = self.m.toasts.row_data(0) {
+                    modelo.abre_detalhes = true;
+                    self.m.toasts.set_row_data(0, modelo);
+                }
+            }
         }
         for (a, titulo, pc) in chamados {
             let id = self.toast_com_acao(0, "hand", &titulo, &pc, "Atender");
             self.atender.push((id, a));
+        }
+        // Pedido de volta à avaliação: o professor decide nos detalhes de quem pede (mesmo com
+        // os avisos desligados, como o chamado).
+        let pedidos: Vec<(Option<usize>, String, String, String)> = match &self.ao_vivo {
+            Some(av) => pedidos_de_volta.into_iter().filter_map(|a| {
+                let pedido = av.pedido_feito_no_assento(a)?;
+                let com_aluno = |x: usize| self.sala.as_ref().is_some_and(|s| s.maquinas[x].aluno.is_some());
+                let assento = [Some(a), av.assento_da_maquina(&pedido.maquina_anterior)].into_iter().flatten().find(|&x| com_aluno(x));
+                let nome = if pedido.nome.is_empty() { pedido.matricula.clone() } else { pedido.nome.clone() };
+                let corpo = if pedido.de == pedido.para { format!("{} · mesmo computador", pedido.para) }
+                            else { format!("{} · estava em {}", pedido.para, pedido.de) };
+                Some((assento, format!("{nome} pede para voltar"), corpo, pedido.id))
+            }).collect(),
+            None => Vec::new(),
+        };
+        for (assento, titulo, corpo, pedido) in pedidos {
+            let id = self.toast_com_acao(2, "user", &titulo, &corpo, if assento.is_some() { "Ver" } else { "Autorizar" });
+            self.ver_pedido.push((id, assento, pedido));
+        }
+    }
+
+    /// Decide o pedido de volta à avaliação aberto nos detalhes.
+    fn decidir_volta(&mut self, autorizar: bool) {
+        let Some(pedido) = self.v.pedido.clone() else { return };
+        self.decidir_pedido(&pedido.id, autorizar);
+    }
+
+    fn decidir_pedido(&mut self, pedido_id: &str, autorizar: bool) {
+        let Some(av) = &self.ao_vivo else { return };
+        let nome = av.central.pedidos_de_volta().into_iter().find(|p| p.id == pedido_id)
+            .map(|p| if p.nome.is_empty() { p.matricula } else { p.nome }).unwrap_or_default();
+        let resultado = if autorizar { av.central.autorizar_volta(pedido_id) } else { av.central.recusar_volta(pedido_id) };
+        self.ver_pedido.retain(|(_, _, p)| p != pedido_id);
+        match (resultado, autorizar) {
+            (Ok(()), true) => self.info("check", "Volta autorizada", &format!("{nome} continua a avaliação")),
+            (Ok(()), false) => self.info("x", "Volta recusada", &format!("{nome} vê que precisa chamar o professor")),
+            (Err(erro), _) => { self.toast(2, "triangle-alert", "O pedido não mudou", &erro); }
         }
     }
 
@@ -504,12 +611,14 @@ impl Estado {
         if std::mem::take(&mut self.historico_pendente) {
             self.historico_ui(ui);
         }
+        self.aberta_ui(ui);
         let s = ui.global::<Sessao>();
         s.set_ao_vivo(self.ao_vivo.is_some());
         self.v.recursos = self.ao_vivo.as_ref().map(|av| match self.v.detalhe {
             Some(a) => av.recursos_do_assento(a),
             None => Vec::new(),
         });
+        self.v.pedido = self.ao_vivo.as_ref().zip(self.v.detalhe).and_then(|(av, a)| av.pedido_do_assento(a));
         match &self.queda {
             // Sem conexão, o painel fica parado no último estado recebido.
             Some((seg, _, _)) => {
@@ -527,12 +636,162 @@ impl Estado {
         }
     }
 
+    /// Prazo de guarda das configurações, em dias.
+    fn dias_de_guarda(&self) -> u32 {
+        [30, 90, 365][self.prefs.get("retencao").clamp(0, 2) as usize]
+    }
+
+    /// Relê as avaliações anteriores do banco da central. Antes, o prazo de guarda apaga de vez
+    /// as que passaram dele. As que estão esperando o "Desfazer" do apagar não voltam à lista, e
+    /// a encerrada nesta sala fica marcada (o relatório dela sai completo).
+    fn carregar_historico(&mut self) {
+        let Some(av) = &self.ao_vivo else { return };
+        match av.central.apagar_vencidas(self.dias_de_guarda()) {
+            Ok(0) => {}
+            Ok(n) => depurar(|| format!("prazo de guarda: {n} avaliação(ões) apagada(s)")),
+            Err(erro) => depurar(|| format!("prazo de guarda: {erro}")),
+        }
+        let pendentes: Vec<String> = self
+            .desfazer
+            .iter()
+            .filter_map(|(_, d)| match d {
+                Desfazer::Registro { registro, .. } => registro.sessao_id.clone(),
+                _ => None,
+            })
+            .collect();
+        let desta = av.sessao_id().map(str::to_string);
+        let mut lista: Vec<Registro> = av
+            .historico()
+            .into_iter()
+            .filter(|r| r.sessao_id.as_ref().is_none_or(|id| !pendentes.contains(id)))
+            .map(|mut r| {
+                r.desta_sessao = r.sessao_id.is_some() && r.sessao_id == desta && self.sala.is_some();
+                // A estimativa da turma sem lista só existe na sala aberta: vale para a avaliação dela.
+                if r.desta_sessao && r.matriculados == 0 {
+                    r.esperados = self.sala.as_ref().and_then(|s| s.turma.alunos_esperados);
+                }
+                r
+            })
+            .collect();
+        // Sem central (ou na demonstração): o que não está no banco continua na lista.
+        lista.extend(self.historico.drain(..).filter(|r| r.sessao_id.is_none()));
+        lista.sort_by(|a, b| b.data.cmp(&a.data));
+        self.historico = lista;
+    }
+
+    /// A avaliação apagada passou do "Desfazer": sai de vez do banco da central.
+    fn apagar_registro(&mut self, registro: &Registro) {
+        let (Some(id), Some(av)) = (&registro.sessao_id, &self.ao_vivo) else { return };
+        if let Err(erro) = av.central.apagar_sessao(id) {
+            self.toast(2, "triangle-alert", "A avaliação não foi apagada", &erro);
+            self.carregar_historico();
+            self.historico_pendente = true;
+        }
+    }
+
+    /// Avaliação que ficou aberta na central sem estar na sala do painel (o painel fechou no meio
+    /// dela): os agentes seguem monitorando até alguém voltar ao painel dela ou encerrá-la.
+    fn avaliacao_aberta(&self) -> Option<atalaia_central::Sessao> {
+        let av = self.ao_vivo.as_ref()?;
+        // Passado do prazo máximo, a vigia da central a encerra sozinha em seguida.
+        let sessao = av.central.sessao().filter(|s| s.pausada_em.is_some() || atalaia_central::agora() <= s.limite)?;
+        let desta_sala = self.sala.is_some() && av.sessao_id() == Some(sessao.id.as_str());
+        (!desta_sala).then_some(sessao)
+    }
+
+    /// "Voltar ao painel" da avaliação que ficou aberta: refaz a sala com a turma, a lista e os
+    /// eventos dela, no laboratório onde estão as máquinas. Os agentes reconectam sozinhos.
+    fn voltar_a_aberta(&mut self, ui: &App) {
+        if self.sala.as_ref().is_some_and(|s| matches!(s.fase, FaseSessao::EmAndamento | FaseSessao::Pausada)) {
+            self.info("info", "Avaliação em andamento", "Encerre a avaliação desta sala antes");
+            return;
+        }
+        let Some(sessao) = self.avaliacao_aberta() else { return };
+        // O laboratório que mais tem máquinas instaladas (o da mesa, quando há um).
+        let lab = self.ao_vivo.as_ref().and_then(|av| {
+            let mut conta: std::collections::HashMap<String, usize> = Default::default();
+            for (prefixo, _) in av.central.maquinas().into_iter().filter_map(|m| m.local) {
+                *conta.entry(prefixo.to_uppercase()).or_default() += 1;
+            }
+            conta.into_iter().max_by_key(|(_, n)| *n).and_then(|(prefixo, _)| self.labs.iter().find(|l| l.prefixo.eq_ignore_ascii_case(&prefixo)))
+                .map(|l| l.nome.clone())
+        });
+        let turma = ao_vivo::turma_da_sessao(&sessao, lab.as_deref().unwrap_or(""));
+        depurar(|| format!("voltar à avaliação aberta {} ({})", sessao.id, sessao.turma));
+        self.preparar_com(ui, turma, Some(&sessao.id));
+    }
+
+    /// "Encerrar" da avaliação que ficou aberta: os agentes recebem o fim e o registro é lacrado.
+    fn encerrar_aberta(&mut self) {
+        let Some(sessao) = self.avaliacao_aberta() else { return };
+        let Some(av) = &self.ao_vivo else { return };
+        match av.central.encerrar_sessao() {
+            Ok(_) => {
+                self.carregar_historico();
+                self.historico_pendente = true;
+                self.info("circle-stop", "Avaliação encerrada", &format!("{} · o registro foi lacrado", sessao.nome));
+            }
+            Err(erro) => { self.toast(2, "triangle-alert", "A avaliação não foi encerrada", &erro); }
+        }
+    }
+
+    fn ocorrencias_do_registro(&self, r: &Registro) -> Result<Vec<historico::Ocorrencia>, String> {
+        let Some(id) = &r.sessao_id else { return Ok(r.eventos_locais.clone()) };
+        self.ao_vivo.as_ref().ok_or_else(|| "O registro está indisponível.".to_string())?.ocorrencias(id)
+    }
+
+    fn abrir_relatorio_anterior(&mut self, ui: &App, id: u32) {
+        let Some(r) = self.historico.iter().find(|r| r.id == id) else { return };
+        let s = ui.global::<Sessao>();
+        let data = r.data.format("%d/%m/%Y");
+        s.set_relatorio_avaliacao(format!("{} · {} · {data}", r.sigla, r.disciplina).into());
+        let (eventos, erro) = match self.ocorrencias_do_registro(r) {
+            Ok(eventos) => (eventos, ""),
+            Err(erro) => {
+                depurar(|| format!("relatório anterior: {erro}"));
+                (Vec::new(), "Volte à lista e tente abrir de novo.")
+            }
+        };
+        s.set_relatorio_erro(erro.into());
+        self.relatorio_anterior = relatorio_anterior::RelatorioAnterior::novo(r.clone(), eventos);
+        self.relatorio_anterior.iniciar(ui);
+        self.abrir_modal(ui, 16);
+    }
+
+    fn exportar_registro(&mut self, r: &Registro) {
+        let nome = format!("{} {}", r.sigla, r.data.format("%Y-%m-%d"));
+        let id_atual = self.ao_vivo.as_ref().and_then(|av| av.sessao_id());
+        let desta_sala = r.desta_sessao && r.sessao_id.is_some() && r.sessao_id.as_deref() == id_atual;
+        if desta_sala && let (Some(av), Some(sala)) = (&self.ao_vivo, &mut self.sala) {
+            av.lacrar(sala);
+        }
+        let dados = match &self.sala {
+            Some(sala) if desta_sala => {
+                exportar::relatorio_pdf(sala)
+            }
+            _ => match self.ocorrencias_do_registro(r) {
+                Ok(eventos) => exportar::registro_pdf(r, &eventos),
+                Err(erro) => {
+                    depurar(|| format!("exportação do relatório anterior: {erro}"));
+                    self.info("file-down", "Não foi possível exportar o PDF", "Abra a avaliação e tente de novo.");
+                    return;
+                }
+            },
+        };
+        self.exportado(exportar::gravar(&nome, "pdf", &dados));
+    }
+
     /// Avaliações anteriores dentro do prazo de guarda, com o filtro de turma.
     fn historico_ui(&mut self, ui: &App) {
         let s = ui.global::<Sessao>();
-        let dias = [30, 90, 365][self.prefs.get("retencao").clamp(0, 2) as usize];
+        let dias = self.dias_de_guarda() as i64;
         let hoje = Local::now().date_naive();
-        let siglas: Vec<String> = self.turmas.iter().map(|t| t.sigla.clone()).collect();
+        let mut siglas: Vec<String> = Vec::new();
+        for r in &self.historico {
+            if !siglas.contains(&r.sigla) {
+                siglas.push(r.sigla.clone());
+            }
+        }
         let filtro = s.get_historico_filtro().clamp(0, siglas.len() as i32) as usize;
         let mut filtros = vec![SharedString::from("Todas")];
         filtros.extend(siglas.iter().map(|x| SharedString::from(x.as_str())));
@@ -553,9 +812,11 @@ impl Estado {
                 },
                 sigla: r.sigla.as_str().into(),
                 disciplina: r.disciplina.as_str().into(),
-                detalhe: format!("{} · {}", r.laboratorio, r.horario).into(),
+                detalhe: r.detalhe().into(),
                 duracao: format!("{} min", r.duracao_seg / 60).into(),
-                presenca: format!("{}/{}", r.presentes, r.matriculados).into(),
+                presenca: r.presenca().into(),
+                presenca_descricao: r.presenca_texto().into(),
+                lista_aberta: r.esperados.is_some(),
                 entregas: r.entregas as i32,
                 ocorrencias: r.ocorrencias as i32,
                 criticas: r.criticas as i32,
@@ -566,25 +827,54 @@ impl Estado {
         s.set_historico_retencao(format!("Apagadas depois de {}.", ["30 dias", "90 dias", "1 ano"][self.prefs.get("retencao").clamp(0, 2) as usize]).into());
     }
 
+    /// Faixa "Avaliação em andamento" da tela inicial: a avaliação que ficou aberta na central.
+    fn aberta_ui(&self, ui: &App) {
+        let s = ui.global::<Sessao>();
+        let aberta = if s.get_tela() == 0 { self.avaliacao_aberta() } else { None };
+        let (nome, turma) = match &aberta {
+            Some(a) => {
+                let desde = chrono::TimeZone::timestamp_opt(&Local, a.inicio as i64, 0).single().map(|h| h.format("%H:%M").to_string());
+                (a.nome.clone(), match desde { Some(h) => format!("{} · desde {h}", a.turma), None => a.turma.clone() })
+            }
+            None => (String::new(), String::new()),
+        };
+        if s.get_aberta_nome().as_str() != nome {
+            s.set_aberta_nome(nome.into());
+        }
+        if s.get_aberta_turma().as_str() != turma {
+            s.set_aberta_turma(turma.into());
+        }
+    }
+
     /// "Iniciar": tudo já foi decidido na preparação, então começa direto.
+    /// Iniciar passa pela confirmação com as regras rápidas.
     fn pedir_inicio(&mut self, ui: &App) {
         if self.sala.as_ref().is_some_and(|s| s.fase == FaseSessao::Preparando) {
-            self.iniciar_avaliacao(ui);
+            self.abrir_modal(ui, 10);
         }
     }
 
     fn iniciar_avaliacao(&mut self, ui: &App) {
         if let Some(sala) = &mut self.sala {
-            if let Some(av) = &mut self.ao_vivo
-                && let Err(erro) = av.iniciar(sala, &self.professor_nome)
-            {
-                self.toast(2, "triangle-alert", "A avaliação não começou", &erro);
-                return;
+            let mut anterior = None;
+            if let Some(av) = &mut self.ao_vivo {
+                match av.iniciar(sala, &self.professor_nome) {
+                    Ok(encerrada) => anterior = encerrada,
+                    Err(erro) => {
+                        self.toast(2, "triangle-alert", "A avaliação não começou", &erro);
+                        return;
+                    }
+                }
             }
             sala.iniciar();
             ui.global::<Sessao>().set_modal(0);
             self.retorno = None;
             self.info("play", "Avaliação iniciada", "Monitoramento ativo em todas as máquinas");
+            if let Some(nome) = anterior {
+                // A que tinha ficado aberta não se mistura com esta: foi encerrada e lacrada.
+                self.info("circle-stop", "A avaliação que ficou aberta foi encerrada", &format!("{nome} · o registro foi lacrado"));
+                self.carregar_historico();
+            }
         }
     }
 
@@ -603,10 +893,13 @@ impl Estado {
         let Some(sala) = &mut self.sala else { return };
         if let Some(av) = &self.ao_vivo {
             av.lacrar(sala);
+            // A avaliação já está no banco da central: a lista vem de lá.
+            self.carregar_historico();
+        } else {
+            self.prox_registro += 1;
+            let registro = historico::de_sala(sala, self.prox_registro, Local::now());
+            self.historico.insert(0, registro);
         }
-        self.prox_registro += 1;
-        let registro = historico::de_sala(sala, self.prox_registro, Local::now());
-        self.historico.insert(0, registro);
         self.historico_ui(ui);
         self.retorno = None;
         self.v.detalhe = None;
@@ -636,16 +929,19 @@ impl Estado {
         s.set_modal(0);
         s.set_login_fase(0);
         s.set_login_manual(false);
-        // Quem entrou sem o SUAP volta à entrada normal: a próxima pessoa usa o SUAP.
-        if self.modo_manual || self.da_equipe {
-            self.modo_manual = false;
-            self.da_equipe = false;
-            self.turmas = suap::turmas_de_hoje();
-            s.set_turmas(ModelRc::new(VecModel::from(self.turmas.iter().map(turma_ui).collect::<Vec<_>>())));
-            let primeiro = suap::PROFESSOR.split_whitespace().next().unwrap_or(suap::PROFESSOR);
-            s.set_professor(format!("Prof. {primeiro}").into());
-            s.set_modo_manual(false);
+        // Entrou pelo navegador: o token é encerrado no SUAP (sem esperar; ele expira em 10 h).
+        if let Some(t) = self.token_suap.take() {
+            std::thread::spawn(move || atalaia_suap::oauth::revogar(&atalaia_suap::base_padrao(), &t));
         }
+        // A próxima pessoa entra do zero: sem as turmas nem o nome de quem saiu.
+        self.modo_manual = false;
+        self.da_equipe = false;
+        self.turmas = turmas_iniciais();
+        self.outras_suap.clear();
+        self.professor_nome = professor_inicial().to_string();
+        self.atualizar_turmas_hoje(ui);
+        s.set_professor(primeiro_nome(professor_inicial()).into());
+        s.set_modo_manual(false);
         s.set_tela(2);
     }
 
@@ -663,14 +959,30 @@ impl Estado {
         self.atender.retain(|(_, x)| *x != a);
     }
 
+    fn turmas_exibidas(&self) -> impl Iterator<Item = &Turma> {
+        self.turmas.iter().chain(self.turmas_manuais.do_professor(&self.professor_nome))
+    }
+
+    fn atualizar_turmas_hoje(&self, ui: &App) {
+        ui.global::<Sessao>().set_turmas(ModelRc::new(VecModel::from(
+            self.turmas_exibidas().map(turma_ui).collect::<Vec<_>>(),
+        )));
+    }
+
     pub fn abrir_turma(&mut self, ui: &App, indice: usize) {
-        let Some(turma) = self.turmas.get(indice).cloned() else { return };
+        let Some(turma) = self.turmas_exibidas().nth(indice).cloned() else { return };
         self.preparar(ui, turma);
     }
 
     /// Turma escolhida (de hoje, outro diário do SUAP ou criada à mão): monta a sala no
     /// laboratório dela e abre a preparação. O painel só abre depois.
     pub fn preparar(&mut self, ui: &App, turma: Turma) {
+        self.preparar_com(ui, turma, None);
+    }
+
+    /// `retomar`: id da avaliação aberta na central a retomar (sem ele, retoma só se a avaliação
+    /// aberta for desta turma).
+    fn preparar_com(&mut self, ui: &App, turma: Turma, retomar: Option<&str>) {
         let lab = self
             .labs
             .iter()
@@ -680,10 +992,14 @@ impl Estado {
             .unwrap_or_else(|| lab::padrao().remove(0));
         let mut sala = Sala::nova_em(turma, lab);
         sala.bloqueio_ativo = self.prefs.liga("bloqueio");
+        sala.politica_navegador = self.prefs.liga("navegador");
         let mut retomada = false;
         if let Some(av) = &mut self.ao_vivo {
             av.abrir(&mut sala);
-            retomada = av.retomar(&mut sala);
+            retomada = av.retomar(&mut sala, retomar);
+        } else if !DEMONSTRACAO {
+            // Sem a central não há máquinas: a sala fica vazia, sem nada simulado.
+            sala.ligar_ao_vivo();
         }
         let titulo = sala.titulo.clone();
         self.sala = Some(sala);
@@ -695,6 +1011,7 @@ impl Estado {
         s.set_prep_titulo(titulo.into());
         s.set_prep_secao(0);
         s.set_busca("".into());
+        s.set_programas_busca("".into());
         s.set_ver_faltando(false);
         s.set_filtro_feed(self.prefs.get("filtro"));
         s.set_modal(0);
@@ -822,7 +1139,7 @@ impl Estado {
             return;
         }
         let Some(av) = &self.ao_vivo else {
-            self.info("info", "Painel em demonstração", "Sem a central ligada, não há chave de instalação");
+            self.info("info", "Central desligada", "Sem a central ligada, não há chave de instalação");
             return;
         };
         let chave = atalaia_central::chave::ChaveInstalacao {
@@ -1027,10 +1344,16 @@ impl Estado {
     fn outras_ui(&mut self, ui: &App) {
         let s = ui.global::<Sessao>();
         let busca = visao::normalizar(s.get_outra_busca().trim());
-        self.outras = if self.modo_manual {
+        // Os outros diários do professor no SUAP; na demonstração, sem SUAP, os inventados.
+        let fonte = if self.modo_manual {
             Vec::new()
-        } else {
+        } else if DEMONSTRACAO && self.outras_suap.is_empty() {
             suap::outras_turmas()
+        } else {
+            self.outras_suap.clone()
+        };
+        self.outras = {
+            fonte
                 .into_iter()
                 .filter(|t| busca.is_empty() || visao::normalizar(&format!("{} {} {}", t.sigla, t.disciplina, t.codigo)).contains(&busca))
                 .collect()
@@ -1038,16 +1361,25 @@ impl Estado {
         s.set_outras(ModelRc::new(VecModel::from(self.outras.iter().map(turma_ui).collect::<Vec<_>>())));
     }
 
-    /// O SUAP de verdade respondeu. Entrando, o registro do que veio (sem senha, tokens nem
-    /// dados pessoais) fica em Documentos/Atalaia para a equipe conferir o formato das
-    /// respostas para uma conta de professor. As turmas continuam as de demonstração.
+    /// O SUAP de verdade respondeu. Só conta de servidor entra; as turmas são os diários do
+    /// professor (as de hoje na tela inicial, as outras em "Outra turma"). Entrando, o registro do
+    /// que veio (sem senha, tokens nem dados pessoais) fica em Documentos/Atalaia, para conferir o
+    /// formato das respostas.
     fn resposta_suap(&mut self, ui: &App, (r, registro): RespostaSuap) {
         let s = ui.global::<Sessao>();
+        // Só no modo de depuração: o que o SUAP respondeu (sem senha, tokens nem dados pessoais) vai
+        // para Documentos/Atalaia, para a equipe entender uma resposta inesperada.
         let gravar = |registro: &serde_json::Value| {
             let texto = serde_json::to_string_pretty(registro).unwrap_or_default();
             exportar::gravar(&atalaia_suap::nome_do_registro(), "json", texto.as_bytes())
         };
-        let matricula = self.login_matricula.clone();
+        let depuracao = atalaia_core::depuracao::ativo();
+        // Pelo navegador, a matrícula só se conhece pela resposta do SUAP.
+        let matricula = match &r {
+            Ok(c) if !c.matricula.is_empty() => c.matricula.clone(),
+            _ => self.login_matricula.clone(),
+        };
+        self.cancelar_suap = None;
         depurar(|| {
             let chamadas = match &r { Ok(c) => &c.chamadas, Err((_, ch)) => ch };
             let mut t = format!("SUAP respondeu para a matrícula {matricula}: {}", match &r {
@@ -1061,47 +1393,74 @@ impl Estado {
             }
             t
         });
+        // A equipe do Atalaia entra como professora, com turmas simuladas, na demonstração e no modo
+        // de depuração (para testar o painel com a conta de aluno do SUAP).
+        let da_equipe = (DEMONSTRACAO || atalaia_core::depuracao::ativo()) && simulacao::da_equipe(&matricula, &self.simulacao);
         match r {
-            Ok(c) if !c.servidor() && !simulacao::da_equipe(&matricula, &self.simulacao) => {
-                // Conta de aluno (ou outra) que não é da equipe: o painel é só para professores.
+            Ok(c) if !c.servidor() && !da_equipe => {
+                // Conta de aluno (ou outra que não é de servidor): o painel é só para professores.
                 s.set_login_fase(4);
                 s.set_login_senha("".into());
+                if let Some(t) = c.token {
+                    std::thread::spawn(move || atalaia_suap::oauth::revogar(&atalaia_suap::base_padrao(), &t));
+                }
             }
             Ok(c) => {
+                self.token_suap = c.token.clone();
                 if !c.nome.is_empty() {
                     self.professor_nome = c.nome.split_whitespace().collect::<Vec<_>>().join(" ");
-                    let primeiro = self.professor_nome.split_whitespace().next().unwrap_or("").to_string();
-                    s.set_professor(format!("Prof. {primeiro}").into());
+                    s.set_professor(primeiro_nome(&self.professor_nome).into());
                 }
                 s.set_login_fase(0);
                 s.set_login_senha("".into());
                 s.set_tela(0);
-                let quem = if c.servidor() { "Conta de servidor" } else if c.tipo_usuario.is_empty() { "Conta do SUAP" } else { c.tipo_usuario.as_str() };
-                let diarios = match c.diarios.len() {
-                    0 => "nenhum diário".to_string(),
-                    1 => "1 diário".to_string(),
-                    n => format!("{n} diários"),
-                };
                 if !c.servidor() {
-                    // Equipe do Atalaia: nome real, turmas simuladas (com a equipe dentro).
-                    self.da_equipe = true;
-                    self.turmas = simulacao::turmas_da_equipe(&self.simulacao, &matricula, &self.professor_nome);
-                    s.set_turmas(ModelRc::new(VecModel::from(self.turmas.iter().map(turma_ui).collect::<Vec<_>>())));
-                    let origem = if self.simulacao.turmas.is_empty() { "turmas de demonstração" } else { "turmas do simulacao.json" };
-                    self.info("user", "Equipe do Atalaia", &format!("Entrou com o SUAP de verdade; {origem}"));
+                    // Na demonstração e no modo de depuração: a equipe do Atalaia entra com turmas simuladas.
+                    {
+                        self.da_equipe = true;
+                        self.turmas = simulacao::turmas_da_equipe(&self.simulacao, &matricula, &self.professor_nome);
+                        let origem = if self.simulacao.turmas.is_empty() { "turmas de demonstração" } else { "turmas do simulacao.json" };
+                        self.info("user", "Equipe do Atalaia", &format!("Entrou com o SUAP de verdade; {origem}"));
+                    }
                 } else {
-                    self.info("user", &format!("{quem} · {diarios}"), "As turmas desta versão ainda são de demonstração");
+                    let diarios = match c.diarios.len() {
+                        0 => "nenhum diário".to_string(),
+                        1 => "1 diário".to_string(),
+                        n => format!("{n} diários"),
+                    };
+                    let hoje = Local::now().weekday().num_days_from_sunday();
+                    // No campus, o SUAP costuma não trazer a sala do diário: vale a sala desta mesa.
+                    let sala_da_mesa = self.lab_fixo.as_ref().and_then(|p| self.labs.iter().find(|l| &l.prefixo == p)).map(|l| l.nome.clone());
+                    let t = diarios::turmas(&c.diarios, &self.professor_nome, hoje, self.lab_fixo.as_deref(), sala_da_mesa.as_deref());
+                    depurar(|| format!("turmas do SUAP: {} hoje ({}), {} em outros dias", t.hoje.len(),
+                        t.hoje.iter().map(|x| format!("{} {} {} · {} alunos", x.sigla, x.horario, x.laboratorio, x.alunos.len())).collect::<Vec<_>>().join("; "),
+                        t.outras.len()));
+                    let corpo = match (t.hoje.len(), t.outras.len()) {
+                        (0, 0) => "Nenhum diário aberto. Use \"Outra turma\" ou crie a turma à mão".to_string(),
+                        (0, n) => format!("Nenhuma aula hoje; {n} em \"Outra turma\""),
+                        (1, _) => "1 turma hoje".to_string(),
+                        (n, _) => format!("{n} turmas hoje"),
+                    };
+                    self.turmas = t.hoje;
+                    self.outras_suap = t.outras;
+                    self.info("user", &format!("Conta de servidor · {diarios}"), &corpo);
                 }
-                self.exportado(gravar(&registro));
+                self.atualizar_turmas_hoje(ui);
+                if depuracao {
+                    self.exportado(gravar(&registro));
+                }
             }
             Err((atalaia_suap::Falha::Credenciais, _)) => {
                 s.set_login_fase(2);
                 s.set_login_senha("".into());
             }
+            Err((atalaia_suap::Falha::Negado, _)) => s.set_login_fase(6),
+            Err((atalaia_suap::Falha::Expirou, _)) => s.set_login_fase(7),
+            Err((atalaia_suap::Falha::Cancelado, _)) => s.set_login_fase(0),
             Err((falha, _)) => {
                 s.set_login_fase(3);
                 // Resposta estranha (não falta de internet): o registro ajuda a entender.
-                if matches!(falha, atalaia_suap::Falha::Resposta(_)) {
+                if depuracao && matches!(falha, atalaia_suap::Falha::Resposta(_)) {
                     self.exportado(gravar(&registro));
                 }
             }
@@ -1118,10 +1477,9 @@ impl Estado {
         self.professor_nome = nome.split_whitespace().collect::<Vec<_>>().join(" ");
         self.turmas.clear();
         let s = ui.global::<Sessao>();
-        let primeiro = nome.split_whitespace().find(|p| !p.eq_ignore_ascii_case("prof.") && !p.eq_ignore_ascii_case("prof")).unwrap_or(nome);
-        s.set_professor(format!("Prof. {primeiro}").into());
+        s.set_professor(primeiro_nome(nome).into());
         s.set_modo_manual(true);
-        s.set_turmas(ModelRc::default());
+        self.atualizar_turmas_hoje(ui);
         s.set_login_manual(false);
         s.set_login_fase(0);
         s.set_tela(0);
@@ -1137,6 +1495,7 @@ impl Estado {
             self.v.detalhe = Some(assento);
             let s = ui.global::<Sessao>();
             s.set_detalhe_captura_sel(0);
+            s.set_detalhe_busca("".into());
             self.lembrar_retorno(s.get_modal(), 1);
             s.set_detalhe_aba(aba);
             s.set_modal(1);
@@ -1145,15 +1504,20 @@ impl Estado {
 
     /// Checagem, resumo e avaliações anteriores voltam a abrir depois do modal aberto a partir deles.
     fn lembrar_retorno(&mut self, atual: i32, novo: i32) {
-        if matches!(atual, 10..=12) && atual != novo {
+        if matches!(atual, 10..=12 | 17) && atual != novo {
             self.retorno = Some(atual);
         }
     }
 
     pub fn abrir_modal(&mut self, ui: &App, modal: i32) {
         let s = ui.global::<Sessao>();
+        // O painel de ocorrências simuladas só existe na demonstração.
+        if modal == 8 && !DEMONSTRACAO {
+            return;
+        }
         self.lembrar_retorno(s.get_modal(), modal);
         if modal == 12 {
+            self.carregar_historico();
             self.historico_ui(ui);
         }
         if modal == 9 {
@@ -1169,11 +1533,18 @@ impl Estado {
         }
         if modal == 13 {
             s.set_outra_busca("".into());
-            s.set_outra_aba(if self.modo_manual { 1 } else { 0 });
+            // Sem outros diários (ou sem o SUAP), abre direto em "Criar turma".
+            let sem_diarios = self.modo_manual || (!DEMONSTRACAO && self.outras_suap.is_empty());
+            s.set_outra_aba(if sem_diarios { 1 } else { 0 });
             self.outras_ui(ui);
         }
         s.set_modal(modal);
     }
+}
+
+/// Evento do aluno pedindo para continuar a avaliação (depende da decisão do professor).
+fn e_pedido_de_volta(tipo: &TipoEvento) -> bool {
+    matches!(tipo, TipoEvento::Outro(t) if t == "volta_pedida")
 }
 
 fn saudacao() -> &'static str {
@@ -1198,6 +1569,14 @@ fn data_de_hoje() -> String {
 /// Começo de um hash, para mostrar e anotar na ata.
 fn curto(hash: &str) -> String {
     hash.chars().take(12).collect()
+}
+
+/// "Prof. Ricardo" a partir do nome completo (vazio sem nome).
+fn primeiro_nome(nome: &str) -> String {
+    match nome.split_whitespace().find(|p| !p.eq_ignore_ascii_case("prof.") && !p.eq_ignore_ascii_case("prof")) {
+        Some(primeiro) => format!("Prof. {primeiro}"),
+        None => String::new(),
+    }
 }
 
 fn plural(n: usize, um: &str, varios: &str) -> String {
@@ -1340,6 +1719,7 @@ fn main() -> Result<(), slint::PlatformError> {
         }
         return Ok(());
     }
+    renderizador::configurar()?;
     let ui = App::new()?;
     let s = ui.global::<Sessao>();
 
@@ -1349,16 +1729,22 @@ fn main() -> Result<(), slint::PlatformError> {
         _ => {}
     }
 
-    let turmas = suap::turmas_de_hoje();
-    let anteriores = historico::anteriores(&turmas, Local::now().date_naive(), 16);
-    let primeiro_nome = suap::PROFESSOR.split_whitespace().next().unwrap_or(suap::PROFESSOR);
+    // Cenas de captura de tela (`ATALAIA_CENA`): só na demonstração, que tem dados para mostrar.
+    let cena = if DEMONSTRACAO { std::env::var("ATALAIA_CENA").ok() } else { None };
+    if !DEMONSTRACAO && std::env::var_os("ATALAIA_CENA").is_some() {
+        eprintln!("atalaia: ATALAIA_CENA só vale na versão de demonstração (--features demonstracao)");
+    }
+    s.set_demonstracao(DEMONSTRACAO);
+    s.set_depuracao(atalaia_core::depuracao::ativo());
+    let turmas = turmas_iniciais();
+    let anteriores = historico_de_demonstracao(&turmas);
     s.set_saudacao(saudacao().into());
-    s.set_professor(format!("Prof. {primeiro_nome}").into());
+    s.set_professor(primeiro_nome(professor_inicial()).into());
     s.set_data_hoje(data_de_hoje().into());
     s.set_turmas(ModelRc::new(VecModel::from(turmas.iter().map(turma_ui).collect::<Vec<_>>())));
 
-    let labs_arquivo = if std::env::var_os("ATALAIA_CENA").is_none() { config::arquivo_labs() } else { None };
-    let lab_fixo = if std::env::var_os("ATALAIA_CENA").is_none() { atalaia_central::laboratorio_da_mesa() } else { None };
+    let labs_arquivo = if cena.is_none() { config::arquivo_labs() } else { None };
+    let lab_fixo = if cena.is_none() { atalaia_central::laboratorio_da_mesa() } else { None };
     let mut labs = labs_arquivo.as_ref().and_then(|a| std::fs::read_to_string(a).ok()).map(|t| lab::ler(&t)).unwrap_or_else(lab::padrao);
     if let Some(fixo) = &lab_fixo {
         labs = lab::so_o_da_mesa(labs, fixo);
@@ -1369,6 +1755,7 @@ fn main() -> Result<(), slint::PlatformError> {
         atalaia_central::pasta_padrao().display()));
     let estado = Rc::new(RefCell::new(Estado {
         turmas,
+        turmas_manuais: config::TurmasManuais::carregar(cena.is_none()),
         sala: None,
         v: Visao::nova(),
         m: Modelos::novo(&ui),
@@ -1376,18 +1763,22 @@ fn main() -> Result<(), slint::PlatformError> {
         prox_toast: 1,
         desfazer: Vec::new(),
         // As cenas de captura não leem nem gravam as preferências do usuário.
-        prefs: config::Prefs::carregar(std::env::var_os("ATALAIA_CENA").is_none()),
+        prefs: config::Prefs::carregar(cena.is_none()),
         config_itens: Rc::new(VecModel::default()),
         config_pendente: false,
         atender: Vec::new(),
+        ver_pedido: Vec::new(),
         abrir: Vec::new(),
         historico: anteriores,
+        relatorio_anterior: relatorio_anterior::RelatorioAnterior::default(),
         prox_registro: 1000,
         historico_pendente: false,
         retorno: None,
         espera_suap: None,
         suap_real: None,
-        professor_nome: suap::PROFESSOR.to_string(),
+        cancelar_suap: None,
+        token_suap: None,
+        professor_nome: professor_inicial().to_string(),
         queda: None,
         labs,
         labs_arquivo,
@@ -1397,24 +1788,28 @@ fn main() -> Result<(), slint::PlatformError> {
         ao_vivo: None,
         lab_fixo,
         login_matricula: String::new(),
+        outras_suap: Vec::new(),
         simulacao: simulacao::carregar(),
         da_equipe: false,
     }));
     {
         let mut e = estado.borrow_mut();
         e.aplicar_prefs(&ui);
-        // Máquinas de verdade, a não ser nas cenas de captura ou com ATALAIA_SIMULADO=1.
-        let simulado = std::env::var_os("ATALAIA_CENA").is_some() || std::env::var("ATALAIA_SIMULADO").is_ok_and(|v| v == "1");
+        // Máquinas de verdade, a não ser na demonstração com as cenas ou ATALAIA_SIMULADO=1.
+        let simulado = DEMONSTRACAO && (cena.is_some() || std::env::var("ATALAIA_SIMULADO").is_ok_and(|v| v == "1"));
         if !simulado {
             match ao_vivo::AoVivo::ligar() {
                 Ok(av) => {
                     depurar(|| format!("central ligada · código para a porta {} · farol {:?} · endereço {}",
                         av.central.porta(), av.central.farol(), av.central.endereco_local().unwrap_or_default()));
-                    e.ao_vivo = Some(av)
+                    e.ao_vivo = Some(av);
+                    // Avaliações anteriores: as do banco da central (o prazo de guarda vale aqui).
+                    e.carregar_historico();
                 }
                 Err(erro) => {
                     depurar(|| format!("central NÃO ligou: {erro}"));
-                    e.toast(1, "wifi-off", "Sem conexão com os agentes", &format!("{erro}. O painel segue em demonstração."));
+                    let depois = if DEMONSTRACAO { "O painel segue em demonstração." } else { "Feche e abra o Atalaia de novo." };
+                    e.toast(1, "wifi-off", "Sem conexão com os agentes", &format!("{erro}. {depois}"));
                 }
             }
         }
@@ -1442,6 +1837,21 @@ fn main() -> Result<(), slint::PlatformError> {
             if let WindowEvent::ScaleFactorChanged { .. } = evento {
                 let f = fraco.clone();
                 Timer::single_shot(Duration::ZERO, move || { if let Some(u) = f.upgrade() { aplicar_escala(&u); } });
+            }
+            // Entrada pelo navegador: quem foi ao navegador e voltou para o Atalaia sem terminar
+            // (fechou a aba, desistiu) vê de novo o botão de entrar. A escuta continua: se o SUAP
+            // confirmar depois, a entrada segue normalmente.
+            if let WindowEvent::Focused(foco) = evento {
+                if let Some(u) = fraco.upgrade() {
+                    let s = u.global::<Sessao>();
+                    if s.get_login_fase() != 5 {
+                        FOI_AO_NAVEGADOR.store(false, Ordering::Relaxed);
+                    } else if !*foco {
+                        FOI_AO_NAVEGADOR.store(true, Ordering::Relaxed);
+                    } else if FOI_AO_NAVEGADOR.swap(false, Ordering::Relaxed) {
+                        s.set_login_fase(0);
+                    }
+                }
             }
             let teclado = match evento {
                 WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => Some(true),
@@ -1497,10 +1907,37 @@ fn main() -> Result<(), slint::PlatformError> {
         });
         e.suap_real = Some(rx);
     });
+    ligar!(on_entrar_navegador, |e, u| {
+        let s = u.global::<Sessao>();
+        s.set_login_fase(5);
+        // Uma tentativa anterior ainda escutando (o professor voltou e clicou de novo): para.
+        if let Some(c) = e.cancelar_suap.take() {
+            c.store(true, Ordering::Relaxed);
+        }
+        if suap_simulado() {
+            e.espera_suap = Some(ESPERA_SUAP + 2);
+            return;
+        }
+        // Abre o SUAP no navegador e espera a volta (até 5 minutos), fora da linha da janela.
+        let cancelar = Arc::new(AtomicBool::new(false));
+        e.cancelar_suap = Some(cancelar.clone());
+        depurar(|| format!("entrar no SUAP pelo navegador ({}), aplicativo {}", atalaia_suap::base_padrao(), atalaia_suap::oauth::client_id()));
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let base = atalaia_suap::base_padrao();
+            let r = atalaia_suap::entrar_pelo_navegador(&base, Duration::from_secs(300), &cancelar, atalaia_suap::oauth::abrir_navegador);
+            let registro = atalaia_suap::registro(&base, &r);
+            let _ = tx.send((r, registro));
+        });
+        e.suap_real = Some(rx);
+    });
     ligar!(on_cancelar_entrada, |e, u| {
         u.global::<Sessao>().set_login_fase(0);
         e.espera_suap = None;
         e.suap_real = None;
+        if let Some(c) = e.cancelar_suap.take() {
+            c.store(true, Ordering::Relaxed);
+        }
     });
     ligar!(on_sair, |e, u| { e.sair(&u); });
     ligar!(on_entrar_manual, |e, u| {
@@ -1702,13 +2139,19 @@ fn main() -> Result<(), slint::PlatformError> {
     });
     ligar!(on_criar_turma_manual, |e, u| {
         let s = u.global::<Sessao>();
-        let turma = suap::turma_manual(
+        let mut turma = suap::turma_manual(
             &s.get_manual_sigla(),
             &s.get_manual_disciplina(),
             &s.get_manual_curso(),
             &s.get_manual_lista(),
             s.get_manual_esperados().max(1) as usize,
         );
+        turma.professor = e.professor_nome.clone();
+        if let Err(erro) = e.turmas_manuais.guardar(turma.clone()) {
+            depurar(|| format!("turma manual: {erro}"));
+            e.toast(1, "triangle-alert", "Turma criada para esta sessão", "Não foi possível salvar a turma.");
+        }
+        e.atualizar_turmas_hoje(&u);
         for campo in [Sessao::set_manual_sigla, Sessao::set_manual_disciplina, Sessao::set_manual_curso, Sessao::set_manual_lista] {
             campo(&s, SharedString::new());
         }
@@ -1733,6 +2176,11 @@ fn main() -> Result<(), slint::PlatformError> {
     ligar!(on_abrir_modal, |e, u, n| { e.abrir_modal(&u, n); });
     ligar!(on_fechar_modal, |e, u| {
         let s = u.global::<Sessao>();
+        if s.get_modal() == 16 {
+            e.relatorio_anterior = relatorio_anterior::RelatorioAnterior::default();
+            s.set_relatorio_grupos(ModelRc::default());
+            s.set_relatorio_visiveis(ModelRc::default());
+        }
         // Mensagem aberta a partir dos detalhes volta para os detalhes.
         if s.get_modal() == 5 && e.v.msg_unico.take().is_some() {
             s.set_modal(1);
@@ -1745,6 +2193,26 @@ fn main() -> Result<(), slint::PlatformError> {
 
     // ---- sessão
     ligar!(on_iniciar, |e, u| { e.pedir_inicio(&u); });
+    ligar!(on_iniciar_agora, |e, u| {
+        if e.sala.as_ref().is_some_and(|s| s.fase == FaseSessao::Preparando) {
+            e.iniciar_avaliacao(&u);
+        }
+    });
+    ligar!(on_regra_rapida, |e, _u, id, valor| {
+        let Some(sala) = &mut e.sala else { return };
+        match id.as_str() {
+            "internet-livre" => sala.internet_livre = valor,
+            "navegador" => sala.politica_navegador = valor,
+            "bloquear" => sala.bloqueio_ativo = valor,
+            outro => {
+                if let Some(categoria) = outro.strip_prefix("categoria:") {
+                    for p in sala.programas.iter_mut().filter(|p| p.categoria == categoria) {
+                        p.ativo = valor;
+                    }
+                }
+            }
+        }
+    });
     ligar!(on_pausar, |e, _u| {
         if let Some(sala) = &mut e.sala {
             if let Some(av) = &e.ao_vivo
@@ -1789,20 +2257,23 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     });
 
+    // ---- avaliação que ficou aberta (o painel fechou no meio dela)
+    ligar!(on_voltar_aberta, |e, u| { e.voltar_a_aberta(&u); });
+    ligar!(on_encerrar_aberta, |e, _u| { e.encerrar_aberta(); });
+
     // ---- avaliações anteriores
     ligar!(on_historico_filtrar, |e, u, _i| { e.historico_ui(&u); });
+    ligar!(on_historico_abrir, |e, u, id| { e.abrir_relatorio_anterior(&u, id as u32); });
+    ligar!(on_relatorio_anterior_filtrar, |e, u| { e.relatorio_anterior.atualizar(&u); });
+    ligar!(on_relatorio_anterior_escolher, |e, u, i| { e.relatorio_anterior.escolher(&u, i); });
     ligar!(on_historico_exportar, |e, _u, id| {
         if let Some(r) = e.historico.iter().find(|r| r.id == id as u32).cloned() {
-            if let (Some(av), Some(sala)) = (&e.ao_vivo, &mut e.sala) {
-                av.lacrar(sala);
-            }
-            let nome = format!("{} {}", r.sigla, r.data.format("%Y-%m-%d"));
-            // A avaliação desta sessão ainda tem os eventos: sai o relatório completo.
-            let dados = match &e.sala {
-                Some(sala) if r.desta_sessao && sala.turma.sigla == r.sigla => exportar::relatorio_pdf(sala),
-                _ => exportar::registro_pdf(&r),
-            };
-            e.exportado(exportar::gravar(&nome, "pdf", &dados));
+            e.exportar_registro(&r);
+        }
+    });
+    ligar!(on_relatorio_anterior_exportar, |e, _u| {
+        if let Some(r) = e.relatorio_anterior.registro.clone() {
+            e.exportar_registro(&r);
         }
     });
     ligar!(on_historico_apagar, |e, u, id| {
@@ -1866,6 +2337,8 @@ fn main() -> Result<(), slint::PlatformError> {
     });
 
     // ---- detalhes do aluno
+    ligar!(on_autorizar_volta, |e, _u| { e.decidir_volta(true); });
+    ligar!(on_recusar_volta, |e, _u| { e.decidir_volta(false); });
     ligar!(on_marcar_visto, |e, _u| {
         if let Some(a) = e.v.detalhe {
             e.marcar_visto(a);
@@ -1982,12 +2455,20 @@ fn main() -> Result<(), slint::PlatformError> {
                 let corpo = if cobre == dominio { dominio.clone() } else { format!("{dominio} já entra por {cobre}") };
                 e.info("info", "Esse site já está liberado", &corpo);
             } else {
+                let conflito = sala.programas.iter().filter(|p| p.ativo)
+                    .filter_map(|p| atalaia_core::catalogo::item_da_regra(&p.executavel))
+                    .flat_map(|item| item.dominios)
+                    .any(|proibido| {
+                        let cobre = |a: &str, b: &str| a == b || a.strip_suffix(b).is_some_and(|p| p.ends_with('.'));
+                        cobre(&dominio, proibido) || cobre(proibido, &dominio)
+                    });
                 sala.sites_permitidos.push(dominio.clone());
-                match site.descartado {
-                    // O agente vê só o nome do site: o caminho não teria efeito.
-                    Some(caminho) => e.info("globe", &format!("{dominio} liberado"), &format!("O caminho {caminho} não conta")),
-                    None => e.info("globe", "Site permitido", &dominio),
-                }
+                let detalhe = match (conflito, site.descartado) {
+                    (true, _) => "O site e seus subdomínios saíram dos proibidos.".into(),
+                    (false, Some(caminho)) => format!("O caminho {caminho} não conta"),
+                    (false, None) => String::new(),
+                };
+                e.info("globe", &format!("{dominio} liberado"), &detalhe);
             }
         }
     });
@@ -2013,6 +2494,11 @@ fn main() -> Result<(), slint::PlatformError> {
             p.ativo = ativo;
             let nome = p.nome.clone();
             e.info("ban", &nome, if ativo { "Bloqueio ativado" } else { "Bloqueio desativado" });
+        }
+    });
+    ligar!(on_abrir_marketplace, |e, _u| {
+        if let Err(erro) = atalaia_suap::oauth::abrir_navegador("https://marketplace.visualstudio.com/vscode") {
+            e.info("globe", "Não deu para abrir o Marketplace", &erro.to_string());
         }
     });
     ligar!(on_programas_buscar, |e, _u, t| { e.v.busca_programas = t.to_string(); });
@@ -2051,6 +2537,10 @@ fn main() -> Result<(), slint::PlatformError> {
 
     // ---- transmissão
     ligar!(on_iniciar_transmissao, |e, u| {
+        // Ainda só simulada: existe na demonstração, sem as máquinas de verdade.
+        if !DEMONSTRACAO || e.ao_vivo.is_some() {
+            return;
+        }
         let s = u.global::<Sessao>();
         if let Some(sala) = &mut e.sala {
             let lista = alvos(sala, &e.v, s.get_alvo() == 1);
@@ -2134,8 +2624,11 @@ fn main() -> Result<(), slint::PlatformError> {
         e.exportado(r);
     });
 
-    // ---- demonstração
+    // ---- demonstração (as ocorrências simuladas só existem na versão Demo)
     ligar!(on_demo, |e, _u, i| {
+        if !DEMONSTRACAO {
+            return;
+        }
         let alvo = e.v.selecao.iter().next().copied();
         if let (Some(sala), Some(tipo)) = (&mut e.sala, Demo::TODOS.get(i as usize)) {
             match sala.demo(*tipo, alvo) {
@@ -2145,12 +2638,15 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     });
     ligar!(on_simular_queda, |e, u| {
-        if e.sala.is_some() && e.queda.is_none() {
+        if DEMONSTRACAO && e.sala.is_some() && e.queda.is_none() {
             e.queda = Some((0, QUEDA_SEG, Vec::new()));
             u.global::<Sessao>().set_modal(0);
         }
     });
     ligar!(on_avancar_60, |e, _u| {
+        if !DEMONSTRACAO {
+            return;
+        }
         if let Some(sala) = &mut e.sala {
             let ids: Vec<u64> = (0..60).flat_map(|_| sala.passo()).collect();
             e.avisar_eventos(&ids);
@@ -2182,14 +2678,44 @@ fn main() -> Result<(), slint::PlatformError> {
             // Sem o SUAP, "Entrar com o SUAP" volta à entrada normal.
             "sincronizar" if e.modo_manual => e.sair(&u),
             "sobre" => e.abrir_modal(&u, 15),
-            "sincronizar" => {
+            "sincronizar" if DEMONSTRACAO => {
                 let n = e.turmas.len();
                 e.info("rotate-ccw", "Turmas sincronizadas", &format!("{n} turmas hoje no SUAP"));
             }
+            // As turmas vêm do SUAP a cada entrada (a senha não fica guardada): entrar de novo busca.
+            "sincronizar" => {
+                if e.sala.as_ref().is_some_and(|s| matches!(s.fase, FaseSessao::EmAndamento | FaseSessao::Pausada)) {
+                    e.info("info", "Avaliação em andamento", "Encerre a avaliação antes de buscar as turmas de novo");
+                } else {
+                    e.sair(&u);
+                    e.info("rotate-ccw", "Entre de novo com o SUAP", "As turmas são buscadas a cada entrada");
+                }
+            }
             "apagar" => {
-                e.historico.retain(|r| r.desta_sessao);
+                // As avaliações encerradas saem do banco da central, com os eventos e as capturas.
+                let mut apagadas = 0;
+                let mut falha = None;
+                let pendentes = e.desfazer.iter().filter_map(|(_, d)| match d {
+                    Desfazer::Registro { registro, .. } => registro.sessao_id.clone(),
+                    _ => None,
+                });
+                let ids: Vec<String> = e.historico.iter().filter_map(|r| r.sessao_id.clone()).chain(pendentes).collect();
+                if let Some(av) = &e.ao_vivo {
+                    for id in ids {
+                        match av.central.apagar_sessao(&id) {
+                            Ok(()) => apagadas += 1,
+                            Err(erro) => falha = Some(erro),
+                        }
+                    }
+                }
+                e.desfazer.retain(|(_, d)| !matches!(d, Desfazer::Registro { .. }));
+                e.historico.clear();
+                e.carregar_historico();
                 e.historico_ui(&u);
-                e.info("trash2", "Dados apagados", "Relatórios e capturas removidos deste computador");
+                match falha {
+                    Some(erro) => { e.toast(2, "triangle-alert", "Nem tudo foi apagado", &erro); }
+                    None => e.info("trash2", "Dados apagados", &format!("{} e as capturas removidas deste computador", plural(apagadas, "avaliação", "avaliações"))),
+                }
             }
             "sair" => {
                 e.sair(&u);
@@ -2209,6 +2735,26 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     });
     ligar!(on_acao_toast, |e, u, id| {
+        let ocorrencia = e.toasts.iter().find(|t| t.id == id).and_then(|t| t.ocorrencia);
+        if let Some((evento, hora)) = ocorrencia {
+            e.dispensar(id);
+            if let Some(a) = e.sala.as_ref().and_then(|s| s.evento(evento))
+                .filter(|ev| ev.hora == hora).and_then(|ev| ev.assento)
+            {
+                e.abrir_detalhes(&u, a, 0);
+                e.redesenhar(&u);
+            }
+            return;
+        }
+        if let Some(pos) = e.ver_pedido.iter().position(|(t, _, _)| *t == id) {
+            let (toast, assento, pedido) = e.ver_pedido.remove(pos);
+            e.dispensar(toast);
+            match assento {
+                Some(a) => e.abrir_detalhes(&u, a, 0),
+                None => e.decidir_pedido(&pedido, true),
+            }
+            return;
+        }
         if let Some(pos) = e.abrir.iter().position(|(t, _)| *t == id) {
             let (toast, caminho) = e.abrir.remove(pos);
             e.dispensar(toast);
@@ -2228,9 +2774,10 @@ fn main() -> Result<(), slint::PlatformError> {
     ligar!(on_desfazer, |e, _u| { e.desfazer(None); });
 
     // ---- cena inicial (capturas de tela) ou boas-vindas
-    if let Ok(cena) = std::env::var("ATALAIA_CENA") {
+    #[cfg(feature = "demonstracao")]
+    if let Some(cena) = &cena {
         let mut e = estado.borrow_mut();
-        cenas::montar(&ui, &mut e, &cena);
+        cenas::montar(&ui, &mut e, cena);
         e.redesenhar(&ui);
     }
 
@@ -2261,11 +2808,13 @@ fn main() -> Result<(), slint::PlatformError> {
                     s.set_login_fase(0);
                     s.set_login_senha("".into());
                     s.set_tela(0);
+                    e.atualizar_turmas_hoje(&u);
                 } else {
                     e.espera_suap = Some(n - 1);
                 }
             }
             e.ao_vivo_tique();
+            e.aberta_ui(&u);
             let campos = &mut *e;
             let Some(sala) = &mut campos.sala else { return };
             let mut ids = sala.passo();
@@ -2319,7 +2868,7 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         });
     }
-    // Modo de depuração com matrícula e senha no simulacao.json: entra sozinho.
+    // Demonstração no modo de depuração, com matrícula e senha no simulacao.json: entra sozinho.
     if let Some((matricula, senha)) = estado.borrow().simulacao.entrar.clone() {
         depurar(|| format!("simulacao.json: entrada automática com a matrícula {matricula}"));
         s.set_login_matricula(matricula.into());
@@ -2331,7 +2880,15 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         });
     }
-    ui.run()
+    let r = ui.run();
+    // Avaliações apagadas que ainda esperavam o "Desfazer": o painel fechou, o apagar vale.
+    let mut e = estado.borrow_mut();
+    for (_, acao) in std::mem::take(&mut e.desfazer) {
+        if let Desfazer::Registro { registro, .. } = acao {
+            e.apagar_registro(&registro);
+        }
+    }
+    r
 }
 
 /// A próxima célula com aluno a partir de `pos`, andando (dx, dy) numa planta de `colunas`.
@@ -2367,6 +2924,38 @@ fn proxima_celula(pos: i32, dx: i32, dy: i32, colunas: i32, total: i32, ocupada:
         c += dx;
     }
     pos
+}
+
+#[cfg(test)]
+mod testes_versao {
+    use super::*;
+
+    /// A versão normal não traz nada inventado: nem turmas, nem avaliações anteriores, nem o
+    /// professor fictício. Tudo isso só existe com `--features demonstracao`.
+    #[test]
+    #[cfg(not(feature = "demonstracao"))]
+    fn versao_normal_sem_dados_de_demonstracao() {
+        assert!(!DEMONSTRACAO);
+        assert!(turmas_iniciais().is_empty());
+        assert!(historico_de_demonstracao(&suap::turmas_de_hoje()).is_empty());
+        assert_eq!(professor_inicial(), "");
+        assert!(!suap_simulado());
+    }
+
+    #[test]
+    #[cfg(feature = "demonstracao")]
+    fn demonstracao_traz_os_dados_simulados() {
+        assert!(DEMONSTRACAO);
+        assert!(!turmas_iniciais().is_empty());
+        assert!(!historico_de_demonstracao(&turmas_iniciais()).is_empty());
+    }
+
+    #[test]
+    fn primeiro_nome_do_professor() {
+        assert_eq!(primeiro_nome("Maria da Silva"), "Prof. Maria");
+        assert_eq!(primeiro_nome("Prof. João"), "Prof. João");
+        assert_eq!(primeiro_nome(""), "");
+    }
 }
 
 #[cfg(test)]

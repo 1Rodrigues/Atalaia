@@ -10,6 +10,7 @@ export struct TurmaData {
     laboratorio: string,
     codigo: string,
     alunos: int,
+    lista-aberta: bool,
     duracao: string,
 }
 
@@ -164,7 +165,19 @@ export struct VisitaData {
     permitido: bool,
 }
 
+/// Um grupo de programas bloqueados (IA, mensagens...), para ligar e desligar de uma vez.
+export struct CategoriaData {
+    nome: string,
+    ligada: bool,
+    /// O que entra no grupo, para a dica ("WhatsApp, Telegram, Discord...").
+    itens: string,
+}
+
 export struct ProgramaData {
+    marca: image,
+    tem-marca: bool,
+    monograma: string,
+    cor: color,
     indice: int,
     cabecalho: string,
     nome: string,
@@ -200,6 +213,24 @@ export struct PendenciaData {
 }
 
 /// Uma avaliação anterior.
+export struct OcorrenciaData {
+    hora: string,
+    maquina: string,
+    tipo: string,
+    severidade: int,
+    titulo: string,
+    detalhe: string,
+}
+
+export struct OcorrenciasAlunoData {
+    aluno: string,
+    /// Só o nome, para a lista de alunos (o `aluno` leva também a matrícula).
+    nome: string,
+    /// Quantas das ocorrências são críticas (o aluno ganha o ícone de alerta na lista).
+    criticos: int,
+    ocorrencias: [OcorrenciaData],
+}
+
 export struct RegistroData {
     id: int,
     data: string,
@@ -208,6 +239,8 @@ export struct RegistroData {
     detalhe: string,
     duracao: string,
     presenca: string,
+    presenca-descricao: string,
+    lista-aberta: bool,
     entregas: int,
     ocorrencias: int,
     criticas: int,
@@ -220,22 +253,29 @@ export struct DemoData {
 }
 
 export global Sessao {
+    /// "1 aluno", "2 alunos".
+    public pure function alunos(n: int) -> string { n == 1 ? "1 aluno" : n + " alunos" }
     // ---- navegação
     in-out property <int> tela: 2;            // 0 boas-vindas, 1 painel, 2 entrar, 3 preparar
     in-out property <int> modal: 0;           // 0 nenhum, 1 detalhes, 2 sites, 3 programas, 4 transmitir,
                                               // 5 mensagem, 6 bloquear, 7 relatório, 8 demonstração, 9 configurações,
-                                              // 10 (livre), 11 resumo, 12 avaliações anteriores,
-                                              // 13 outra turma, 14 editor de laboratório, 15 sobre
+                                              // 10 iniciar avaliação, 11 resumo, 12 avaliações anteriores,
+                                              // 13 outra turma, 14 editor de laboratório, 15 sobre,
+                                              // 16 relatório anterior, 17 regras da avaliação
     callback abrir-modal(int);
     callback fechar-modal();
     /// A última entrada veio do teclado: modais abrem e fecham sem animação.
     in property <bool> via-teclado: false;
 
     // ---- entrar (SUAP)
-    in property <int> login-fase: 0;          // 0 parado, 1 entrando, 2 matrícula ou senha errada, 3 sem conexão, 4 conta que não é de professor
+    // 0 parado, 1 entrando, 2 matrícula ou senha errada, 3 sem conexão, 4 conta que não é de professor,
+    // 5 esperando a confirmação no navegador, 6 acesso negado no SUAP, 7 o navegador não voltou a tempo
+    in property <int> login-fase: 0;
     in-out property <string> login-matricula;
     in-out property <string> login-senha;
     callback entrar();
+    /// Entrar pelo navegador (OAuth do SUAP): a senha não passa pelo Atalaia.
+    callback entrar-navegador();
     callback cancelar-entrada();
     callback sair();
     /// Entrada sem o SUAP (segurança para quando ele estiver fora do ar): só o nome.
@@ -270,7 +310,7 @@ export global Sessao {
     callback criar-turma-manual();
 
     // ---- preparar a avaliação (tela 3)
-    in-out property <int> prep-secao: 0;      // 0 avaliação, 1 laboratório, 2 lugares, 3 regras
+    in-out property <int> prep-secao: 0;      // 0 a preparação (uma tela só), 1 trocar o laboratório
     in-out property <string> prep-titulo;
     in property <int> prep-duracao: 90;
     /// "Se começar agora, termina às 10:12".
@@ -329,7 +369,10 @@ export global Sessao {
     in property <string> cronometro-legenda: "restantes";
     in property <bool> tempo-esgotado: false;
     in property <float> progresso: 0;
+    /// Pede o início: abre a confirmação com as regras rápidas (modal 10).
     callback iniciar();
+    /// Começa de fato, da confirmação.
+    callback iniciar-agora();
     callback pausar();
     callback retomar();
     callback encerrar();
@@ -413,13 +456,22 @@ export global Sessao {
     in property <bool> ao-vivo: false;
     in property <string> detalhe-entrada;
     in property <string> detalhe-lugar;
+    in property <string> detalhe-origem;
     in property <[EventoData]> detalhe-eventos;
     in property <[ProcessoData]> detalhe-processos;
     in property <[AbaData]> detalhe-abas;
     in property <[VisitaData]> detalhe-sites;
     in-out property <int> detalhe-aba: 0;
+    in-out property <string> detalhe-busca;
     in property <string> detalhe-chamado;     // "" sem chamado aberto
     in property <string> detalhe-entrega;     // "" se ainda não terminou
+    /// Pedido de volta à avaliação (o aluno religou, saiu da conta ou foi para outra máquina):
+    /// onde e por quê. "" sem pedido.
+    in property <string> detalhe-pedido;
+    /// O professor já autorizou; falta a máquina reconectar.
+    in property <bool> detalhe-pedido-autorizado;
+    callback autorizar-volta();
+    callback recusar-volta();
     callback marcar-visto();
     callback atender-chamado();
     callback encerrar-processo(int);
@@ -458,12 +510,19 @@ export global Sessao {
     // ---- programas bloqueados
     in property <[ProgramaData]> programas;
     in-out property <bool> bloqueio-ativo: true;
+    // ---- regras rápidas (preparação e confirmação do início)
+    in property <bool> politica-navegador: true;
+    in property <bool> internet-livre: false;
+    in property <[CategoriaData]> categorias;
+    /// "internet-livre", "navegador", "bloquear" ou "categoria:<nome>", e o novo valor.
+    callback regra-rapida(string, bool);
     callback alternar-programa(int, bool);
     in-out property <string> programas-busca;
     in property <int> programas-total;
     callback programas-buscar(string);
     /// Texto digitado e se é uma extensão do VS Code (senão, um programa).
     callback adicionar-programa(string, bool);
+    callback abrir-marketplace();
     callback remover-programa(int);
 
     // ---- importar de arquivo (CSV, TXT ou JSON): "sites", "programas", "alunos", "config"
@@ -508,6 +567,19 @@ export global Sessao {
     in property <string> resumo-ausentes;
     in property <int> resumo-ausentes-n;
 
+    // ---- versão de demonstração ("Atalaia Demo"): selo na barra e dados simulados
+    in property <bool> demonstracao: false;
+    /// Modo de depuração ligado neste computador (Setup de depuração): mostra o aviso de que as
+    /// respostas do SUAP ficam em Documentos/Atalaia.
+    in property <bool> depuracao: false;
+
+    // ---- avaliação que ficou aberta na central (o painel fechou no meio dela)
+    /// Nome da avaliação; vazio quando não há nenhuma aberta fora da sala.
+    in property <string> aberta-nome;
+    in property <string> aberta-turma;
+    callback voltar-aberta();
+    callback encerrar-aberta();
+
     // ---- avaliações anteriores
     in property <[RegistroData]> historico;
     in property <[string]> historico-filtros;
@@ -515,6 +587,22 @@ export global Sessao {
     in property <string> historico-retencao;
     callback historico-filtrar(int);
     callback historico-exportar(int);
+    callback historico-abrir(int);
+
+    in property <string> relatorio-avaliacao;
+    in property <string> relatorio-erro;
+    in property <[OcorrenciasAlunoData]> relatorio-grupos;
+    /// Os grupos que aparecem à direita: todos, ou só o do aluno escolhido (-1 = todos).
+    in property <[OcorrenciasAlunoData]> relatorio-visiveis;
+    in property <int> relatorio-selecionado: -1;
+    in property <int> relatorio-anterior-total;
+    in property <int> relatorio-visiveis-total;
+    callback relatorio-anterior-escolher(int);
+    in-out property <string> relatorio-aluno;
+    in-out property <string> relatorio-tipo;
+    in-out property <int> relatorio-gravidade;
+    callback relatorio-anterior-filtrar();
+    callback relatorio-anterior-exportar();
     callback historico-apagar(int);
 
     // ---- demonstração

@@ -34,6 +34,16 @@ CREATE TABLE IF NOT EXISTS eventos (
 CREATE INDEX IF NOT EXISTS eventos_sessao ON eventos (sessao_id, seq);
 CREATE TABLE IF NOT EXISTS vistos (evento_id TEXT PRIMARY KEY, quando REAL);
 CREATE TABLE IF NOT EXISTS capturas (id TEXT PRIMARY KEY, sessao_id TEXT, maquina_id TEXT, ts REAL, arquivo TEXT);
+CREATE TABLE IF NOT EXISTS participacoes (
+    sessao_id TEXT NOT NULL, matricula TEXT NOT NULL, maquina_id TEXT NOT NULL, estado TEXT NOT NULL,
+    inicio REAL, atualizado REAL, confirmada REAL, entregue_em REAL, entrega_id TEXT,
+    PRIMARY KEY (sessao_id, matricula)
+);
+CREATE TABLE IF NOT EXISTS autorizacoes (
+    id TEXT PRIMARY KEY, sessao_id TEXT NOT NULL, matricula TEXT NOT NULL, maquina_anterior TEXT NOT NULL,
+    maquina_destino TEXT NOT NULL, motivo TEXT, estado TEXT NOT NULL, criada REAL, decidida REAL, consumida REAL
+);
+CREATE INDEX IF NOT EXISTS autorizacoes_sessao ON autorizacoes (sessao_id, matricula, estado);
 CREATE TRIGGER IF NOT EXISTS eventos_sem_alterar BEFORE UPDATE ON eventos
 BEGIN SELECT RAISE(ABORT, 'o registro de eventos nao pode ser alterado'); END;
 CREATE TRIGGER IF NOT EXISTS eventos_sem_apagar BEFORE DELETE ON eventos
@@ -42,7 +52,7 @@ BEGIN SELECT RAISE(ABORT, 'o registro de eventos nao pode ser apagado'); END;
 
 /// Colunas acrescentadas depois do primeiro esquema: (tabela, coluna, tipo). As do lacre têm o
 /// mesmo nome no painel Python.
-const COLUNAS_NOVAS: [(&str, &str, &str); 8] = [
+const COLUNAS_NOVAS: [(&str, &str, &str); 9] = [
     ("sessoes", "pausas_seg", "REAL DEFAULT 0"),
     ("sessoes", "hash_final", "TEXT"),
     ("sessoes", "total_eventos", "INTEGER"),
@@ -51,7 +61,22 @@ const COLUNAS_NOVAS: [(&str, &str, &str); 8] = [
     ("maquinas", "local_manual", "INTEGER DEFAULT 0"),
     ("sessoes", "pausada_em", "REAL"),
     ("sessoes", "duracao_min", "INTEGER"),
+    ("participantes", "nome_origem", "TEXT"),
 ];
+
+/// De onde veio o nome do participante (`participantes.nome_origem`). Só `LISTA` e `PROFESSOR`
+/// são conferidos; os outros vêm da máquina do aluno e aparecem marcados no painel e no
+/// relatório. Sem origem (banco antigo), vale como conferido se houver lista.
+pub mod origem {
+    /// Lista da turma.
+    pub const LISTA: &str = "lista";
+    /// O professor associou a máquina ao aluno.
+    pub const PROFESSOR: &str = "professor";
+    /// Nome completo da conta do Windows (a conta é a matrícula).
+    pub const WINDOWS: &str = "windows";
+    /// O aluno digitou no app, porque a matrícula não está na lista.
+    pub const ALUNO: &str = "aluno";
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sessao {
@@ -93,6 +118,70 @@ pub struct Participante {
     pub matricula: Option<String>,
     pub nome: Option<String>,
     pub usuario_so: Option<String>,
+    /// Ver [`origem`].
+    pub nome_origem: Option<String>,
+}
+
+impl Participante {
+    /// O nome não foi conferido com a lista da turma nem dado pelo professor.
+    pub fn nome_nao_conferido(&self) -> bool {
+        matches!(self.nome_origem.as_deref(), Some(origem::WINDOWS | origem::ALUNO))
+    }
+}
+
+/// Estados de uma participação (`participacoes.estado`): a prova de um aluno numa avaliação.
+pub mod estado_participacao {
+    /// O aluno está fazendo a prova na máquina da participação.
+    pub const EM_ANDAMENTO: &str = "em_andamento";
+    /// Foi interrompida (outra máquina, reinício, saída da conta): só volta com o professor.
+    pub const AGUARDANDO: &str = "aguardando_autorizacao";
+    /// O aluno entregou: é final, não reabre.
+    pub const ENTREGUE: &str = "entregue";
+}
+
+/// Estados de um pedido de volta (`autorizacoes.estado`). Só `PENDENTE` e `AUTORIZADA` estão
+/// vivos; os outros são finais.
+pub mod estado_autorizacao {
+    pub const PENDENTE: &str = "pendente";
+    /// O professor autorizou; vale uma vez, para a máquina que pediu.
+    pub const AUTORIZADA: &str = "autorizada";
+    pub const CONSUMIDA: &str = "consumida";
+    pub const RECUSADA: &str = "recusada";
+    /// Outro pedido (ou a volta à máquina anterior) tomou o lugar deste.
+    pub const SUBSTITUIDA: &str = "substituida";
+    /// A avaliação acabou ou o aluno entregou antes de o pedido ser usado.
+    pub const INVALIDADA: &str = "invalidada";
+}
+
+/// A participação de um aluno numa avaliação: uma por matrícula, presa a uma máquina.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Participacao {
+    pub sessao_id: String,
+    pub matricula: String,
+    /// Máquina em que a prova está (ou estava, se interrompida).
+    pub maquina_id: String,
+    /// Ver [`estado_participacao`].
+    pub estado: String,
+    pub inicio: f64,
+    /// O aluno leu o aviso ("Estou ciente") nesta participação.
+    pub confirmada: Option<f64>,
+    pub entregue_em: Option<f64>,
+    /// Id do evento `entrega` que valeu.
+    pub entrega_id: Option<String>,
+}
+
+/// Pedido de volta de uma participação interrompida, decidido pelo professor.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Autorizacao {
+    pub id: String,
+    pub sessao_id: String,
+    pub matricula: String,
+    pub maquina_anterior: String,
+    pub maquina_destino: String,
+    pub motivo: String,
+    /// Ver [`estado_autorizacao`].
+    pub estado: String,
+    pub criada: f64,
 }
 
 #[derive(Clone, Debug)]
@@ -125,8 +214,17 @@ pub struct Evento {
 pub struct ResumoSessao {
     pub sessao: Sessao,
     pub eventos: u64,
+    /// Eventos de gravidade "alerta" e "aviso" vindos das máquinas (o painel só registra "info").
     pub alertas: u64,
+    pub avisos: u64,
     pub maquinas: u64,
+    /// Participações (alunos que entraram), ou, em registro anterior a elas, matrículas
+    /// diferentes identificadas nas máquinas.
+    pub presentes: u64,
+    /// Participações entregues (ou, em registro anterior a elas, máquinas com `entrega`).
+    pub entregas: u64,
+    /// Lacre do encerramento: (total de eventos, último hash). `None` com a avaliação aberta.
+    pub lacre: Option<(u64, String)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -402,36 +500,125 @@ impl Banco {
         sessoes
             .into_iter()
             .map(|sessao| {
-                let (eventos, alertas, maquinas) = self
+                let (eventos, alertas, avisos, maquinas, entregas) = self
                     .db
                     .query_row(
-                        "SELECT COUNT(*), COALESCE(SUM(gravidade = 'alerta'), 0), \
-                         COUNT(DISTINCT CASE WHEN maquina_id <> 'painel' THEN maquina_id END) \
+                        "SELECT COUNT(*), COALESCE(SUM(gravidade = 'alerta' AND maquina_id <> 'painel'), 0), \
+                         COALESCE(SUM(gravidade = 'aviso' AND maquina_id <> 'painel'), 0), \
+                         COUNT(DISTINCT CASE WHEN maquina_id <> 'painel' THEN maquina_id END), \
+                         COUNT(DISTINCT CASE WHEN tipo = 'entrega' THEN maquina_id END) \
                          FROM eventos WHERE sessao_id = ?1",
                         [&sessao.id],
-                        |l| Ok((l.get::<_, i64>(0)? as u64, l.get::<_, i64>(1)? as u64, l.get::<_, i64>(2)? as u64)),
+                        |l| {
+                            let n = |i: usize| -> rusqlite::Result<u64> { Ok(l.get::<_, i64>(i)?.max(0) as u64) };
+                            Ok((n(0)?, n(1)?, n(2)?, n(3)?, n(4)?))
+                        },
                     )
                     .map_err(erro)?;
-                Ok(ResumoSessao { sessao, eventos, alertas, maquinas })
+                let presentes = self
+                    .db
+                    .query_row(
+                        "SELECT COUNT(DISTINCT matricula) FROM participantes \
+                         WHERE sessao_id = ?1 AND matricula IS NOT NULL AND matricula <> ''",
+                        [&sessao.id],
+                        |l| l.get::<_, i64>(0),
+                    )
+                    .map_err(erro)?
+                    .max(0) as u64;
+                // Com participações (centrais desde a participação única), conta quem fez a
+                // prova, não as máquinas: o aluno que trocou de computador conta uma vez.
+                let (participacoes, entregues) = self
+                    .db
+                    .query_row(
+                        "SELECT COUNT(*), COALESCE(SUM(estado = ?2), 0) FROM participacoes WHERE sessao_id = ?1",
+                        params![&sessao.id, estado_participacao::ENTREGUE],
+                        |l| Ok((l.get::<_, i64>(0)?.max(0) as u64, l.get::<_, i64>(1)?.max(0) as u64)),
+                    )
+                    .map_err(erro)?;
+                let (presentes, entregas) = if participacoes > 0 { (participacoes, entregues) } else { (presentes, entregas) };
+                let lacre = self
+                    .db
+                    .query_row("SELECT total_eventos, hash_final FROM sessoes WHERE id = ?1", [&sessao.id], |l| {
+                        Ok((l.get::<_, Option<i64>>(0)?, l.get::<_, Option<String>>(1)?))
+                    })
+                    .map_err(erro)?;
+                let lacre = match lacre {
+                    (Some(total), Some(hash)) => Some((total.max(0) as u64, hash)),
+                    _ => None,
+                };
+                Ok(ResumoSessao { sessao, eventos, alertas, avisos, maquinas, presentes, entregas, lacre })
             })
             .collect()
     }
 
+    /// Apaga de vez uma avaliação encerrada: a sessão, os eventos, os vistos, os participantes e
+    /// o registro das capturas. Devolve os arquivos de captura, para quem chamou apagar do disco.
+    ///
+    /// Editar ou apagar eventos soltos continua recusado pelos gatilhos. Aqui a cadeia inteira da
+    /// sessão sai de uma vez (prazo de guarda ou pedido do professor), numa transação que suspende
+    /// o gatilho de apagar só para isso; as cadeias das outras sessões não mudam.
+    pub fn apagar_sessao(&mut self, id: &str) -> R<Vec<String>> {
+        let encerrada: Option<bool> = self
+            .db
+            .query_row("SELECT fim IS NOT NULL FROM sessoes WHERE id = ?1", [id], |l| l.get(0))
+            .optional()
+            .map_err(erro)?;
+        match encerrada {
+            None => return Ok(Vec::new()),
+            Some(false) => return Err("a avaliação ainda está em andamento".into()),
+            Some(true) => {}
+        }
+        let arquivos: Vec<String> = {
+            let mut consulta = self.db.prepare("SELECT arquivo FROM capturas WHERE sessao_id = ?1").map_err(erro)?;
+            let linhas = consulta.query_map([id], |l| l.get::<_, Option<String>>(0)).map_err(erro)?;
+            linhas.filter_map(|l| l.ok().flatten()).collect()
+        };
+        let tx = self.db.unchecked_transaction().map_err(erro)?;
+        tx.execute_batch("DROP TRIGGER IF EXISTS eventos_sem_apagar").map_err(erro)?;
+        tx.execute("DELETE FROM vistos WHERE evento_id IN (SELECT id FROM eventos WHERE sessao_id = ?1)", [id]).map_err(erro)?;
+        tx.execute("DELETE FROM eventos WHERE sessao_id = ?1", [id]).map_err(erro)?;
+        tx.execute_batch(
+            "CREATE TRIGGER IF NOT EXISTS eventos_sem_apagar BEFORE DELETE ON eventos \
+             BEGIN SELECT RAISE(ABORT, 'o registro de eventos nao pode ser apagado'); END;",
+        )
+        .map_err(erro)?;
+        tx.execute("DELETE FROM participantes WHERE sessao_id = ?1", [id]).map_err(erro)?;
+        tx.execute("DELETE FROM participacoes WHERE sessao_id = ?1", [id]).map_err(erro)?;
+        tx.execute("DELETE FROM autorizacoes WHERE sessao_id = ?1", [id]).map_err(erro)?;
+        tx.execute("DELETE FROM capturas WHERE sessao_id = ?1", [id]).map_err(erro)?;
+        tx.execute("DELETE FROM sessoes WHERE id = ?1", [id]).map_err(erro)?;
+        tx.commit().map_err(erro)?;
+        self.ultimo_hash.remove(id);
+        Ok(arquivos)
+    }
+
+    /// Avaliações encerradas antes de `antes` (segundos desde 1970), da mais antiga à mais recente.
+    pub fn encerradas_antes(&self, antes: f64) -> R<Vec<String>> {
+        let mut consulta = self
+            .db
+            .prepare("SELECT id FROM sessoes WHERE fim IS NOT NULL AND fim < ?1 ORDER BY fim")
+            .map_err(erro)?;
+        let linhas = consulta.query_map([antes], |l| l.get::<_, String>(0)).map_err(erro)?;
+        linhas.collect::<Result<_, _>>().map_err(erro)
+    }
+
     // ------------------------------------------------------------------ participantes
     /// Associa a máquina ao estudante; `None` mantém o valor anterior.
+    /// Grava quem está na máquina. `None` mantém o que já estava; `nome_origem` acompanha o nome.
     pub fn identificar(&self, sessao_id: &str, maquina_id: &str, matricula: Option<&str>, nome: Option<&str>,
-                       usuario_so: Option<&str>) -> R<()> {
+                       usuario_so: Option<&str>, nome_origem: Option<&str>) -> R<()> {
         let atual = self.participante(sessao_id, maquina_id)?.unwrap_or_default();
         self.db
             .execute(
-                "INSERT OR REPLACE INTO participantes (sessao_id, maquina_id, matricula, nome, usuario_so) \
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                "INSERT OR REPLACE INTO participantes (sessao_id, maquina_id, matricula, nome, usuario_so, nome_origem) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![
                     sessao_id,
                     maquina_id,
                     matricula.map(str::to_string).or(atual.matricula),
                     nome.map(str::to_string).or(atual.nome),
                     usuario_so.map(str::to_string).or(atual.usuario_so),
+                    nome_origem.map(str::to_string).or(atual.nome_origem),
                 ],
             )
             .map(|_| ())
@@ -441,9 +628,9 @@ impl Banco {
     pub fn participante(&self, sessao_id: &str, maquina_id: &str) -> R<Option<Participante>> {
         self.db
             .query_row(
-                "SELECT matricula, nome, usuario_so FROM participantes WHERE sessao_id = ?1 AND maquina_id = ?2",
+                "SELECT matricula, nome, usuario_so, nome_origem FROM participantes WHERE sessao_id = ?1 AND maquina_id = ?2",
                 [sessao_id, maquina_id],
-                |l| Ok(Participante { matricula: l.get(0)?, nome: l.get(1)?, usuario_so: l.get(2)? }),
+                |l| Ok(Participante { matricula: l.get(0)?, nome: l.get(1)?, usuario_so: l.get(2)?, nome_origem: l.get(3)? }),
             )
             .optional()
             .map_err(erro)
@@ -452,14 +639,269 @@ impl Banco {
     pub fn participantes(&self, sessao_id: &str) -> R<HashMap<String, Participante>> {
         let mut consulta = self
             .db
-            .prepare("SELECT maquina_id, matricula, nome, usuario_so FROM participantes WHERE sessao_id = ?1")
+            .prepare("SELECT maquina_id, matricula, nome, usuario_so, nome_origem FROM participantes WHERE sessao_id = ?1")
             .map_err(erro)?;
         let linhas = consulta
             .query_map([sessao_id], |l| {
-                Ok((l.get(0)?, Participante { matricula: l.get(1)?, nome: l.get(2)?, usuario_so: l.get(3)? }))
+                Ok((l.get(0)?, Participante { matricula: l.get(1)?, nome: l.get(2)?, usuario_so: l.get(3)?,
+                                              nome_origem: l.get(4)? }))
             })
             .map_err(erro)?;
         linhas.collect::<Result<_, _>>().map_err(erro)
+    }
+
+    // ------------------------------------------------------------------ participações
+    const COLUNAS_PARTICIPACAO: &'static str =
+        "sessao_id, matricula, maquina_id, estado, inicio, confirmada, entregue_em, entrega_id";
+
+    fn ler_participacao(l: &Row) -> rusqlite::Result<Participacao> {
+        Ok(Participacao {
+            sessao_id: l.get(0)?,
+            matricula: l.get(1)?,
+            maquina_id: l.get(2)?,
+            estado: l.get(3)?,
+            inicio: l.get::<_, Option<f64>>(4)?.unwrap_or_default(),
+            confirmada: l.get(5)?,
+            entregue_em: l.get(6)?,
+            entrega_id: l.get(7)?,
+        })
+    }
+
+    pub fn participacao(&self, sessao_id: &str, matricula: &str) -> R<Option<Participacao>> {
+        self.db
+            .query_row(&format!("SELECT {} FROM participacoes WHERE sessao_id = ?1 AND matricula = ?2",
+                                Self::COLUNAS_PARTICIPACAO), [sessao_id, matricula], Self::ler_participacao)
+            .optional()
+            .map_err(erro)
+    }
+
+    pub fn participacoes(&self, sessao_id: &str) -> R<Vec<Participacao>> {
+        let mut consulta = self
+            .db
+            .prepare(&format!("SELECT {} FROM participacoes WHERE sessao_id = ?1 ORDER BY inicio", Self::COLUNAS_PARTICIPACAO))
+            .map_err(erro)?;
+        let linhas = consulta.query_map([sessao_id], Self::ler_participacao).map_err(erro)?;
+        linhas.collect::<Result<_, _>>().map_err(erro)
+    }
+
+    /// Primeira entrada do aluno nesta avaliação, na máquina dada. `false` se a participação já
+    /// existia: duas primeiras entradas ao mesmo tempo não criam duas provas.
+    pub fn abrir_participacao(&self, sessao_id: &str, matricula: &str, maquina_id: &str) -> R<bool> {
+        let agora = agora();
+        self.db
+            .execute(
+                "INSERT OR IGNORE INTO participacoes (sessao_id, matricula, maquina_id, estado, inicio, atualizado) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
+                params![sessao_id, matricula, maquina_id, estado_participacao::EM_ANDAMENTO, agora],
+            )
+            .map(|n| n == 1)
+            .map_err(erro)
+    }
+
+    /// Muda o estado da participação, e a máquina com `maquina_id`. Uma participação entregue
+    /// nunca sai desse estado. `false` se nada mudou.
+    pub fn mudar_participacao(&self, sessao_id: &str, matricula: &str, estado: &str, maquina_id: Option<&str>) -> R<bool> {
+        self.db
+            .execute(
+                "UPDATE participacoes SET estado = ?3, maquina_id = COALESCE(?4, maquina_id), atualizado = ?5 \
+                 WHERE sessao_id = ?1 AND matricula = ?2 AND estado <> ?6",
+                params![sessao_id, matricula, estado, maquina_id, agora(), estado_participacao::ENTREGUE],
+            )
+            .map(|n| n == 1)
+            .map_err(erro)
+    }
+
+    /// O aluno leu o aviso na máquina da participação.
+    pub fn confirmar_participacao(&self, sessao_id: &str, matricula: &str, maquina_id: &str) -> R<()> {
+        self.db
+            .execute("UPDATE participacoes SET confirmada = COALESCE(confirmada, ?4) \
+                      WHERE sessao_id = ?1 AND matricula = ?2 AND maquina_id = ?3",
+                     params![sessao_id, matricula, maquina_id, agora()])
+            .map(|_| ())
+            .map_err(erro)
+    }
+
+    /// Desfaz uma primeira entrada que o aluno negou ("Não sou eu") antes de ler o aviso.
+    pub fn desfazer_participacao(&self, sessao_id: &str, matricula: &str, maquina_id: &str) -> R<bool> {
+        self.db
+            .execute("DELETE FROM participacoes WHERE sessao_id = ?1 AND matricula = ?2 AND maquina_id = ?3 \
+                      AND estado = ?4 AND confirmada IS NULL",
+                     params![sessao_id, matricula, maquina_id, estado_participacao::EM_ANDAMENTO])
+            .map(|n| n == 1)
+            .map_err(erro)
+    }
+
+    /// Entrega final: só a participação em andamento, na máquina dada. `false` se já estava
+    /// entregue (ou é de outra máquina): a segunda entrega não conta.
+    pub fn entregar(&self, sessao_id: &str, matricula: &str, maquina_id: &str, evento_id: &str, quando: f64) -> R<bool> {
+        let tx = self.db.unchecked_transaction().map_err(erro)?;
+        let mudou = tx
+            .execute(
+                "UPDATE participacoes SET estado = ?4, entregue_em = ?5, entrega_id = ?6, atualizado = ?5 \
+                 WHERE sessao_id = ?1 AND matricula = ?2 AND maquina_id = ?3 AND estado = ?7",
+                params![sessao_id, matricula, maquina_id, estado_participacao::ENTREGUE, quando, evento_id,
+                        estado_participacao::EM_ANDAMENTO],
+            )
+            .map_err(erro)?;
+        if mudou == 1 {
+            tx.execute("UPDATE autorizacoes SET estado = ?3, decidida = ?4 WHERE sessao_id = ?1 AND matricula = ?2 \
+                        AND estado IN (?5, ?6)",
+                       params![sessao_id, matricula, estado_autorizacao::INVALIDADA, quando,
+                               estado_autorizacao::PENDENTE, estado_autorizacao::AUTORIZADA])
+                .map_err(erro)?;
+        }
+        tx.commit().map_err(erro)?;
+        Ok(mudou == 1)
+    }
+
+    // ------------------------------------------------------------------ pedidos de volta
+    const COLUNAS_AUTORIZACAO: &'static str =
+        "id, sessao_id, matricula, maquina_anterior, maquina_destino, motivo, estado, criada";
+
+    fn ler_autorizacao(l: &Row) -> rusqlite::Result<Autorizacao> {
+        Ok(Autorizacao {
+            id: l.get(0)?,
+            sessao_id: l.get(1)?,
+            matricula: l.get(2)?,
+            maquina_anterior: l.get(3)?,
+            maquina_destino: l.get(4)?,
+            motivo: l.get::<_, Option<String>>(5)?.unwrap_or_default(),
+            estado: l.get(6)?,
+            criada: l.get::<_, Option<f64>>(7)?.unwrap_or_default(),
+        })
+    }
+
+    pub fn autorizacao(&self, id: &str) -> R<Option<Autorizacao>> {
+        self.db
+            .query_row(&format!("SELECT {} FROM autorizacoes WHERE id = ?1", Self::COLUNAS_AUTORIZACAO), [id],
+                       Self::ler_autorizacao)
+            .optional()
+            .map_err(erro)
+    }
+
+    /// O pedido vivo (pendente ou autorizado) da participação, se houver: há no máximo um.
+    pub fn autorizacao_viva(&self, sessao_id: &str, matricula: &str) -> R<Option<Autorizacao>> {
+        self.db
+            .query_row(&format!("SELECT {} FROM autorizacoes WHERE sessao_id = ?1 AND matricula = ?2 \
+                                 AND estado IN (?3, ?4) ORDER BY criada DESC LIMIT 1", Self::COLUNAS_AUTORIZACAO),
+                       params![sessao_id, matricula, estado_autorizacao::PENDENTE, estado_autorizacao::AUTORIZADA],
+                       Self::ler_autorizacao)
+            .optional()
+            .map_err(erro)
+    }
+
+    /// Pedidos vivos da avaliação, do mais antigo ao mais novo.
+    pub fn autorizacoes_vivas(&self, sessao_id: &str) -> R<Vec<Autorizacao>> {
+        let mut consulta = self
+            .db
+            .prepare(&format!("SELECT {} FROM autorizacoes WHERE sessao_id = ?1 AND estado IN (?2, ?3) ORDER BY criada",
+                              Self::COLUNAS_AUTORIZACAO))
+            .map_err(erro)?;
+        let linhas = consulta
+            .query_map(params![sessao_id, estado_autorizacao::PENDENTE, estado_autorizacao::AUTORIZADA], Self::ler_autorizacao)
+            .map_err(erro)?;
+        linhas.collect::<Result<_, _>>().map_err(erro)
+    }
+
+    /// Algum pedido desta participação já levou a prova para fora de `maquina_id`?
+    pub fn saiu_da_maquina(&self, sessao_id: &str, matricula: &str, maquina_id: &str) -> R<bool> {
+        self.db
+            .prepare("SELECT 1 FROM autorizacoes WHERE sessao_id = ?1 AND matricula = ?2 AND maquina_anterior = ?3 \
+                      AND maquina_destino <> ?3 AND estado = ?4")
+            .and_then(|mut c| c.exists(params![sessao_id, matricula, maquina_id, estado_autorizacao::CONSUMIDA]))
+            .map_err(erro)
+    }
+
+    /// Interrompe a participação e registra o pedido de volta em `destino`, numa transação: o
+    /// pedido vivo para outra máquina é substituído. Devolve o pedido e se ele é novo (o mesmo
+    /// pedido repetido pela mesma máquina não gera outro).
+    pub fn pedir_volta(&self, sessao_id: &str, matricula: &str, anterior: &str, destino: &str, motivo: &str)
+                       -> R<(Autorizacao, bool)> {
+        let tx = self.db.unchecked_transaction().map_err(erro)?;
+        let agora = agora();
+        let viva = tx
+            .query_row(&format!("SELECT {} FROM autorizacoes WHERE sessao_id = ?1 AND matricula = ?2 \
+                                 AND estado IN (?3, ?4) ORDER BY criada DESC LIMIT 1", Self::COLUNAS_AUTORIZACAO),
+                       params![sessao_id, matricula, estado_autorizacao::PENDENTE, estado_autorizacao::AUTORIZADA],
+                       Self::ler_autorizacao)
+            .optional()
+            .map_err(erro)?;
+        if let Some(viva) = viva.filter(|v| v.maquina_destino == destino) {
+            return Ok((viva, false));
+        }
+        tx.execute("UPDATE autorizacoes SET estado = ?3, decidida = ?4 WHERE sessao_id = ?1 AND matricula = ?2 \
+                    AND estado IN (?5, ?6)",
+                   params![sessao_id, matricula, estado_autorizacao::SUBSTITUIDA, agora,
+                           estado_autorizacao::PENDENTE, estado_autorizacao::AUTORIZADA])
+            .map_err(erro)?;
+        let mudou = tx
+            .execute("UPDATE participacoes SET estado = ?3, atualizado = ?4 WHERE sessao_id = ?1 AND matricula = ?2 \
+                      AND estado <> ?5",
+                     params![sessao_id, matricula, estado_participacao::AGUARDANDO, agora, estado_participacao::ENTREGUE])
+            .map_err(erro)?;
+        if mudou != 1 {
+            return Err("a participação já foi entregue ou não existe".into());
+        }
+        let pedido = Autorizacao {
+            id: pareamento::aleatorio_hex(16),
+            sessao_id: sessao_id.into(),
+            matricula: matricula.into(),
+            maquina_anterior: anterior.into(),
+            maquina_destino: destino.into(),
+            motivo: motivo.into(),
+            estado: estado_autorizacao::PENDENTE.into(),
+            criada: agora,
+        };
+        tx.execute("INSERT INTO autorizacoes (id, sessao_id, matricula, maquina_anterior, maquina_destino, motivo, estado, criada) \
+                    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                   params![pedido.id, sessao_id, matricula, anterior, destino, motivo, pedido.estado, agora])
+            .map_err(erro)?;
+        tx.commit().map_err(erro)?;
+        Ok((pedido, true))
+    }
+
+    /// Passa o pedido de um dos estados `de` para `para`. `false` se ele já estava em outro.
+    pub fn decidir_volta(&self, id: &str, de: &[&str], para: &str) -> R<bool> {
+        let lista = de.iter().map(|e| format!("'{}'", e.replace('\'', ""))).collect::<Vec<_>>().join(", ");
+        let coluna = if para == estado_autorizacao::CONSUMIDA { "consumida" } else { "decidida" };
+        self.db
+            .execute(&format!("UPDATE autorizacoes SET estado = ?2, {coluna} = ?3 WHERE id = ?1 AND estado IN ({lista})"),
+                     params![id, para, agora()])
+            .map(|n| n == 1)
+            .map_err(erro)
+    }
+
+    /// Usa a autorização: a prova passa para a máquina que pediu, uma vez só, numa transação.
+    pub fn consumir_volta(&self, pedido: &Autorizacao) -> R<bool> {
+        let tx = self.db.unchecked_transaction().map_err(erro)?;
+        let agora = agora();
+        let usada = tx
+            .execute("UPDATE autorizacoes SET estado = ?2, consumida = ?3 WHERE id = ?1 AND estado = ?4",
+                     params![pedido.id, estado_autorizacao::CONSUMIDA, agora, estado_autorizacao::AUTORIZADA])
+            .map_err(erro)?;
+        if usada != 1 {
+            return Ok(false);
+        }
+        let mudou = tx
+            .execute("UPDATE participacoes SET estado = ?3, maquina_id = ?4, atualizado = ?5 \
+                      WHERE sessao_id = ?1 AND matricula = ?2 AND estado = ?6",
+                     params![pedido.sessao_id, pedido.matricula, estado_participacao::EM_ANDAMENTO, pedido.maquina_destino,
+                             agora, estado_participacao::AGUARDANDO])
+            .map_err(erro)?;
+        if mudou != 1 {
+            return Ok(false);    // a transação cai sem o `commit`: a autorização continua como estava
+        }
+        tx.commit().map_err(erro)?;
+        Ok(true)
+    }
+
+    /// Fim da avaliação: nenhum pedido continua valendo.
+    pub fn invalidar_voltas(&self, sessao_id: &str) -> R<usize> {
+        self.db
+            .execute("UPDATE autorizacoes SET estado = ?2, decidida = ?3 WHERE sessao_id = ?1 AND estado IN (?4, ?5)",
+                     params![sessao_id, estado_autorizacao::INVALIDADA, agora(), estado_autorizacao::PENDENTE,
+                             estado_autorizacao::AUTORIZADA])
+            .map_err(erro)
     }
 
     // ------------------------------------------------------------------ eventos
@@ -711,6 +1153,51 @@ mod testes {
         b.db.execute_batch("DROP TRIGGER eventos_sem_alterar; UPDATE eventos SET descricao = 'x' WHERE id = 'e1'").unwrap();
         let integridade = b.verificar_integridade(&s.id).unwrap();
         assert_eq!((integridade.integro, integridade.falha_em), (false, Some(2)));
+    }
+
+    #[test]
+    fn resumo_conta_o_que_esta_no_registro() {
+        let mut b = banco();
+        let lista: BTreeMap<String, String> = [("1".to_string(), "Ana".to_string()), ("2".into(), "Bia".into())].into();
+        let s = b.criar_sessao("Prova 1", "POO · Programação", "Prof", 60, politica::padrao(), lista).unwrap();
+        let evento = |id: &str, tipo: &str, gravidade: &str| {
+            json!({"id": id, "sessao_id": s.id, "ts": agora(), "tipo": tipo, "gravidade": gravidade, "descricao": "x"})
+        };
+        b.identificar(&s.id, "m1", Some("1"), Some("Ana"), None, None).unwrap();
+        b.identificar(&s.id, "m2", None, None, Some("aluno"), None).unwrap();
+        b.gravar_evento(&evento("a", "processo_bloqueado", "alerta"), "m1").unwrap();
+        b.gravar_evento(&evento("b", "site_bloqueado", "aviso"), "m1").unwrap();
+        b.gravar_evento(&evento("c", "entrega", "info"), "m1").unwrap();
+        b.gravar_evento(&evento("d", "sessao_iniciada", "info"), "painel").unwrap();
+        let aberta = &b.sessoes().unwrap()[0];
+        assert_eq!((aberta.eventos, aberta.alertas, aberta.avisos, aberta.presentes, aberta.entregas), (4, 1, 1, 1, 1));
+        assert!(aberta.lacre.is_none() && aberta.sessao.fim.is_none());
+        b.encerrar_sessao(&s.id).unwrap();
+        let encerrada = &b.sessoes().unwrap()[0];
+        assert_eq!(encerrada.lacre.as_ref().map(|l| l.0), Some(4));
+        assert_eq!(encerrada.sessao.lista.len(), 2);
+    }
+
+    #[test]
+    fn apagar_tira_a_sessao_inteira_e_so_ela() {
+        let mut b = banco();
+        let evento = |sessao: &str, id: &str| json!({"id": id, "sessao_id": sessao, "ts": agora(), "tipo": "t", "gravidade": "info", "descricao": ""});
+        let velha = b.criar_sessao("Velha", "A · B", "Prof", 60, politica::padrao(), BTreeMap::new()).unwrap();
+        b.gravar_evento(&evento(&velha.id, "v1"), "m1").unwrap();
+        b.gravar_captura(&velha.id, "m1", "/tmp/nao-existe.jpg").unwrap();
+        // Aberta não se apaga.
+        assert!(b.apagar_sessao(&velha.id).is_err());
+        b.encerrar_sessao(&velha.id).unwrap();
+        let nova = b.criar_sessao("Nova", "A · B", "Prof", 60, politica::padrao(), BTreeMap::new()).unwrap();
+        b.gravar_evento(&evento(&nova.id, "n1"), "m1").unwrap();
+        assert_eq!(b.encerradas_antes(agora() + 1.0).unwrap(), vec![velha.id.clone()]);
+        assert_eq!(b.apagar_sessao(&velha.id).unwrap(), vec!["/tmp/nao-existe.jpg".to_string()]);
+        assert!(b.sessao(&velha.id).unwrap().is_none());
+        assert!(b.eventos(&velha.id, None).unwrap().is_empty());
+        // A outra sessão segue íntegra, e o gatilho voltou.
+        assert!(b.verificar_integridade(&nova.id).unwrap().integro);
+        assert!(b.db.execute("DELETE FROM eventos", []).is_err());
+        assert_eq!(b.sessoes().unwrap().len(), 1);
     }
 
     #[test]

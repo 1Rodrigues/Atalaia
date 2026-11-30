@@ -47,7 +47,10 @@ dos Institutos Federais.
   o mesmo tanto que fica do topo, para o canto parecer simétrico.
 - **Seleção:** cartão verde sólido com conteúdo branco. Sem contorno e sem fundo claro esverdeado.
 - **Dois temas, claro e escuro:** toda tela é conferida nos dois. O claro é o padrão; o
-  professor pode trocar para escuro ou seguir o sistema nas configurações.
+  professor pode trocar para escuro ou seguir o sistema nas configurações. O escuro é cinza
+  neutro, sem puxar para azul ou verde, e não chega ao preto: fundo `#1c1c1d`, superfícies `#252526`,
+  `#2c2c2d` e `#343435` (da mais baixa à mais alta), modais `#2b2b2c`. A página de bloqueio usa os
+  mesmos tons.
 
 ## Superfícies e forma
 
@@ -110,6 +113,11 @@ dos Institutos Federais.
 - **A avaliação tem começo, meio e fim:** tudo se decide na preparação, então "Iniciar
   avaliação" começa direto, sem outra janela; encerrar abre o resumo com o que ainda pede
   revisão. Um modal aberto a partir dele volta para ele ao fechar.
+- **Avaliação que ficou aberta:** se o painel fechou no meio de uma avaliação, os computadores
+  seguem monitorando, e a tela inicial mostra "Avaliação em andamento: nome", com a turma e a
+  hora em que começou, "Voltar ao painel" (verde) e "Encerrar" (pede um segundo clique, porque
+  não volta atrás). Abrir a mesma turma também volta ao painel dela. Iniciar outra avaliação
+  encerra e lacra a que ficou aberta antes, e um aviso diz isso: as duas nunca se misturam.
 - **Importar em vez de digitar:** listas longas aceitam arquivo CSV, TXT ou JSON (sites,
   programas e extensões, a lista de alunos de uma turma criada à mão). As configurações e os
   laboratórios são exportados e importados em JSON, para levar a outro computador. Um
@@ -118,6 +126,13 @@ dos Institutos Federais.
 - **O aluno também fala:** "Chamar professor" e "Terminei" ficam na pílula. Terminar confirma no
   próprio cartão, porque desliga o monitoramento. O chamado tem um botão "Atender" no aviso e
   nos detalhes; o aluno vê que o professor está a caminho.
+- **Volta à avaliação só com o professor:** o pedido do aluno que reiniciou ou trocou de
+  computador chega como aviso crítico ("Ana Lima pede para voltar", "LAB03-PC02 · estava em
+  LAB03-PC01") com "Ver", que abre os detalhes de quem pede (sem assento com o aluno, o botão
+  é "Autorizar"). Nos detalhes, o cartão "Pede para voltar à avaliação" diz onde e por quê e
+  vem antes do chamado, com "Recusar" e "Autorizar" (o verde); "Atender" e "Marcar como visto"
+  ficam secundários enquanto o pedido espera. Autorizado com a máquina fora do ar, o cartão diz
+  que a avaliação continua quando ela reconectar e oferece "Cancelar autorização".
 - **Falha à vista, sem drama:** sem conexão com o laboratório, uma faixa âmbar diz o que está
   acontecendo e que nada se perde; quando a conexão volta, um aviso diz quanto foi sincronizado.
 - **Comandos nos menus da barra de título** (Avaliação, Alunos, Ajuda), como num app de desktop:
@@ -127,10 +142,21 @@ dos Institutos Federais.
   confirmação, em vez de abrir outra janela.
 - **Configurações valem na hora:** sem botão "Salvar". "Restaurar padrões" oferece "Desfazer";
   só o que não volta atrás (apagar dados) pede um segundo clique para confirmar.
+- **Detalhes com busca:** linha do tempo, processos (nome, descrição ou PID) e navegador
+  (aba ou domínio) aceitam filtro; Ctrl+F foca o campo e Esc limpa antes de fechar o modal.
+  A rolagem funciona pela roda do mouse e continua trazendo controles focados para a vista.
+  Uma nova busca volta ao primeiro resultado; atualizações dos dados preservam a posição.
 - **Busca em toda lista longa:** as configurações abrem com o cursor na busca, que aceita
   sinônimos ("escuro" encontra "Tema") e ignora acentos.
 - **Estados vazios ensinam:** dizem o que falta e como resolver ("Nenhum aluno encontrado",
-  com a dica "[Esc] para limpar a busca").
+  com a dica "[Esc] para limpar a busca"; "Nenhuma turma encontrada no SUAP hoje", com
+  "Criar turma").
+- **Nada inventado fora da demonstração:** o que não veio do SUAP nem do registro da central não
+  aparece como dado. Sem a lista da turma, a estimativa do professor ("Alunos esperados") é só
+  um número, marcado "esperados", e nunca vira nomes; sem lista e sem estimativa, o cartão diz
+  "Alunos entram pela matrícula" e a presença fica só com quem entrou ("12", não "12/0"). O que
+  o registro não guarda (o laboratório ou a estimativa de uma avaliação antiga) fica de fora da
+  linha, em vez de preenchido.
 - **Teclas em dica são teclas:** fora de menus e tooltips, um atalho aparece como tecla
   desenhada (`Tecla`, com a borda de baixo mais grossa) seguida da ação: `DicaAtalho` monta
   "[Ctrl] + clique para selecionar". Menus mostram o atalho em texto, alinhado à direita;
@@ -189,6 +215,9 @@ Linux, UI Automation no Windows).
 - **Contraste de 4,5:1 para texto** nos dois temas, inclusive o de apoio (`fg-3`). O verde do
   botão principal fica um tom abaixo do oficial (`#258535`), para o branco por cima passar de
   4,5:1; o âmbar leva texto escuro. Cor nunca fala sozinha: status sempre com a palavra.
+  O vermelho tem dois papéis: `danger` é fundo sólido com branco por cima (botão de perigo,
+  ícone de crítico) e `danger-text` é texto ou ícone sobre as superfícies ("Crítico", "Suspeito",
+  campo inválido). No escuro, um só tom não passa de 4,5:1 nos dois papéis.
 - **Regiões:** a grade, a tela de boas-vindas e a preparação são `main`; a barra lateral é
   `complementary`; a tela de entrar é `form`; a barra de título é `window-title-bar`.
 - **Preferências** (Configurações > Aparência > Acessibilidade): "Tamanho da interface" (100%,
@@ -242,15 +271,42 @@ no ponto da linha da sessão, com o rótulo sempre neutro) e verde só na ação
 prévia de "Bloquear telas" no painel é uma miniatura fiel da tela `Bloqueada` do aluno: se uma
 mudar, a outra muda junto.
 
+Sem o agente (aberto à mão, ou o serviço não respondeu), o app só diz "O Atalaia não está ativo
+nesta máquina", sem aluno, turma ou laboratório inventados. A demonstração do app existe só na
+versão de demonstração.
+
 Identificação: se a conta do Windows é a matrícula, o app pergunta "Você é Fulano?" direto. Em
 conta genérica do laboratório (ou depois de "Não sou eu"), o campo "Matrícula" aparece com o foco
 e o aluno confirma com Enter; a pergunta volta com o nome da turma. Sem resposta do painel em
-20 segundos, o campo também aparece.
+20 segundos, o campo também aparece. Matrícula em uso em outro computador da avaliação: o campo volta
+vazio, com o motivo embaixo ("Esta matrícula já está em uso no LAB03-PC01. Chame o professor."),
+e o professor recebe um alerta com as duas máquinas. O mesmo vale para quem já entregou ("Você já
+entregou esta avaliação.") e para a recusa do professor ("O professor não autorizou. Chame o
+professor."). A prova que já tinha começado (o computador reiniciou, o aluno saiu da conta ou
+mudou de máquina) espera o professor: no lugar do campo, o mesmo cartão da confirmação mostra o
+relógio num ícone neutro, "Aguardando o professor autorizar sua volta", o motivo ("Sua avaliação
+começou no LAB03-PC01.") e "Fique neste computador. Quando o professor autorizar, a avaliação
+continua aqui."; o único botão, "Usar outra matrícula" (discreto, com o foco), volta ao campo.
+Sem verde: não há nada a confirmar. A queda da rede não pede nada: o aluno continua de onde
+estava. Já na pílula, se a prova passa para outra máquina, o app volta à entrada com o motivo
+("Sua avaliação continua no LAB03-PC02."). Fora da lista, o aluno informa o nome;
+a origem aparece nos detalhes como não conferida. O campo permite voltar à matrícula.
+O cartão de identificação fica sempre na frente das outras janelas (como a pílula), para não
+sumir atrás de um navegador em tela cheia; não rouba o foco de quem está digitando.
 
 ## Hover
 
 `Theme.hover` é 7% de preto no claro e 8% de branco no escuro: abaixo disso some no branco.
 Botões de apagar ou tirar usam `IconButton { perigo: true }`: no hover, fundo e ícone vermelhos.
+
+## Versão de demonstração
+
+Turmas, alunos, avaliações anteriores, ocorrências simuladas ("Demonstração", Ctrl+Shift+D), a
+transmissão de tela simulada e as cenas existem só na versão de demonstração (`--features
+demonstracao`). Nela, a janela se chama "Atalaia Demo" e a barra de título leva, ao lado da marca,
+o selo âmbar chapado "DEMO · DADOS SIMULADOS" (no app do aluno, "DEMO"), em todas as telas, para
+ninguém tomar um dado simulado por real. A versão normal não tem o selo nem nada simulado; a de
+depuração (debug) também não: ela só escreve o registro de depuração.
 
 ## Barra de título
 
@@ -289,8 +345,9 @@ Helvetica, sem dependências); o CSV usa ponto e vírgula e BOM para o Excel.
   aluno vê isso o tempo todo pela pílula.
 - **Quem terminou deixa de ser monitorado:** o cartão perde até o título da janela e a máquina
   sai das ações em massa (mensagem, bloqueio, transmissão).
-- **Avaliações anteriores têm prazo:** somem depois do prazo de guarda das configurações e
-  podem ser apagadas uma a uma.
+- **Avaliações anteriores têm prazo:** vêm do registro da central e são apagadas de vez (eventos e
+  capturas) depois do prazo de guarda das configurações. Também podem ser apagadas uma a uma, com
+  "Desfazer" enquanto o aviso está na tela.
 - **Coletar só o necessário** (critério e, item 11): cada dado na tela precisa justificar por que
   o professor precisa dele.
 
@@ -311,6 +368,8 @@ Helvetica, sem dependências); o CSV usa ponto e vírgula e BOM para o Excel.
 ## Como conferir
 
 - Abrir o app em debug (`cargo run -p atalaia`), nos dois temas (`ATALAIA_TEMA=claro|escuro`).
+- As cenas usam dados simulados, então só existem na versão de demonstração:
+  `cargo run -p atalaia --features demonstracao` (e `-p atalaia-aluno --features demonstracao`).
 - `ATALAIA_MINUTOS=<n>` avança a sessão das cenas em `n` minutos (padrão 5), para encher a
   atividade.
 - `ATALAIA_CENA=<nome>` abre direto em um estado (lista em `crates/professor/src/cenas.rs` e
@@ -318,3 +377,11 @@ Helvetica, sem dependências); o CSV usa ponto e vírgula e BOM para o Excel.
 - Pior caso: `ATALAIA_CENA=estresse` (nomes longos, 42 máquinas em alerta, mais de 500 eventos),
   na janela mínima.
 - Tamanhos: a janela mínima (960 × 600), 1280 × 720 e 1920 × 1080.
+
+## Desempenho sem regressão visual
+
+Otimizações preservam todas as funcionalidades e a qualidade visual: animações, sombras,
+transparência, tipografia, ícones, cores, estados, acessibilidade e interações. Trocar o
+renderizador exige comparar os fluxos afetados no Windows, nos dois temas e nos tamanhos
+mínimo e normal, incluindo a pílula e imagens de captura. Uma redução de memória não justifica
+retirar recursos, reduzir a qualidade de imagens ou simplificar a interface.

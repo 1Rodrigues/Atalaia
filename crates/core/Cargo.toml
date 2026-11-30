@@ -6,4 +6,9 @@ edition = "2024"
 [dependencies]
 rand.workspace = true
 chrono.workspace = true
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+[features]
+# Dados de demonstração (avaliações anteriores e alunos inventados). Só a versão Demo liga.
+demonstracao = []

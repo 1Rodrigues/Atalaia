@@ -16,14 +16,14 @@ export global Theme {
     in-out property <bool> contraste: false;
 
     // Superfícies (do fundo para cima). Sem bordas sólidas: separação por tom e sombra.
-    out property <color> bg: dark ? #0d0e10 : #e8eaec;
-    out property <color> surface: dark ? #16171a : #ffffff;
-    out property <color> surface-2: dark ? #1d1e22 : #f5f6f8;
-    out property <color> surface-3: dark ? #25262b : #eceef1;
-    out property <color> elevated: dark ? #1f2024 : #ffffff;
+    out property <color> bg: dark ? #1c1c1d : #e8eaec;
+    out property <color> surface: dark ? #252526 : #ffffff;
+    out property <color> surface-2: dark ? #2c2c2d : #f5f6f8;
+    out property <color> surface-3: dark ? #343435 : #eceef1;
+    out property <color> elevated: dark ? #2b2b2c : #ffffff;
     /// Materiais quase opacos (sem blur, por desempenho).
-    out property <color> material: dark ? #16171af2 : #fffffff2;
-    out property <color> material-thin: dark ? #1d1e22e6 : #ffffffe6;
+    out property <color> material: dark ? #252526f2 : #fffffff2;
+    out property <color> material-thin: dark ? #2c2c2de6 : #ffffffe6;
     // Hover visível de verdade: 7% no claro, 8% no escuro (antes 4–5% sumia no branco).
     out property <color> hover: dark ? #ffffff14 : #00000012;
     out property <color> pressed: dark ? #ffffff21 : #0000001f;
@@ -33,10 +33,10 @@ export global Theme {
     out property <color> scrim: dark ? #00000099 : #0000004d;
 
     // Texto
-    out property <color> fg: dark ? #f3f4f6 : #1d1d1b;
-    out property <color> fg-2: contraste ? (dark ? #d2d4d9 : #3a3d43) : dark ? #a4a7ae : #5a5e66;
+    out property <color> fg: dark ? #f2f2f2 : #1d1d1b;
+    out property <color> fg-2: contraste ? (dark ? #d6d6d8 : #3a3d43) : dark ? #b6b6b8 : #5a5e66;
     /// Texto de apoio (placeholders, dicas): ainda com 4,5:1 sobre as superfícies.
-    out property <color> fg-3: contraste ? (dark ? #b4b7bd : #4a4d54) : dark ? #8b8f97 : #676b73;
+    out property <color> fg-3: contraste ? (dark ? #c2c2c5 : #4a4d54) : dark ? #a3a3a6 : #62666e;
     out property <color> fg-on-accent: #ffffff;
 
     // Cores institucionais do IFRN (valores oficiais).
@@ -51,18 +51,22 @@ export global Theme {
     out property <color> accent: #258535;
     out property <color> accent-hover: #207530;
     /// Verde para texto sobre a superfície (no escuro, mais claro para ler bem).
-    out property <color> accent-text: dark ? #52c062 : #237a32;
+    out property <color> accent-text: dark ? #5fca6e : #237a32;
 
     // Status
     out property <color> ok: accent;
     out property <color> warn: dark ? #f2b84b : #d08c00;
     /// Conteúdo sobre fundo âmbar sólido: no escuro o âmbar é claro demais para branco.
     out property <color> fg-on-warn: #1c1404;
-    out property <color> danger: dark ? #e5383d : #cd191e;
+    /// Vermelho de fundo sólido (botão de perigo, ícone de crítico), com branco por cima.
+    out property <color> danger: dark ? #d63236 : #cd191e;
+    /// Vermelho de texto e de ícone sobre as superfícies: no escuro, mais claro para ler bem
+    /// (o mesmo tom não dá 4,5:1 como texto e como fundo de texto branco).
+    out property <color> danger-text: dark ? #ff7b7e : #cd191e;
     /// Fundo do hover em ações de apagar ou tirar.
-    out property <color> danger-hover: dark ? #e5383d33 : #cd191e1f;
-    out property <color> offline: dark ? #8b8f97 : #7a7e86;
-    out property <color> info: dark ? #4f8ff0 : #2f6fde;
+    out property <color> danger-hover: dark ? #ff7b7e2e : #cd191e1f;
+    out property <color> offline: dark ? #a0a0a3 : #62666e;
+    out property <color> info: dark ? #7aadff : #2a62c9;
 
     // Raios: cantos macios, mas firmes (nada de pílula onde não é pílula).
     out property <length> r-sm: 8px;
@@ -108,7 +112,7 @@ export global Status {
     public pure function color(s: int) -> color {
         if s == 1 { return Theme.ok; }
         if s == 2 { return Theme.warn; }
-        if s == 3 { return Theme.danger; }
+        if s == 3 { return Theme.danger-text; }
         if s == 4 { return Theme.offline; }
         if s == 6 { return Theme.fg-2; }
         return Theme.fg-3;
@@ -133,7 +137,7 @@ export global Status {
 export global Severity {
     public pure function color(s: int) -> color {
         if s == 1 { return Theme.warn; }
-        if s == 2 { return Theme.danger; }
+        if s == 2 { return Theme.danger-text; }
         return Theme.fg-2;
     }
     /// Fundo sólido para ícones/pílulas da severidade. Info fica neutro para os alertas saltarem.

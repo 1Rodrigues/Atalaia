@@ -1,5 +1,6 @@
-//! Linux: só para desenvolvimento. Processos por varredura do `/proc`, extensões pelo detector
-//! portátil, "bloqueio ativo" e encerrar pelo painel com `kill`. Sem serviço, sem vigia e sem auxiliar.
+//! Linux (alvo: Ubuntu). Fachada para o núcleo: as mesmas funções que `win/plataforma.rs` oferece.
+
+mod navegadores;
 
 use crate::detectores::processos::{Avaliador, InfoProcesso};
 use crate::detectores::{extensoes, Contexto, Detector, EmThread, Emissor};
@@ -41,6 +42,11 @@ pub fn enderecos_de_difusao() -> Vec<String> {
 
 pub fn usuario_logado() -> Option<String> {
     std::env::var("USER").ok().filter(|u| !u.is_empty())
+}
+
+/// Ligação do computador e login em que o aluno identificado vale (ver `estado::mesmo_momento`).
+pub fn momento_da_sessao() -> serde_json::Value {
+    serde_json::json!({"ligado": ligado_em().round() as i64, "logon": usuario_logado()})
 }
 
 pub fn descricao_do_sistema() -> String {
@@ -178,5 +184,14 @@ fn processos(contexto: Contexto) {
 }
 
 pub fn detectores() -> Vec<Box<dyn Detector>> {
-    vec![EmThread::novo("processos", processos), extensoes::detector(casas_de_usuario, ides_abertas)]
+    vec![
+        EmThread::novo("processos", processos),
+        extensoes::detector(casas_de_usuario, ides_abertas),
+        crate::navegadores::detector(),
+    ]
+}
+
+/// Grava (`Some`) ou desfaz (`None`) a política gerenciada dos navegadores.
+pub fn politica_dos_navegadores(regras: Option<&crate::navegadores::Regras>) -> Result<Vec<String>, String> {
+    navegadores::aplicar(regras)
 }

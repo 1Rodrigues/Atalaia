@@ -5,7 +5,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::historico::Registro;
+use crate::historico::{Ocorrencia, Registro};
 use crate::model::Severidade;
 use crate::relatorio::{self, Agrupamento};
 use crate::sala::Sala;
@@ -80,6 +80,43 @@ fn largura(s: &str, tamanho: f32, negrito: bool) -> f32 {
         })
         .sum();
     em * tamanho * if negrito { 1.06 } else { 1.0 }
+}
+
+/// Quebra na largura disponível, inclusive quando um endereço ocupa mais de uma linha.
+fn quebrar_texto(texto: &str, tamanho: f32, limite: f32) -> Vec<String> {
+    let mut linhas = Vec::new();
+    for trecho in texto.lines() {
+        let mut linha = String::new();
+        let mut usada = 0.0;
+        for palavra in trecho.split_whitespace() {
+            let largura_palavra = largura(palavra, tamanho, false);
+            let intervalo = largura(" ", tamanho, false);
+            if !linha.is_empty() && usada + intervalo + largura_palavra > limite {
+                linhas.push(std::mem::take(&mut linha));
+                usada = 0.0;
+            }
+            if !linha.is_empty() {
+                linha.push(' ');
+                usada += intervalo;
+            }
+            if largura_palavra <= limite {
+                linha.push_str(palavra);
+                usada += largura_palavra;
+            } else {
+                for caractere in palavra.chars() {
+                    let medida = largura(caractere.encode_utf8(&mut [0; 4]), tamanho, false);
+                    if !linha.is_empty() && usada + medida > limite {
+                        linhas.push(std::mem::take(&mut linha));
+                        usada = 0.0;
+                    }
+                    linha.push(caractere);
+                    usada += medida;
+                }
+            }
+        }
+        linhas.push(linha);
+    }
+    linhas
 }
 
 #[derive(Default)]
@@ -201,6 +238,27 @@ impl Pdf {
         let t = caber(s, tamanho, LARGURA - 2.0 * MARGEM, negrito);
         self.texto(MARGEM, y, tamanho, negrito, cor, &t);
         self.y -= tamanho + depois;
+    }
+
+    fn ocorrencia(&mut self, hora: &str, quem: &str, severidade: Severidade, titulo: &str, detalhe: &str) {
+        const TAMANHO: f32 = 9.5;
+        const ALTURA_LINHA: f32 = 13.0;
+        const RECUO: f32 = 56.0;
+        let limite = (LARGURA - 2.0 * MARGEM - RECUO) * 0.95;
+        let titulo = quebrar_texto(titulo, TAMANHO, limite);
+        let detalhe = quebrar_texto(detalhe, TAMANHO, limite);
+        self.quebrar_se(30.0 + ALTURA_LINHA * (titulo.len() + detalhe.len()).min(4) as f32);
+        self.colunas(9.0, 22.0, &[(0.0, 50.0, hora, false, TEXTO_2), (RECUO, 352.0, quem, true, TEXTO)]);
+        self.severidade(MARGEM + 424.0, self.y + 7.8, severidade);
+        for (linhas, cor) in [(&titulo, TEXTO), (&detalhe, TEXTO_2)] {
+            for linha in linhas {
+                self.quebrar_se(ALTURA_LINHA + 6.0);
+                self.texto(MARGEM + RECUO, self.y - TAMANHO, TAMANHO, false, cor, linha);
+                self.y -= ALTURA_LINHA;
+            }
+        }
+        self.espaco(6.0);
+        self.regua(self.y);
     }
 
     fn espaco(&mut self, h: f32) {
@@ -375,7 +433,10 @@ pub fn relatorio_pdf(sala: &Sala) -> Vec<u8> {
         &[
             format!("{} · {} min", t.horario, t.duracao_min),
             format!("{} · início às {}", t.laboratorio, quando.format("%H:%M")),
-            format!("{} · {}", plural(t.alunos.len(), "aluno matriculado", "alunos matriculados"), t.codigo),
+            format!("{} · {}", match t.alunos_esperados {
+                Some(n) => format!("{} · sem lista nominal", plural(n, "aluno esperado", "alunos esperados")),
+                None => plural(t.alunos.len(), "aluno matriculado", "alunos matriculados"),
+            }, t.codigo),
         ],
     );
 
@@ -385,7 +446,7 @@ pub fn relatorio_pdf(sala: &Sala) -> Vec<u8> {
     p.numeros(
         &[
             ("Duração", duracao(sala.decorrido_seg)),
-            ("Presença", format!("{presentes} de {total}")),
+            (if t.alunos_esperados.is_some() { "Presença / esperados" } else { "Presença" }, format!("{presentes} de {total}")),
             ("Terminaram", format!("{}", sala.entregas())),
             ("Ocorrências", format!("{}", suspeitas.len())),
         ],
@@ -431,7 +492,7 @@ pub fn relatorio_pdf(sala: &Sala) -> Vec<u8> {
     }
 
     p.espaco(24.0);
-    p.titulo_secao("Ocorrências", &format!("{} · da primeira à última", suspeitas.len()));
+    p.titulo_secao("Ocorrências", &format!("{} · da mais recente à mais antiga", suspeitas.len()));
     if suspeitas.is_empty() {
         p.paragrafo(9.5, false, TEXTO_3, "Nenhuma ocorrência registrada nesta avaliação.", 4.0);
     }
@@ -445,15 +506,8 @@ pub fn relatorio_pdf(sala: &Sala) -> Vec<u8> {
             .unwrap_or_default();
         let titulo = relatorio::sem_nome(&e.titulo, e.assento.and_then(|a| sala.aluno_do_assento(a)).map(|al| al.nome_curto()));
         let hora = e.hora.format("%H:%M:%S").to_string();
-        p.colunas(
-            9.0,
-            20.0,
-            &[(0.0, 50.0, &hora, false, TEXTO_2), (56.0, 150.0, &quem, true, TEXTO), (214.0, 200.0, &titulo, false, TEXTO)],
-        );
-        let y = p.y + 6.6;
-        p.severidade(MARGEM + 424.0, y, e.severidade);
-        let y = p.y;
-        p.regua(y);
+        let detalhe = if e.detalhe == e.titulo || e.detalhe == titulo { "" } else { &e.detalhe };
+        p.ocorrencia(&hora, &quem, e.severidade, &titulo, detalhe);
     }
 
     if let Some(lacre) = &sala.lacre {
@@ -467,21 +521,44 @@ pub fn relatorio_pdf(sala: &Sala) -> Vec<u8> {
     p.fechar("Atalaia · Monitoramento de avaliações · IFRN Campus Pau dos Ferros")
 }
 
-/// Resumo de uma avaliação anterior (só os números guardados).
-pub fn registro_pdf(r: &Registro) -> Vec<u8> {
+/// Relatório de uma avaliação anterior, com as ocorrências guardadas.
+pub fn registro_pdf(r: &Registro, ocorrencias: &[Ocorrencia]) -> Vec<u8> {
     let mut p = Pdf::novo();
-    p.cabecalho("Resumo da avaliação", &r.data.format("%d/%m/%Y").to_string());
-    p.turma(&r.sigla, &r.disciplina, "", &[r.horario.clone(), r.laboratorio.clone()]);
+    p.cabecalho("Relatório da avaliação", &r.data.format("%d/%m/%Y").to_string());
+    p.continuacao = format!("{} · {} · Relatório da avaliação", r.sigla, r.disciplina);
+    let metas: Vec<String> = [&r.nome, &r.horario, &r.laboratorio].iter().filter(|t| !t.trim().is_empty()).map(|t| t.to_string()).collect();
+    p.turma(&r.sigla, &r.disciplina, "", &metas);
+    // Estimativa (turma sem lista), lista da turma, ou só quem entrou.
+    let presenca = match r.esperados {
+        Some(n) => ("Presença / esperados", format!("{} de {n}", r.presentes)),
+        None if r.matriculados > 0 => ("Presença", format!("{} de {}", r.presentes, r.matriculados)),
+        None => ("Presença", r.presentes.to_string()),
+    };
     p.numeros(
         &[
             ("Duração", duracao(r.duracao_seg)),
-            ("Presença", format!("{} de {}", r.presentes, r.matriculados)),
+            presenca,
             ("Terminaram", format!("{}", r.entregas)),
             ("Ocorrências", format!("{}", r.ocorrencias)),
         ],
         (r.criticas > 0).then(|| (3, plural(r.criticas, "crítica", "críticas"), VERMELHO)),
     );
-    p.paragrafo(9.0, false, TEXTO_3, "Os eventos de cada aluno ficam no relatório exportado ao encerrar a avaliação.", 0.0);
+    if !ocorrencias.is_empty() {
+        p.titulo_secao("Ocorrências", &format!("{} · da mais recente à mais antiga", ocorrencias.len()));
+        for e in ocorrencias.iter().rev() {
+            let quem = if e.matricula.is_empty() || e.maquina.is_empty() {
+                e.aluno.clone()
+            } else {
+                format!("{} · {}", e.aluno, e.maquina)
+            };
+            p.ocorrencia(&e.hora.format("%H:%M:%S").to_string(), &quem, e.severidade, &e.titulo, &e.detalhe);
+        }
+    }
+    if let Some((eventos, hash)) = &r.lacre {
+        p.titulo_secao("Registro", &format!("{} no lacre do encerramento", plural(*eventos, "evento", "eventos")));
+        p.paragrafo(8.5, true, TEXTO, hash, 4.0);
+        p.paragrafo(9.0, false, TEXTO_2, "Último hash (SHA-256) da cadeia de eventos guardada no computador do professor.", 2.0);
+    }
     p.fechar("Atalaia · Monitoramento de avaliações · IFRN Campus Pau dos Ferros")
 }
 
@@ -518,6 +595,15 @@ pub fn abrir(caminho: &Path) {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn quebra_endereco_comprido_sem_perder_o_final() {
+        let endereco = format!("https://documentacao.exemplo.org/{}/referencia", "consulta".repeat(38));
+        let linhas = quebrar_texto(&endereco, 9.5, 420.0);
+        assert!(linhas.len() > 1);
+        assert!(linhas.iter().all(|linha| largura(linha, 9.5, false) <= 420.0));
+        assert_eq!(linhas.concat(), endereco);
+    }
 
     #[test]
     fn pdf_bem_formado() {
@@ -559,6 +645,31 @@ mod testes {
         assert!(b.starts_with(b"%PDF-1.4"));
         if let Some(dir) = std::env::var_os("ATALAIA_PDF_TESTE") {
             fs::write(PathBuf::from(dir).join("relatorio.pdf"), &b).unwrap();
+        }
+    }
+
+    #[test]
+    fn relatorios_sem_lista_distinguem_estimativa_de_pessoas_reais() {
+        let mut sala = Sala::nova(crate::suap::turma_manual("MAN", "Avaliação manual", "", "", 25));
+        sala.ligar_ao_vivo();
+        sala.iniciar();
+        let aluno = sala.aluno_por_matricula("20251094000001", "Pessoa Teste");
+        sala.maquinas[0].aluno = Some(aluno);
+        sala.maquinas[0].online = true;
+        let completo = relatorio_pdf(&sala);
+        let registro = crate::historico::de_sala(&sala, 1, chrono::Local::now());
+        let resumo = registro_pdf(&registro, &registro.eventos_locais);
+        for pdf in [&completo, &resumo] {
+            let texto = String::from_utf8_lossy(pdf);
+            assert!(texto.contains("esperados"));
+            assert!(texto.contains("(1 de 25)"));
+        }
+        assert_eq!(registro.matriculados, 1);
+        assert_eq!(registro.esperados, Some(25));
+        if let Some(dir) = std::env::var_os("ATALAIA_PDF_TESTE") {
+            let dir = PathBuf::from(dir);
+            fs::write(dir.join("relatorio-sem-lista.pdf"), completo).unwrap();
+            fs::write(dir.join("resumo-sem-lista.pdf"), resumo).unwrap();
         }
     }
 

@@ -487,6 +487,7 @@ version = "0.4.2"
 dependencies = [
  "chrono",
  "rand 0.8.8",
+ "serde",
  "serde_json",
 ]
 
@@ -516,7 +517,9 @@ dependencies = [
 name = "atalaia-suap"
 version = "0.4.2"
 dependencies = [
+ "base64 0.22.1",
  "chrono",
+ "ring",
  "rpassword",
  "serde_json",
  "ureq",

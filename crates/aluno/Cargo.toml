@@ -14,3 +14,8 @@ chrono.workspace = true
 [build-dependencies]
 slint-build.workspace = true
 winresource = "0.1"
+
+[features]
+# Versão de demonstração: sem o agente, o app abre a demonstração (estados pelo Ctrl+Shift+D).
+# Desligada, sem o agente o app só diz que o Atalaia não está ativo nesta máquina.
+demonstracao = ["atalaia-core/demonstracao"]

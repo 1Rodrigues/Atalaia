@@ -39,6 +39,8 @@ pub fn turmas_de_hoje() -> Vec<Turma> {
     vec![
         Turma {
             codigo: "20262.TADS.2M.POO".into(),
+            lista_simulada: true,
+            alunos_esperados: None,
             disciplina: "Programação Orientada a Objetos".into(),
             sigla: "POO".into(),
             curso: "Tecnologia em Análise e Desenvolvimento de Sistemas".into(),
@@ -50,6 +52,8 @@ pub fn turmas_de_hoje() -> Vec<Turma> {
         },
         Turma {
             codigo: "20262.INFO.3V.BD".into(),
+            lista_simulada: true,
+            alunos_esperados: None,
             disciplina: "Banco de Dados".into(),
             sigla: "BD".into(),
             curso: "Técnico Integrado em Informática".into(),
@@ -61,6 +65,8 @@ pub fn turmas_de_hoje() -> Vec<Turma> {
         },
         Turma {
             codigo: "20262.TADS.3N.ED".into(),
+            lista_simulada: true,
+            alunos_esperados: None,
             disciplina: "Estruturas de Dados".into(),
             sigla: "ED".into(),
             curso: "Tecnologia em Análise e Desenvolvimento de Sistemas".into(),
@@ -78,6 +84,8 @@ pub fn turmas_de_hoje() -> Vec<Turma> {
 pub fn outras_turmas() -> Vec<Turma> {
     let t = |codigo: &str, disciplina: &str, sigla: &str, curso: &str, horario: &str, n: usize, ano: u32, semente: u32| Turma {
         codigo: codigo.into(),
+        lista_simulada: true,
+        alunos_esperados: None,
         disciplina: disciplina.into(),
         sigla: sigla.into(),
         curso: curso.into(),
@@ -98,21 +106,21 @@ pub fn outras_turmas() -> Vec<Turma> {
 
 /// Turma criada à mão, sem o SUAP. `lista`: uma linha por aluno, com a matrícula (só
 /// dígitos) e o nome em qualquer ordem; uma linha só com o nome também vale. Sem lista,
-/// os alunos se identificam ao entrar (aqui, `esperados` alunos simulados).
+/// os alunos se identificam ao entrar; `esperados` é apenas uma estimativa de presença.
 pub fn turma_manual(sigla: &str, disciplina: &str, curso: &str, lista: &str, esperados: usize) -> Turma {
-    let mut v = ler_lista(lista, curso);
-    if v.is_empty() {
-        v = alunos(curso, 2025, esperados.clamp(1, 80), 9);
-    }
+    let v = ler_lista(lista, curso);
+    let alunos_esperados = v.is_empty().then_some(esperados.clamp(1, 80));
     let sigla = sigla.trim();
     Turma {
         codigo: format!("MANUAL.{}", if sigla.is_empty() { "TURMA" } else { sigla }),
+        lista_simulada: false,
+        alunos_esperados,
         disciplina: if disciplina.trim().is_empty() { "Avaliação sem turma do SUAP".into() } else { disciplina.trim().into() },
         sigla: if sigla.is_empty() { "TURMA".into() } else { sigla.to_uppercase() },
         curso: if curso.trim().is_empty() { "Turma criada no Atalaia".into() } else { curso.trim().into() },
-        professor: PROFESSOR.into(),
+        professor: String::new(),
         horario: "Agora".into(),
-        laboratorio: LABORATORIO.into(),
+        laboratorio: String::new(),
         duracao_min: 90,
         alunos: v,
     }
@@ -178,9 +186,25 @@ pub fn sites_basicos() -> Vec<SiteBasico> {
         ligado: true,
     };
     vec![
-        g("Google e login do Google", &["www.google.com", "accounts.google.com", "www.gstatic.com", "fonts.googleapis.com"]),
-        g("Login da Microsoft", &["login.microsoftonline.com", "login.live.com"]),
-        g("Certificados de segurança", &["ocsp.digicert.com", "ocsp.pki.goog", "crl.pki.goog"]),
+        g("Buscadores", &[
+            ".google.com", ".google.com.br", "www.google.com", "www.google.com.br",
+            ".bing.com", "www.bing.com", "duckduckgo.com",
+        ]),
+        g("Captcha", &["hcaptcha.com", "recaptcha.net"]),
+        g("Login", &[
+            "accounts.google.com", "login.microsoftonline.com", "login.live.com",
+            "aadcdn.msauth.net", "aadcdn.msftauth.net", "logincdn.msauth.net",
+        ]),
+        g("CDNs e fontes", &[
+            "gstatic.com", "fonts.googleapis.com", "cdnjs.cloudflare.com", "cdn.jsdelivr.net",
+            "code.jquery.com", "unpkg.com", "static.djangoproject.com",
+        ]),
+        g("Certificados de segurança", &[
+            "ocsp.digicert.com", "crl3.digicert.com", "crl4.digicert.com",
+            "ocsp.pki.goog", "crl.pki.goog", "ocsp.sectigo.com", "crl.sectigo.com",
+            "ocsp.globalsign.com", "crl.globalsign.com", "ocsp.usertrust.com",
+            "o.lencr.org", "c.lencr.org",
+        ]),
         g("Conexão e hora do Windows", &["www.msftconnecttest.com", "time.windows.com"]),
     ]
 }
@@ -192,6 +216,7 @@ pub fn presets_de_sites() -> Vec<(String, String)> {
         ("AVA", "ava.ifrn.edu.br"),
         ("Java", "docs.oracle.com"),
         ("Python", "docs.python.org"),
+        ("Django", "docs.djangoproject.com"),
         ("MDN", "developer.mozilla.org"),
         ("PostgreSQL", "postgresql.org"),
         ("C++", "cppreference.com"),
@@ -202,28 +227,7 @@ pub fn presets_de_sites() -> Vec<(String, String)> {
 }
 
 pub fn programas_bloqueados_padrao() -> Vec<RegraPrograma> {
-    let r = |categoria: &str, nome: &str, executavel: &str| RegraPrograma {
-        categoria: categoria.into(),
-        nome: nome.into(),
-        executavel: executavel.into(),
-        ativo: true,
-    };
-    vec![
-        r("Inteligência artificial", "ChatGPT", "ChatGPT.exe"),
-        r("Inteligência artificial", "Claude", "Claude.exe"),
-        r("Inteligência artificial", "Microsoft Copilot", "Copilot.exe"),
-        r("Extensões de IDE", "GitHub Copilot", "github.copilot"),
-        r("Extensões de IDE", "Codeium / Windsurf", "codeium.codeium"),
-        r("Extensões de IDE", "Tabnine", "tabnine.tabnine-vscode"),
-        r("Extensões de IDE", "Continue", "continue.continue"),
-        r("Editores com IA", "Cursor", "Cursor.exe"),
-        r("Mensagens", "WhatsApp", "WhatsApp.exe"),
-        r("Mensagens", "Telegram", "Telegram.exe"),
-        r("Mensagens", "Discord", "Discord.exe"),
-        r("Acesso remoto", "AnyDesk", "AnyDesk.exe"),
-        r("Acesso remoto", "TeamViewer", "TeamViewer.exe"),
-        r("Máquinas virtuais", "VirtualBox", "VirtualBox.exe"),
-    ]
+    crate::catalogo::regras_padrao()
 }
 
 #[cfg(test)]
@@ -248,6 +252,7 @@ mod testes_manual {
     fn lista_manual_aceita_matricula_e_nome_em_qualquer_ordem() {
         let t = turma_manual("bd", "", "", "20251094000001 Ana Lima\nBruno Sena; 20251094000002\n\nSó Nome\n123", 0);
         assert_eq!(t.sigla, "BD");
+        assert!(!t.lista_simulada);
         assert_eq!(t.alunos.len(), 3);
         assert_eq!(t.alunos[1].nome, "Bruno Sena");
         assert_eq!(t.alunos[1].matricula, "20251094000002");
@@ -255,7 +260,46 @@ mod testes_manual {
     }
 
     #[test]
-    fn sem_lista_gera_os_esperados() {
-        assert_eq!(turma_manual("X", "Y", "Z", "", 25).alunos.len(), 25);
+    fn sem_lista_preserva_estimativa_sem_inventar_alunos() {
+        let turma = turma_manual("X", "Y", "Z", "", 25);
+        assert!(turma.alunos.is_empty());
+        assert_eq!(turma.alunos_esperados, Some(25));
+        assert_eq!(turma.total_esperado(), 25);
+        assert!(!turma.lista_simulada);
+        assert!(turmas_de_hoje().iter().chain(outras_turmas().iter()).all(|t| t.lista_simulada));
+    }
+
+    #[test]
+    fn lista_invalida_nao_vira_alunos_ficticios() {
+        let turma = turma_manual("X", "Y", "Z", "123\n ; \n", 0);
+        assert!(turma.alunos.is_empty());
+        assert_eq!(turma.alunos_esperados, Some(1));
+        assert!(!turma.lista_simulada);
+    }
+
+    #[test]
+    fn lista_nominal_nao_usa_estimativa_de_presenca() {
+        let turma = turma_manual("X", "Y", "Z", "20251094000001 Ana Lima", 25);
+        assert_eq!(turma.alunos_esperados, None);
+        assert_eq!(turma.total_esperado(), 1);
+    }
+
+    #[test]
+    fn rotulo_simulado_preserva_nome_e_avatar() {
+        for (nome, curto, iniciais) in [("Ana Beatriz Lima", "Ana Lima", "AL"), ("Lu", "Lu", "L")] {
+            let mut aluno = Aluno { nome: nome.into(), matricula: String::new(), curso: String::new(), matiz: 0 };
+            assert_eq!(aluno.nome_curto(), curto);
+            assert_eq!(aluno.iniciais(), iniciais);
+            aluno.nome.push_str(" (simulado)");
+            assert_eq!(aluno.nome_curto(), format!("{curto} (simulado)"));
+            assert_eq!(aluno.iniciais(), iniciais);
+        }
+    }
+
+    #[test]
+    fn matricula_no_lugar_do_nome_nao_vira_inicial() {
+        let aluno = |nome: &str| Aluno { nome: nome.into(), matricula: String::new(), curso: String::new(), matiz: 0 };
+        assert_eq!(aluno("20241094040001").iniciais(), "?");
+        assert_eq!(aluno("Ana 2 Lima").iniciais(), "AL");
     }
 }

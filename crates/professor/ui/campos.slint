@@ -1,0 +1,184 @@
+// Campos de formulário do painel: o curso escolhido numa lista (com saída para digitar outro) e um
+// contador que também aceita o número digitado.
+
+import { Theme, Icons, Icon, IconButton, TextField, Foco } from "components.slint";
+
+/// Rótulo de campo; `obrigatorio` põe o asterisco (os campos sem ele são opcionais).
+export component RotuloCampo inherits HorizontalLayout {
+    in property <string> text;
+    in property <bool> obrigatorio: false;
+    spacing: 3px;
+    alignment: start;
+    Text { text: root.text; color: Theme.fg-2; font-size: Theme.fs-small; font-weight: 600; }
+    if root.obrigatorio: Text { text: "*"; color: Theme.danger-text; font-size: Theme.fs-small; font-weight: 700; accessible-role: none; }
+}
+
+/// Cursos do campus Pau dos Ferros, agrupados pelo tipo.
+component LinhaCurso inherits Rectangle {
+    in property <string> grupo;
+    in property <string> nome;
+    in property <bool> escolhido;
+    callback escolher;
+    height: root.grupo != "" ? 58px : 34px;
+    VerticalLayout {
+        spacing: 0;
+        if root.grupo != "": HorizontalLayout {
+            padding-left: 12px;
+            padding-top: 10px;
+            height: 24px;
+            Text { text: root.grupo; color: Theme.fg-3; font-size: Theme.fs-caption; font-weight: 700; vertical-alignment: center; }
+        }
+        Rectangle {
+            height: 34px;
+            border-radius: Theme.r-sm;
+            background: toque.has-hover ? Theme.surface-3 : transparent;
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 8px;
+                Text { text: root.nome; color: Theme.fg; font-size: Theme.fs-body; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                if root.escolhido: VerticalLayout { alignment: center; Icon { source: Icons.check; width: 14px; height: 14px; tint: Theme.accent-text; } }
+            }
+            toque := TouchArea { mouse-cursor: pointer; clicked => { root.escolher(); } }
+        }
+    }
+}
+
+export component CampoCurso inherits Rectangle {
+    in-out property <string> valor;
+    /// "Outro curso": o campo vira texto livre.
+    in-out property <bool> digitar: false;
+    private property <[{grupo: string, nome: string}]> cursos: [
+        { grupo: "Superior", nome: "Licenciatura em Química" },
+        { grupo: "", nome: "Tecnologia em Agroindústria" },
+        { grupo: "", nome: "Tecnologia em Análise e Desenvolvimento de Sistemas" },
+        { grupo: "", nome: "Tecnologia em Aprendizagem de Máquina (EaD)" },
+        { grupo: "Técnico integrado ao médio", nome: "Técnico Integrado em Alimentos" },
+        { grupo: "", nome: "Técnico Integrado em Apicultura" },
+        { grupo: "", nome: "Técnico Integrado em Informática" },
+        { grupo: "Técnico subsequente", nome: "Técnico Subsequente em Alimentos" },
+        { grupo: "", nome: "Técnico Subsequente em Apicultura" },
+        { grupo: "Técnico integrado EJA", nome: "Técnico Integrado em Alimentos (EJA)" },
+        { grupo: "", nome: "Técnico Integrado em Informática (EJA)" },
+    ];
+    height: 36px;
+    accessible-role: combobox;
+    accessible-label: "Curso";
+    accessible-value: root.valor;
+
+    if root.digitar: campo := TextField {
+        nome: "Curso";
+        placeholder: "Nome do curso";
+        text <=> root.valor;
+        init => { self.focus(); }
+    }
+    if !root.digitar: Rectangle {
+        border-radius: Theme.r-control;
+        background: Theme.surface-3;
+        border-width: foco.has-focus ? 1.5px : 0;
+        border-color: Theme.accent;
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 10px;
+            spacing: 8px;
+            Text {
+                text: root.valor != "" ? root.valor : "Escolher o curso";
+                color: root.valor != "" ? Theme.fg : Theme.fg-3;
+                font-size: Theme.fs-body;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+                accessible-role: none;
+            }
+            VerticalLayout { alignment: center; Icon { source: Icons.chevron-down; width: 14px; height: 14px; tint: Theme.fg-2; } }
+        }
+        TouchArea { mouse-cursor: pointer; clicked => { lista.show(); } }
+        foco := Foco { ativar => { lista.show(); } }
+    }
+    lista := PopupWindow {
+        x: 0;
+        y: root.height + 4px;
+        width: root.width;
+        height: min(340px, rolagem.viewport-height + 12px);
+        Rectangle {
+            border-radius: Theme.r-card;
+            background: Theme.surface;
+            drop-shadow-blur: 18px;
+            drop-shadow-offset-y: 6px;
+            drop-shadow-color: Theme.shadow;
+            rolagem := Flickable {
+                x: 6px;
+                y: 6px;
+                width: parent.width - 12px;
+                height: parent.height - 12px;
+                viewport-height: col.preferred-height;
+                col := VerticalLayout {
+                    width: parent.width;
+                    spacing: 0;
+                    for c in root.cursos: LinhaCurso {
+                        grupo: c.grupo;
+                        nome: c.nome;
+                        escolhido: c.nome == root.valor;
+                        escolher => { root.valor = c.nome; }
+                    }
+                    Rectangle { height: 6px; }
+                    Rectangle { height: 1px; background: Theme.divisor; }
+                    LinhaCurso { nome: "Outro curso…"; escolher => { root.valor = ""; root.digitar = true; } }
+                }
+            }
+        }
+    }
+}
+
+/// Contador com menos e mais; clicar no número deixa digitar.
+export component Contador inherits HorizontalLayout {
+    in property <int> valor;
+    in property <int> minimo: 1;
+    in property <int> maximo: 999;
+    in property <string> nome;
+    callback mudar(int);
+    spacing: 4px;
+    alignment: start;
+    IconButton {
+        icon: Icons.minus;
+        size: 30px;
+        dica: "Diminuir";
+        opacity: root.valor > root.minimo ? 1 : 0.35;
+        clicked => { if root.valor > root.minimo { root.mudar(root.valor - 1); } }
+    }
+    Rectangle {
+        width: 64px;
+        border-radius: Theme.r-control;
+        background: Theme.surface-3;
+        border-width: numero.has-focus ? 1.5px : 0;
+        border-color: Theme.accent;
+        numero := TextInput {
+            width: parent.width;
+            height: parent.height;
+            text: root.valor;
+            color: Theme.fg;
+            font-size: Theme.fs-body;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            input-type: number;
+            accessible-label: root.nome;
+            selection-background-color: Theme.accent;
+            selection-foreground-color: Theme.fg-on-accent;
+            edited => {
+                if self.text.is-float() {
+                    root.mudar(clamp(round(self.text.to-float()), root.minimo, root.maximo));
+                }
+            }
+            accepted => { self.text = root.valor; }
+            changed has-focus => { if !self.has-focus { self.text = root.valor; } }
+        }
+    }
+    IconButton {
+        icon: Icons.plus;
+        size: 30px;
+        dica: "Aumentar";
+        opacity: root.valor < root.maximo ? 1 : 0.35;
+        clicked => { if root.valor < root.maximo { root.mudar(root.valor + 1); } }
+    }
+}

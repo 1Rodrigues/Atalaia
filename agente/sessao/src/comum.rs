@@ -85,6 +85,73 @@ pub fn mesmo_site(host: &str, dominio: &str) -> bool {
     h == d || h.ends_with(&format!(".{d}")) || d.ends_with(&format!(".{h}"))
 }
 
+/// Regras de site que a sessão do aluno aplica sozinha, sem esperar o núcleo: o que está na
+/// barra de endereço de um navegador decide se a aba fecha. Vêm prontas do núcleo
+/// (`politica.rs`): `bloqueados` já inclui as listas de fábrica (IA, proxies) e `liberados`, os
+/// sites do professor e os do próprio sistema.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RegrasDeSite {
+    pub bloqueados: Vec<String>,
+    pub complementos: Vec<String>,
+    pub sistema: Vec<String>,
+    pub liberados: Vec<String>,
+    /// "Somente sites permitidos": tudo o que não estiver em `liberados` fecha.
+    pub somente_permitidos: bool,
+}
+
+impl RegrasDeSite {
+    /// `{"bloqueados": [...], "liberados": [...], "somente_permitidos": bool}`; sem o objeto, nada fecha.
+    pub fn de_json(valor: &serde_json::Value) -> Option<RegrasDeSite> {
+        let lista = |campo: &str| -> Vec<String> {
+            valor[campo].as_array().map(|a| a.iter().filter_map(|d| d.as_str())
+                .map(|d| d.trim().trim_end_matches('.').to_lowercase()).filter(|d| !d.is_empty()).collect()).unwrap_or_default()
+        };
+        valor.is_object().then(|| RegrasDeSite {
+            bloqueados: lista("bloqueados"),
+            complementos: lista("complementos"),
+            sistema: lista("sistema"),
+            liberados: lista("liberados"),
+            somente_permitidos: valor["somente_permitidos"].as_bool().unwrap_or(false),
+        })
+    }
+
+    /// Por que a aba com este domínio fecha (`None`: pode ficar aberta).
+    pub fn motivo(&self, host: &str) -> Option<&'static str> {
+        let host = host.trim().trim_end_matches('.').to_lowercase();
+        if host.is_empty() {
+            return None;
+        }
+        if dominio_em(&host, &self.liberados) {
+            return None;
+        }
+        if dominio_em(&host, &self.bloqueados) {
+            return Some("bloqueado");
+        }
+        if dominio_em(&host, &self.complementos) {
+            return Some("bloqueado");
+        }
+        // Tradutor usado como proxy: "chatgpt-com.translate.goog" carrega o destino no nome.
+        if let Some(prefixo) = host.strip_suffix(".translate.goog") {
+            let destino = prefixo.replace("--", "\u{1}").replace('-', ".").replace('\u{1}', "-");
+            if dominio_em(&destino, &self.bloqueados) {
+                return Some("bloqueado");
+            }
+        }
+        (self.somente_permitidos && host.contains('.') && !dominio_em(&host, &self.sistema)).then_some("fora_da_lista")
+    }
+}
+
+/// O domínio é um da lista ou subdomínio dele ("chat.openai.com" está em "openai.com").
+fn dominio_em(dominio: &str, lista: &[String]) -> bool {
+    lista.iter().any(|entrada| {
+        if let Some(host) = entrada.strip_prefix('.') {
+            return dominio == host;
+        }
+        dominio == entrada || (dominio.len() > entrada.len() && dominio.ends_with(entrada.as_str())
+            && dominio.as_bytes()[dominio.len() - entrada.len() - 1] == b'.')
+    })
+}
+
 pub fn base64(dados: &[u8]) -> String {
     const LETRAS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut saida = String::with_capacity(dados.len().div_ceil(3) * 4);
@@ -157,6 +224,37 @@ mod testes {
         assert!(mesmo_site("chatgpt.com", "chatgpt.com") && mesmo_site("www.chatgpt.com", "chatgpt.com"));
         assert!(mesmo_site("chat.openai.com", "openai.com") && mesmo_site("openai.com", "api.openai.com"));
         assert!(!mesmo_site("docs.google.com", "gemini.google.com") && !mesmo_site("notchatgpt.com", "chatgpt.com"));
+    }
+
+    #[test]
+    fn regras_de_site() {
+        let r = RegrasDeSite::de_json(&serde_json::json!({"bloqueados": ["chatgpt.com", "openai.com"],
+                                                        "liberados": ["ifrn.edu.br"]})).unwrap();
+        assert_eq!(r.motivo("chatgpt.com"), Some("bloqueado"));
+        assert_eq!(r.motivo("CHAT.openai.com."), Some("bloqueado"));
+        assert_eq!(r.motivo("chatgpt-com.translate.goog"), Some("bloqueado"));
+        assert_eq!(r.motivo("notchatgpt.com"), None);
+        assert_eq!(r.motivo("docs.python.org"), None);
+        let so = RegrasDeSite { somente_permitidos: true, ..r.clone() };
+        assert_eq!(so.motivo("docs.python.org"), Some("fora_da_lista"));
+        assert_eq!(so.motivo("suap.ifrn.edu.br"), None);
+        assert_eq!(so.motivo("chatgpt.com"), Some("bloqueado"));
+        assert_eq!(RegrasDeSite::de_json(&serde_json::Value::Null), None);
+    }
+
+    #[test]
+    fn regras_respeitam_liberacoes_e_excecoes_do_sistema() {
+        let r = RegrasDeSite::de_json(&serde_json::json!({
+            "bloqueados": ["chatgpt.com"], "complementos": ["sider.ai", "translate.goog"],
+            "liberados": ["sider.ai", "chatgpt.com"], "sistema": ["windowsupdate.com"],
+            "somente_permitidos": true
+        })).unwrap();
+        assert_eq!(r.motivo("chatgpt.com"), None);
+        assert_eq!(r.motivo("app.sider.ai"), None);
+        assert_eq!(r.motivo("chatgpt-com.translate.goog"), Some("bloqueado"));
+        assert_eq!(r.motivo("download.windowsupdate.com"), None);
+        assert_eq!(r.motivo("intranet"), None);
+        assert_eq!(r.motivo("sider.ai.example.com"), Some("fora_da_lista"));
     }
 
     #[test]

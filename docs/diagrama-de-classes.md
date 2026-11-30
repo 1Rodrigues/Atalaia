@@ -62,8 +62,8 @@ flowchart LR
     vigia_a -. "pulso + estado do serviço" .- nucleo
 ```
 
-O app do professor liga a central ao abrir. Com `ATALAIA_SIMULADO=1`, a central não é ligada e a
-sala vem do simulador (`Sala::passo()`), para demonstração. O auxiliar Win32 (`agente/src/win/auxiliar.rs`)
+O app do professor liga a central ao abrir. Na versão de demonstração (`--features demonstracao`),
+com `ATALAIA_SIMULADO=1` a central não é ligada e a sala vem do simulador (`Sala::passo()`). O auxiliar Win32 (`agente/src/win/auxiliar.rs`)
 ainda faz o papel do app do aluno até a biblioteca `atalaia-sessao` ficar pronta.
 
 ## Central (`crates/central`)

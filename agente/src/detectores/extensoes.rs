@@ -111,6 +111,13 @@ fn palavra_de_plugin(nome: &str) -> bool {
     PALAVRAS_PLUGIN.iter().any(|p| nome.contains(p))
 }
 
+/// "github.copilot-chat-0.22.4-win32-x64" -> "github.copilot-chat": a versão começa no primeiro
+/// hífen seguido de número.
+fn sem_versao(nome: &str) -> &str {
+    let bytes = nome.as_bytes();
+    (1..bytes.len()).find(|&i| bytes[i - 1] == b'-' && bytes[i].is_ascii_digit()).map_or(nome, |i| &nome[..i - 1])
+}
+
 /// Extensões instaladas numa pasta `extensions` da família VS Code.
 fn extensoes_de_editor(pasta: &Path, editor: &str, politica: &Politica, saida: &mut Vec<Achado>) {
     // Extensões desinstaladas ficam na pasta até o editor reiniciar, listadas em ".obsolete".
@@ -120,7 +127,9 @@ fn extensoes_de_editor(pasta: &Path, editor: &str, politica: &Politica, saida: &
             continue;
         }
         if let Some(rotulo) = politica.classificar_extensao(&nome) {
-            saida.push(Achado { chave: format!("editor|{}|{}", pasta.display(), nome.to_lowercase()), rotulo,
+            // A pasta leva a versão ("github.copilot-1.250.0"): a atualização automática do
+            // editor durante a prova cria outra pasta da mesma extensão, que não é instalação nova.
+            saida.push(Achado { chave: format!("editor|{}|{}", pasta.display(), sem_versao(&nome).to_lowercase()), rotulo,
                                 onde: editor.to_string(), identificador: nome, caminho: caminho.display().to_string() });
         }
     }
@@ -377,6 +386,9 @@ pub fn detector(casas_de_usuario: fn() -> Vec<PathBuf>, ides_abertas: fn() -> Ha
         let mut vistos: HashMap<String, Achado> = HashMap::new();
         let mut posicoes: HashMap<PathBuf, u64> = HashMap::new();
         let mut ativadas: HashSet<String> = HashSet::new();
+        // Rótulo e lugar já avisados: "github.copilot" e "github.copilot-chat" são o mesmo
+        // GitHub Copilot para o professor.
+        let mut avisadas: HashSet<String> = HashSet::new();
         let mut logins: HashMap<PathBuf, Option<SystemTime>> = HashMap::new();
         let mut primeira = true;
         let inicio = SystemTime::now();
@@ -385,10 +397,15 @@ pub fn detector(casas_de_usuario: fn() -> Vec<PathBuf>, ides_abertas: fn() -> Ha
             let politica = contexto.politica();
 
             // 1) Instalação.
-            let achados = varredor.varrer(&casas, &politica);
+            let mut achados = varredor.varrer(&casas, &politica);
+            achados.retain(|achado| politica.servico_ligado(&achado.rotulo));
             let atuais: HashSet<String> = achados.iter().map(|a| a.chave.clone()).collect();
             for achado in achados {
                 if vistos.contains_key(&achado.chave) {
+                    continue;
+                }
+                if !avisadas.insert(format!("{}|{}", achado.rotulo, achado.onde)) {
+                    vistos.insert(achado.chave.clone(), achado);
                     continue;
                 }
                 let (gravidade, frase) = if primeira && !contexto.retomada {
@@ -406,6 +423,11 @@ pub fn detector(casas_de_usuario: fn() -> Vec<PathBuf>, ides_abertas: fn() -> Ha
             let removidas: Vec<String> = vistos.keys().filter(|c| !atuais.contains(*c)).cloned().collect();
             for chave in removidas {
                 if let Some(achado) = vistos.remove(&chave) {
+                    let mesmo = |a: &Achado| a.rotulo == achado.rotulo && a.onde == achado.onde;
+                    if vistos.values().any(mesmo) {
+                        continue;
+                    }
+                    avisadas.remove(&format!("{}|{}", achado.rotulo, achado.onde));
                     contexto.emissor.emitir("extensao_removida", INFO,
                         &format!("Extensão de IA removida: {} ({})", achado.rotulo, achado.onde),
                         json!({"extensao": achado.identificador, "onde": achado.onde}));
@@ -429,7 +451,7 @@ pub fn detector(casas_de_usuario: fn() -> Vec<PathBuf>, ides_abertas: fn() -> Ha
                 for linha in texto.lines() {
                     let Some(id) = extensao_ativada(linha) else { continue };
                     let Some(rotulo) = politica.classificar_extensao(id) else { continue };
-                    if !ativadas.insert(format!("{}|{}", arquivo.display(), id.to_lowercase())) {
+                    if !ativadas.insert(format!("{editor}|{rotulo}")) {
                         continue;
                     }
                     let antes = primeira && !conhecido;
@@ -472,6 +494,14 @@ pub fn detector(casas_de_usuario: fn() -> Vec<PathBuf>, ides_abertas: fn() -> Ha
 mod testes {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn versao_fora_da_chave() {
+        assert_eq!(sem_versao("github.copilot-1.250.0"), "github.copilot");
+        assert_eq!(sem_versao("github.copilot-chat-0.22.4-win32-x64"), "github.copilot-chat");
+        assert_eq!(sem_versao("ms-python.python-2024.1.0"), "ms-python.python");
+        assert_eq!(sem_versao("continue.continue"), "continue.continue");
+    }
 
     fn casa_de_teste() -> PathBuf {
         let casa = std::env::temp_dir().join(format!("atalaia-ext-{}", crate::protocolo::novo_id()));

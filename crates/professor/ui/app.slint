@@ -1,4 +1,4 @@
-// Atalaia — painel do professor (protótipo de interface, tudo simulado).
+// Atalaia — painel do professor. Dados simulados só na versão de demonstração (Sessao.demonstracao).
 
 import { Theme, TitleBar, Toaster, Camada } from "components.slint";
 import { Sessao } from "estado.slint";
@@ -9,8 +9,9 @@ import { Configuracoes } from "config.slint";
 import { BarraMenus } from "menus.slint";
 import { PilulaTransmissao } from "painel.slint";
 import { Entrar } from "entrar.slint";
-import { ModalResumo, ModalHistorico } from "avaliacao.slint";
-import { Preparar, ModalLab, ModalOutraTurma } from "preparar.slint";
+import { ModalResumo, ModalHistorico, ModalRelatorioAnterior } from "avaliacao.slint";
+import { Preparar, ModalLab, ModalOutraTurma, ModalRegras } from "preparar.slint";
+import { ModalIniciar } from "regras.slint";
 import { ModalSobre } from "sobre.slint";
 
 export { Theme, Sessao }
@@ -22,7 +23,7 @@ export component App inherits Window {
     callback janela-maximizar();
     callback janela-fechar();
 
-    title: "Atalaia · Painel do professor";
+    title: Sessao.demonstracao ? "Atalaia Demo · Painel do professor" : "Atalaia · Painel do professor";
     no-frame: true;
     preferred-width: 1440px;
     preferred-height: 900px;
@@ -38,6 +39,10 @@ export component App inherits Window {
     teclado := FocusScope {
         capture-key-pressed(e) => {
             // Nas configurações, Esc primeiro limpa a busca.
+            if e.text == Key.Escape && Sessao.modal == 1 && Sessao.detalhe-busca != "" {
+                Sessao.detalhe-busca = "";
+                return accept;
+            }
             if e.text == Key.Escape && Sessao.modal == 9 && Sessao.config-busca != "" {
                 Sessao.config-busca = "";
                 Sessao.config-buscar("");
@@ -83,7 +88,7 @@ export component App inherits Window {
             }
             // Ctrl+F: a busca do que estiver na frente (grade, configurações, programas, diários).
             if e.modifiers.control && !e.modifiers.shift && (e.text == "f" || e.text == "F" || e.text == "\u{6}")
-                && ((Sessao.tela == 1 && Sessao.modal == 0) || Sessao.modal == 3 || Sessao.modal == 9 || (Sessao.modal == 13 && !Sessao.modo-manual)) {
+                && ((Sessao.tela == 1 && Sessao.modal == 0) || (Sessao.modal == 1 && Sessao.detalhe-aba != 2) || Sessao.modal == 3 || Sessao.modal == 9 || (Sessao.modal == 13 && !Sessao.modo-manual)) {
                 if Sessao.modal == 13 { Sessao.outra-aba = 0; }
                 Sessao.pedir-busca += 1;
                 return accept;
@@ -121,15 +126,12 @@ export component App inherits Window {
             if e.modifiers.control && e.text == Key.Return {
                 if Sessao.modal == 14 { Sessao.ed-salvar(); return accept; }
                 if Sessao.modal == 13 && Sessao.outra-aba == 1 && Sessao.manual-sigla != "" { Sessao.criar-turma-manual(); return accept; }
-                if Sessao.modal == 0 && Sessao.tela == 3 { Sessao.abrir-painel(); return accept; }
+                if Sessao.modal == 0 && Sessao.tela == 3 { Sessao.abrir-modal(17); return accept; }
+                if Sessao.modal == 17 { Sessao.abrir-painel(); return accept; }
                 return reject;
             }
             // Ctrl+1…4: seções da preparação, abas dos detalhes e da janela "Outra turma".
             if e.modifiers.control && !e.modifiers.shift && (e.text == "1" || e.text == "2" || e.text == "3" || e.text == "4") {
-                if Sessao.modal == 0 && Sessao.tela == 3 {
-                    Sessao.prep-secao = e.text.to-float() - 1;
-                    return accept;
-                }
                 if Sessao.modal == 1 && e.text != "4" {
                     Sessao.detalhe-aba = e.text.to-float() - 1;
                     return accept;
@@ -141,7 +143,7 @@ export component App inherits Window {
                 return reject;
             }
             if e.modifiers.control && e.modifiers.shift && (e.text == "D" || e.text == "d" || e.text == "\u{4}") {
-                if Sessao.tela == 1 {
+                if Sessao.tela == 1 && Sessao.demonstracao {
                     if Sessao.modal == 8 {
                         Sessao.fechar-modal();
                     } else {
@@ -169,11 +171,11 @@ export component App inherits Window {
             x: 0;
             y: 0;
             width: parent.width;
-            // A boas-vindas tira a coluna verde em janela estreita (ver `BoasVindas.com-coluna`).
             sobre-faixa: root.faixa;
+            selo: Sessao.demonstracao ? "DEMO · DADOS SIMULADOS" : "";
             title: Sessao.tela == 1 ? Sessao.turma.sigla + " · " + (Sessao.prep-titulo == "" ? "" : Sessao.prep-titulo + " · ") + Sessao.turma.laboratorio
                 : Sessao.tela == 3 ? "Preparar avaliação · " + Sessao.turma.sigla
-                : Sessao.tela == 2 ? "" : "Painel do professor";
+                : "";
             show-config: Sessao.tela != 2;
             config => { Sessao.abrir-modal(9); }
             drag => { root.janela-arrastar(); }
@@ -187,8 +189,11 @@ export component App inherits Window {
         Modais { }
         ModalResumo { }
         ModalHistorico { }
+        ModalRelatorioAnterior { }
         ModalLab { }
         ModalOutraTurma { }
+        ModalIniciar { }
+        ModalRegras { }
         Configuracoes { }
         // Depois das configurações: abre por cima delas pela seção "Sobre".
         ModalSobre { }
@@ -204,8 +209,9 @@ export component App inherits Window {
     }
 
     // Largura da coluna verde por baixo da barra de título (0 = sem coluna).
-    // Os limites são os de `Entrar.com-coluna` e `BoasVindas.com-coluna`.
-    private property <length> faixa: (Sessao.tela == 2 && root.width >= 880px) || (Sessao.tela == 0 && root.width >= 1300px) ? 340px : 0;
+    // A entrada e as turmas de hoje têm a coluna verde (limites de `Entrar.com-coluna` e
+    // `BoasVindas.com-coluna`).
+    private property <length> faixa: (Sessao.tela == 2 && root.width >= 880px) || (Sessao.tela == 0 && root.width >= 1000px) ? 340px : 0;
 
     init => { teclado.focus(); Camada.janela-w = self.width; }
     changed width => { Camada.janela-w = self.width; }

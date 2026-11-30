@@ -17,3 +17,8 @@ serde_json = "1"
 [build-dependencies]
 slint-build.workspace = true
 winresource = "0.1"
+
+[features]
+# Versão de demonstração ("Atalaia Demo"): turmas, alunos, avaliações anteriores e ocorrências
+# simulados, com o selo na barra de título. Desligada, nada simulado aparece no painel.
+demonstracao = ["atalaia-core/demonstracao"]

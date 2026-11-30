@@ -39,8 +39,8 @@ Entra no Windows com a própria conta. Nada aparece até o professor clicar em *
 
 ### Painel do professor (`atalaia`)
 
-- **Entrar com o SUAP** (simulado): o professor confirma no navegador; há os estados de espera e de erro.
-- **Boas-vindas** com as turmas do dia vindas do SUAP (simulado); escolher uma turma abre o painel. Sem turmas no dia, a tela explica e oferece sincronizar de novo.
+- **Entrar com o SUAP**: pelo navegador, no próprio site do SUAP (OAuth2 com PKCE; a senha não passa pelo Atalaia e vale a verificação em duas etapas), ou com matrícula e senha (`/api/token/pair`). Há os estados de espera, de acesso negado e de erro, e o token é encerrado ao sair. `ATALAIA_SUAP=simulado` volta à entrada de demonstração, sem internet.
+- **Boas-vindas** com as turmas do dia montadas a partir dos diários do professor no SUAP (horário, sala e alunos); escolher uma turma abre o painel. Os diários de outros dias ficam em "Outra turma". Sem turmas no dia, a tela explica e oferece sincronizar de novo. Detalhes em [`docs/suap.md`](docs/suap.md).
 - **Grade do laboratório**: 7 fileiras × (3 assentos + corredor + 3 assentos) = 42 PCs, com a mesa do professor no topo. Cada assento mostra avatar, nome, status (livre, normal, alerta, crítico, desconectada, desligada, terminou) e, no máximo, o título da janela em primeiro plano. A tela do aluno nunca aparece na grade.
 - **Chamados e entregas**: o aluno chama o professor ou avisa que terminou pela pílula. O chamado aparece no cartão ("Chamando"), na atividade e num aviso com "Atender"; quem terminou sai do monitoramento.
 - **Ciclo da avaliação**: antes de iniciar, uma checagem (máquinas, listas, detecções, captura e tempo); ao encerrar, um resumo com presença, entregas, ocorrências, quem ainda está sem revisão e quem faltou.
@@ -113,7 +113,7 @@ Atalaia/
 ├── ferramentas/, empacotamento/, planejamento/, apresentacao/, referencias/
 ```
 
-O estado da tela fica em `atalaia_core::Sala`. Ao vivo, a camada `crates/professor/src/ao_vivo.rs` põe nela o que a central recebe dos agentes e repassa à central as ações do professor; na demonstração (`ATALAIA_SIMULADO=1`), `Sala::passo()` gera eventos fictícios a cada segundo.
+O estado da tela fica em `atalaia_core::Sala`. Ao vivo, a camada `crates/professor/src/ao_vivo.rs` põe nela o que a central recebe dos agentes e repassa à central as ações do professor; na versão de demonstração (`ATALAIA_SIMULADO=1`), `Sala::passo()` gera eventos fictícios a cada segundo.
 
 ```mermaid
 flowchart LR
@@ -176,6 +176,14 @@ cargo run -p atalaia          # painel do professor
 cargo run -p atalaia-aluno    # app do aluno
 ```
 
+Turmas, avaliações e ocorrências simuladas existem só na versão de demonstração ("Atalaia Demo",
+com o selo na barra de título):
+
+```sh
+cargo run -p atalaia --features demonstracao
+cargo run -p atalaia-aluno --features demonstracao
+```
+
 ### Build de release
 
 ```sh
@@ -185,6 +193,8 @@ cargo build --release
 Os executáveis ficam em `target/release/`: `atalaia.exe` e `atalaia-aluno.exe` no Windows (sem a extensão no Linux).
 
 ### Variáveis de ambiente para demonstração
+
+`ATALAIA_CENA`, `ATALAIA_SIMULADO` e `ATALAIA_SESSAO_SIMULADA` só valem na versão de demonstração.
 
 | Variável | Efeito |
 | --- | --- |
