@@ -19,142 +19,128 @@ component Estado inherits HorizontalLayout {
 
 // ---------------------------------------------------------------- iniciar (checagem)
 
-component LinhaPendencia inherits Rectangle {
-    in property <PendenciaData> d;
-    accessible-role: button;
-    accessible-label: root.d.nome + ", " + Severity.label(root.d.severidade) + ", " + root.d.resumo;
-    accessible-action-default => { Sessao.abrir-detalhes(root.d.assento); }
-    height: 58px;
-    border-radius: Theme.r-card;
-    background: ta.has-hover ? Theme.hover : transparent;
-    animate background { duration: Theme.t-fast; easing: ease-out; }
-    ta := TouchArea { mouse-cursor: pointer; clicked => { Sessao.abrir-detalhes(root.d.assento); } }
-    Foco { raio: root.border-radius; ativar => { Sessao.abrir-detalhes(root.d.assento); } }
-    HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
-        spacing: 14px;
-        VerticalLayout { alignment: center; Avatar { initials: root.d.iniciais; size: 36px; } }
-        VerticalLayout {
-            alignment: center;
-            spacing: 2px;
-            horizontal-stretch: 1;
-            HorizontalLayout {
-                spacing: 10px;
-                Text { text: root.d.nome; color: Theme.fg; font-size: Theme.fs-body; font-weight: 600; overflow: elide; horizontal-stretch: 0; }
-                Estado { text: Severity.label(root.d.severidade); tint: Severity.color(root.d.severidade); }
-                Rectangle { horizontal-stretch: 1; }
-            }
-            Text { text: root.d.resumo; color: Theme.fg-2; font-size: Theme.fs-small; overflow: elide; }
-        }
-        VerticalLayout {
-            alignment: center;
-            Button { text: "Revisar"; compact: true; clicked => { Sessao.abrir-detalhes(root.d.assento); } }
-        }
-    }
+/// Um número do resumo, pequeno: o foco do modal é o relatório.
+component Numero inherits VerticalLayout {
+    in property <string> rotulo;
+    in property <string> valor;
+    in property <string> detalhe;
+    spacing: 2px;
+    horizontal-stretch: 1;
+    Text { text: root.valor; color: Theme.fg; font-size: Theme.fs-title; font-weight: 700; overflow: elide; }
+    Text { text: root.detalhe == "" ? root.rotulo : root.rotulo + " · " + root.detalhe; color: Theme.fg-3; font-size: Theme.fs-small; overflow: elide; }
 }
 
+/// Fim da avaliação: o relatório em PDF em primeiro lugar ("Salvar relatório PDF" abre o salvar
+/// como, com a pasta escolhida pelo professor); os números e o resto vêm menores.
 export component ModalResumo inherits Modal {
     open: Sessao.modal == 11;
     instant: Sessao.via-teclado;
-    card-width: 920px;
-    card-height: 620px;
-    cabecalho: false;
-    // Sem cabeçalho desenhado: o título fica só para leitores de tela.
-    title: "Resumo da avaliação";
+    card-width: 600px;
+    title: "Avaliação encerrada";
+    subtitle: (Sessao.prep-titulo == "" ? "" : Sessao.prep-titulo + " · ") + Sessao.resumo-horario;
     close => { Sessao.fechar-modal(); }
 
-    // Janela estreita: a coluna sobe para cima do conteúdo (rola sozinha) e o conteúdo fica embaixo.
-    Rectangle {
-        vertical-stretch: 1;
-        property <length> tw: 268px;
-        property <length> th: root.estreito ? min(self.height * 0.4, 280px) : 0;
-        Trilho {
-            x: 8px;
-            y: 8px;
-            width: root.estreito ? parent.width - 16px : parent.tw;
-            height: root.estreito ? parent.th : parent.height - 16px;
-            VerticalLayout {
-                padding: 22px;
-                padding-top: 24px;
-                padding-bottom: 14px;
-                spacing: 0;
-                TituloTrilho { titulo: "Avaliação encerrada"; subtitulo: Sessao.resumo-horario; }
-                Rectangle { height: 26px; }
-                VerticalLayout {
-                    spacing: 16px;
-                    Campo { rotulo: "Duração"; valor: Sessao.resumo-duracao; grande: true; }
-                    Campo { rotulo: Sessao.turma.lista-aberta ? "Presença / esperados" : "Presença"; valor: Sessao.presentes + " de " + Sessao.total-alunos; grande: true; }
-                    Campo { rotulo: "Avisaram que terminaram"; valor: Sessao.entregas + " de " + Sessao.presentes; grande: true; }
-                    Campo {
-                        rotulo: "Ocorrências";
-                        valor: Sessao.resumo-ocorrencias;
-                        grande: true;
-                        detalhe: Sessao.resumo-criticas == 0 ? "" : Sessao.resumo-criticas == 1 ? "1 crítica" : Sessao.resumo-criticas + " críticas";
-                        ponto: Theme.danger;
-                    }
-                }
-                Rectangle { vertical-stretch: 1; min-height: 16px; }
-                ItemTrilho { text: "Relatório completo"; icon: Icons.file-text; clicked => { Sessao.abrir-modal(7); } }
-                ItemTrilho { text: "Avaliações anteriores"; icon: Icons.clock; clicked => { Sessao.abrir-modal(12); } }
-                Rectangle { height: 10px; }
-                Button { text: "Voltar às turmas"; kind: "primary"; clicked => { Sessao.trocar-turma(); } }
-            }
-        }
-        HorizontalLayout {
-            x: root.estreito ? 0 : 8px + parent.tw;
-            y: root.estreito ? 8px + parent.th : 0;
-            width: parent.width - self.x;
-            height: parent.height - self.y;
-            padding: 8px;
-            padding-left: root.estreito ? 8px : 0;
-            padding-top: root.estreito ? 0 : 8px;
-            spacing: 0;
+    VerticalLayout {
+        padding: 24px;
+        padding-top: 6px;
+        spacing: 18px;
 
-            VerticalLayout {
-                horizontal-stretch: 1;
-                padding: 14px;
-                padding-left: 22px;
-                padding-right: 10px;
-                spacing: 12px;
-                CabecalhoConteudo {
-                    titulo: "Ainda sem revisão";
-                    subtitulo: Sessao.resumo-pendencias.length == 0 ? "Nada pendente."
-                        : Sessao.resumo-pendencias.length == 1 ? "1 aluno com ocorrência que você ainda não viu."
-                        : Sessao.resumo-pendencias.length + " alunos com ocorrências que você ainda não viu.";
-                    fechar => { Sessao.fechar-modal(); }
-                }
-                if Sessao.resumo-pendencias.length == 0: Vazio {
-                    vertical-stretch: 1;
-                    icon: Icons.circle-check;
-                    titulo: "Tudo revisado";
-                    texto: "Todas as ocorrências desta avaliação já foram vistas.";
-                }
-                if Sessao.resumo-pendencias.length > 0: rp := Rolagem {
-                    vertical-stretch: 1;
-                    content-height: Sessao.resumo-pendencias.length * 60px;
-                    for p[i] in Sessao.resumo-pendencias: LinhaPendencia {
-                        x: 0;
-                        y: i * 60px;
-                        width: rp.width - 12px;
-                        d: p;
+        // O relatório: o que o professor leva da avaliação.
+        Rectangle {
+            border-radius: Theme.r-panel;
+            background: Theme.dark ? #1e2a21 : #eaf4ec;
+            height: rel.preferred-height;
+            rel := HorizontalLayout {
+                padding: 20px;
+                spacing: 16px;
+                VerticalLayout {
+                    alignment: start;
+                    Rectangle {
+                        width: 48px;
+                        height: 48px;
+                        border-radius: Theme.r-control;
+                        background: Theme.accent;
+                        Icon { source: Icons.file-down; width: 24px; height: 24px; tint: Theme.fg-on-accent; }
                     }
                 }
-                // Quem faltou: uma linha, sem cartão.
                 VerticalLayout {
-                    padding-left: 10px;
-                    padding-right: 12px;
-                    padding-top: 4px;
+                    horizontal-stretch: 1;
                     spacing: 4px;
-                    Rotulo { text: Sessao.resumo-ausentes-n == 0 ? "Presença" : Sessao.resumo-ausentes-n == 1 ? "Não compareceu" : "Não compareceram · " + Sessao.resumo-ausentes-n; }
+                    Text { text: "Relatório da avaliação"; color: Theme.fg; font-size: Theme.fs-title; font-weight: 700; }
                     Text {
-                        text: Sessao.resumo-ausentes;
-                        color: Theme.fg;
-                        font-size: Theme.fs-small;
+                        text: "Presença, ocorrências de cada aluno e o registro lacrado, num PDF. Você escolhe onde salvar.";
+                        color: Theme.fg-2;
+                        font-size: Theme.fs-body;
                         wrap: word-wrap;
                     }
+                    Rectangle { height: 10px; }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
+                        Button {
+                            text: "Salvar relatório PDF";
+                            kind: "primary";
+                            height: 44px;
+                            icon: Icons.file-down;
+                            has-icon: true;
+                            clicked => { Sessao.exportar("PDF"); }
+                        }
+                        Button {
+                            text: "Planilha (CSV)";
+                            kind: "ghost";
+                            height: 44px;
+                            clicked => { Sessao.exportar("CSV"); }
+                        }
+                    }
                 }
             }
+        }
+
+        // Os números, numa linha.
+        HorizontalLayout {
+            padding-left: 4px;
+            padding-right: 4px;
+            spacing: 16px;
+            Numero { rotulo: "Duração"; valor: Sessao.resumo-duracao; }
+            Numero { rotulo: Sessao.turma.lista-aberta ? "Presença / esperados" : "Presença"; valor: Sessao.presentes + " de " + Sessao.total-alunos; }
+            Numero { rotulo: "Terminaram"; valor: Sessao.entregas + " de " + Sessao.presentes; }
+            Numero {
+                rotulo: "Ocorrências";
+                valor: Sessao.resumo-ocorrencias;
+                detalhe: Sessao.resumo-criticas == 0 ? "" : Sessao.resumo-criticas == 1 ? "1 crítica" : Sessao.resumo-criticas + " críticas";
+            }
+        }
+
+        // O que ainda pede atenção, numa linha só, com o caminho para revisar.
+        if Sessao.resumo-pendencias.length > 0 || Sessao.resumo-ausentes-n > 0: VerticalLayout {
+            spacing: 6px;
+            if Sessao.resumo-pendencias.length > 0: HorizontalLayout {
+                spacing: 8px;
+                VerticalLayout { alignment: center; Rectangle { width: 7px; height: 7px; border-radius: 3.5px; background: Theme.warn; } }
+                Text {
+                    horizontal-stretch: 1;
+                    text: Sessao.resumo-pendencias.length == 1 ? "1 aluno com ocorrência que você ainda não viu"
+                        : Sessao.resumo-pendencias.length + " alunos com ocorrências que você ainda não viu";
+                    color: Theme.fg-2;
+                    font-size: Theme.fs-small;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                }
+                Button { text: "Revisar"; kind: "ghost"; compact: true; clicked => { Sessao.abrir-modal(7); } }
+            }
+            if Sessao.resumo-ausentes-n > 0: Text {
+                text: (Sessao.resumo-ausentes-n == 1 ? "Não compareceu: " : "Não compareceram: ") + Sessao.resumo-ausentes;
+                color: Theme.fg-3;
+                font-size: Theme.fs-small;
+                wrap: word-wrap;
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 10px;
+            Button { text: "Avaliações anteriores"; kind: "ghost"; clicked => { Sessao.abrir-modal(12); } }
+            Rectangle { horizontal-stretch: 1; }
+            Button { text: "Voltar às turmas"; kind: "secondary"; clicked => { Sessao.trocar-turma(); } }
         }
     }
 }
