@@ -140,7 +140,7 @@ component Conteudo inherits Rectangle {
                 Rectangle { height: 4px; }
                 HorizontalLayout {
                     spacing: 8px;
-                    if Sessao.fase == 0: Button {
+                    if Sessao.fase == 0 && !Sessao.confirmar-inicio: Button {
                         horizontal-stretch: 1;
                         text: "Preparação";
                         nome: "Voltar à preparação";
@@ -150,7 +150,7 @@ component Conteudo inherits Rectangle {
                         has-icon: true;
                         clicked => { Sessao.voltar-preparacao(); }
                     }
-                    if Sessao.fase == 0: Button {
+                    if Sessao.fase == 0 && !Sessao.confirmar-inicio: Button {
                         horizontal-stretch: 2;
                         text: "Iniciar avaliação";
                         kind: "primary";
@@ -158,6 +158,23 @@ component Conteudo inherits Rectangle {
                         icon: Icons.play;
                         has-icon: true;
                         clicked => { Sessao.iniciar(); }
+                    }
+                    // Confirmação no lugar do botão, sem modal.
+                    if Sessao.fase == 0 && Sessao.confirmar-inicio: Button {
+                        horizontal-stretch: 1;
+                        text: "Cancelar";
+                        kind: "ghost";
+                        compact: true;
+                        clicked => { Sessao.confirmar-inicio = false; }
+                    }
+                    if Sessao.fase == 0 && Sessao.confirmar-inicio: Button {
+                        horizontal-stretch: 2;
+                        text: "Confirmar início";
+                        kind: "primary";
+                        compact: true;
+                        icon: Icons.check;
+                        has-icon: true;
+                        clicked => { Sessao.iniciar-agora(); }
                     }
                     if Sessao.fase == 1: Button {
                         horizontal-stretch: 1;
@@ -302,12 +319,32 @@ component Conteudo inherits Rectangle {
 
                 if Sessao.fase == 0: VerticalLayout {
                     spacing: 8px;
-                    Button {
+                    if !Sessao.confirmar-inicio: Button {
                         text: "Iniciar avaliação";
                         kind: "primary";
                         icon: Icons.play;
                         has-icon: true;
                         clicked => { Sessao.iniciar(); }
+                    }
+                    // Confirmação no lugar do botão, sem modal: as duas opções lado a lado.
+                    if Sessao.confirmar-inicio: HorizontalLayout {
+                        spacing: 8px;
+                        Button {
+                            horizontal-stretch: 1;
+                            text: "Cancelar";
+                            kind: "secondary";
+                            icon: Icons.x;
+                            has-icon: true;
+                            clicked => { Sessao.confirmar-inicio = false; }
+                        }
+                        Button {
+                            horizontal-stretch: 1;
+                            text: "Confirmar";
+                            kind: "primary";
+                            icon: Icons.check;
+                            has-icon: true;
+                            clicked => { Sessao.iniciar-agora(); }
+                        }
                     }
                     // Antes de iniciar, ainda dá para trocar laboratório, lugares e regras.
                     Button {

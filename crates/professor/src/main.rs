@@ -848,9 +848,10 @@ impl Estado {
 
     /// "Iniciar": tudo já foi decidido na preparação, então começa direto.
     /// Iniciar passa pela confirmação com as regras rápidas.
+    /// "Iniciar avaliação": o botão vira "Confirmar" e "Cancelar" no mesmo lugar.
     fn pedir_inicio(&mut self, ui: &App) {
         if self.sala.as_ref().is_some_and(|s| s.fase == FaseSessao::Preparando) {
-            self.abrir_modal(ui, 10);
+            ui.global::<Sessao>().set_confirmar_inicio(true);
         }
     }
 
@@ -867,6 +868,7 @@ impl Estado {
                 }
             }
             sala.iniciar();
+            ui.global::<Sessao>().set_confirmar_inicio(false);
             ui.global::<Sessao>().set_modal(0);
             self.retorno = None;
             self.info("play", "Avaliação iniciada", "Monitoramento ativo em todas as máquinas");
@@ -1965,6 +1967,7 @@ fn main() -> Result<(), slint::PlatformError> {
             e.labs_ui(&u);
             let s = u.global::<Sessao>();
             s.set_modal(0);
+            s.set_confirmar_inicio(false);
             s.set_prep_etapa(1);
             s.set_tela(3);
         }

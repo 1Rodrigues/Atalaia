@@ -11,7 +11,6 @@ import { PilulaTransmissao } from "painel.slint";
 import { Entrar } from "entrar.slint";
 import { ModalResumo, ModalHistorico, ModalRelatorioAnterior } from "avaliacao.slint";
 import { Preparar, ModalLab, ModalOutraTurma } from "preparar.slint";
-import { ModalIniciar } from "regras.slint";
 import { ModalSobre } from "sobre.slint";
 
 export { Theme, Sessao }
@@ -72,6 +71,11 @@ export component App inherits Window {
             }
             if e.text == Key.Escape && Sessao.modal != 0 {
                 Sessao.fechar-modal();
+                return accept;
+            }
+            // Esc desfaz o "Iniciar avaliação" ainda não confirmado.
+            if e.text == Key.Escape && Sessao.confirmar-inicio {
+                Sessao.confirmar-inicio = false;
                 return accept;
             }
             // Esc na preparação: um passo atrás (etapa 2 → 1 → turmas).
@@ -201,7 +205,6 @@ export component App inherits Window {
         ModalRelatorioAnterior { }
         ModalLab { }
         ModalOutraTurma { }
-        ModalIniciar { }
         Configuracoes { }
         // Depois das configurações: abre por cima delas pela seção "Sobre".
         ModalSobre { }

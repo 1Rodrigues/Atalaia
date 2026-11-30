@@ -7,7 +7,7 @@
 //! atividade-alertas, entrar-manual, modo-manual, outra-turma, outra-turma-manual, preparar,
 //! preparar-lab, preparar-lugares, preparar-regras, lab-editor, lab-novo, faltando, grade-busca,
 //! sobre, sobre-entrar, configuracoes-sobre, configuracoes-sem-suap, relatorio-anterior,
-//! relatorio-anterior-aluno.
+//! relatorio-anterior-aluno, iniciar-confirmar.
 //! Pior caso (nomes longos, 42 máquinas em alerta, 500+ eventos): estresse,
 //! estresse-detalhes, estresse-relatorio, estresse-toasts, estresse-selecao.
 
@@ -236,6 +236,10 @@ pub fn montar(ui: &App, e: &mut Estado, cena: &str) {
     }
     if cena == "vazio" {
         return;
+    }
+    // Sala de espera com o "Iniciar avaliação" já clicado: Confirmar e Cancelar no lugar.
+    if cena == "iniciar-confirmar" {
+        return e.pedir_inicio(ui);
     }
 
     let mut novos = Vec::new();

@@ -374,6 +374,8 @@ export global Sessao {
     callback iniciar();
     /// Começa de fato, da confirmação.
     callback iniciar-agora();
+    /// Depois de "Iniciar avaliação": no lugar do botão, "Confirmar" e "Cancelar".
+    in-out property <bool> confirmar-inicio: false;
     callback pausar();
     callback retomar();
     callback encerrar();
