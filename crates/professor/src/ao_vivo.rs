@@ -805,6 +805,8 @@ pub fn politica_da_sala(sala: &Sala) -> Value {
         liberados.extend(basico.dominios.iter().cloned());
     }
     politica["dominios_liberados"] = json!(liberados);
+    // Só a lista do professor (sem os básicos): o aluno vê estes sites na pílula e na página de bloqueio.
+    politica["sites_permitidos"] = json!(sala.sites_permitidos);
     // Buscadores desligados (o padrão): as páginas de busca são bloqueadas de fato, também com a
     // internet liberada. Só os endereços de busca: o login e o Classroom, no mesmo domínio, abrem.
     if sala.sites_basicos.iter().any(|b| b.nome == "Buscadores" && !b.ligado) {

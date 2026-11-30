@@ -10,7 +10,7 @@
 //! titulo} da janela em foco, "respostas": [{id, ...}], "do_aluno": [{"t": "chamar"}, ...]}`.
 //!
 //! O que volta: `{"ativa", "palavras", "para_tela": [...], "pedidos": [{id, acao, ...}],
-//! "pagina_bloqueio", "disciplina", "inicio"}`. Os pedidos (`captura`, `abas`, `fechar_aba`,
+//! "pagina_bloqueio", "disciplina", "inicio", "permitidos"}`. Os pedidos (`captura`, `abas`, `fechar_aba`,
 //! `fechar_site`) são atendidos aqui, na sessão do aluno, e respondidos na volta seguinte.
 //!
 //! Nada é olhado fora da avaliação (`ativa: false`): nem janela em foco, nem títulos.
@@ -34,6 +34,8 @@ pub(crate) struct Regras {
     pub pagina_bloqueio: bool,
     pub disciplina: String,
     pub inicio: String,
+    /// Sites que o professor liberou: a página de bloqueio mostra a lista.
+    pub permitidos: Vec<String>,
     pub sites: Option<std::sync::Arc<crate::comum::RegrasDeSite>>,
 }
 
@@ -96,6 +98,7 @@ fn conversar(cano: cano::Cano, para_tela: Sender<ParaTela>, do_aluno: Receiver<D
         regras.pagina_bloqueio = resposta["pagina_bloqueio"].as_bool().unwrap_or(true);
         regras.disciplina = resposta["disciplina"].as_str().unwrap_or("").to_string();
         regras.inicio = resposta["inicio"].as_f64().map(hora_local).unwrap_or_default();
+        regras.permitidos = crate::mensagens::sites_permitidos(&resposta["permitidos"]);
         regras.sites = if ativa {
             crate::comum::RegrasDeSite::de_json(&resposta["regras_de_site"]).map(std::sync::Arc::new)
         } else { None };

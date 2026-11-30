@@ -28,8 +28,10 @@ use std::sync::mpsc::{Receiver, Sender};
 #[derive(Clone, Debug, PartialEq)]
 pub enum ParaTela {
     /// Avaliação em andamento, pausada ou encerrada. `estado`: `iniciada`, `pausada` ou
-    /// `encerrada`. Horas em segundos desde 1970; `limite` é o prazo máximo.
-    Sessao { estado: String, disciplina: String, turma: String, professor: String, inicio: f64, limite: Option<f64> },
+    /// `encerrada`. Horas em segundos desde 1970; `limite` é o prazo máximo. `permitidos`: os sites
+    /// que o professor liberou, que o aluno vê na pílula e na página de bloqueio.
+    Sessao { estado: String, disciplina: String, turma: String, professor: String, inicio: f64, limite: Option<f64>,
+             permitidos: Vec<String> },
     /// Quem a central acha que está na máquina (login do Windows conferido com a lista da turma).
     /// `nome` vazio: matrícula fora da lista.
     Aluno { matricula: String, nome: String },

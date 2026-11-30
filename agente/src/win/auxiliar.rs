@@ -377,6 +377,7 @@ fn atender(cano: Alca) {
                     "pagina_bloqueio": central.pagina_bloqueio,
                     "disciplina": sessao_tela["disciplina"],
                     "inicio": sessao_tela["inicio"],
+                    "permitidos": sessao_tela["permitidos"],
                     "para_tela": central.saida.get_mut(&sessao).map(std::mem::take).unwrap_or_default(),
                     "pedidos": if ativa { central.pedidos.remove(&sessao).unwrap_or_default() } else { Vec::new() },
                 })

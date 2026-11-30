@@ -26,7 +26,7 @@ pub fn normalizar(dados: &Value) -> Value {
                 }
                 Value::Object(limpo)
             }
-            "dominios_liberados" | "palavras_janela" | "dominios_catalogados" | "catalogo_desligado" => limpar_lista(valor),
+            "dominios_liberados" | "sites_permitidos" | "palavras_janela" | "dominios_catalogados" | "catalogo_desligado" => limpar_lista(valor),
             "extensoes" => {
                 let mut limpo = Map::new();
                 for (id, nome) in valor.as_object().into_iter().flatten() {
