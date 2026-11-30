@@ -256,7 +256,7 @@ impl AoVivo {
     fn aplicar_evento(&mut self, sala: &mut Sala, evento: &atalaia_central::Evento) -> Option<u64> {
         // O painel já registra o que o professor faz (iniciar, pausar, mensagem...).
         if evento.maquina_id == "painel"
-            || matches!(evento.tipo.as_str(), "captura_tela" | "processos_consultados" | "chamado_atendido"
+            || matches!(evento.tipo.as_str(), "captura_tela" | "processos_consultados" | "chamado_atendido" | "prova_cancelada"
                 | "monitoramento_iniciado" | "monitoramento_encerrado" | "matricula_informada"
                 | "site_consultado")
         {
@@ -612,6 +612,7 @@ fn tipo_de(evento: &atalaia_central::Evento, atrasado: bool) -> TipoEvento {
         "processo_encerrado" => TipoEvento::ProcessoEncerrado(texto("programa")),
         "chamado" => TipoEvento::Chamado,
         "entrega" => TipoEvento::Entrega,
+        "prova_cancelada" => TipoEvento::ProvaCancelada,
         "identificacao" => {
             if atrasado { TipoEvento::EntradaAtrasada } else { TipoEvento::Entrada }
         }

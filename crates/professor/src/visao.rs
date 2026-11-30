@@ -247,6 +247,7 @@ pub fn cod_status(s: Status) -> i32 {
         Status::Desconectada => 4,
         Status::Desligada => 5,
         Status::Entregue => 6,
+        Status::Cancelada => 7,
     }
 }
 
@@ -649,6 +650,7 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
             maq.chamou_em.map(|h| format!("Às {} · {}", h.format("%H:%M"), ha_quanto(h))).unwrap_or_default().into(),
         );
         s.set_detalhe_entrega(maq.entregou_em.map(|h| h.format("%H:%M:%S").to_string()).unwrap_or_default().into());
+        s.set_detalhe_cancelada(maq.cancelada_em.map(|h| h.format("%H:%M:%S").to_string()).unwrap_or_default().into());
         let (pedido, autorizado) = match &v.pedido {
             Some(p) => (texto_do_pedido(p), p.autorizado),
             None => (String::new(), false),

@@ -166,7 +166,8 @@ component Assento inherits Rectangle {
         padding: 12px;
         padding-bottom: 11px;
         spacing: 2px;
-        opacity: root.d.status == 4 ? 0.6 : 1;
+        // Desconectada esmaece; prova cancelada fica desativada (mais apagada).
+        opacity: root.d.status == 7 ? 0.4 : root.d.status == 4 ? 0.6 : 1;
         animate opacity { duration: Theme.t-base; easing: ease-out; }
         HorizontalLayout {
             spacing: 6px;
@@ -218,7 +219,7 @@ component Assento inherits Rectangle {
             // Cartão estreito: se o nome curto não cabe, fica o primeiro nome inteiro (as
             // iniciais no avatar e o leitor de tela continuam com o nome completo).
             text: root.cabe-nome ? root.d.nome : root.d.primeiro-nome;
-            color: root.d.status == 6 && !root.sel ? Theme.fg-2 : root.texto;
+            color: (root.d.status == 6 || root.d.status == 7) && !root.sel ? Theme.fg-2 : root.texto;
             font-size: Theme.fs-body;
             font-weight: 600;
             overflow: elide;

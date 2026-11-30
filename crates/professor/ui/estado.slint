@@ -468,6 +468,9 @@ export global Sessao {
     in-out property <string> detalhe-busca;
     in property <string> detalhe-chamado;     // "" sem chamado aberto
     in property <string> detalhe-entrega;     // "" se ainda não terminou
+    in property <string> detalhe-cancelada;   // hora do cancelamento da prova; "" se não foi cancelada
+    /// Cancela a prova do aluno aberto nos detalhes (só existe no modal do aluno).
+    callback cancelar-prova-detalhe();
     /// Pedido de volta à avaliação (o aluno religou, saiu da conta ou foi para outra máquina):
     /// onde e por quê. "" sem pedido.
     in property <string> detalhe-pedido;

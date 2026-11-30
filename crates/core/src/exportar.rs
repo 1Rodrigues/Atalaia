@@ -453,6 +453,19 @@ pub fn relatorio_pdf(sala: &Sala) -> Vec<u8> {
         (criticas > 0).then(|| (3, plural(criticas, "crítica", "críticas"), VERMELHO)),
     );
 
+    // Provas canceladas pelo professor: antes de tudo, porque mudam a nota de quem está na lista.
+    let canceladas = sala.canceladas();
+    if !canceladas.is_empty() {
+        p.titulo_secao("Provas canceladas", &plural(canceladas.len(), "aluno · pelo professor", "alunos · pelo professor"));
+        for &a in &canceladas {
+            let pc = sala.assentos[a].pc.clone();
+            let quem = sala.aluno_do_assento(a).map(|al| format!("{} · {}", al.nome, al.matricula)).unwrap_or_else(|| pc.clone());
+            let hora = sala.maquinas[a].cancelada_em.map(|h| h.format("%H:%M:%S").to_string()).unwrap_or_default();
+            p.ocorrencia(&hora, &pc, Severidade::Alerta, &format!("Prova cancelada: {quem}"), "Cancelada pelo professor durante a avaliação");
+        }
+        p.espaco(16.0);
+    }
+
     let linhas = relatorio::resumo(sala, Agrupamento::PorAluno);
     let com = linhas.iter().filter(|l| l.ocorrencias > 0).count();
     p.titulo_secao("Por aluno", &format!("{} com ocorrência · quem teve mais aparece primeiro", com));
@@ -471,11 +484,13 @@ pub fn relatorio_pdf(sala: &Sala) -> Vec<u8> {
         let pc = sala.assentos[l.assento].pc.clone();
         let ultima = if l.ultima.is_empty() { "Nenhuma".to_string() } else { l.ultima };
         let fraco = l.ocorrencias == 0;
+        // Na tabela, quem teve a prova cancelada leva a marca ao lado do nome.
+        let titulo = if sala.maquinas[l.assento].cancelada_em.is_some() { format!("{} (cancelada)", l.titulo) } else { l.titulo.clone() };
         p.colunas(
             9.0,
             20.0,
             &[
-                (0.0, 150.0, &l.titulo, true, TEXTO),
+                (0.0, 150.0, &titulo, true, TEXTO),
                 (160.0, 72.0, &pc, false, TEXTO_2),
                 (240.0, 52.0, &o, false, if fraco { TEXTO_3 } else { TEXTO }),
                 (310.0, 30.0, &c, false, if l.criticos == 0 { TEXTO_3 } else { TEXTO }),

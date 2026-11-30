@@ -2464,6 +2464,21 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     });
 
+    // Cancelar a prova de um aluno: só pelo modal do aluno. Nas máquinas de verdade, a central
+    // bloqueia a tela com o aviso e grava o cancelamento no registro.
+    ligar!(on_cancelar_prova_detalhe, |e, _u| {
+        let (Some(sala), Some(a)) = (&mut e.sala, e.v.detalhe) else { return };
+        let nome = sala.aluno_do_assento(a).map(|x| x.nome_curto()).unwrap_or_default();
+        if let Some(av) = &e.ao_vivo
+            && let Some(maquina) = av.maquina_do_assento(a)
+        {
+            av.central.cancelar_prova(&maquina, &nome);
+        }
+        if sala.cancelar_prova(a).is_some() {
+            e.info("circle-x", "Prova cancelada", &nome);
+        }
+    });
+
     // ---- sites permitidos
     ligar!(on_adicionar_site, |e, _u, texto| {
         let site = match importar::site(&texto) {

@@ -164,6 +164,8 @@ component ModalDetalhes inherits Modal {
     close => { Sessao.fechar-modal(); }
 
     private property <int> st: Sessao.detalhe.status;
+    private property <bool> confirmar-cancelar: false;
+    changed open => { confirmar-cancelar = false; }
     private property <bool> pede-revisao: st == 2 || st == 3;
 
     // Janela estreita: a coluna sobe para cima do conteúdo (rola sozinha) e o conteúdo fica embaixo.
@@ -230,6 +232,7 @@ component ModalDetalhes inherits Modal {
                     Campo { rotulo: "Entrada"; valor: Sessao.detalhe-entrada; }
                     Campo { rotulo: "Ocorrências"; valor: Sessao.detalhe.ocorrencias == 0 ? "Nenhuma" : Sessao.detalhe.ocorrencias; }
                     if Sessao.detalhe-entrega != "": Campo { rotulo: "Terminou"; valor: Sessao.detalhe-entrega; }
+                    if Sessao.detalhe-cancelada != "": Campo { rotulo: "Prova cancelada"; valor: Sessao.detalhe-cancelada; }
                 }
                 Rectangle { vertical-stretch: 1; min-height: 16px; }
                 // Pedido de volta: a prova só continua com a decisão do professor.
@@ -296,10 +299,39 @@ component ModalDetalhes inherits Modal {
                 // A máquina está noutro lugar da planta (o PC foi escolhido errado na instalação).
                 if Sessao.ao-vivo: ItemTrilho { text: "Mudar de lugar na planta"; icon: Icons.map-pin; clicked => { Sessao.mover-iniciar(); } }
                 if Sessao.detalhe-pode-mensagem: ItemTrilho { text: "Enviar mensagem"; icon: Icons.message-square; clicked => { Sessao.mensagem-para-detalhe(); } }
-                if Sessao.detalhe-pode-bloquear: ItemTrilho {
+                if Sessao.detalhe-pode-bloquear && root.st != 7: ItemTrilho {
                     text: Sessao.detalhe.bloqueada ? "Desbloquear tela" : "Bloquear tela";
                     icon: Sessao.detalhe.bloqueada ? Icons.lock-open : Icons.lock;
                     clicked => { Sessao.alternar-bloqueio-detalhe(); }
+                }
+                // Cancelar a prova: discreto, só aqui, e pede confirmação no próprio lugar.
+                if root.st != 7 && Sessao.fase != 0 && Sessao.detalhe.ocupado: VerticalLayout {
+                    padding-top: 6px;
+                    if !root.confirmar-cancelar: ItemTrilho {
+                        text: "Cancelar a prova deste aluno";
+                        icon: Icons.circle-x;
+                        clicked => { root.confirmar-cancelar = true; }
+                    }
+                    if root.confirmar-cancelar: VerticalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: "A tela dele fica bloqueada até o fim e o cancelamento vai para o relatório.";
+                            color: Theme.fg-2;
+                            font-size: Theme.fs-caption;
+                            wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Button { text: "Voltar"; compact: true; clicked => { root.confirmar-cancelar = false; } }
+                            Button {
+                                horizontal-stretch: 1;
+                                text: "Cancelar a prova";
+                                kind: "danger";
+                                compact: true;
+                                clicked => { root.confirmar-cancelar = false; Sessao.cancelar-prova-detalhe(); }
+                            }
+                        }
+                    }
                 }
                 // A ação principal fecha o trilho, embaixo de tudo.
                 if root.pede-revisao: VerticalLayout {

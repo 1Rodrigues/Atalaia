@@ -1044,6 +1044,16 @@ impl Central {
         enviados
     }
 
+    /// O professor cancelou a prova deste aluno: a tela da máquina fica bloqueada com o aviso e o
+    /// cancelamento entra no registro (e no relatório). Devolve se a máquina recebeu o aviso.
+    pub fn cancelar_prova(&self, maquina_id: &str, aluno: &str) -> bool {
+        let enviados = self.avisar_maquinas(&[maquina_id.to_string()], "bloquear_tela",
+            json!({"bloquear": true, "texto": "Sua prova foi cancelada pelo professor"}));
+        self.nucleo().registrar(maquina_id, "prova_cancelada", AVISO, &format!("Prova de {aluno} cancelada pelo professor"),
+                                json!({"aluno": aluno}));
+        enviados > 0
+    }
+
     pub fn chamado_atendido(&self, maquina_id: &str) {
         self.avisar_maquinas(&[maquina_id.to_string()], "chamado_atendido", json!({}));
         self.nucleo().registrar(maquina_id, "chamado_atendido", INFO, "Professor atendeu o chamado", json!({}));

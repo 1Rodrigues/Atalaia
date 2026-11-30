@@ -7,7 +7,7 @@
 //! atividade-alertas, entrar-manual, modo-manual, outra-turma, outra-turma-manual, preparar,
 //! preparar-lab, preparar-lugares, preparar-regras, lab-editor, lab-novo, faltando, grade-busca,
 //! sobre, sobre-entrar, configuracoes-sobre, configuracoes-sem-suap, relatorio-anterior,
-//! relatorio-anterior-aluno, iniciar-confirmar.
+//! relatorio-anterior-aluno, iniciar-confirmar, aluno-cancelado, aluno-cancelado-grade.
 //! Pior caso (nomes longos, 42 máquinas em alerta, 500+ eventos): estresse,
 //! estresse-detalhes, estresse-relatorio, estresse-toasts, estresse-selecao.
 
@@ -312,6 +312,15 @@ pub fn montar(ui: &App, e: &mut Estado, cena: &str) {
             e.queda = Some((6, 999, Vec::new()));
         }
         "detalhes" => e.abrir_detalhes(ui, destaque, 0),
+        // Prova de um aluno cancelada: o cartão desativado e o modal do aluno.
+        "aluno-cancelado" | "aluno-cancelado-grade" => {
+            if let Some(sala) = &mut e.sala {
+                sala.cancelar_prova(destaque);
+            }
+            if cena == "aluno-cancelado" {
+                e.abrir_detalhes(ui, destaque, 0);
+            }
+        }
         "detalhes-processos" => e.abrir_detalhes(ui, destaque, 1),
         "detalhes-tela" => e.abrir_detalhes(ui, destaque, 2),
         "configuracoes" => e.abrir_modal(ui, 9),
