@@ -134,7 +134,16 @@ export component Entrar inherits Rectangle {
                             letter-spacing: -0.5px;
                             wrap: word-wrap;
                         }
-                        Rectangle { height: 32px; }
+                        Rectangle { height: 10px; }
+                        Text {
+                            text: Sessao.login-manual
+                                ? "Sem o SUAP, você cria a turma à mão ao preparar a avaliação."
+                                : "Entre com a sua conta do SUAP. O Atalaia recebe só o seu nome e as turmas de hoje.";
+                            color: Theme.fg-2;
+                            font-size: Theme.fs-title;
+                            wrap: word-wrap;
+                        }
+                        Rectangle { height: 28px; }
 
                         // ---- com o SUAP (o normal)
                         if !Sessao.login-manual: VerticalLayout {

@@ -246,7 +246,7 @@ component Conteudo inherits Rectangle {
                                 letter-spacing: -0.4px;
                                 wrap: word-wrap;
                             }
-                            Text { text: Sessao.data-hoje; color: Theme.fg-2; font-size: Theme.fs-title; }
+                            Text { text: Sessao.data-hoje + " · Escolha a turma para preparar a avaliação."; color: Theme.fg-2; font-size: Theme.fs-title; wrap: word-wrap; }
                         }
                         HorizontalLayout {
                             alignment: end;
@@ -335,6 +335,14 @@ component Conteudo inherits Rectangle {
                             }
                             Rectangle { height: 4px; }
                             Text { text: Sessao.modo-manual ? "Nenhuma turma ainda" : "Nenhuma turma no SUAP hoje"; color: Theme.fg; font-size: Theme.fs-title; font-weight: 650; horizontal-alignment: center; }
+                            Text {
+                                text: Sessao.modo-manual ? "Crie a turma à mão para preparar a avaliação."
+                                    : "Escolha outro diário ou crie a turma à mão.";
+                                color: Theme.fg-2;
+                                font-size: Theme.fs-body;
+                                horizontal-alignment: center;
+                                wrap: word-wrap;
+                            }
                             Rectangle { height: 6px; }
                             HorizontalLayout {
                                 alignment: center;
