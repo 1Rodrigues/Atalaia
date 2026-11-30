@@ -2,7 +2,7 @@
 // e as avaliações anteriores. Os dois seguem o mesmo desenho dos detalhes do aluno: trilho
 // tonal à esquerda (o que é, os números e as ações) e a lista à direita.
 
-import { Theme, Severity, Icons, Icon, IconButton, Button, StatusDot, Avatar, Modal, Foco, Segmented, TextField } from "components.slint";
+import { Theme, Severity, Icons, Icon, IconButton, Button, StatusDot, Avatar, Modal, Foco, Segmented, TextField, CampoBusca } from "components.slint";
 import { Sessao, PendenciaData, RegistroData, OcorrenciaData } from "estado.slint";
 import { Rotulo, Rolagem, IconeCaixa, Trilho, TituloTrilho, Campo, ItemTrilho, Vazio, Coluna } from "pecas.slint";
 import { Nota, CabecalhoConteudo } from "modais.slint";
@@ -370,94 +370,129 @@ component OcorrenciaRelatorio inherits VerticalLayout {
     }
 }
 
+/// Relatório de uma avaliação anterior: os alunos à esquerda (com quantas ocorrências cada um
+/// teve) e, à direita, as ocorrências de quem foi escolhido, com os filtros por cima.
 export component ModalRelatorioAnterior inherits Modal {
     open: Sessao.modal == 16;
     instant: Sessao.via-teclado;
-    card-width: 880px;
+    card-width: 1000px;
     card-height: 660px;
+    cabecalho: false;
+    // Sem cabeçalho desenhado: o título fica só para leitores de tela.
     title: "Relatório da avaliação";
     subtitle: Sessao.relatorio-avaliacao;
     close => { Sessao.fechar-modal(); }
-    VerticalLayout {
-        padding: 24px;
-        padding-top: 6px;
-        spacing: 14px;
-        if Sessao.relatorio-erro == "": HorizontalLayout {
-            spacing: 12px;
+
+    // Janela estreita: a lista de alunos sobe para cima das ocorrências (rola sozinha).
+    Rectangle {
+        vertical-stretch: 1;
+        property <length> tw: 272px;
+        property <length> th: root.estreito ? min(self.height * 0.4, 280px) : 0;
+        Trilho {
+            x: 8px;
+            y: 8px;
+            width: root.estreito ? parent.width - 16px : parent.tw;
+            height: root.estreito ? parent.th : parent.height - 16px;
             VerticalLayout {
-                width: 312px;
-                spacing: 5px;
-                Text { text: "Gravidade"; color: Theme.fg-2; font-size: Theme.fs-small; }
+                padding: 22px;
+                padding-top: 24px;
+                padding-bottom: 18px;
+                spacing: 0;
+                TituloTrilho { titulo: "Relatório"; subtitulo: Sessao.relatorio-avaliacao; }
+                Rectangle { height: 22px; }
+                if Sessao.relatorio-erro == "": HorizontalLayout { padding-left: 2px; padding-bottom: 6px; Rotulo { text: "Alunos"; } }
+                if Sessao.relatorio-erro == "": HorizontalLayout { padding-right: 12px; ItemTrilho {
+                    horizontal-stretch: 1;
+                    text: "Todos os alunos";
+                    icon: Icons.users;
+                    contagem: Sessao.relatorio-anterior-total;
+                    ativo: Sessao.relatorio-selecionado < 0;
+                    clicked => { Sessao.relatorio-anterior-escolher(-1); }
+                } }
+                if Sessao.relatorio-erro == "": ra := Rolagem {
+                    vertical-stretch: 1;
+                    content-height: Sessao.relatorio-grupos.length * 38px;
+                    for g[i] in Sessao.relatorio-grupos: ItemTrilho {
+                        x: 0;
+                        y: i * 38px;
+                        width: ra.width - 12px;
+                        text: g.nome;
+                        icon: g.criticos > 0 ? Icons.triangle-alert : Icons.user;
+                        contagem: g.ocorrencias.length;
+                        ativo: Sessao.relatorio-selecionado == i;
+                        clicked => { Sessao.relatorio-anterior-escolher(i); }
+                    }
+                }
+                if Sessao.relatorio-erro != "": Rectangle { vertical-stretch: 1; }
+                Rectangle { height: 14px; }
+                if Sessao.relatorio-erro == "": Button {
+                    text: "Exportar PDF";
+                    kind: "primary";
+                    icon: Icons.file-down;
+                    has-icon: true;
+                    clicked => { Sessao.relatorio-anterior-exportar(); }
+                }
+            }
+        }
+        VerticalLayout {
+            x: root.estreito ? 0 : 8px + parent.tw;
+            y: root.estreito ? 8px + parent.th : 0;
+            width: parent.width - self.x;
+            height: parent.height - self.y;
+            padding: 22px;
+            padding-left: root.estreito ? 22px : 30px;
+            padding-top: root.estreito ? 8px : 22px;
+            padding-right: 18px;
+            spacing: 14px;
+            CabecalhoConteudo {
+                titulo: Sessao.relatorio-selecionado < 0 ? "Todos os alunos" : Sessao.relatorio-grupos[Sessao.relatorio-selecionado].aluno;
+                subtitulo: Sessao.relatorio-erro != "" ? "" : Sessao.relatorio-visiveis-total == 1 ? "1 ocorrência" : Sessao.relatorio-visiveis-total + " ocorrências";
+                fechar => { Sessao.fechar-modal(); }
+            }
+            if Sessao.relatorio-erro == "": HorizontalLayout {
+                spacing: 12px;
                 Segmented {
+                    width: 300px;
                     nome: "Gravidade";
                     options: ["Todas", "Crítico", "Alerta", "Info"];
                     selected: Sessao.relatorio-gravidade;
                     changed(i) => { Sessao.relatorio-gravidade = i; Sessao.relatorio-anterior-filtrar(); }
                 }
-            }
-            VerticalLayout {
-                horizontal-stretch: 1;
-                spacing: 5px;
-                Text { text: "Tipo"; color: Theme.fg-2; font-size: Theme.fs-small; }
-                TextField {
+                CampoBusca {
+                    horizontal-stretch: 1;
                     nome: "Tipo de ocorrência";
-                    placeholder: "Ex.: site";
+                    placeholder: "Tipo, ex.: site";
                     text <=> Sessao.relatorio-tipo;
                     edited => { Sessao.relatorio-anterior-filtrar(); }
                 }
             }
-            VerticalLayout {
-                horizontal-stretch: 1;
-                spacing: 5px;
-                Text { text: "Aluno"; color: Theme.fg-2; font-size: Theme.fs-small; }
-                TextField {
-                    nome: "Aluno";
-                    placeholder: "Nome ou matrícula";
-                    text <=> Sessao.relatorio-aluno;
-                    edited => { Sessao.relatorio-anterior-filtrar(); }
-                }
+            if Sessao.relatorio-erro != "" || Sessao.relatorio-visiveis.length == 0: Vazio {
+                vertical-stretch: 1;
+                icon: Sessao.relatorio-erro == "" ? Icons.file-down : Icons.triangle-alert;
+                titulo: Sessao.relatorio-erro == "" ? "Nenhuma ocorrência encontrada" : "Não foi possível abrir o relatório";
+                texto: Sessao.relatorio-erro;
             }
-        }
-        if Sessao.relatorio-erro != "" || Sessao.relatorio-grupos.length == 0: Vazio {
-            vertical-stretch: 1;
-            icon: Sessao.relatorio-erro == "" ? Icons.file-down : Icons.triangle-alert;
-            titulo: Sessao.relatorio-erro == "" ? "Nenhuma ocorrência encontrada" : "Não foi possível abrir o relatório";
-            texto: Sessao.relatorio-erro;
-        }
-        if Sessao.relatorio-erro == "" && Sessao.relatorio-grupos.length > 0: rolagem := Rolagem {
-            vertical-stretch: 1;
-            content-height: grupos.preferred-height;
-            grupos := VerticalLayout {
-                width: rolagem.width - 12px;
-                alignment: start;
-                spacing: 8px;
-                for grupo[i] in Sessao.relatorio-grupos: grupo-lista := VerticalLayout {
-                    property <bool> aberta: i == 0;
-                    spacing: 4px;
-                    ItemTrilho {
-                        text: grupo.aluno;
-                        icon: parent.aberta ? Icons.chevron-down : Icons.chevron-right;
-                        contagem: grupo.ocorrencias.length == 1 ? "1 ocorrência" : grupo.ocorrencias.length + " ocorrências";
-                        ativo: parent.aberta;
-                        clicked => { parent.aberta = !parent.aberta; }
-                    }
-                    if grupo-lista.aberta: VerticalLayout {
+            if Sessao.relatorio-erro == "" && Sessao.relatorio-visiveis.length > 0: rolagem := Rolagem {
+                vertical-stretch: 1;
+                busca: Sessao.relatorio-tipo + Sessao.relatorio-gravidade + "/" + Sessao.relatorio-selecionado;
+                content-height: lista.preferred-height;
+                lista := VerticalLayout {
+                    width: rolagem.width - 12px;
+                    alignment: start;
+                    spacing: 14px;
+                    for g in Sessao.relatorio-visiveis: VerticalLayout {
                         spacing: 2px;
-                        for e in grupo.ocorrencias: OcorrenciaRelatorio { d: e; }
+                        // Com todos os alunos, cada bloco leva o nome de quem é.
+                        if Sessao.relatorio-selecionado < 0: HorizontalLayout {
+                            padding-left: 10px;
+                            padding-bottom: 4px;
+                            spacing: 8px;
+                            Text { text: g.aluno; color: Theme.fg; font-size: Theme.fs-body; font-weight: 650; overflow: elide; horizontal-stretch: 1; }
+                            Text { text: g.ocorrencias.length == 1 ? "1 ocorrência" : g.ocorrencias.length + " ocorrências"; color: Theme.fg-3; font-size: Theme.fs-small; vertical-alignment: center; }
+                        }
+                        for e in g.ocorrencias: OcorrenciaRelatorio { d: e; }
                     }
                 }
-            }
-        }
-        HorizontalLayout {
-            alignment: end;
-            spacing: 10px;
-            Button { text: "Voltar"; kind: "ghost"; clicked => { Sessao.fechar-modal(); } }
-            if Sessao.relatorio-erro == "": Button {
-                text: "Exportar PDF";
-                kind: "primary";
-                icon: Icons.file-down;
-                has-icon: true;
-                clicked => { Sessao.relatorio-anterior-exportar(); }
             }
         }
     }

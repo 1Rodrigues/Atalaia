@@ -2179,6 +2179,7 @@ fn main() -> Result<(), slint::PlatformError> {
         if s.get_modal() == 16 {
             e.relatorio_anterior = relatorio_anterior::RelatorioAnterior::default();
             s.set_relatorio_grupos(ModelRc::default());
+            s.set_relatorio_visiveis(ModelRc::default());
         }
         // Mensagem aberta a partir dos detalhes volta para os detalhes.
         if s.get_modal() == 5 && e.v.msg_unico.take().is_some() {
@@ -2264,6 +2265,7 @@ fn main() -> Result<(), slint::PlatformError> {
     ligar!(on_historico_filtrar, |e, u, _i| { e.historico_ui(&u); });
     ligar!(on_historico_abrir, |e, u, id| { e.abrir_relatorio_anterior(&u, id as u32); });
     ligar!(on_relatorio_anterior_filtrar, |e, u| { e.relatorio_anterior.atualizar(&u); });
+    ligar!(on_relatorio_anterior_escolher, |e, u, i| { e.relatorio_anterior.escolher(&u, i); });
     ligar!(on_historico_exportar, |e, _u, id| {
         if let Some(r) = e.historico.iter().find(|r| r.id == id as u32).cloned() {
             e.exportar_registro(&r);

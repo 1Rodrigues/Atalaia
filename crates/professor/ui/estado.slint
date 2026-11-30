@@ -224,6 +224,10 @@ export struct OcorrenciaData {
 
 export struct OcorrenciasAlunoData {
     aluno: string,
+    /// Só o nome, para a lista de alunos (o `aluno` leva também a matrícula).
+    nome: string,
+    /// Quantas das ocorrências são críticas (o aluno ganha o ícone de alerta na lista).
+    criticos: int,
     ocorrencias: [OcorrenciaData],
 }
 
@@ -588,6 +592,12 @@ export global Sessao {
     in property <string> relatorio-avaliacao;
     in property <string> relatorio-erro;
     in property <[OcorrenciasAlunoData]> relatorio-grupos;
+    /// Os grupos que aparecem à direita: todos, ou só o do aluno escolhido (-1 = todos).
+    in property <[OcorrenciasAlunoData]> relatorio-visiveis;
+    in property <int> relatorio-selecionado: -1;
+    in property <int> relatorio-anterior-total;
+    in property <int> relatorio-visiveis-total;
+    callback relatorio-anterior-escolher(int);
     in-out property <string> relatorio-aluno;
     in-out property <string> relatorio-tipo;
     in-out property <int> relatorio-gravidade;
