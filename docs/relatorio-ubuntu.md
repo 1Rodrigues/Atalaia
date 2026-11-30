@@ -65,27 +65,45 @@ executável e para quando passa da 2.35 (`ATALAIA_DEB_SO_CONFERIR=1` monta assim
 conferir o conteúdo). O agente não tem o problema: o que ele exige do glibc é da 2.34 para baixo
 (o resto é opcional), e roda do Ubuntu 22.04 em diante.
 
+## Roteiro B nas VMs Ubuntu 24.04 (29 e 30/11)
+
+Duas VMs Ubuntu 24.04 com GNOME na mesma rede: a mesa do professor (`lab1-mesa`, 10.10.0.1) e o
+computador de aluno LAB01-PC20 (10.10.0.20). Pacotes `.deb` 0.4.2 montados num contêiner Ubuntu
+22.04 e levados no pendrive. Primeiro um ensaio item por item (29/11) e depois a passada completa,
+gravada em vídeo (30/11).
+
+| Item | Resultado |
+|---|---|
+| B1 mesa | `apt install` do `atalaia-painel` pelo pendrive; `pkexec atalaia-painel --preparar-mesa --laboratorio LAB01 --professor professor --chave-em <pendrive>` pede a senha do técnico e grava a chave do laboratório no pendrive |
+| B1 aluno | `apt install` do `atalaia-agente`; o Instalador do Atalaia acha a chave no pendrive, mostra a planta, o técnico escolhe o PC 20 e o `pkexec` pede a senha; o PC 20 aparece na planta da mesa em segundos |
+| B2 | Sem chave: "Nenhuma chave" e Instalar desligado; senha errada: o `pkexec` pede de novo; Cancelar: "A instalação foi cancelada na pergunta da senha" |
+| B3 | Depois do reinício, o GDM abre a sessão em X11 (`loginctl`: `Type=x11`) |
+| B4 e B5 | Iniciar avaliação abre o app do aluno sozinho na sessão da aluna: matrícula, "Você é Maria Clara Souza?", Sou eu, Estou ciente, pílula "Monitorado"; painel com presença 1 de 1 |
+| B6 | Cópia de um programa chamada `ollama`: "Abriu assistente de IA: ollama" (crítico), encerrada na hora |
+| B7 | `chatgpt.com` no Firefox (snap): "Página bloqueada" da política e "Acessou serviço de IA: chatgpt.com (pelo firefox)" (crítico); no Chrome, "a organização não permite" |
+| B8 | Captura de tela pedida pelo painel chega em segundos; mensagem e bloqueio de tela funcionam |
+| B9 | `systemctl stop atalaia-agente` pela aluna pede a senha do técnico e falha; `pkill atalaia-aluno`: "App do aluno parou de responder" (crítico) e o app volta; pendrive: "Conectou pendrive" (crítico); cabo de rede fora: "Sem sinal" (crítico), "Rede desligada" e, de volta, "Voltou a responder após 31 s fora do ar" |
+| B10 | Encerrar: o app do aluno fecha e a política do Firefox e do Chrome sai (`/etc/firefox/policies` e `/etc/opt/chrome/policies/managed` sem nada do Atalaia) |
+| Relatório | 30 ocorrências, 7 críticas, registro íntegro (hash conferido); PDF salvo em `Documentos/Atalaia` da conta do professor |
+| B11 | `apt remove` com a avaliação em andamento devolve serviços, `/opt/atalaia`, dados, política e o GDM |
+| B12 | Com o Wayland mantido, o painel mostra o aviso "Sessão gráfica Wayland" e o app do aluno abre (XWayland) |
+| C1 | Núcleo durante a avaliação: 0,38 % de CPU em 60 s e 4,8 MiB residentes; depois do fim, 5,6 MiB |
+
+Achados corrigidos durante o roteiro: a central da mesa ficou só para o root e o grupo `atalaia`;
+o instalador no Ubuntu falava do UAC e do `Atalaia-Setup.exe`; o app do aluno herdava os sinais
+bloqueados do núcleo e não fechava com o `kill` comum; a telemetria e a atualização dos navegadores
+viravam "site fora da lista"; a página inicial do Firefox abria conexões sozinha com atalhos e
+patrocinados (Amazon, YouTube, Reddit...), que viravam alertas de sites que a aluna não acessou.
+Agora a política desliga os atalhos, os patrocinados e a previsão de rede durante a prova, e os
+serviços de fundo do Firefox (codec, relé de privacidade, CDN e complementos) contam como
+infraestrutura.
+
+Observações do ambiente, não do Atalaia: cada `ssh` do técnico na VM aparece como "Sessão remota
+aberta" (crítico, correto); o CD de configuração da VM aparece como armazenamento já conectado e a
+VM como máquina virtual (alerta). No Ubuntu 24.04 uma conta só com dígitos (a matrícula) não abre
+sessão gráfica (o systemd recusa o nome): a conta da aluna é `aluno`, e ela digita a matrícula no app.
+
 ## Falta
 
-O roteiro B (Ubuntu 24.04 com GDM numa VM) não foi executado nesta rodada: as VMs ficaram
-desligadas, e os testes foram só no terminal da máquina de desenvolvimento. Ficaram de fora,
-item por item:
-
-- B1 e B2: `apt install` do `.deb` e o Instalador do Atalaia com a chave no pendrive, com e sem
-  chave, com senha certa, errada e cancelada no `pkexec`;
-- B3: sessão X11 (Ubuntu on Xorg) no GDM depois do reinício;
-- B4 e B5: o PC 20 no painel junto do PC 07 e o app do aluno aberto pelo núcleo na sessão do
-  estudante (o app do aluno numa tela X11 já passa no teste como root);
-- B6: programa proibido renomeado e o bloqueio ativo fechando (o aviso do kernel já passa no teste);
-- B7 e B10: política no Firefox em snap e no Chrome com o navegador aberto, a página de bloqueio
-  liberada e `about:policies` vazio no fim (gravar e desfazer já passam em pasta temporária);
-- B8: captura de tela pelo painel, janela em foco, mensagem do professor e bloqueio de tela numa
-  sessão GNOME de verdade (a captura já passa no Xvfb);
-- B9: tentativas de burla (`pkill` do app, `systemctl stop` sem senha, vigia, pendrive, DNS pelo
-  terminal) numa sessão de estudante;
-- B11: `apt remove` devolvendo serviços, dados, política e GDM;
-- B12: aviso de sessão Wayland com `--manter-wayland`;
-- C1: consumo do núcleo dentro da VM.
-
-Também falta a política dos navegadores no Windows numa VM fora de domínio (Chrome e Edge com o
-navegador aberto).
+- Conferir em máquinas físicas do laboratório e com o SUAP.
+- Política dos navegadores no Windows numa VM fora de domínio (Chrome e Edge com o navegador aberto).
