@@ -1504,7 +1504,7 @@ impl Estado {
 
     /// Checagem, resumo e avaliações anteriores voltam a abrir depois do modal aberto a partir deles.
     fn lembrar_retorno(&mut self, atual: i32, novo: i32) {
-        if matches!(atual, 10..=12) && atual != novo {
+        if matches!(atual, 10..=12 | 17) && atual != novo {
             self.retorno = Some(atual);
         }
     }

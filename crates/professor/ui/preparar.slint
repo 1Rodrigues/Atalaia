@@ -496,7 +496,7 @@ export component Preparar inherits Rectangle {
     // Margens do conteúdo da seção.
     private property <length> pad: root.compacta ? 16px : 28px;
     private property <length> pad-esq: root.compacta ? 16px : 36px;
-    // Coluna da avaliação e das regras; o laboratório fica com o resto (cartão, trilho, margens).
+    // Coluna da avaliação; o laboratório fica com o resto (cartão, trilho, margens).
     private property <length> form-w: min(500px, max(380px, (root.width - root.trilho-w) * 0.42));
     private property <length> lab-w: root.width - 40px - root.trilho-w - root.pad-esq - root.pad - 32px - root.form-w;
 
@@ -546,7 +546,7 @@ export component Preparar inherits Rectangle {
                         }
                     }
                     // Altura do conteúdo, sem esticar: a sobra vai toda para o espaço acima do
-                    // "Abrir o painel" (antes ela se dividia entre os textos e abria buracos).
+                    // "Continuar" (antes ela se dividia entre os textos e abria buracos).
                     if !root.compacta: VerticalLayout {
                         spacing: 0;
                         vertical-stretch: 0;
@@ -573,23 +573,24 @@ export component Preparar inherits Rectangle {
                         }
                     }
                     if !root.compacta: Button {
-                        text: "Abrir o painel";
+                        text: "Continuar";
                         kind: "primary";
                         icon: Icons.arrow-right;
                         has-icon: true;
-                        clicked => { Sessao.abrir-painel(); }
+                        clicked => { Sessao.abrir-modal(17); }
                     }
                 }
             }
 
-            // ---- conteúdo da seção (na janela estreita, com o "Abrir o painel" embaixo)
+            // ---- conteúdo da seção (na janela estreita, com o "Continuar" embaixo)
             VerticalLayout {
                 horizontal-stretch: 1;
                 Rectangle {
                     vertical-stretch: 1;
 
-                    // Uma tela só: a avaliação e as regras à esquerda (rolam juntas), o laboratório com os
-                    // lugares à direita. Em janela estreita, o laboratório desce para o fim da coluna.
+                    // Uma tela só: a avaliação à esquerda, o laboratório com os lugares à direita. Em
+                    // janela estreita, o laboratório desce para o fim da coluna. As regras abrem num
+                    // modal pelo "Continuar", no caminho para o painel.
                     if Sessao.prep-secao != 1: HorizontalLayout {
                         padding: root.pad;
                         padding-left: root.pad-esq;
@@ -636,29 +637,6 @@ export component Preparar inherits Rectangle {
                                     if !root.compacta: VerticalLayout { alignment: start; Campo { rotulo: "Diário"; valor: Sessao.turma.codigo; } }
                                 }
 
-                                Rectangle { height: 34px; }
-                                TituloSecao { titulo: "Regras"; }
-                                Rectangle { height: 4px; }
-                                RegrasRapidas { }
-                                Rectangle { height: 12px; }
-                                LinhaIr {
-                                    icon: Icons.globe;
-                                    titulo: "Liberados";
-                                    texto: Sessao.total-sites == 1 ? "1 site sempre abre" : Sessao.total-sites + " sites sempre abrem";
-                                    clicked => { Sessao.abrir-modal(2); }
-                                }
-                                LinhaIr {
-                                    icon: Icons.ban;
-                                    titulo: "Proibidos";
-                                    texto: Sessao.programas-ativos + " sites, programas e extensões";
-                                    clicked => { Sessao.abrir-modal(3); }
-                                }
-                                LinhaIr {
-                                    icon: Icons.scan-eye;
-                                    titulo: "Opções de monitoramento";
-                                    texto: "USB e captura de tela";
-                                    clicked => { Sessao.config-secao = 3; Sessao.abrir-modal(9); }
-                                }
                                 if root.estreita: VerticalLayout {
                                     padding-top: 28px;
                                     PainelLab { height: 480px; compacta: true; }
@@ -709,13 +687,66 @@ export component Preparar inherits Rectangle {
                     padding-top: 8px;
                     spacing: 10px;
                     Button {
-                        text: "Abrir o painel";
+                        text: "Continuar";
                         kind: "primary";
                         icon: Icons.arrow-right;
                         has-icon: true;
-                        clicked => { Sessao.abrir-painel(); }
+                        clicked => { Sessao.abrir-modal(17); }
                     }
                 }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- regras da avaliação (17)
+
+/// Regras de segurança da prova, entre a preparação e o painel: "Continuar" abre este modal e
+/// "Abrir o painel" segue. Liberados, Proibidos e as opções de monitoramento abrem por cima e
+/// voltam para cá ao fechar.
+export component ModalRegras inherits Modal {
+    open: Sessao.modal == 17;
+    instant: Sessao.via-teclado;
+    card-width: 660px;
+    title: "Regras da avaliação";
+    subtitle: "Confira o que fica liberado e o que é proibido.";
+    close => { Sessao.fechar-modal(); }
+    VerticalLayout {
+        padding: 24px;
+        padding-top: 4px;
+        spacing: 0;
+        RegrasRapidas { }
+        Rectangle { height: 8px; }
+        LinhaIr {
+            icon: Icons.globe;
+            titulo: "Liberados";
+            texto: Sessao.total-sites == 1 ? "1 site sempre abre" : Sessao.total-sites + " sites sempre abrem";
+            clicked => { Sessao.abrir-modal(2); }
+        }
+        LinhaIr {
+            icon: Icons.ban;
+            titulo: "Proibidos";
+            texto: Sessao.programas-ativos + " sites, programas e extensões";
+            clicked => { Sessao.abrir-modal(3); }
+        }
+        LinhaIr {
+            icon: Icons.scan-eye;
+            titulo: "Opções de monitoramento";
+            texto: "USB e captura de tela";
+            clicked => { Sessao.config-secao = 3; Sessao.abrir-modal(9); }
+        }
+        Rectangle { height: 22px; }
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: end;
+            Button { text: "Voltar"; kind: "ghost"; height: 40px; clicked => { Sessao.fechar-modal(); } }
+            Button {
+                text: "Abrir o painel";
+                kind: "primary";
+                height: 40px;
+                icon: Icons.arrow-right;
+                has-icon: true;
+                clicked => { Sessao.abrir-painel(); }
             }
         }
     }

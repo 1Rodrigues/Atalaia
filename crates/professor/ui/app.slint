@@ -10,7 +10,7 @@ import { BarraMenus } from "menus.slint";
 import { PilulaTransmissao } from "painel.slint";
 import { Entrar } from "entrar.slint";
 import { ModalResumo, ModalHistorico, ModalRelatorioAnterior } from "avaliacao.slint";
-import { Preparar, ModalLab, ModalOutraTurma } from "preparar.slint";
+import { Preparar, ModalLab, ModalOutraTurma, ModalRegras } from "preparar.slint";
 import { ModalIniciar } from "regras.slint";
 import { ModalSobre } from "sobre.slint";
 
@@ -126,7 +126,8 @@ export component App inherits Window {
             if e.modifiers.control && e.text == Key.Return {
                 if Sessao.modal == 14 { Sessao.ed-salvar(); return accept; }
                 if Sessao.modal == 13 && Sessao.outra-aba == 1 && Sessao.manual-sigla != "" { Sessao.criar-turma-manual(); return accept; }
-                if Sessao.modal == 0 && Sessao.tela == 3 { Sessao.abrir-painel(); return accept; }
+                if Sessao.modal == 0 && Sessao.tela == 3 { Sessao.abrir-modal(17); return accept; }
+                if Sessao.modal == 17 { Sessao.abrir-painel(); return accept; }
                 return reject;
             }
             // Ctrl+1…4: seções da preparação, abas dos detalhes e da janela "Outra turma".
@@ -192,6 +193,7 @@ export component App inherits Window {
         ModalLab { }
         ModalOutraTurma { }
         ModalIniciar { }
+        ModalRegras { }
         Configuracoes { }
         // Depois das configurações: abre por cima delas pela seção "Sobre".
         ModalSobre { }
