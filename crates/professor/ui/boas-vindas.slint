@@ -374,10 +374,11 @@ component Conteudo inherits Rectangle {
 }
 
 export component BoasVindas inherits Rectangle {
-    /// Diz à barra de título se há verde atrás dela. A tela de trabalho fica sem a coluna verde,
-    /// que é da entrada.
-    out property <bool> com-coluna: false;
+    /// Diz à barra de título se há verde atrás dela. A coluna verde fica com ou sem turmas e só
+    /// sai quando a janela é estreita demais para ela e um cartão de turma lado a lado.
+    out property <bool> com-coluna: root.width >= 1000px;
     HorizontalLayout {
+        if root.com-coluna: ColunaInstitucional { width: 340px; }
         VerticalLayout {
             horizontal-stretch: 1;
             spacing: 0;
@@ -386,4 +387,3 @@ export component BoasVindas inherits Rectangle {
         }
     }
 }
-

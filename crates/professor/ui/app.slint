@@ -207,8 +207,9 @@ export component App inherits Window {
     }
 
     // Largura da coluna verde por baixo da barra de título (0 = sem coluna).
-    // Só a entrada tem a coluna verde (o limite é o de `Entrar.com-coluna`).
-    private property <length> faixa: Sessao.tela == 2 && root.width >= 880px ? 340px : 0;
+    // A entrada e as turmas de hoje têm a coluna verde (limites de `Entrar.com-coluna` e
+    // `BoasVindas.com-coluna`).
+    private property <length> faixa: (Sessao.tela == 2 && root.width >= 880px) || (Sessao.tela == 0 && root.width >= 1000px) ? 340px : 0;
 
     init => { teclado.focus(); Camada.janela-w = self.width; }
     changed width => { Camada.janela-w = self.width; }
