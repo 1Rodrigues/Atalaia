@@ -36,15 +36,28 @@ const MARCA_LABS: &str = "--- laboratórios";
 
 /// Procura o código `ATL1-…` num texto (colado ou lido do arquivo).
 fn achar_codigo(texto: &str) -> Option<String> {
-    texto.split_whitespace().find(|p| p.starts_with("ATL1-")).map(|p| p.trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_').to_string())
+    texto
+        .split_whitespace()
+        .find(|p| p.starts_with("ATL1-"))
+        .map(|p| {
+            p.trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_')
+                .to_string()
+        })
 }
 
 /// O código tem o formato que o agente aceita: `ATL1-` + base64url de `{"t","f","p"}`.
 fn codigo_valido(codigo: &str) -> bool {
-    let Some(corpo) = codigo.strip_prefix("ATL1-") else { return false };
-    let Some(bytes) = base64url(corpo) else { return false };
+    let Some(corpo) = codigo.strip_prefix("ATL1-") else {
+        return false;
+    };
+    let Some(bytes) = base64url(corpo) else {
+        return false;
+    };
     let texto = String::from_utf8_lossy(&bytes);
-    texto.starts_with('{') && texto.contains("\"t\"") && texto.contains("\"f\"") && texto.contains("\"p\"")
+    texto.starts_with('{')
+        && texto.contains("\"t\"")
+        && texto.contains("\"f\"")
+        && texto.contains("\"p\"")
 }
 
 fn base64url(texto: &str) -> Option<Vec<u8>> {
@@ -82,17 +95,23 @@ struct Chave {
 }
 
 fn ler_chave(caminho: &std::path::Path) -> Result<Chave, String> {
-    let bytes = std::fs::read(caminho).map_err(|e| format!("não consegui ler {}: {e}", caminho.display()))?;
+    let bytes = std::fs::read(caminho)
+        .map_err(|e| format!("não consegui ler {}: {e}", caminho.display()))?;
     let texto = String::from_utf8_lossy(&bytes);
     if texto.contains(atalaia_central::chave::PREFIXO) {
         let chave = atalaia_central::chave::decifrar(&texto)?;
-        let labs = (!chave.labs.trim().is_empty()).then(|| lab::ler(&chave.labs)).filter(|l| !l.is_empty());
+        let labs = (!chave.labs.trim().is_empty())
+            .then(|| lab::ler(&chave.labs))
+            .filter(|l| !l.is_empty());
         return Ok(Chave {
             codigo: chave.codigo,
             origem: if chave.laboratorio.is_empty() {
                 format!("Da mesa {}, gerada em {}.", chave.computador, chave.criada)
             } else {
-                format!("{}: da mesa {}, gerada em {}.", chave.laboratorio, chave.computador, chave.criada)
+                format!(
+                    "{}: da mesa {}, gerada em {}.",
+                    chave.laboratorio, chave.computador, chave.criada
+                )
             },
             laboratorio: chave.laboratorio,
             labs,
@@ -140,21 +159,43 @@ struct Opcao {
 fn opcoes(chaves: &[Chave]) -> Vec<Opcao> {
     let mut salas: Vec<Opcao> = Vec::new();
     for c in chaves.iter().filter(|c| !c.laboratorio.is_empty()) {
-        if salas.iter().any(|o| o.lab.prefixo.eq_ignore_ascii_case(&c.laboratorio)) {
+        if salas
+            .iter()
+            .any(|o| o.lab.prefixo.eq_ignore_ascii_case(&c.laboratorio))
+        {
             continue;
         }
         let lab = lab::so_o_da_mesa(c.labs.clone().unwrap_or_default(), &c.laboratorio).remove(0);
-        salas.push(Opcao { lab, codigo: Some(c.codigo.clone()), origem: c.origem.clone() });
+        salas.push(Opcao {
+            lab,
+            codigo: Some(c.codigo.clone()),
+            origem: c.origem.clone(),
+        });
     }
     if !salas.is_empty() {
         return salas;
     }
     if let Some(c) = chaves.first() {
-        return c.labs.clone().unwrap_or_else(lab::padrao).into_iter()
-            .map(|lab| Opcao { lab, codigo: Some(c.codigo.clone()), origem: c.origem.clone() })
+        return c
+            .labs
+            .clone()
+            .unwrap_or_else(lab::padrao)
+            .into_iter()
+            .map(|lab| Opcao {
+                lab,
+                codigo: Some(c.codigo.clone()),
+                origem: c.origem.clone(),
+            })
             .collect();
     }
-    lab::padrao().into_iter().map(|lab| Opcao { lab, codigo: None, origem: String::new() }).collect()
+    lab::padrao()
+        .into_iter()
+        .map(|lab| Opcao {
+            lab,
+            codigo: None,
+            origem: String::new(),
+        })
+        .collect()
 }
 
 /// Lê as chaves dos arquivos, deixando de lado (e anotando) as que não abrem.
@@ -164,12 +205,28 @@ fn ler_chaves(arquivos: &[PathBuf]) -> (Vec<Chave>, Vec<String>) {
     for a in arquivos {
         match ler_chave(a) {
             Ok(c) => {
-                depurar(|| format!("chave {}: laboratório {} · {}", a.display(), if c.laboratorio.is_empty() { "nenhum (antiga)" } else { &c.laboratorio }, c.origem));
+                depurar(|| {
+                    format!(
+                        "chave {}: laboratório {} · {}",
+                        a.display(),
+                        if c.laboratorio.is_empty() {
+                            "nenhum (antiga)"
+                        } else {
+                            &c.laboratorio
+                        },
+                        c.origem
+                    )
+                });
                 chaves.push(c)
             }
             Err(e) => {
                 depurar(|| format!("chave {}: {e}", a.display()));
-                erros.push(format!("{}: {e}", a.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()));
+                erros.push(format!(
+                    "{}: {e}",
+                    a.file_name()
+                        .map(|n| n.to_string_lossy().to_string())
+                        .unwrap_or_default()
+                ));
             }
         }
     }
@@ -178,13 +235,20 @@ fn ler_chaves(arquivos: &[PathBuf]) -> (Vec<Chave>, Vec<String>) {
 
 /// Lugar do agente já instalado neste computador (`config.json` do agente).
 fn lugar_instalado() -> Option<String> {
-    let pasta = std::env::var_os("ATALAIA_DADOS").map(PathBuf::from).unwrap_or_else(|| {
-        let base = std::env::var_os("ProgramData").map(PathBuf::from).unwrap_or_else(|| r"C:\ProgramData".into());
-        base.join("Atalaia").join("agente")
-    });
+    let pasta = std::env::var_os("ATALAIA_DADOS")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            let base = std::env::var_os("ProgramData")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| r"C:\ProgramData".into());
+            base.join("Atalaia").join("agente")
+        });
     let texto = std::fs::read_to_string(pasta.join("config.json")).ok()?;
     let v: serde_json::Value = serde_json::from_str(&texto).ok()?;
-    v["local"]["laboratorio"].as_str().map(|l| l.trim().to_uppercase()).filter(|l| !l.is_empty())
+    v["local"]["laboratorio"]
+        .as_str()
+        .map(|l| l.trim().to_uppercase())
+        .filter(|l| !l.is_empty())
 }
 
 fn depurar(texto: impl FnOnce() -> String) {
@@ -194,14 +258,22 @@ fn depurar(texto: impl FnOnce() -> String) {
 /// Laboratórios que vêm depois da marca no arquivo de pareamento.
 fn labs_do_arquivo(texto: &str) -> Option<Vec<Laboratorio>> {
     let (_, depois) = texto.split_once(MARCA_LABS)?;
-    let corpo: String = depois.lines().skip(1).map(|l| format!("{}\n", l.trim())).collect();
+    let corpo: String = depois
+        .lines()
+        .skip(1)
+        .map(|l| format!("{}\n", l.trim()))
+        .collect();
     let labs = lab::ler(&corpo);
     (!corpo.trim().is_empty()).then_some(labs)
 }
 
 /// Executável do agente: ao lado do instalador ou no PATH.
 fn agente() -> PathBuf {
-    let nome = if cfg!(windows) { "atalaia-agente.exe" } else { "atalaia-agente" };
+    let nome = if cfg!(windows) {
+        "atalaia-agente.exe"
+    } else {
+        "atalaia-agente"
+    };
     std::env::current_exe()
         .ok()
         .and_then(|e| e.parent().map(|p| p.join(nome)))
@@ -209,10 +281,44 @@ fn agente() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(nome))
 }
 
+/// Rodando como root (Linux): a conta 0 no `/proc/self/status`.
+fn eh_root() -> bool {
+    std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|s| {
+            s.lines()
+                .find_map(|l| l.strip_prefix("Uid:"))
+                .map(|r| r.split_whitespace().nth(1) == Some("0"))
+        })
+        .unwrap_or(false)
+}
+
+/// No Ubuntu o instalador vem pelo pacote (`/opt/atalaia`) e a chave, no pendrive: procura nos
+/// pendrives montados, em Downloads e na pasta pessoal.
+fn pastas_do_ubuntu() -> Vec<PathBuf> {
+    let mut pastas: Vec<PathBuf> = std::env::current_dir().ok().into_iter().collect();
+    let usuario = std::env::var("SUDO_USER")
+        .or_else(|_| std::env::var("USER"))
+        .unwrap_or_default();
+    for raiz in [format!("/media/{usuario}"), format!("/run/media/{usuario}")] {
+        if let Ok(itens) = std::fs::read_dir(&raiz) {
+            pastas.extend(itens.flatten().map(|i| i.path()).filter(|p| p.is_dir()));
+        }
+    }
+    if let Ok(casa) = std::env::var("HOME") {
+        pastas.push(PathBuf::from(&casa).join("Downloads"));
+        pastas.push(PathBuf::from(&casa).join("Transferências"));
+        pastas.push(PathBuf::from(casa));
+    }
+    pastas
+}
+
 /// Laboratório no formato que o agente aceita: 1 a 32 letras, números, espaço, `-` ou `_`.
 fn laboratorio_aceito(prefixo: &str) -> bool {
     (1..=32).contains(&prefixo.chars().count())
-        && prefixo.chars().all(|c| c.is_alphanumeric() || c == ' ' || c == '-' || c == '_')
+        && prefixo
+            .chars()
+            .all(|c| c.is_alphanumeric() || c == ' ' || c == '-' || c == '_')
 }
 
 /// Chama o agente. `Ok` com o que mostrar ao técnico.
@@ -222,25 +328,45 @@ fn instalar(codigo: &str, laboratorio: &str, pc: u32, direto: bool) -> Result<St
     resultado
 }
 
-fn instalar_agente(codigo: &str, laboratorio: &str, pc: u32, direto: bool) -> Result<String, String> {
+fn instalar_agente(
+    codigo: &str,
+    laboratorio: &str,
+    pc: u32,
+    direto: bool,
+) -> Result<String, String> {
     let exe = agente();
     let pc = pc.to_string();
     if cfg!(windows) && direto {
         let saida = std::process::Command::new(&exe)
-            .args(["instalar", "--codigo", codigo, "--laboratorio", laboratorio, "--pc", &pc])
+            .args([
+                "instalar",
+                "--codigo",
+                codigo,
+                "--laboratorio",
+                laboratorio,
+                "--pc",
+                &pc,
+            ])
             .output()
             .map_err(|e| format!("não consegui chamar {}: {e}", exe.display()))?;
         return if saida.status.success() {
-            Ok(format!("Pronto: {laboratorio}, PC {pc}. A máquina aparece no painel do professor em alguns segundos."))
+            Ok(format!(
+                "Pronto: {laboratorio}, PC {pc}. A máquina aparece no painel do professor em alguns segundos."
+            ))
         } else {
-            let texto = format!("{}{}", String::from_utf8_lossy(&saida.stderr), String::from_utf8_lossy(&saida.stdout));
+            let texto = format!(
+                "{}{}",
+                String::from_utf8_lossy(&saida.stderr),
+                String::from_utf8_lossy(&saida.stdout)
+            );
             Err(format!("O agente não instalou: {}", texto.trim()))
         };
     }
     if cfg!(windows) {
         // Elevação pelo PowerShell: o UAC pergunta uma vez. Os valores já foram conferidos
         // (código em base64url, laboratório só com letras, números, espaço, - e _).
-        let argumentos = format!("instalar --codigo {codigo} --laboratorio \"{laboratorio}\" --pc {pc}");
+        let argumentos =
+            format!("instalar --codigo {codigo} --laboratorio \"{laboratorio}\" --pc {pc}");
         let script = format!(
             "$p = Start-Process -FilePath '{}' -ArgumentList '{}' -Verb RunAs -Wait -PassThru -WindowStyle Hidden; exit $p.ExitCode",
             exe.display().to_string().replace('\'', "''"),
@@ -251,24 +377,80 @@ fn instalar_agente(codigo: &str, laboratorio: &str, pc: u32, direto: bool) -> Re
             .output()
             .map_err(|e| format!("não consegui chamar o PowerShell: {e}"))?;
         if saida.status.success() {
-            Ok(format!("Agente instalado em {laboratorio}, PC {pc}. A máquina aparece no painel do professor em alguns segundos."))
+            Ok(format!(
+                "Agente instalado em {laboratorio}, PC {pc}. A máquina aparece no painel do professor em alguns segundos."
+            ))
         } else {
             let erro = String::from_utf8_lossy(&saida.stderr);
             Err(if erro.contains("canceled") || erro.contains("cancelada") {
-                "A instalação foi cancelada na pergunta do Windows (é preciso ser administrador).".into()
+                "A instalação foi cancelada na pergunta do Windows (é preciso ser administrador)."
+                    .into()
             } else {
-                format!("O agente não instalou (código {}). Confira se este instalador está na mesma pasta do atalaia-agente.exe.",
-                        saida.status.code().unwrap_or(-1))
+                format!(
+                    "O agente não instalou (código {}). Confira se este instalador está na mesma pasta do atalaia-agente.exe.",
+                    saida.status.code().unwrap_or(-1)
+                )
             })
+        }
+    } else if cfg!(target_os = "linux") {
+        // Ubuntu: como root direto; senão o pkexec pede a senha de administrador (o "UAC" do
+        // Ubuntu). Os valores já foram conferidos e vão como argumentos separados.
+        let argumentos = [
+            "instalar",
+            "--codigo",
+            codigo,
+            "--laboratorio",
+            laboratorio,
+            "--pc",
+            &pc,
+        ];
+        let saida = if eh_root() {
+            std::process::Command::new(&exe).args(argumentos).output()
+        } else {
+            std::process::Command::new("pkexec")
+                .arg(&exe)
+                .args(argumentos)
+                .output()
+        }
+        .map_err(|e| format!("não consegui chamar {}: {e}", exe.display()))?;
+        let texto = format!(
+            "{}{}",
+            String::from_utf8_lossy(&saida.stdout),
+            String::from_utf8_lossy(&saida.stderr)
+        );
+        match saida.status.code() {
+            Some(0) => Ok(format!(
+                "Agente instalado em {laboratorio}, PC {pc}. A máquina aparece no painel do professor em alguns segundos."
+            )),
+            // 126: o técnico cancelou a senha no pkexec.
+            Some(126) => Err(
+                "A instalação foi cancelada na pergunta da senha (é preciso ser administrador)."
+                    .into(),
+            ),
+            _ => Err(format!("O agente não instalou: {}", texto.trim())),
         }
     } else {
         let saida = std::process::Command::new(&exe)
-            .args(["configurar", "--codigo", codigo, "--laboratorio", laboratorio, "--pc", &pc])
+            .args([
+                "configurar",
+                "--codigo",
+                codigo,
+                "--laboratorio",
+                laboratorio,
+                "--pc",
+                &pc,
+            ])
             .output()
             .map_err(|e| format!("não consegui chamar {}: {e}", exe.display()))?;
-        let texto = format!("{}{}", String::from_utf8_lossy(&saida.stdout), String::from_utf8_lossy(&saida.stderr));
+        let texto = format!(
+            "{}{}",
+            String::from_utf8_lossy(&saida.stdout),
+            String::from_utf8_lossy(&saida.stderr)
+        );
         if saida.status.success() {
-            Ok(format!("Agente configurado em {laboratorio}, PC {pc} (fora do Windows, só a configuração)."))
+            Ok(format!(
+                "Agente configurado em {laboratorio}, PC {pc} (só a configuração neste sistema)."
+            ))
         } else {
             Err(texto.trim().to_string())
         }
@@ -313,10 +495,15 @@ fn abrir_chaves(app: &App, estado: &Rc<RefCell<Estado>>, arquivos: &[PathBuf]) {
         return;
     }
     let salas = opcoes(&chaves);
-    let por_lab = salas.iter().filter(|o| o.codigo.is_some()).count() > 1 && chaves.iter().any(|c| !c.laboratorio.is_empty());
+    let por_lab = salas.iter().filter(|o| o.codigo.is_some()).count() > 1
+        && chaves.iter().any(|c| !c.laboratorio.is_empty());
     let origem = if por_lab {
         let nomes: Vec<&str> = salas.iter().map(|o| o.lab.prefixo.as_str()).collect();
-        format!("Chaves de {} laboratórios: {}.", nomes.len(), nomes.join(", "))
+        format!(
+            "Chaves de {} laboratórios: {}.",
+            nomes.len(),
+            nomes.join(", ")
+        )
     } else {
         salas[0].origem.clone()
     };
@@ -332,18 +519,30 @@ fn abrir_chaves(app: &App, estado: &Rc<RefCell<Estado>>, arquivos: &[PathBuf]) {
 }
 
 fn mostrar_labs(app: &App, estado: &Estado) {
-    let nomes: Vec<SharedString> = estado.salas.iter().map(|o| format!("{} · {}", o.lab.nome, o.lab.prefixo).into()).collect();
+    let nomes: Vec<SharedString> = estado
+        .salas
+        .iter()
+        .map(|o| format!("{} · {}", o.lab.nome, o.lab.prefixo).into())
+        .collect();
     app.set_labs(ModelRc::new(VecModel::from(nomes)));
     mostrar_lab(app, estado, 0);
 }
 
 fn opcao(argumentos: &[String], nome: &str) -> Option<String> {
-    argumentos.iter().position(|a| a == nome).and_then(|i| argumentos.get(i + 1)).filter(|v| !v.starts_with("--")).cloned()
+    argumentos
+        .iter()
+        .position(|a| a == nome)
+        .and_then(|i| argumentos.get(i + 1))
+        .filter(|v| !v.starts_with("--"))
+        .cloned()
 }
 
 /// Código da chave do laboratório: a chave dele, ou uma chave antiga (sem laboratório).
 fn codigo_do_laboratorio(chaves: &[Chave], laboratorio: &str) -> Result<(String, String), String> {
-    if let Some(c) = chaves.iter().find(|c| c.laboratorio.eq_ignore_ascii_case(laboratorio)) {
+    if let Some(c) = chaves
+        .iter()
+        .find(|c| c.laboratorio.eq_ignore_ascii_case(laboratorio))
+    {
         return Ok((c.codigo.clone(), c.origem.clone()));
     }
     if let Some(c) = chaves.iter().find(|c| c.laboratorio.is_empty()) {
@@ -353,21 +552,39 @@ fn codigo_do_laboratorio(chaves: &[Chave], laboratorio: &str) -> Result<(String,
     Err(if tem.is_empty() {
         "não achei a chave de instalação ao lado do Setup".to_string()
     } else {
-        format!("não há chave do {laboratorio} ao lado do Setup (há de: {})", tem.join(", "))
+        format!(
+            "não há chave do {laboratorio} ao lado do Setup (há de: {})",
+            tem.join(", ")
+        )
     })
 }
 
 /// Instalação sem janela: `--laboratorio` e `--pc` vieram na linha de comando.
-fn instalar_sem_janela(arquivos: &[PathBuf], laboratorio: &str, pc: &str, direto: bool) -> Result<String, String> {
+fn instalar_sem_janela(
+    arquivos: &[PathBuf],
+    laboratorio: &str,
+    pc: &str,
+    direto: bool,
+) -> Result<String, String> {
     let (chaves, erros) = ler_chaves(arquivos);
     if chaves.is_empty() {
-        return Err(erros.first().cloned().unwrap_or_else(|| "não achei a chave de instalação ao lado do Setup".into()));
+        return Err(erros
+            .first()
+            .cloned()
+            .unwrap_or_else(|| "não achei a chave de instalação ao lado do Setup".into()));
     }
     let laboratorio = laboratorio.trim().to_uppercase();
     if !laboratorio_aceito(&laboratorio) {
-        return Err(format!("laboratório \"{laboratorio}\" com caracteres que o agente não aceita"));
+        return Err(format!(
+            "laboratório \"{laboratorio}\" com caracteres que o agente não aceita"
+        ));
     }
-    let pc: u32 = pc.trim().parse().ok().filter(|n| (1..=999).contains(n)).ok_or("--pc precisa ser um número de 1 a 999")?;
+    let pc: u32 = pc
+        .trim()
+        .parse()
+        .ok()
+        .filter(|n| (1..=999).contains(n))
+        .ok_or("--pc precisa ser um número de 1 a 999")?;
     let (codigo, _) = codigo_do_laboratorio(&chaves, &laboratorio)?;
     instalar(&codigo, &laboratorio, pc, direto)
 }
@@ -376,25 +593,47 @@ fn instalar_sem_janela(arquivos: &[PathBuf], laboratorio: &str, pc: &str, direto
 fn manter_lugar(arquivos: &[PathBuf], direto: bool) -> Result<String, String> {
     let (chaves, erros) = ler_chaves(arquivos);
     if chaves.is_empty() {
-        return Err(erros.first().cloned().unwrap_or_else(|| "não achei a chave de instalação ao lado do Setup".into()));
+        return Err(erros
+            .first()
+            .cloned()
+            .unwrap_or_else(|| "não achei a chave de instalação ao lado do Setup".into()));
     }
     let lugar = lugar_instalado().unwrap_or_default();
     let (codigo, origem) = codigo_do_laboratorio(&chaves, &lugar)?;
-    let chave = Chave { codigo, laboratorio: lugar.clone(), labs: None, origem };
+    let chave = Chave {
+        codigo,
+        laboratorio: lugar.clone(),
+        labs: None,
+        origem,
+    };
     depurar(|| format!("manter lugar: agente em {lugar}, chave {}", chave.origem));
     if !direto {
-        return Err("--manter-lugar é para o Setup, que já roda como administrador (use com --direto)".into());
+        return Err(
+            "--manter-lugar é para o Setup, que já roda como administrador (use com --direto)"
+                .into(),
+        );
     }
     let exe = agente();
-    let comando = if cfg!(windows) { "instalar" } else { "configurar" };
+    let comando = if cfg!(windows) {
+        "instalar"
+    } else {
+        "configurar"
+    };
     let saida = std::process::Command::new(&exe)
         .args([comando, "--codigo", &chave.codigo])
         .output()
         .map_err(|e| format!("não consegui chamar {}: {e}", exe.display()))?;
     if saida.status.success() {
-        Ok(format!("Agente ligado à chave nova, no mesmo lugar da planta. {}", chave.origem))
+        Ok(format!(
+            "Agente ligado à chave nova, no mesmo lugar da planta. {}",
+            chave.origem
+        ))
     } else {
-        let texto = format!("{}{}", String::from_utf8_lossy(&saida.stderr), String::from_utf8_lossy(&saida.stdout));
+        let texto = format!(
+            "{}{}",
+            String::from_utf8_lossy(&saida.stderr),
+            String::from_utf8_lossy(&saida.stdout)
+        );
         Err(format!("O agente não aceitou a chave: {}", texto.trim()))
     }
 }
@@ -403,12 +642,25 @@ fn main() -> Result<(), slint::PlatformError> {
     let argumentos: Vec<String> = std::env::args().skip(1).collect();
     atalaia_core::depuracao::anotar_partida("instalador", env!("CARGO_PKG_VERSION"));
     if argumentos.iter().any(|a| a == "--diagnostico") {
-        println!("{}", atalaia_central::diagnostico::rodar(env!("CARGO_PKG_VERSION")));
+        println!(
+            "{}",
+            atalaia_central::diagnostico::rodar(env!("CARGO_PKG_VERSION"))
+        );
         return Ok(());
     }
     let direto = argumentos.iter().any(|a| a == "--direto");
-    let mut pastas: Vec<PathBuf> = opcao(&argumentos, "--procurar-em").map(PathBuf::from).into_iter().collect();
-    pastas.extend(std::env::current_exe().ok().and_then(|e| e.parent().map(PathBuf::from)));
+    let mut pastas: Vec<PathBuf> = opcao(&argumentos, "--procurar-em")
+        .map(PathBuf::from)
+        .into_iter()
+        .collect();
+    pastas.extend(
+        std::env::current_exe()
+            .ok()
+            .and_then(|e| e.parent().map(PathBuf::from)),
+    );
+    if cfg!(target_os = "linux") {
+        pastas.extend(pastas_do_ubuntu());
+    }
     // Uma chave indicada (linha de comando, arrastada sobre o instalador, "Abrir com") vale
     // sozinha; senão, todas as chaves ao lado do Setup.
     let indicada = opcao(&argumentos, "--chave")
@@ -432,7 +684,10 @@ fn main() -> Result<(), slint::PlatformError> {
         return Ok(());
     }
 
-    if let (Some(laboratorio), Some(pc)) = (opcao(&argumentos, "--laboratorio"), opcao(&argumentos, "--pc")) {
+    if let (Some(laboratorio), Some(pc)) = (
+        opcao(&argumentos, "--laboratorio"),
+        opcao(&argumentos, "--pc"),
+    ) {
         match instalar_sem_janela(&chaves, &laboratorio, &pc, direto) {
             Ok(texto) => println!("{texto}"),
             Err(erro) => {
@@ -445,13 +700,21 @@ fn main() -> Result<(), slint::PlatformError> {
 
     renderizador::configurar()?;
     let app = App::new()?;
+    if !cfg!(windows) {
+        app.set_onde_ficam_as_chaves(
+            "Deixe as chaves no pendrive, junto dos pacotes do Atalaia.".into(),
+        );
+    }
     match std::env::var("ATALAIA_TEMA").as_deref() {
         Ok("claro") => app.global::<Theme>().set_modo(0),
         Ok("escuro") => app.global::<Theme>().set_modo(1),
         _ => {}
     }
     app.set_pelo_setup(direto);
-    let estado = Rc::new(RefCell::new(Estado { salas: opcoes(&[]), direto }));
+    let estado = Rc::new(RefCell::new(Estado {
+        salas: opcoes(&[]),
+        direto,
+    }));
     mostrar_labs(&app, &estado.borrow());
 
     app.on_abrir_arquivo({
@@ -461,7 +724,10 @@ fn main() -> Result<(), slint::PlatformError> {
             let Some(app) = fraco.upgrade() else { return };
             if let Some(caminho) = rfd::FileDialog::new()
                 .set_title("Abrir a chave de instalação")
-                .add_filter("Chave do Atalaia", &[atalaia_central::chave::EXTENSAO, "txt"])
+                .add_filter(
+                    "Chave do Atalaia",
+                    &[atalaia_central::chave::EXTENSAO, "txt"],
+                )
                 .pick_file()
             {
                 abrir_chaves(&app, &estado, &[caminho]);
@@ -492,17 +758,37 @@ fn main() -> Result<(), slint::PlatformError> {
         let estado = estado.clone();
         move || {
             let Some(app) = fraco.upgrade() else { return };
-            let Some(codigo) = achar_codigo(&app.get_codigo()).filter(|c| codigo_valido(c)) else { return };
-            let Some(l) = estado.borrow().salas.get(app.get_lab() as usize).map(|o| o.lab.clone()) else { return };
+            let Some(codigo) = achar_codigo(&app.get_codigo()).filter(|c| codigo_valido(c)) else {
+                return;
+            };
+            let Some(l) = estado
+                .borrow()
+                .salas
+                .get(app.get_lab() as usize)
+                .map(|o| o.lab.clone())
+            else {
+                return;
+            };
             if !laboratorio_aceito(&l.prefixo) {
                 app.set_resultado(3);
-                app.set_mensagem(format!("O prefixo \"{}\" tem caracteres que o agente não aceita.", l.prefixo).into());
+                app.set_mensagem(
+                    format!(
+                        "O prefixo \"{}\" tem caracteres que o agente não aceita.",
+                        l.prefixo
+                    )
+                    .into(),
+                );
                 return;
             }
             let pc = app.get_escolhido() as u32 + 1;
             let direto = estado.borrow().direto;
             app.set_resultado(1);
-            app.set_mensagem(if direto { "Instalando…" } else { "Instalando… confirme a pergunta do Windows." }.into());
+            let confirmar = if cfg!(windows) {
+                "Instalando… confirme a pergunta do Windows."
+            } else {
+                "Instalando… digite a senha de administrador."
+            };
+            app.set_mensagem(if direto { "Instalando…" } else { confirmar }.into());
             let fraco = app.as_weak();
             std::thread::spawn(move || {
                 let resultado = instalar(&codigo, &l.prefixo, pc, direto);
@@ -565,7 +851,9 @@ mod testes {
         // Código de verdade: base64url de {"t":"abc","f":"…","p":8443}.
         let corpo = "eyJ0IjoiYWJjIiwiZiI6IjAxMjMiLCJwIjo4NDQzfQ";
         let labs = lab::escrever(&lab::padrao()[..2]);
-        let texto = format!("Código de pareamento do Atalaia\r\n\r\nATL1-{corpo}\r\n\r\n{MARCA_LABS} (para o instalador) ---\r\n{labs}");
+        let texto = format!(
+            "Código de pareamento do Atalaia\r\n\r\nATL1-{corpo}\r\n\r\n{MARCA_LABS} (para o instalador) ---\r\n{labs}"
+        );
         let codigo = achar_codigo(&texto).unwrap();
         assert_eq!(codigo, format!("ATL1-{corpo}"));
         assert!(codigo_valido(&codigo));
@@ -591,7 +879,10 @@ mod testes {
             labs: lab::escrever(&lab::padrao()[..2]),
         };
         let arquivo = atalaia_central::chave::gravar(&original, &pasta).unwrap();
-        assert_eq!(chaves_ao_lado(std::slice::from_ref(&pasta)), vec![arquivo.clone()]);
+        assert_eq!(
+            chaves_ao_lado(std::slice::from_ref(&pasta)),
+            vec![arquivo.clone()]
+        );
         let lida = ler_chave(&arquivo).unwrap();
         assert_eq!(lida.codigo, codigo);
         assert_eq!(lida.labs.unwrap().len(), 2);
@@ -606,22 +897,46 @@ mod testes {
         let chave = |lab: &str, codigo: &str| Chave {
             codigo: codigo.into(),
             laboratorio: lab.into(),
-            labs: Some(lab::so_o_da_mesa(lab::padrao(), if lab.is_empty() { "LAB01" } else { lab })),
+            labs: Some(lab::so_o_da_mesa(
+                lab::padrao(),
+                if lab.is_empty() { "LAB01" } else { lab },
+            )),
             origem: lab.into(),
         };
         // Duas chaves do LAB03 (a mais nova primeiro) e uma do REDES: duas salas.
-        let chaves = vec![chave("LAB03", "ATL1-novo"), chave("REDES", "ATL1-redes"), chave("LAB03", "ATL1-velho")];
+        let chaves = vec![
+            chave("LAB03", "ATL1-novo"),
+            chave("REDES", "ATL1-redes"),
+            chave("LAB03", "ATL1-velho"),
+        ];
         let salas = opcoes(&chaves);
-        assert_eq!(salas.iter().map(|o| o.lab.prefixo.as_str()).collect::<Vec<_>>(), ["LAB03", "REDES"]);
+        assert_eq!(
+            salas
+                .iter()
+                .map(|o| o.lab.prefixo.as_str())
+                .collect::<Vec<_>>(),
+            ["LAB03", "REDES"]
+        );
         assert_eq!(salas[0].codigo.as_deref(), Some("ATL1-novo"));
-        assert_eq!(codigo_do_laboratorio(&chaves, "redes").unwrap().0, "ATL1-redes");
-        assert!(codigo_do_laboratorio(&chaves, "LAB01").unwrap_err().contains("LAB03"));
+        assert_eq!(
+            codigo_do_laboratorio(&chaves, "redes").unwrap().0,
+            "ATL1-redes"
+        );
+        assert!(
+            codigo_do_laboratorio(&chaves, "LAB01")
+                .unwrap_err()
+                .contains("LAB03")
+        );
         // Só uma chave antiga: os laboratórios dela, todos com o mesmo código.
         let mut antiga = chave("", "ATL1-antiga");
         antiga.labs = Some(lab::padrao());
         let salas = opcoes(&[antiga]);
         assert_eq!(salas.len(), lab::padrao().len());
-        assert!(salas.iter().all(|o| o.codigo.as_deref() == Some("ATL1-antiga")));
+        assert!(
+            salas
+                .iter()
+                .all(|o| o.codigo.as_deref() == Some("ATL1-antiga"))
+        );
         // Sem chave: os de fábrica, sem código.
         assert!(opcoes(&[]).iter().all(|o| o.codigo.is_none()));
     }

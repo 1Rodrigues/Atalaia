@@ -1,11 +1,16 @@
 //! Canal nomeado com o núcleo do agente: uma mensagem JSON por escrita, resposta por leitura.
 
 use ::windows::core::{s, w, PCWSTR};
-use ::windows::Win32::Foundation::{CloseHandle, ERROR_MORE_DATA, GENERIC_READ, GENERIC_WRITE, HANDLE};
-use ::windows::Win32::Storage::FileSystem::{CreateFileW, ReadFile, WriteFile, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_NONE,
-    OPEN_EXISTING};
+use ::windows::Win32::Foundation::{
+    CloseHandle, ERROR_MORE_DATA, GENERIC_READ, GENERIC_WRITE, HANDLE,
+};
+use ::windows::Win32::Storage::FileSystem::{
+    CreateFileW, ReadFile, WriteFile, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_NONE, OPEN_EXISTING,
+};
 use ::windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
-use ::windows::Win32::System::Pipes::{GetNamedPipeServerSessionId, SetNamedPipeHandleState, PIPE_READMODE_MESSAGE};
+use ::windows::Win32::System::Pipes::{
+    GetNamedPipeServerSessionId, SetNamedPipeHandleState, PIPE_READMODE_MESSAGE,
+};
 use serde_json::Value;
 use std::time::Duration;
 
@@ -32,18 +37,27 @@ impl Cano {
         let mut ultimo = String::new();
         for _ in 0..20 {
             let alca = unsafe {
-                CreateFileW(PCWSTR(nome.as_ptr()), (GENERIC_READ | GENERIC_WRITE).0, FILE_SHARE_NONE, None, OPEN_EXISTING,
-                            FILE_FLAGS_AND_ATTRIBUTES(0), None)
+                CreateFileW(
+                    PCWSTR(nome.as_ptr()),
+                    (GENERIC_READ | GENERIC_WRITE).0,
+                    FILE_SHARE_NONE,
+                    None,
+                    OPEN_EXISTING,
+                    FILE_FLAGS_AND_ATTRIBUTES(0),
+                    None,
+                )
             };
             match alca {
                 Ok(alca) => {
                     let cano = Cano(alca);
                     let mut sessao = u32::MAX;
                     unsafe {
-                        GetNamedPipeServerSessionId(cano.0, &mut sessao).map_err(|e| format!("não consegui conferir o agente: {e}"))?;
+                        GetNamedPipeServerSessionId(cano.0, &mut sessao)
+                            .map_err(|e| format!("não consegui conferir o agente: {e}"))?;
                         let modo = PIPE_READMODE_MESSAGE;
-                        SetNamedPipeHandleState(cano.0, Some(&modo), None, None)
-                            .map_err(|e| format!("não consegui preparar o canal com o agente: {e}"))?;
+                        SetNamedPipeHandleState(cano.0, Some(&modo), None, None).map_err(|e| {
+                            format!("não consegui preparar o canal com o agente: {e}")
+                        })?;
                     }
                     // No Wine (testes no Linux) todo processo está na mesma sessão: não dá para conferir.
                     if sessao != 0 && !no_wine() {
@@ -55,7 +69,9 @@ impl Cano {
             }
             std::thread::sleep(Duration::from_millis(500));
         }
-        Err(format!("o agente do Atalaia não está em avaliação nesta máquina ({ultimo})"))
+        Err(format!(
+            "o agente do Atalaia não está em avaliação nesta máquina ({ultimo})"
+        ))
     }
 
     /// Manda uma mensagem e espera a resposta. `None`: o núcleo fechou o canal.
@@ -80,5 +96,8 @@ impl Cano {
 }
 
 fn no_wine() -> bool {
-    unsafe { GetModuleHandleW(w!("ntdll.dll")).is_ok_and(|ntdll| GetProcAddress(ntdll, s!("wine_get_version")).is_some()) }
+    unsafe {
+        GetModuleHandleW(w!("ntdll.dll"))
+            .is_ok_and(|ntdll| GetProcAddress(ntdll, s!("wine_get_version")).is_some())
+    }
 }

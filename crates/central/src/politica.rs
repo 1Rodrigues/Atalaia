@@ -14,10 +14,14 @@ pub fn padrao() -> Value {
 
 pub fn normalizar(dados: &Value) -> Value {
     let mut politica = padrao();
-    let Some(entrada) = dados.as_object() else { return politica };
+    let Some(entrada) = dados.as_object() else {
+        return politica;
+    };
     let saida = politica.as_object_mut().expect("padrão é um objeto");
     for (chave, valor) in entrada {
-        let Some(atual) = saida.get_mut(chave) else { continue };   // chave desconhecida: fora
+        let Some(atual) = saida.get_mut(chave) else {
+            continue;
+        }; // chave desconhecida: fora
         *atual = match chave.as_str() {
             "processos" | "dominios" => {
                 let mut limpo = Map::new();
@@ -26,7 +30,11 @@ pub fn normalizar(dados: &Value) -> Value {
                 }
                 Value::Object(limpo)
             }
-            "dominios_liberados" | "sites_permitidos" | "palavras_janela" | "dominios_catalogados" | "catalogo_desligado" => limpar_lista(valor),
+            "dominios_liberados"
+            | "sites_permitidos"
+            | "palavras_janela"
+            | "dominios_catalogados"
+            | "catalogo_desligado" => limpar_lista(valor),
             "extensoes" => {
                 let mut limpo = Map::new();
                 for (id, nome) in valor.as_object().into_iter().flatten() {
@@ -39,7 +47,13 @@ pub fn normalizar(dados: &Value) -> Value {
             }
             "internet" => {
                 let modo = valor.as_str().unwrap_or("");
-                json!(if ["alertar", "permitidos", "avisar", "ignorar"].contains(&modo) { modo } else { "avisar" })
+                json!(
+                    if ["alertar", "permitidos", "avisar", "ignorar"].contains(&modo) {
+                        modo
+                    } else {
+                        "avisar"
+                    }
+                )
             }
             _ => json!(verdadeiro(valor)),
         };
@@ -94,6 +108,8 @@ mod testes {
         assert_eq!(p["fechar_abas"], false);
         assert_eq!(p["encerrar_processos"], true);
         assert!(p.get("chave_estranha").is_none());
-        assert!(p["processos"]["ia"].as_array().is_some_and(|l| !l.is_empty()));
+        assert!(p["processos"]["ia"]
+            .as_array()
+            .is_some_and(|l| !l.is_empty()));
     }
 }

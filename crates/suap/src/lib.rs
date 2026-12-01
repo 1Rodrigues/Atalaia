@@ -156,14 +156,28 @@ impl Cliente {
             .timeout(Duration::from_secs(20))
             .user_agent(concat!("Atalaia/", env!("CARGO_PKG_VERSION")))
             .build();
-        Cliente { base: base.trim_end_matches('/').to_string(), agente, token: None, chamadas: Vec::new() }
+        Cliente {
+            base: base.trim_end_matches('/').to_string(),
+            agente,
+            token: None,
+            chamadas: Vec::new(),
+        }
     }
 
     /// Faz a chamada e guarda a resposta sem dados pessoais. `rotulo` é o caminho como vai para
     /// o registro (sem a matrícula, quando ela está no endereço).
-    fn chamar(&mut self, metodo: &'static str, caminho: &str, rotulo: &str, corpo: Option<Value>) -> Result<(u16, Value), Falha> {
+    fn chamar(
+        &mut self,
+        metodo: &'static str,
+        caminho: &str,
+        rotulo: &str,
+        corpo: Option<Value>,
+    ) -> Result<(u16, Value), Falha> {
         let url = format!("{}{caminho}", self.base);
-        let mut req = self.agente.request(metodo, &url).set("Accept", "application/json");
+        let mut req = self
+            .agente
+            .request(metodo, &url)
+            .set("Accept", "application/json");
         if let Some(t) = &self.token {
             req = req.set("Authorization", &format!("Bearer {t}"));
         }
@@ -177,12 +191,25 @@ impl Cliente {
             Err(ureq::Error::Status(s, r)) => (s, r.into_string().unwrap_or_default()),
             Err(ureq::Error::Transport(t)) => {
                 let erro = t.to_string();
-                self.chamadas.push(Chamada { metodo, caminho: rotulo.into(), status: 0, ms: inicio.elapsed().as_millis(), corpo: json!({ "erro": erro }) });
+                self.chamadas.push(Chamada {
+                    metodo,
+                    caminho: rotulo.into(),
+                    status: 0,
+                    ms: inicio.elapsed().as_millis(),
+                    corpo: json!({ "erro": erro }),
+                });
                 return Err(Falha::SemConexao(erro));
             }
         };
-        let valor = serde_json::from_str::<Value>(&texto).unwrap_or_else(|_| json!({ "texto_nao_json": formato(&texto) }));
-        self.chamadas.push(Chamada { metodo, caminho: rotulo.into(), status, ms: inicio.elapsed().as_millis(), corpo: ocultar("", &valor) });
+        let valor = serde_json::from_str::<Value>(&texto)
+            .unwrap_or_else(|_| json!({ "texto_nao_json": formato(&texto) }));
+        self.chamadas.push(Chamada {
+            metodo,
+            caminho: rotulo.into(),
+            status,
+            ms: inicio.elapsed().as_millis(),
+            corpo: ocultar("", &valor),
+        });
         Ok((status, valor))
     }
 
@@ -211,7 +238,13 @@ impl Cliente {
         let mut itens: Vec<Value> = resultados(&pagina).into_iter().cloned().collect();
         for _ in 0..10 {
             // `next` vem como endereço completo; o caminho começa em /api/.
-            let Some(proxima) = pagina.get("next").and_then(Value::as_str).and_then(|n| n.find("/api/").map(|i| n[i..].to_string())) else { break };
+            let Some(proxima) = pagina
+                .get("next")
+                .and_then(Value::as_str)
+                .and_then(|n| n.find("/api/").map(|i| n[i..].to_string()))
+            else {
+                break;
+            };
             let Some(v) = self.get(&proxima) else { break };
             itens.extend(resultados(&v).into_iter().cloned());
             pagina = v;
@@ -228,24 +261,40 @@ pub fn coletar(base: &str, matricula: &str, senha: &str) -> Result<Coleta, (Falh
     let matricula = matricula.trim();
 
     // 1. Token (JWT): POST /api/token/pair {username, password} → {username, access, refresh}.
-    let token = match c.chamar("POST", "/api/token/pair", "/api/token/pair", Some(json!({ "username": matricula, "password": senha }))) {
+    let token = match c.chamar(
+        "POST",
+        "/api/token/pair",
+        "/api/token/pair",
+        Some(json!({ "username": matricula, "password": senha })),
+    ) {
         Ok((200..=299, v)) => v.get("access").and_then(Value::as_str).map(str::to_string),
         Ok((400 | 401 | 403, _)) => return Err((Falha::Credenciais, c.chamadas)),
         Ok((s, _)) => return Err((Falha::Resposta(format!("token: HTTP {s}")), c.chamadas)),
         Err(f) => return Err((f, c.chamadas)),
     };
     let Some(token) = token else {
-        return Err((Falha::Resposta("token: resposta sem \"access\"".into()), c.chamadas));
+        return Err((
+            Falha::Resposta("token: resposta sem \"access\"".into()),
+            c.chamadas,
+        ));
     };
     c.token = Some(token);
     ler_tudo(c, Entrada::Senha, None)
 }
 
 /// As mesmas chamadas, com um token já obtido (OAuth pelo navegador, ou um JWT guardado).
-pub fn coletar_com_token(base: &str, token: &Segredo, entrada: Entrada) -> Result<Coleta, (Falha, Vec<Chamada>)> {
+pub fn coletar_com_token(
+    base: &str,
+    token: &Segredo,
+    entrada: Entrada,
+) -> Result<Coleta, (Falha, Vec<Chamada>)> {
     let mut c = Cliente::novo(base);
     c.token = Some(token.0.clone());
-    ler_tudo(c, entrada, (entrada == Entrada::Navegador).then(|| token.clone()))
+    ler_tudo(
+        c,
+        entrada,
+        (entrada == Entrada::Navegador).then(|| token.clone()),
+    )
 }
 
 /// Entrada pelo navegador, do começo ao fim: prepara a autorização, chama `abrir` com o endereço
@@ -257,33 +306,63 @@ pub fn entrar_pelo_navegador(
     abrir: impl FnOnce(&str) -> std::io::Result<()>,
 ) -> Result<Coleta, (Falha, Vec<Chamada>)> {
     let pedido = oauth::preparar(base).map_err(|f| (f, Vec::new()))?;
-    abrir(&pedido.url).map_err(|e| (Falha::Resposta(format!("não foi possível abrir o navegador: {e}")), Vec::new()))?;
-    let token = pedido.esperar(limite, cancelar).map_err(|f| (f, Vec::new()))?;
+    abrir(&pedido.url).map_err(|e| {
+        (
+            Falha::Resposta(format!("não foi possível abrir o navegador: {e}")),
+            Vec::new(),
+        )
+    })?;
+    let token = pedido
+        .esperar(limite, cancelar)
+        .map_err(|f| (f, Vec::new()))?;
     coletar_com_token(base, &token, Entrada::Navegador)
 }
 
-fn ler_tudo(mut c: Cliente, entrada: Entrada, token: Option<Segredo>) -> Result<Coleta, (Falha, Vec<Chamada>)> {
+fn ler_tudo(
+    mut c: Cliente,
+    entrada: Entrada,
+    token: Option<Segredo>,
+) -> Result<Coleta, (Falha, Vec<Chamada>)> {
     // 2. Quem é: nome, tipo de usuário, campus. Sem isso, o token não serve.
     let eu = match c.chamar("GET", "/api/rh/eu/", "/api/rh/eu/", None) {
         Ok((200..=299, v)) => v,
-        Ok((401 | 403, _)) => return Err((Falha::Resposta("o SUAP recusou o token".into()), c.chamadas)),
-        Ok((s, _)) => return Err((Falha::Resposta(format!("/api/rh/eu/: HTTP {s}")), c.chamadas)),
+        Ok((401 | 403, _)) => {
+            return Err((Falha::Resposta("o SUAP recusou o token".into()), c.chamadas));
+        }
+        Ok((s, _)) => {
+            return Err((
+                Falha::Resposta(format!("/api/rh/eu/: HTTP {s}")),
+                c.chamadas,
+            ));
+        }
         Err(f) => return Err((f, c.chamadas)),
     };
     // 3. Vínculos: aluno ou servidor, com categoria e cargo.
-    let vinculos = c.lista("/api/rh/meus-vinculos/").map(|v| ler_vinculos(&v)).unwrap_or_default();
+    let vinculos = c
+        .lista("/api/rh/meus-vinculos/")
+        .map(|v| ler_vinculos(&v))
+        .unwrap_or_default();
 
     // 4. Diários do professor: os abertos e os do período letivo atual. O período sai da data
     // (o `ano_letivo` dos diários é um código interno); `meus-periodos-letivos` só completa.
-    let mut diarios = c.lista("/api/ensino/meus-diarios/").map(|v| ler_diarios(&v)).unwrap_or_default();
+    let mut diarios = c
+        .lista("/api/ensino/meus-diarios/")
+        .map(|v| ler_diarios(&v))
+        .unwrap_or_default();
     let mut periodos = periodos_da_data(chrono::Local::now().date_naive());
-    if let Some(p) = c.get("/api/ensino/meus-periodos-letivos/").and_then(|v| periodo_mais_recente(&v))
+    if let Some(p) = c
+        .get("/api/ensino/meus-periodos-letivos/")
+        .and_then(|v| periodo_mais_recente(&v))
         && !periodos.contains(&p)
     {
         periodos.push(p);
     }
     for (ano, periodo) in periodos {
-        for d in c.lista(&format!("/api/ensino/meus-diarios/{ano}/{periodo}/")).map(|v| ler_diarios(&v)).unwrap_or_default() {
+        for d in c
+            .lista(&format!("/api/ensino/meus-diarios/{ano}/{periodo}/"))
+            .map(|v| ler_diarios(&v))
+            .unwrap_or_default()
+        {
             if !diarios.iter().any(|x| x.id == d.id) {
                 diarios.push(d);
             }
@@ -291,21 +370,47 @@ fn ler_tudo(mut c: Cliente, entrada: Entrada, token: Option<Segredo>) -> Result<
     }
 
     // 5. Alunos: no SUAP real vêm nos próprios diários (`participantes`). Se faltarem, pede.
-    for d in diarios.iter_mut().filter(|d| d.participantes.is_none()).take(20) {
+    for d in diarios
+        .iter_mut()
+        .filter(|d| d.participantes.is_none())
+        .take(20)
+    {
         if let Some(v) = c.lista(&format!("/api/ensino/diarios/{}/alunos/", d.id)) {
             d.participantes = Some(ler_participantes(&v));
         }
     }
 
-    let texto = |k: &str| eu.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
-    let nome = [texto("nome_usual"), texto("nome_social"), texto("nome")].into_iter().find(|n| !n.is_empty()).unwrap_or_default();
-    Ok(Coleta { nome, matricula: texto("identificacao"), tipo_usuario: texto("tipo_usuario"), vinculos, diarios, chamadas: c.chamadas, entrada, token })
+    let texto = |k: &str| {
+        eu.get(k)
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_string()
+    };
+    let nome = [texto("nome_usual"), texto("nome_social"), texto("nome")]
+        .into_iter()
+        .find(|n| !n.is_empty())
+        .unwrap_or_default();
+    Ok(Coleta {
+        nome,
+        matricula: texto("identificacao"),
+        tipo_usuario: texto("tipo_usuario"),
+        vinculos,
+        diarios,
+        chamadas: c.chamadas,
+        entrada,
+        token,
+    })
 }
 
 fn resultados(v: &Value) -> Vec<&Value> {
     match v {
         Value::Array(a) => a.iter().collect(),
-        _ => v.get("results").and_then(Value::as_array).map(|a| a.iter().collect()).unwrap_or_default(),
+        _ => v
+            .get("results")
+            .and_then(Value::as_array)
+            .map(|a| a.iter().collect())
+            .unwrap_or_default(),
     }
 }
 
@@ -322,7 +427,12 @@ fn ler_vinculos(v: &Value) -> Vec<Vinculo> {
         .into_iter()
         .map(|x| {
             let d = x.get("detalhamento").unwrap_or(&Value::Null);
-            Vinculo { tipo: s(x, "tipo"), categoria: s(d, "categoria"), cargo: s(d, "cargo"), campus: s(x, "campus") }
+            Vinculo {
+                tipo: s(x, "tipo"),
+                categoria: s(d, "categoria"),
+                cargo: s(d, "cargo"),
+                campus: s(x, "campus"),
+            }
         })
         .collect()
 }
@@ -336,13 +446,31 @@ fn ler_diarios(v: &Value) -> Vec<Diario> {
                 ano_letivo: x.get("ano_letivo").and_then(Value::as_i64).unwrap_or(0),
                 periodo_letivo: x.get("periodo_letivo").and_then(Value::as_i64).unwrap_or(0),
                 componente: s(x, "componente_curricular"),
-                locais: x.get("locais_de_aula").and_then(Value::as_array).map(|a| a.iter().filter_map(|l| l.as_str().map(str::to_string)).collect()).unwrap_or_default(),
+                locais: x
+                    .get("locais_de_aula")
+                    .and_then(Value::as_array)
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|l| l.as_str().map(str::to_string))
+                            .collect()
+                    })
+                    .unwrap_or_default(),
                 horarios: x
                     .get("horarios")
                     .and_then(Value::as_array)
-                    .map(|a| a.iter().map(|h| Horario { dia: s(h, "dia").trim().into(), horario: s(h, "horario").trim().into() }).collect())
+                    .map(|a| {
+                        a.iter()
+                            .map(|h| Horario {
+                                dia: s(h, "dia").trim().into(),
+                                horario: s(h, "horario").trim().into(),
+                            })
+                            .collect()
+                    })
                     .unwrap_or_default(),
-                participantes: x.get("participantes").filter(|p| p.is_array()).map(ler_participantes),
+                participantes: x
+                    .get("participantes")
+                    .filter(|p| p.is_array())
+                    .map(ler_participantes),
             })
         })
         .collect()
@@ -355,9 +483,16 @@ fn ler_participantes(v: &Value) -> Vec<Participante> {
         .into_iter()
         .filter_map(|p| {
             let social = s(p, "nome_social");
-            let nome = if social.trim().is_empty() { s(p, "nome") } else { social };
+            let nome = if social.trim().is_empty() {
+                s(p, "nome")
+            } else {
+                social
+            };
             let nome = nome_proprio(&nome);
-            (!nome.is_empty()).then(|| Participante { nome, matricula: s(p, "matricula").trim().to_string() })
+            (!nome.is_empty()).then(|| Participante {
+                nome,
+                matricula: s(p, "matricula").trim().to_string(),
+            })
         })
         .collect()
 }
@@ -366,7 +501,12 @@ fn ler_participantes(v: &Value) -> Vec<Participante> {
 fn periodo_mais_recente(v: &Value) -> Option<(i64, i64)> {
     resultados(v)
         .into_iter()
-        .filter_map(|p| Some((p.get("ano_letivo")?.as_i64()?, p.get("periodo_letivo")?.as_i64()?)))
+        .filter_map(|p| {
+            Some((
+                p.get("ano_letivo")?.as_i64()?,
+                p.get("periodo_letivo")?.as_i64()?,
+            ))
+        })
         .filter(|(ano, periodo)| (2000..2100).contains(ano) && (1..=2).contains(periodo))
         .max()
 }
@@ -387,16 +527,36 @@ pub fn periodos_da_data(data: chrono::NaiveDate) -> Vec<(i64, i64)> {
 
 /// Dia da semana de um texto do SUAP ("Sexta", "sexta-feira", "Sáb"), com 0 = domingo.
 pub fn dia_da_semana(dia: &str) -> Option<u32> {
-    let d: String = dia.trim().to_lowercase().chars().map(|c| match c { 'á' | 'à' | 'â' | 'ã' => 'a', 'ç' => 'c', 'é' | 'ê' => 'e', c => c }).collect();
-    [("dom", 0), ("seg", 1), ("ter", 2), ("qua", 3), ("qui", 4), ("sex", 5), ("sab", 6)]
-        .into_iter()
-        .find(|(p, _)| d.starts_with(p))
-        .map(|(_, n)| n)
+    let d: String = dia
+        .trim()
+        .to_lowercase()
+        .chars()
+        .map(|c| match c {
+            'á' | 'à' | 'â' | 'ã' => 'a',
+            'ç' => 'c',
+            'é' | 'ê' => 'e',
+            c => c,
+        })
+        .collect();
+    [
+        ("dom", 0),
+        ("seg", 1),
+        ("ter", 2),
+        ("qua", 3),
+        ("qui", 4),
+        ("sex", 5),
+        ("sab", 6),
+    ]
+    .into_iter()
+    .find(|(p, _)| d.starts_with(p))
+    .map(|(_, n)| n)
 }
 
 /// Nome por extenso do dia (0 = domingo), como o SUAP escreve.
 pub fn nome_do_dia(n: u32) -> &'static str {
-    ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"][n as usize % 7]
+    [
+        "Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado",
+    ][n as usize % 7]
 }
 
 /// `"16:30 - 17:15"` (ou `"16:30 às 17:15"`, `"16h30 - 17h15"`) → minutos do dia (990, 1035).
@@ -419,7 +579,11 @@ pub fn intervalo(horario: &str) -> Option<(u32, u32)> {
 /// Os blocos de aula do diário num dia da semana, em minutos: as aulas de 45 minutos seguidas
 /// (ou com o intervalo de até 20 minutos entre elas) viram um bloco só.
 pub fn blocos(horarios: &[Horario], dia: u32) -> Vec<(u32, u32)> {
-    let mut v: Vec<(u32, u32)> = horarios.iter().filter(|h| dia_da_semana(&h.dia) == Some(dia)).filter_map(|h| intervalo(&h.horario)).collect();
+    let mut v: Vec<(u32, u32)> = horarios
+        .iter()
+        .filter(|h| dia_da_semana(&h.dia) == Some(dia))
+        .filter_map(|h| intervalo(&h.horario))
+        .collect();
     v.sort();
     let mut saida: Vec<(u32, u32)> = Vec::new();
     for (a, b) in v {
@@ -438,13 +602,22 @@ pub fn hora(min: u32) -> String {
 
 /// A sala de `locais_de_aula`: `"Laboratório 05 - DIATINF - Informática (CNAT)"` → `"Laboratório 05"`.
 pub fn sala(local: &str) -> String {
-    local.split(" - ").next().unwrap_or(local).trim().to_string()
+    local
+        .split(" - ")
+        .next()
+        .unwrap_or(local)
+        .trim()
+        .to_string()
 }
 
 /// O número da sala, para casar com o laboratório da mesa: `"Laboratório 05 - …"` → 5.
 pub fn numero_da_sala(local: &str) -> Option<u32> {
     let s = sala(local);
-    let digitos: String = s.chars().skip_while(|c| !c.is_ascii_digit()).take_while(char::is_ascii_digit).collect();
+    let digitos: String = s
+        .chars()
+        .skip_while(|c| !c.is_ascii_digit())
+        .take_while(char::is_ascii_digit)
+        .collect();
     digitos.parse().ok()
 }
 
@@ -460,22 +633,41 @@ pub fn componente(texto: &str) -> (String, String, String) {
     let sem_carga = resto.split(" [").next().unwrap_or(resto);
     let partes: Vec<&str> = sem_carga.split(" - ").collect();
     let disciplina = partes[0].split(" (").next().unwrap_or(partes[0]).trim();
-    let nivel = if partes.len() > 1 { partes[partes.len() - 1].trim() } else { "" };
-    (codigo.to_string(), disciplina.to_string(), nivel.to_string())
+    let nivel = if partes.len() > 1 {
+        partes[partes.len() - 1].trim()
+    } else {
+        ""
+    };
+    (
+        codigo.to_string(),
+        disciplina.to_string(),
+        nivel.to_string(),
+    )
 }
 
-const PARTICULAS: &[&str] = &["a", "o", "e", "de", "da", "do", "das", "dos", "em", "na", "no", "para", "com", "à", "ao", "aos", "as", "os"];
+const PARTICULAS: &[&str] = &[
+    "a", "o", "e", "de", "da", "do", "das", "dos", "em", "na", "no", "para", "com", "à", "ao",
+    "aos", "as", "os",
+];
 
 /// Sigla curta para o cartão da turma: "Programação Orientada a Objetos" → "POO",
 /// "Banco de Dados II" → "BDII", "Matemática" → "MAT".
 pub fn sigla(disciplina: &str) -> String {
-    let palavras: Vec<&str> = disciplina.split_whitespace().filter(|p| !PARTICULAS.contains(&p.to_lowercase().as_str())).collect();
+    let palavras: Vec<&str> = disciplina
+        .split_whitespace()
+        .filter(|p| !PARTICULAS.contains(&p.to_lowercase().as_str()))
+        .collect();
     let romano = |p: &str| p.chars().all(|c| matches!(c, 'I' | 'V' | 'X')) && !p.is_empty();
     let (fim, comeco): (Vec<&str>, Vec<&str>) = palavras.iter().partition(|p| romano(p));
     let mut s: String = if comeco.len() == 1 {
         comeco[0].chars().take(3).collect::<String>().to_uppercase()
     } else {
-        comeco.iter().take(4).filter_map(|p| p.chars().next()).collect::<String>().to_uppercase()
+        comeco
+            .iter()
+            .take(4)
+            .filter_map(|p| p.chars().next())
+            .collect::<String>()
+            .to_uppercase()
     };
     s.extend(fim.iter().flat_map(|p| p.chars()));
     if s.is_empty() { "TURMA".into() } else { s }
@@ -492,7 +684,9 @@ pub fn nome_proprio(nome: &str) -> String {
                 minus
             } else {
                 let mut c = minus.chars();
-                c.next().map(|x| x.to_uppercase().chain(c).collect()).unwrap_or_default()
+                c.next()
+                    .map(|x| x.to_uppercase().chain(c).collect())
+                    .unwrap_or_default()
             }
         })
         .collect::<Vec<String>>()
@@ -504,10 +698,36 @@ pub fn nome_proprio(nome: &str) -> String {
 /// Campos cujo valor fica no registro: tipos, cargos, disciplinas, salas e horários. O resto
 /// (nomes, e-mails, CPF, matrículas, fotos, tokens, datas de nascimento) vira só o formato.
 const MANTER: &[&str] = &[
-    "tipo", "tipo_usuario", "categoria", "cargo", "campus", "campus_sigla", "estrangeiro", "ativo",
-    "modalidade", "nivel_ensino", "curso", "ano_letivo", "periodo_letivo", "componente_curricular",
-    "locais_de_aula", "data_inicio", "data_fim", "dia", "horario", "etapa", "quantidade", "count",
-    "sala", "sigla", "status", "rotulo", "message", "detail", "code", "erro",
+    "tipo",
+    "tipo_usuario",
+    "categoria",
+    "cargo",
+    "campus",
+    "campus_sigla",
+    "estrangeiro",
+    "ativo",
+    "modalidade",
+    "nivel_ensino",
+    "curso",
+    "ano_letivo",
+    "periodo_letivo",
+    "componente_curricular",
+    "locais_de_aula",
+    "data_inicio",
+    "data_fim",
+    "dia",
+    "horario",
+    "etapa",
+    "quantidade",
+    "count",
+    "sala",
+    "sigla",
+    "status",
+    "rotulo",
+    "message",
+    "detail",
+    "code",
+    "erro",
 ];
 
 /// Códigos cujo formato interessa (quantos dígitos, se tem letras): `9` para dígito, `A` para letra.
@@ -520,7 +740,11 @@ const ITENS: usize = 3;
 /// está (para listas, o campo da lista).
 pub fn ocultar(chave: &str, v: &Value) -> Value {
     match v {
-        Value::Object(m) => Value::Object(m.iter().map(|(k, x)| (k.clone(), ocultar(k, x))).collect::<Map<_, _>>()),
+        Value::Object(m) => Value::Object(
+            m.iter()
+                .map(|(k, x)| (k.clone(), ocultar(k, x)))
+                .collect::<Map<_, _>>(),
+        ),
         Value::Array(a) => {
             let mut saida: Vec<Value> = a.iter().take(ITENS).map(|x| ocultar(chave, x)).collect();
             if a.len() > ITENS {
@@ -529,7 +753,9 @@ pub fn ocultar(chave: &str, v: &Value) -> Value {
             Value::Array(saida)
         }
         Value::String(t) if MANTER.contains(&chave) => Value::String(t.clone()),
-        Value::String(t) if CODIGOS.contains(&chave) => Value::String(format!("‹{}›", formato_de_codigo(t))),
+        Value::String(t) if CODIGOS.contains(&chave) => {
+            Value::String(format!("‹{}›", formato_de_codigo(t)))
+        }
         Value::String(t) if chave == "next" || chave == "previous" => Value::String(sem_query(t)),
         Value::String(t) => Value::String(formato(t)),
         outro => outro.clone(),
@@ -538,12 +764,31 @@ pub fn ocultar(chave: &str, v: &Value) -> Value {
 
 /// "20231094010001" → "99999999999999"; "abc123" → "AAA999". Outros caracteres ficam.
 pub fn formato_de_codigo(t: &str) -> String {
-    t.chars().map(|c| if c.is_ascii_digit() { '9' } else if c.is_alphabetic() { 'A' } else { c }).collect()
+    t.chars()
+        .map(|c| {
+            if c.is_ascii_digit() {
+                '9'
+            } else if c.is_alphabetic() {
+                'A'
+            } else {
+                c
+            }
+        })
+        .collect()
 }
 
 fn sem_query(t: &str) -> String {
     match t.split_once('?') {
-        Some((antes, q)) => format!("{antes}?{}", q.split('&').map(|p| p.split_once('=').map(|(k, _)| format!("{k}=…")).unwrap_or_else(|| p.into())).collect::<Vec<_>>().join("&")),
+        Some((antes, q)) => format!(
+            "{antes}?{}",
+            q.split('&')
+                .map(|p| p
+                    .split_once('=')
+                    .map(|(k, _)| format!("{k}=…"))
+                    .unwrap_or_else(|| p.into()))
+                .collect::<Vec<_>>()
+                .join("&")
+        ),
         None => t.into(),
     }
 }
@@ -558,7 +803,10 @@ fn formato(t: &str) -> String {
     {
         return format!("‹e-mail›@{dominio}");
     }
-    if let Some(resto) = t.strip_prefix("https://").or_else(|| t.strip_prefix("http://")) {
+    if let Some(resto) = t
+        .strip_prefix("https://")
+        .or_else(|| t.strip_prefix("http://"))
+    {
         return format!("‹endereço em {}›", resto.split('/').next().unwrap_or(""));
     }
     let n = t.chars().count();
@@ -569,7 +817,10 @@ fn formato(t: &str) -> String {
     if partes > 1 {
         return format!("‹texto: {partes} palavras›");
     }
-    format!("‹texto: {n} {}›", if n == 1 { "caractere" } else { "caracteres" })
+    format!(
+        "‹texto: {n} {}›",
+        if n == 1 { "caractere" } else { "caracteres" }
+    )
 }
 
 // ---------------------------------------------------------------- registro
@@ -610,7 +861,10 @@ pub fn registro(base: &str, resultado: &Result<Coleta, (Falha, Vec<Chamada>)>) -
 
 /// Nome do arquivo do registro, com a data e a hora.
 pub fn nome_do_registro() -> String {
-    format!("suap-registro-{}", chrono::Local::now().format("%Y-%m-%d-%H%M%S"))
+    format!(
+        "suap-registro-{}",
+        chrono::Local::now().format("%Y-%m-%d-%H%M%S")
+    )
 }
 
 #[cfg(test)]
@@ -675,12 +929,35 @@ mod testes {
         let lidos = ler_diarios(&diario_real());
         assert_eq!(lidos.len(), 1);
         let d = &lidos[0];
-        assert_eq!(d.locais, vec!["Laboratório 05 - DIATINF - Informática (CNAT)"]);
-        assert_eq!(d.horarios[0], Horario { dia: "Sexta".into(), horario: "16:30 - 17:15".into() });
+        assert_eq!(
+            d.locais,
+            vec!["Laboratório 05 - DIATINF - Informática (CNAT)"]
+        );
+        assert_eq!(
+            d.horarios[0],
+            Horario {
+                dia: "Sexta".into(),
+                horario: "16:30 - 17:15".into()
+            }
+        );
         let p = d.participantes.as_ref().unwrap();
-        assert_eq!(p.iter().map(|x| x.nome.as_str()).collect::<Vec<_>>(), vec!["Maria Eduarda de Souza", "João Pedro da Silva", "Clara Lima"]);
+        assert_eq!(
+            p.iter().map(|x| x.nome.as_str()).collect::<Vec<_>>(),
+            vec![
+                "Maria Eduarda de Souza",
+                "João Pedro da Silva",
+                "Clara Lima"
+            ]
+        );
         assert_eq!(p[0].matricula, "20241014050036");
-        assert_eq!(componente(&d.componente), ("TEC.0164".into(), "Seminário de Orientação de Projeto Integrador".into(), "Graduação".into()));
+        assert_eq!(
+            componente(&d.componente),
+            (
+                "TEC.0164".into(),
+                "Seminário de Orientação de Projeto Integrador".into(),
+                "Graduação".into()
+            )
+        );
         assert_eq!(sala(&d.locais[0]), "Laboratório 05");
         assert_eq!(numero_da_sala(&d.locais[0]), Some(5));
         // Sexta (5): as duas aulas seguidas viram um bloco de 90 minutos.
@@ -691,10 +968,28 @@ mod testes {
         assert_eq!(ler_diarios(&sem)[0].participantes, None);
         let v = json!({ "results": [{ "id": 1, "identificador": "1234567", "tipo": "Servidor", "campus": "PF", "estrangeiro": false,
             "detalhamento": { "cargo": "Professor EBTT", "categoria": "docente" } }] });
-        assert_eq!(ler_vinculos(&v), vec![Vinculo { tipo: "Servidor".into(), categoria: "docente".into(), cargo: "Professor EBTT".into(), campus: "PF".into() }]);
-        assert_eq!(periodo_mais_recente(&json!({ "results": [{ "ano_letivo": 2025, "periodo_letivo": 2 }, { "ano_letivo": 2026, "periodo_letivo": 1 }] })), Some((2026, 1)));
+        assert_eq!(
+            ler_vinculos(&v),
+            vec![Vinculo {
+                tipo: "Servidor".into(),
+                categoria: "docente".into(),
+                cargo: "Professor EBTT".into(),
+                campus: "PF".into()
+            }]
+        );
+        assert_eq!(
+            periodo_mais_recente(
+                &json!({ "results": [{ "ano_letivo": 2025, "periodo_letivo": 2 }, { "ano_letivo": 2026, "periodo_letivo": 1 }] })
+            ),
+            Some((2026, 1))
+        );
         // Um código no lugar do ano não vira caminho.
-        assert_eq!(periodo_mais_recente(&json!({ "results": [{ "ano_letivo": 73, "periodo_letivo": 2 }] })), None);
+        assert_eq!(
+            periodo_mais_recente(
+                &json!({ "results": [{ "ano_letivo": 73, "periodo_letivo": 2 }] })
+            ),
+            None
+        );
     }
 
     #[test]
@@ -704,17 +999,30 @@ mod testes {
         assert_eq!(intervalo("7h00 - 7h45"), Some((420, 465)));
         assert_eq!(intervalo("2M12"), None);
         assert_eq!(intervalo("18:00 - 17:00"), None);
-        for (texto, n) in [("Segunda", 1), ("terça-feira", 2), ("Quarta", 3), ("Qui", 4), ("Sábado", 6), ("Domingo", 0)] {
+        for (texto, n) in [
+            ("Segunda", 1),
+            ("terça-feira", 2),
+            ("Quarta", 3),
+            ("Qui", 4),
+            ("Sábado", 6),
+            ("Domingo", 0),
+        ] {
             assert_eq!(dia_da_semana(texto), Some(n), "{texto}");
         }
         assert_eq!(dia_da_semana("2"), None);
         assert_eq!(nome_do_dia(5), "Sexta");
         // Manhã: aulas de 45 min com o intervalo de 20 min no meio formam um bloco;
         // a aula da tarde no mesmo dia é outro bloco.
-        let h = |dia: &str, horario: &str| Horario { dia: dia.into(), horario: horario.into() };
+        let h = |dia: &str, horario: &str| Horario {
+            dia: dia.into(),
+            horario: horario.into(),
+        };
         let manha = vec![
-            h("Segunda", "08:45 - 09:30"), h("Segunda", "07:00 - 07:45"), h("Segunda", "07:45 - 08:30"),
-            h("Segunda", "13:00 - 13:45"), h("Quarta", "07:00 - 07:45"),
+            h("Segunda", "08:45 - 09:30"),
+            h("Segunda", "07:00 - 07:45"),
+            h("Segunda", "07:45 - 08:30"),
+            h("Segunda", "13:00 - 13:45"),
+            h("Quarta", "07:00 - 07:45"),
         ];
         assert_eq!(blocos(&manha, 1), vec![(420, 570), (780, 825)]);
         assert_eq!(hora(990), "16:30");
@@ -722,21 +1030,42 @@ mod testes {
 
     #[test]
     fn componente_sigla_e_nome() {
-        assert_eq!(componente("TEC.0001 - Programação Orientada a Objetos"), ("TEC.0001".into(), "Programação Orientada a Objetos".into(), "".into()));
-        assert_eq!(componente("Banco de Dados"), ("".into(), "Banco de Dados".into(), "".into()));
+        assert_eq!(
+            componente("TEC.0001 - Programação Orientada a Objetos"),
+            (
+                "TEC.0001".into(),
+                "Programação Orientada a Objetos".into(),
+                "".into()
+            )
+        );
+        assert_eq!(
+            componente("Banco de Dados"),
+            ("".into(), "Banco de Dados".into(), "".into())
+        );
         assert_eq!(sigla("Programação Orientada a Objetos"), "POO");
         assert_eq!(sigla("Banco de Dados II"), "BDII");
         assert_eq!(sigla("Matemática"), "MAT");
         assert_eq!(sigla(""), "TURMA");
-        assert_eq!(nome_proprio("ANA  DOS SANTOS E SILVA"), "Ana dos Santos e Silva");
-        assert_eq!(periodos_da_data(chrono::NaiveDate::from_ymd_opt(2026, 12, 1).unwrap()), vec![(2026, 2)]);
-        assert_eq!(periodos_da_data(chrono::NaiveDate::from_ymd_opt(2027, 2, 3).unwrap()), vec![(2027, 1), (2026, 2)]);
+        assert_eq!(
+            nome_proprio("ANA  DOS SANTOS E SILVA"),
+            "Ana dos Santos e Silva"
+        );
+        assert_eq!(
+            periodos_da_data(chrono::NaiveDate::from_ymd_opt(2026, 12, 1).unwrap()),
+            vec![(2026, 2)]
+        );
+        assert_eq!(
+            periodos_da_data(chrono::NaiveDate::from_ymd_opt(2027, 2, 3).unwrap()),
+            vec![(2027, 1), (2026, 2)]
+        );
     }
 
     #[test]
     fn sem_conexao_e_falha_de_conexao() {
         // Porta fechada no próprio computador: recusa na hora.
         let r = coletar("http://127.0.0.1:9", "1234567", "x");
-        assert!(matches!(r, Err((Falha::SemConexao(_), ref ch)) if ch.len() == 1 && ch[0].status == 0));
+        assert!(
+            matches!(r, Err((Falha::SemConexao(_), ref ch)) if ch.len() == 1 && ch[0].status == 0)
+        );
     }
 }

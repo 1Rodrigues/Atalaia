@@ -125,7 +125,10 @@ pub struct Participante {
 impl Participante {
     /// O nome não foi conferido com a lista da turma nem dado pelo professor.
     pub fn nome_nao_conferido(&self) -> bool {
-        matches!(self.nome_origem.as_deref(), Some(origem::WINDOWS | origem::ALUNO))
+        matches!(
+            self.nome_origem.as_deref(),
+            Some(origem::WINDOWS | origem::ALUNO)
+        )
     }
 }
 
@@ -261,25 +264,35 @@ fn erro(e: rusqlite::Error) -> String {
 impl Banco {
     pub fn abrir(arquivo: &Path) -> R<Banco> {
         let db = Connection::open(arquivo).map_err(erro)?;
-        db.pragma_update(None, "journal_mode", "WAL").map_err(erro)?;
-        db.pragma_update(None, "synchronous", "NORMAL").map_err(erro)?;
+        db.pragma_update(None, "journal_mode", "WAL")
+            .map_err(erro)?;
+        db.pragma_update(None, "synchronous", "NORMAL")
+            .map_err(erro)?;
         db.execute_batch(ESQUEMA).map_err(erro)?;
         for (tabela, coluna, tipo) in COLUNAS_NOVAS {
             let existe: bool = db
-                .prepare(&format!("SELECT 1 FROM pragma_table_info('{tabela}') WHERE name = ?1"))
+                .prepare(&format!(
+                    "SELECT 1 FROM pragma_table_info('{tabela}') WHERE name = ?1"
+                ))
                 .and_then(|mut c| c.exists([coluna]))
                 .map_err(erro)?;
             if !existe {
-                db.execute_batch(&format!("ALTER TABLE {tabela} ADD COLUMN {coluna} {tipo}")).map_err(erro)?;
+                db.execute_batch(&format!("ALTER TABLE {tabela} ADD COLUMN {coluna} {tipo}"))
+                    .map_err(erro)?;
             }
         }
-        Ok(Banco { db, ultimo_hash: HashMap::new() })
+        Ok(Banco {
+            db,
+            ultimo_hash: HashMap::new(),
+        })
     }
 
     // ------------------------------------------------------------------ configuração
     pub fn config(&self, chave: &str) -> Option<Value> {
         self.db
-            .query_row("SELECT valor FROM config WHERE chave = ?1", [chave], |l| l.get::<_, String>(0))
+            .query_row("SELECT valor FROM config WHERE chave = ?1", [chave], |l| {
+                l.get::<_, String>(0)
+            })
             .optional()
             .ok()
             .flatten()
@@ -288,16 +301,21 @@ impl Banco {
 
     pub fn salvar_config(&self, chave: &str, valor: &Value) -> R<()> {
         self.db
-            .execute("INSERT INTO config (chave, valor) VALUES (?1, ?2) \
+            .execute(
+                "INSERT INTO config (chave, valor) VALUES (?1, ?2) \
                       ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor",
-                     params![chave, valor.to_string()])
+                params![chave, valor.to_string()],
+            )
             .map(|_| ())
             .map_err(erro)
     }
 
     /// Segredo do laboratório; criado na primeira execução.
     pub fn token(&self) -> R<String> {
-        if let Some(token) = self.config("token").and_then(|v| v.as_str().map(str::to_string)) {
+        if let Some(token) = self
+            .config("token")
+            .and_then(|v| v.as_str().map(str::to_string))
+        {
             return Ok(token);
         }
         let token = pareamento::novo_token();
@@ -320,8 +338,14 @@ impl Banco {
     // ------------------------------------------------------------------ máquinas
     /// Cadastra ou atualiza a máquina. O lugar informado pelo agente só vale se o professor
     /// ainda não tiver movido a máquina à mão.
-    pub fn registrar_maquina(&self, id: &str, hostname: &str, so: &str, versao: &str,
-                             local: Option<&(String, u32)>) -> R<()> {
+    pub fn registrar_maquina(
+        &self,
+        id: &str,
+        hostname: &str,
+        so: &str,
+        versao: &str,
+        local: Option<&(String, u32)>,
+    ) -> R<()> {
         let agora = agora();
         self.db
             .execute(
@@ -334,9 +358,11 @@ impl Banco {
             .map_err(erro)?;
         if let Some((laboratorio, pc)) = local {
             self.db
-                .execute("UPDATE maquinas SET laboratorio = ?2, pc = ?3 \
+                .execute(
+                    "UPDATE maquinas SET laboratorio = ?2, pc = ?3 \
                           WHERE id = ?1 AND COALESCE(local_manual, 0) = 0",
-                         params![id, laboratorio, pc])
+                    params![id, laboratorio, pc],
+                )
                 .map_err(erro)?;
         }
         Ok(())
@@ -367,27 +393,42 @@ impl Banco {
     /// O professor põe a máquina num lugar (ou tira, com `None`). Vale mais que o da instalação.
     pub fn mover(&self, id: &str, local: Option<&(String, u32)>) -> R<()> {
         self.db
-            .execute("UPDATE maquinas SET laboratorio = ?2, pc = ?3, local_manual = 1 WHERE id = ?1",
-                     params![id, local.map(|l| &l.0), local.map(|l| l.1)])
+            .execute(
+                "UPDATE maquinas SET laboratorio = ?2, pc = ?3, local_manual = 1 WHERE id = ?1",
+                params![id, local.map(|l| &l.0), local.map(|l| l.1)],
+            )
             .map(|_| ())
             .map_err(erro)
     }
 
     pub fn apelidar(&self, id: &str, apelido: Option<&str>) -> R<()> {
         self.db
-            .execute("UPDATE maquinas SET apelido = ?2 WHERE id = ?1", params![id, apelido.filter(|a| !a.is_empty())])
+            .execute(
+                "UPDATE maquinas SET apelido = ?2 WHERE id = ?1",
+                params![id, apelido.filter(|a| !a.is_empty())],
+            )
             .map(|_| ())
             .map_err(erro)
     }
 
     /// Tira a máquina da sala; os eventos já gravados ficam.
     pub fn esquecer_maquina(&self, id: &str) -> R<()> {
-        self.db.execute("DELETE FROM maquinas WHERE id = ?1", [id]).map(|_| ()).map_err(erro)
+        self.db
+            .execute("DELETE FROM maquinas WHERE id = ?1", [id])
+            .map(|_| ())
+            .map_err(erro)
     }
 
     // ------------------------------------------------------------------ sessões
-    pub fn criar_sessao(&self, nome: &str, turma: &str, professor: &str, duracao_min: u32,
-                        politica: Value, lista: BTreeMap<String, String>) -> R<Sessao> {
+    pub fn criar_sessao(
+        &self,
+        nome: &str,
+        turma: &str,
+        professor: &str,
+        duracao_min: u32,
+        politica: Value,
+        lista: BTreeMap<String, String>,
+    ) -> R<Sessao> {
         let inicio = agora();
         let sessao = Sessao {
             id: pareamento::aleatorio_hex(16),
@@ -418,7 +459,10 @@ impl Banco {
     pub fn encerrar_sessao(&self, id: &str) -> R<f64> {
         let fim = agora();
         self.db
-            .execute("UPDATE sessoes SET fim = ?2, pausada_em = NULL WHERE id = ?1 AND fim IS NULL", params![id, fim])
+            .execute(
+                "UPDATE sessoes SET fim = ?2, pausada_em = NULL WHERE id = ?1 AND fim IS NULL",
+                params![id, fim],
+            )
             .map_err(erro)?;
         self.db
             .execute(
@@ -453,7 +497,9 @@ impl Banco {
     }
 
     fn ler_sessao(l: &Row) -> rusqlite::Result<Sessao> {
-        let texto = |i: usize| -> rusqlite::Result<String> { Ok(l.get::<_, Option<String>>(i)?.unwrap_or_default()) };
+        let texto = |i: usize| -> rusqlite::Result<String> {
+            Ok(l.get::<_, Option<String>>(i)?.unwrap_or_default())
+        };
         let limite: f64 = l.get(6)?;
         let inicio: f64 = l.get(4)?;
         Ok(Sessao {
@@ -468,7 +514,9 @@ impl Banco {
             lista: serde_json::from_str(&texto(8)?).unwrap_or_default(),
             pausada_em: l.get(9)?,
             pausas_seg: l.get::<_, Option<f64>>(11)?.unwrap_or(0.0),
-            duracao_min: l.get::<_, Option<u32>>(10)?.unwrap_or(((limite - inicio) / 60.0 - 30.0).max(5.0) as u32),
+            duracao_min: l
+                .get::<_, Option<u32>>(10)?
+                .unwrap_or(((limite - inicio) / 60.0 - 30.0).max(5.0) as u32),
         })
     }
 
@@ -477,15 +525,25 @@ impl Banco {
 
     pub fn sessao(&self, id: &str) -> R<Option<Sessao>> {
         self.db
-            .query_row(&format!("SELECT {} FROM sessoes WHERE id = ?1", Self::COLUNAS_SESSAO), [id], Self::ler_sessao)
+            .query_row(
+                &format!("SELECT {} FROM sessoes WHERE id = ?1", Self::COLUNAS_SESSAO),
+                [id],
+                Self::ler_sessao,
+            )
             .optional()
             .map_err(erro)
     }
 
     pub fn sessao_ativa(&self) -> R<Option<Sessao>> {
         self.db
-            .query_row(&format!("SELECT {} FROM sessoes WHERE fim IS NULL ORDER BY inicio DESC LIMIT 1",
-                                Self::COLUNAS_SESSAO), [], Self::ler_sessao)
+            .query_row(
+                &format!(
+                    "SELECT {} FROM sessoes WHERE fim IS NULL ORDER BY inicio DESC LIMIT 1",
+                    Self::COLUNAS_SESSAO
+                ),
+                [],
+                Self::ler_sessao,
+            )
             .optional()
             .map_err(erro)
     }
@@ -493,10 +551,16 @@ impl Banco {
     pub fn sessoes(&self) -> R<Vec<ResumoSessao>> {
         let mut consulta = self
             .db
-            .prepare(&format!("SELECT {} FROM sessoes ORDER BY inicio DESC LIMIT 200", Self::COLUNAS_SESSAO))
+            .prepare(&format!(
+                "SELECT {} FROM sessoes ORDER BY inicio DESC LIMIT 200",
+                Self::COLUNAS_SESSAO
+            ))
             .map_err(erro)?;
-        let sessoes: Vec<Sessao> =
-            consulta.query_map([], Self::ler_sessao).map_err(erro)?.collect::<Result<_, _>>().map_err(erro)?;
+        let sessoes: Vec<Sessao> = consulta
+            .query_map([], Self::ler_sessao)
+            .map_err(erro)?
+            .collect::<Result<_, _>>()
+            .map_err(erro)?;
         sessoes
             .into_iter()
             .map(|sessao| {
@@ -560,7 +624,11 @@ impl Banco {
     pub fn apagar_sessao(&mut self, id: &str) -> R<Vec<String>> {
         let encerrada: Option<bool> = self
             .db
-            .query_row("SELECT fim IS NOT NULL FROM sessoes WHERE id = ?1", [id], |l| l.get(0))
+            .query_row(
+                "SELECT fim IS NOT NULL FROM sessoes WHERE id = ?1",
+                [id],
+                |l| l.get(0),
+            )
             .optional()
             .map_err(erro)?;
         match encerrada {
@@ -569,24 +637,40 @@ impl Banco {
             Some(true) => {}
         }
         let arquivos: Vec<String> = {
-            let mut consulta = self.db.prepare("SELECT arquivo FROM capturas WHERE sessao_id = ?1").map_err(erro)?;
-            let linhas = consulta.query_map([id], |l| l.get::<_, Option<String>>(0)).map_err(erro)?;
+            let mut consulta = self
+                .db
+                .prepare("SELECT arquivo FROM capturas WHERE sessao_id = ?1")
+                .map_err(erro)?;
+            let linhas = consulta
+                .query_map([id], |l| l.get::<_, Option<String>>(0))
+                .map_err(erro)?;
             linhas.filter_map(|l| l.ok().flatten()).collect()
         };
         let tx = self.db.unchecked_transaction().map_err(erro)?;
-        tx.execute_batch("DROP TRIGGER IF EXISTS eventos_sem_apagar").map_err(erro)?;
-        tx.execute("DELETE FROM vistos WHERE evento_id IN (SELECT id FROM eventos WHERE sessao_id = ?1)", [id]).map_err(erro)?;
-        tx.execute("DELETE FROM eventos WHERE sessao_id = ?1", [id]).map_err(erro)?;
+        tx.execute_batch("DROP TRIGGER IF EXISTS eventos_sem_apagar")
+            .map_err(erro)?;
+        tx.execute(
+            "DELETE FROM vistos WHERE evento_id IN (SELECT id FROM eventos WHERE sessao_id = ?1)",
+            [id],
+        )
+        .map_err(erro)?;
+        tx.execute("DELETE FROM eventos WHERE sessao_id = ?1", [id])
+            .map_err(erro)?;
         tx.execute_batch(
             "CREATE TRIGGER IF NOT EXISTS eventos_sem_apagar BEFORE DELETE ON eventos \
              BEGIN SELECT RAISE(ABORT, 'o registro de eventos nao pode ser apagado'); END;",
         )
         .map_err(erro)?;
-        tx.execute("DELETE FROM participantes WHERE sessao_id = ?1", [id]).map_err(erro)?;
-        tx.execute("DELETE FROM participacoes WHERE sessao_id = ?1", [id]).map_err(erro)?;
-        tx.execute("DELETE FROM autorizacoes WHERE sessao_id = ?1", [id]).map_err(erro)?;
-        tx.execute("DELETE FROM capturas WHERE sessao_id = ?1", [id]).map_err(erro)?;
-        tx.execute("DELETE FROM sessoes WHERE id = ?1", [id]).map_err(erro)?;
+        tx.execute("DELETE FROM participantes WHERE sessao_id = ?1", [id])
+            .map_err(erro)?;
+        tx.execute("DELETE FROM participacoes WHERE sessao_id = ?1", [id])
+            .map_err(erro)?;
+        tx.execute("DELETE FROM autorizacoes WHERE sessao_id = ?1", [id])
+            .map_err(erro)?;
+        tx.execute("DELETE FROM capturas WHERE sessao_id = ?1", [id])
+            .map_err(erro)?;
+        tx.execute("DELETE FROM sessoes WHERE id = ?1", [id])
+            .map_err(erro)?;
         tx.commit().map_err(erro)?;
         self.ultimo_hash.remove(id);
         Ok(arquivos)
@@ -598,16 +682,27 @@ impl Banco {
             .db
             .prepare("SELECT id FROM sessoes WHERE fim IS NOT NULL AND fim < ?1 ORDER BY fim")
             .map_err(erro)?;
-        let linhas = consulta.query_map([antes], |l| l.get::<_, String>(0)).map_err(erro)?;
+        let linhas = consulta
+            .query_map([antes], |l| l.get::<_, String>(0))
+            .map_err(erro)?;
         linhas.collect::<Result<_, _>>().map_err(erro)
     }
 
     // ------------------------------------------------------------------ participantes
     /// Associa a máquina ao estudante; `None` mantém o valor anterior.
     /// Grava quem está na máquina. `None` mantém o que já estava; `nome_origem` acompanha o nome.
-    pub fn identificar(&self, sessao_id: &str, maquina_id: &str, matricula: Option<&str>, nome: Option<&str>,
-                       usuario_so: Option<&str>, nome_origem: Option<&str>) -> R<()> {
-        let atual = self.participante(sessao_id, maquina_id)?.unwrap_or_default();
+    pub fn identificar(
+        &self,
+        sessao_id: &str,
+        maquina_id: &str,
+        matricula: Option<&str>,
+        nome: Option<&str>,
+        usuario_so: Option<&str>,
+        nome_origem: Option<&str>,
+    ) -> R<()> {
+        let atual = self
+            .participante(sessao_id, maquina_id)?
+            .unwrap_or_default();
         self.db
             .execute(
                 "INSERT OR REPLACE INTO participantes (sessao_id, maquina_id, matricula, nome, usuario_so, nome_origem) \
@@ -643,8 +738,15 @@ impl Banco {
             .map_err(erro)?;
         let linhas = consulta
             .query_map([sessao_id], |l| {
-                Ok((l.get(0)?, Participante { matricula: l.get(1)?, nome: l.get(2)?, usuario_so: l.get(3)?,
-                                              nome_origem: l.get(4)? }))
+                Ok((
+                    l.get(0)?,
+                    Participante {
+                        matricula: l.get(1)?,
+                        nome: l.get(2)?,
+                        usuario_so: l.get(3)?,
+                        nome_origem: l.get(4)?,
+                    },
+                ))
             })
             .map_err(erro)?;
         linhas.collect::<Result<_, _>>().map_err(erro)
@@ -669,8 +771,14 @@ impl Banco {
 
     pub fn participacao(&self, sessao_id: &str, matricula: &str) -> R<Option<Participacao>> {
         self.db
-            .query_row(&format!("SELECT {} FROM participacoes WHERE sessao_id = ?1 AND matricula = ?2",
-                                Self::COLUNAS_PARTICIPACAO), [sessao_id, matricula], Self::ler_participacao)
+            .query_row(
+                &format!(
+                    "SELECT {} FROM participacoes WHERE sessao_id = ?1 AND matricula = ?2",
+                    Self::COLUNAS_PARTICIPACAO
+                ),
+                [sessao_id, matricula],
+                Self::ler_participacao,
+            )
             .optional()
             .map_err(erro)
     }
@@ -678,15 +786,25 @@ impl Banco {
     pub fn participacoes(&self, sessao_id: &str) -> R<Vec<Participacao>> {
         let mut consulta = self
             .db
-            .prepare(&format!("SELECT {} FROM participacoes WHERE sessao_id = ?1 ORDER BY inicio", Self::COLUNAS_PARTICIPACAO))
+            .prepare(&format!(
+                "SELECT {} FROM participacoes WHERE sessao_id = ?1 ORDER BY inicio",
+                Self::COLUNAS_PARTICIPACAO
+            ))
             .map_err(erro)?;
-        let linhas = consulta.query_map([sessao_id], Self::ler_participacao).map_err(erro)?;
+        let linhas = consulta
+            .query_map([sessao_id], Self::ler_participacao)
+            .map_err(erro)?;
         linhas.collect::<Result<_, _>>().map_err(erro)
     }
 
     /// Primeira entrada do aluno nesta avaliação, na máquina dada. `false` se a participação já
     /// existia: duas primeiras entradas ao mesmo tempo não criam duas provas.
-    pub fn abrir_participacao(&self, sessao_id: &str, matricula: &str, maquina_id: &str) -> R<bool> {
+    pub fn abrir_participacao(
+        &self,
+        sessao_id: &str,
+        matricula: &str,
+        maquina_id: &str,
+    ) -> R<bool> {
         let agora = agora();
         self.db
             .execute(
@@ -700,7 +818,13 @@ impl Banco {
 
     /// Muda o estado da participação, e a máquina com `maquina_id`. Uma participação entregue
     /// nunca sai desse estado. `false` se nada mudou.
-    pub fn mudar_participacao(&self, sessao_id: &str, matricula: &str, estado: &str, maquina_id: Option<&str>) -> R<bool> {
+    pub fn mudar_participacao(
+        &self,
+        sessao_id: &str,
+        matricula: &str,
+        estado: &str,
+        maquina_id: Option<&str>,
+    ) -> R<bool> {
         self.db
             .execute(
                 "UPDATE participacoes SET estado = ?3, maquina_id = COALESCE(?4, maquina_id), atualizado = ?5 \
@@ -712,17 +836,29 @@ impl Banco {
     }
 
     /// O aluno leu o aviso na máquina da participação.
-    pub fn confirmar_participacao(&self, sessao_id: &str, matricula: &str, maquina_id: &str) -> R<()> {
+    pub fn confirmar_participacao(
+        &self,
+        sessao_id: &str,
+        matricula: &str,
+        maquina_id: &str,
+    ) -> R<()> {
         self.db
-            .execute("UPDATE participacoes SET confirmada = COALESCE(confirmada, ?4) \
+            .execute(
+                "UPDATE participacoes SET confirmada = COALESCE(confirmada, ?4) \
                       WHERE sessao_id = ?1 AND matricula = ?2 AND maquina_id = ?3",
-                     params![sessao_id, matricula, maquina_id, agora()])
+                params![sessao_id, matricula, maquina_id, agora()],
+            )
             .map(|_| ())
             .map_err(erro)
     }
 
     /// Desfaz uma primeira entrada que o aluno negou ("Não sou eu") antes de ler o aviso.
-    pub fn desfazer_participacao(&self, sessao_id: &str, matricula: &str, maquina_id: &str) -> R<bool> {
+    pub fn desfazer_participacao(
+        &self,
+        sessao_id: &str,
+        matricula: &str,
+        maquina_id: &str,
+    ) -> R<bool> {
         self.db
             .execute("DELETE FROM participacoes WHERE sessao_id = ?1 AND matricula = ?2 AND maquina_id = ?3 \
                       AND estado = ?4 AND confirmada IS NULL",
@@ -733,7 +869,14 @@ impl Banco {
 
     /// Entrega final: só a participação em andamento, na máquina dada. `false` se já estava
     /// entregue (ou é de outra máquina): a segunda entrega não conta.
-    pub fn entregar(&self, sessao_id: &str, matricula: &str, maquina_id: &str, evento_id: &str, quando: f64) -> R<bool> {
+    pub fn entregar(
+        &self,
+        sessao_id: &str,
+        matricula: &str,
+        maquina_id: &str,
+        evento_id: &str,
+        quando: f64,
+    ) -> R<bool> {
         let tx = self.db.unchecked_transaction().map_err(erro)?;
         let mudou = tx
             .execute(
@@ -773,8 +916,14 @@ impl Banco {
 
     pub fn autorizacao(&self, id: &str) -> R<Option<Autorizacao>> {
         self.db
-            .query_row(&format!("SELECT {} FROM autorizacoes WHERE id = ?1", Self::COLUNAS_AUTORIZACAO), [id],
-                       Self::ler_autorizacao)
+            .query_row(
+                &format!(
+                    "SELECT {} FROM autorizacoes WHERE id = ?1",
+                    Self::COLUNAS_AUTORIZACAO
+                ),
+                [id],
+                Self::ler_autorizacao,
+            )
             .optional()
             .map_err(erro)
     }
@@ -782,10 +931,20 @@ impl Banco {
     /// O pedido vivo (pendente ou autorizado) da participação, se houver: há no máximo um.
     pub fn autorizacao_viva(&self, sessao_id: &str, matricula: &str) -> R<Option<Autorizacao>> {
         self.db
-            .query_row(&format!("SELECT {} FROM autorizacoes WHERE sessao_id = ?1 AND matricula = ?2 \
-                                 AND estado IN (?3, ?4) ORDER BY criada DESC LIMIT 1", Self::COLUNAS_AUTORIZACAO),
-                       params![sessao_id, matricula, estado_autorizacao::PENDENTE, estado_autorizacao::AUTORIZADA],
-                       Self::ler_autorizacao)
+            .query_row(
+                &format!(
+                    "SELECT {} FROM autorizacoes WHERE sessao_id = ?1 AND matricula = ?2 \
+                                 AND estado IN (?3, ?4) ORDER BY criada DESC LIMIT 1",
+                    Self::COLUNAS_AUTORIZACAO
+                ),
+                params![
+                    sessao_id,
+                    matricula,
+                    estado_autorizacao::PENDENTE,
+                    estado_autorizacao::AUTORIZADA
+                ],
+                Self::ler_autorizacao,
+            )
             .optional()
             .map_err(erro)
     }
@@ -798,7 +957,14 @@ impl Banco {
                               Self::COLUNAS_AUTORIZACAO))
             .map_err(erro)?;
         let linhas = consulta
-            .query_map(params![sessao_id, estado_autorizacao::PENDENTE, estado_autorizacao::AUTORIZADA], Self::ler_autorizacao)
+            .query_map(
+                params![
+                    sessao_id,
+                    estado_autorizacao::PENDENTE,
+                    estado_autorizacao::AUTORIZADA
+                ],
+                Self::ler_autorizacao,
+            )
             .map_err(erro)?;
         linhas.collect::<Result<_, _>>().map_err(erro)
     }
@@ -815,15 +981,31 @@ impl Banco {
     /// Interrompe a participação e registra o pedido de volta em `destino`, numa transação: o
     /// pedido vivo para outra máquina é substituído. Devolve o pedido e se ele é novo (o mesmo
     /// pedido repetido pela mesma máquina não gera outro).
-    pub fn pedir_volta(&self, sessao_id: &str, matricula: &str, anterior: &str, destino: &str, motivo: &str)
-                       -> R<(Autorizacao, bool)> {
+    pub fn pedir_volta(
+        &self,
+        sessao_id: &str,
+        matricula: &str,
+        anterior: &str,
+        destino: &str,
+        motivo: &str,
+    ) -> R<(Autorizacao, bool)> {
         let tx = self.db.unchecked_transaction().map_err(erro)?;
         let agora = agora();
         let viva = tx
-            .query_row(&format!("SELECT {} FROM autorizacoes WHERE sessao_id = ?1 AND matricula = ?2 \
-                                 AND estado IN (?3, ?4) ORDER BY criada DESC LIMIT 1", Self::COLUNAS_AUTORIZACAO),
-                       params![sessao_id, matricula, estado_autorizacao::PENDENTE, estado_autorizacao::AUTORIZADA],
-                       Self::ler_autorizacao)
+            .query_row(
+                &format!(
+                    "SELECT {} FROM autorizacoes WHERE sessao_id = ?1 AND matricula = ?2 \
+                                 AND estado IN (?3, ?4) ORDER BY criada DESC LIMIT 1",
+                    Self::COLUNAS_AUTORIZACAO
+                ),
+                params![
+                    sessao_id,
+                    matricula,
+                    estado_autorizacao::PENDENTE,
+                    estado_autorizacao::AUTORIZADA
+                ],
+                Self::ler_autorizacao,
+            )
             .optional()
             .map_err(erro)?;
         if let Some(viva) = viva.filter(|v| v.maquina_destino == destino) {
@@ -862,8 +1044,16 @@ impl Banco {
 
     /// Passa o pedido de um dos estados `de` para `para`. `false` se ele já estava em outro.
     pub fn decidir_volta(&self, id: &str, de: &[&str], para: &str) -> R<bool> {
-        let lista = de.iter().map(|e| format!("'{}'", e.replace('\'', ""))).collect::<Vec<_>>().join(", ");
-        let coluna = if para == estado_autorizacao::CONSUMIDA { "consumida" } else { "decidida" };
+        let lista = de
+            .iter()
+            .map(|e| format!("'{}'", e.replace('\'', "")))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let coluna = if para == estado_autorizacao::CONSUMIDA {
+            "consumida"
+        } else {
+            "decidida"
+        };
         self.db
             .execute(&format!("UPDATE autorizacoes SET estado = ?2, {coluna} = ?3 WHERE id = ?1 AND estado IN ({lista})"),
                      params![id, para, agora()])
@@ -876,20 +1066,35 @@ impl Banco {
         let tx = self.db.unchecked_transaction().map_err(erro)?;
         let agora = agora();
         let usada = tx
-            .execute("UPDATE autorizacoes SET estado = ?2, consumida = ?3 WHERE id = ?1 AND estado = ?4",
-                     params![pedido.id, estado_autorizacao::CONSUMIDA, agora, estado_autorizacao::AUTORIZADA])
+            .execute(
+                "UPDATE autorizacoes SET estado = ?2, consumida = ?3 WHERE id = ?1 AND estado = ?4",
+                params![
+                    pedido.id,
+                    estado_autorizacao::CONSUMIDA,
+                    agora,
+                    estado_autorizacao::AUTORIZADA
+                ],
+            )
             .map_err(erro)?;
         if usada != 1 {
             return Ok(false);
         }
         let mudou = tx
-            .execute("UPDATE participacoes SET estado = ?3, maquina_id = ?4, atualizado = ?5 \
+            .execute(
+                "UPDATE participacoes SET estado = ?3, maquina_id = ?4, atualizado = ?5 \
                       WHERE sessao_id = ?1 AND matricula = ?2 AND estado = ?6",
-                     params![pedido.sessao_id, pedido.matricula, estado_participacao::EM_ANDAMENTO, pedido.maquina_destino,
-                             agora, estado_participacao::AGUARDANDO])
+                params![
+                    pedido.sessao_id,
+                    pedido.matricula,
+                    estado_participacao::EM_ANDAMENTO,
+                    pedido.maquina_destino,
+                    agora,
+                    estado_participacao::AGUARDANDO
+                ],
+            )
             .map_err(erro)?;
         if mudou != 1 {
-            return Ok(false);    // a transação cai sem o `commit`: a autorização continua como estava
+            return Ok(false); // a transação cai sem o `commit`: a autorização continua como estava
         }
         tx.commit().map_err(erro)?;
         Ok(true)
@@ -911,8 +1116,11 @@ impl Banco {
         }
         let hash = self
             .db
-            .query_row("SELECT hash FROM eventos WHERE sessao_id = ?1 ORDER BY seq DESC LIMIT 1", [sessao_id],
-                       |l| l.get::<_, String>(0))
+            .query_row(
+                "SELECT hash FROM eventos WHERE sessao_id = ?1 ORDER BY seq DESC LIMIT 1",
+                [sessao_id],
+                |l| l.get::<_, String>(0),
+            )
             .optional()
             .map_err(erro)?
             .unwrap_or_else(|| cadeia::HASH_INICIAL.to_string());
@@ -923,12 +1131,19 @@ impl Banco {
     /// Acrescenta um evento à cadeia da sessão. `None` se o `id` já existia (reentrega).
     pub fn gravar_evento(&mut self, evento: &Value, maquina_id: &str) -> R<Option<Evento>> {
         let id = evento["id"].as_str().unwrap_or_default();
-        let repetido = self.db.prepare("SELECT 1 FROM eventos WHERE id = ?1").and_then(|mut c| c.exists([id]));
+        let repetido = self
+            .db
+            .prepare("SELECT 1 FROM eventos WHERE id = ?1")
+            .and_then(|mut c| c.exists([id]));
         if id.is_empty() || repetido.map_err(erro)? {
             return Ok(None);
         }
         let sessao_id = evento["sessao_id"].as_str().unwrap_or_default().to_string();
-        let mut detalhes = if evento["detalhes"].is_object() { evento["detalhes"].clone() } else { json!({}) };
+        let mut detalhes = if evento["detalhes"].is_object() {
+            evento["detalhes"].clone()
+        } else {
+            json!({})
+        };
         let mut texto_detalhes = detalhes_como_python(&detalhes);
         let tamanho = texto_detalhes.chars().count();
         if tamanho > LIMITE_DETALHES {
@@ -1004,7 +1219,9 @@ impl Banco {
                     tipo: l.get(6)?,
                     gravidade: l.get(7)?,
                     descricao: l.get(8)?,
-                    detalhes: detalhes.and_then(|d| serde_json::from_str(&d).ok()).unwrap_or_else(|| json!({})),
+                    detalhes: detalhes
+                        .and_then(|d| serde_json::from_str(&d).ok())
+                        .unwrap_or_else(|| json!({})),
                     hash: l.get(10)?,
                     visto: l.get(11)?,
                 })
@@ -1030,9 +1247,11 @@ impl Banco {
     pub fn verificar_integridade(&self, sessao_id: &str) -> R<Integridade> {
         let lacre: (Option<String>, Option<i64>) = self
             .db
-            .query_row("SELECT hash_final, total_eventos FROM sessoes WHERE id = ?1", [sessao_id], |l| {
-                Ok((l.get(0)?, l.get(1)?))
-            })
+            .query_row(
+                "SELECT hash_final, total_eventos FROM sessoes WHERE id = ?1",
+                [sessao_id],
+                |l| Ok((l.get(0)?, l.get(1)?)),
+            )
             .optional()
             .map_err(erro)?
             .ok_or_else(|| "avaliação não encontrada".to_string())?;
@@ -1044,7 +1263,11 @@ impl Banco {
         let linhas: Vec<(i64, Value)> = consulta
             .query_map([sessao_id], |l| {
                 let mut registro = serde_json::Map::new();
-                for (i, campo) in cadeia::CAMPOS.iter().chain(["hash_anterior", "hash"].iter()).enumerate() {
+                for (i, campo) in cadeia::CAMPOS
+                    .iter()
+                    .chain(["hash_anterior", "hash"].iter())
+                    .enumerate()
+                {
                     let valor = match l.get_ref(i + 1)? {
                         rusqlite::types::ValueRef::Null => Value::Null,
                         rusqlite::types::ValueRef::Integer(n) => json!(n as f64),
@@ -1066,10 +1289,16 @@ impl Banco {
                 let total = total.unwrap_or(0).max(0) as usize;
                 let no_lacre = match total {
                     0 => Some(cadeia::HASH_INICIAL.to_string()),
-                    n => registros.get(n - 1).and_then(|r| r["hash"].as_str().map(str::to_string)),
+                    n => registros
+                        .get(n - 1)
+                        .and_then(|r| r["hash"].as_str().map(str::to_string)),
                 };
                 let confere = no_lacre.as_deref() == Some(hash.as_str());
-                (Some(hash), Some(confere), registros.len().saturating_sub(total))
+                (
+                    Some(hash),
+                    Some(confere),
+                    registros.len().saturating_sub(total),
+                )
             }
             (None, _) => (None, None, 0),
         };
@@ -1099,7 +1328,9 @@ impl Banco {
 
     pub fn captura(&self, id: &str) -> R<Option<String>> {
         self.db
-            .query_row("SELECT arquivo FROM capturas WHERE id = ?1", [id], |l| l.get(0))
+            .query_row("SELECT arquivo FROM capturas WHERE id = ?1", [id], |l| {
+                l.get(0)
+            })
             .optional()
             .map_err(erro)
     }
@@ -1121,7 +1352,14 @@ fn detalhes_como_python(valor: &Value) -> String {
                 .collect();
             format!("{{{}}}", itens.join(", "))
         }
-        Value::Array(lista) => format!("[{}]", lista.iter().map(detalhes_como_python).collect::<Vec<_>>().join(", ")),
+        Value::Array(lista) => format!(
+            "[{}]",
+            lista
+                .iter()
+                .map(detalhes_como_python)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
         outro => outro.to_string(),
     }
 }
@@ -1137,7 +1375,16 @@ mod testes {
     #[test]
     fn registro_so_de_acrescentar_e_cadeia_confere() {
         let mut b = banco();
-        let s = b.criar_sessao("Prova", "TADS", "Prof", 60, politica::padrao(), BTreeMap::new()).unwrap();
+        let s = b
+            .criar_sessao(
+                "Prova",
+                "TADS",
+                "Prof",
+                60,
+                politica::padrao(),
+                BTreeMap::new(),
+            )
+            .unwrap();
         for i in 0..3 {
             let e = json!({"id": format!("e{i}"), "sessao_id": s.id, "ts": agora(), "tipo": "teste",
                            "gravidade": "alerta", "descricao": "ação", "detalhes": {"b": 1, "a": "ç"}});
@@ -1147,30 +1394,65 @@ mod testes {
         assert!(b.gravar_evento(&repetido, "m1").unwrap().is_none());
         let integridade = b.verificar_integridade(&s.id).unwrap();
         assert!(integridade.integro && integridade.total == 3);
-        assert!(b.db.execute("UPDATE eventos SET descricao = 'x'", []).is_err());
+        assert!(b
+            .db
+            .execute("UPDATE eventos SET descricao = 'x'", [])
+            .is_err());
         assert!(b.db.execute("DELETE FROM eventos", []).is_err());
         // Tirando o gatilho e mexendo numa linha, a conferência aponta onde.
-        b.db.execute_batch("DROP TRIGGER eventos_sem_alterar; UPDATE eventos SET descricao = 'x' WHERE id = 'e1'").unwrap();
+        b.db.execute_batch(
+            "DROP TRIGGER eventos_sem_alterar; UPDATE eventos SET descricao = 'x' WHERE id = 'e1'",
+        )
+        .unwrap();
         let integridade = b.verificar_integridade(&s.id).unwrap();
-        assert_eq!((integridade.integro, integridade.falha_em), (false, Some(2)));
+        assert_eq!(
+            (integridade.integro, integridade.falha_em),
+            (false, Some(2))
+        );
     }
 
     #[test]
     fn resumo_conta_o_que_esta_no_registro() {
         let mut b = banco();
-        let lista: BTreeMap<String, String> = [("1".to_string(), "Ana".to_string()), ("2".into(), "Bia".into())].into();
-        let s = b.criar_sessao("Prova 1", "POO · Programação", "Prof", 60, politica::padrao(), lista).unwrap();
-        let evento = |id: &str, tipo: &str, gravidade: &str| {
-            json!({"id": id, "sessao_id": s.id, "ts": agora(), "tipo": tipo, "gravidade": gravidade, "descricao": "x"})
-        };
-        b.identificar(&s.id, "m1", Some("1"), Some("Ana"), None, None).unwrap();
-        b.identificar(&s.id, "m2", None, None, Some("aluno"), None).unwrap();
-        b.gravar_evento(&evento("a", "processo_bloqueado", "alerta"), "m1").unwrap();
-        b.gravar_evento(&evento("b", "site_bloqueado", "aviso"), "m1").unwrap();
-        b.gravar_evento(&evento("c", "entrega", "info"), "m1").unwrap();
-        b.gravar_evento(&evento("d", "sessao_iniciada", "info"), "painel").unwrap();
+        let lista: BTreeMap<String, String> = [
+            ("1".to_string(), "Ana".to_string()),
+            ("2".into(), "Bia".into()),
+        ]
+        .into();
+        let s = b
+            .criar_sessao(
+                "Prova 1",
+                "POO · Programação",
+                "Prof",
+                60,
+                politica::padrao(),
+                lista,
+            )
+            .unwrap();
+        let evento = |id: &str, tipo: &str, gravidade: &str| json!({"id": id, "sessao_id": s.id, "ts": agora(), "tipo": tipo, "gravidade": gravidade, "descricao": "x"});
+        b.identificar(&s.id, "m1", Some("1"), Some("Ana"), None, None)
+            .unwrap();
+        b.identificar(&s.id, "m2", None, None, Some("aluno"), None)
+            .unwrap();
+        b.gravar_evento(&evento("a", "processo_bloqueado", "alerta"), "m1")
+            .unwrap();
+        b.gravar_evento(&evento("b", "site_bloqueado", "aviso"), "m1")
+            .unwrap();
+        b.gravar_evento(&evento("c", "entrega", "info"), "m1")
+            .unwrap();
+        b.gravar_evento(&evento("d", "sessao_iniciada", "info"), "painel")
+            .unwrap();
         let aberta = &b.sessoes().unwrap()[0];
-        assert_eq!((aberta.eventos, aberta.alertas, aberta.avisos, aberta.presentes, aberta.entregas), (4, 1, 1, 1, 1));
+        assert_eq!(
+            (
+                aberta.eventos,
+                aberta.alertas,
+                aberta.avisos,
+                aberta.presentes,
+                aberta.entregas
+            ),
+            (4, 1, 1, 1, 1)
+        );
         assert!(aberta.lacre.is_none() && aberta.sessao.fim.is_none());
         b.encerrar_sessao(&s.id).unwrap();
         let encerrada = &b.sessoes().unwrap()[0];
@@ -1182,16 +1464,41 @@ mod testes {
     fn apagar_tira_a_sessao_inteira_e_so_ela() {
         let mut b = banco();
         let evento = |sessao: &str, id: &str| json!({"id": id, "sessao_id": sessao, "ts": agora(), "tipo": "t", "gravidade": "info", "descricao": ""});
-        let velha = b.criar_sessao("Velha", "A · B", "Prof", 60, politica::padrao(), BTreeMap::new()).unwrap();
+        let velha = b
+            .criar_sessao(
+                "Velha",
+                "A · B",
+                "Prof",
+                60,
+                politica::padrao(),
+                BTreeMap::new(),
+            )
+            .unwrap();
         b.gravar_evento(&evento(&velha.id, "v1"), "m1").unwrap();
-        b.gravar_captura(&velha.id, "m1", "/tmp/nao-existe.jpg").unwrap();
+        b.gravar_captura(&velha.id, "m1", "/tmp/nao-existe.jpg")
+            .unwrap();
         // Aberta não se apaga.
         assert!(b.apagar_sessao(&velha.id).is_err());
         b.encerrar_sessao(&velha.id).unwrap();
-        let nova = b.criar_sessao("Nova", "A · B", "Prof", 60, politica::padrao(), BTreeMap::new()).unwrap();
+        let nova = b
+            .criar_sessao(
+                "Nova",
+                "A · B",
+                "Prof",
+                60,
+                politica::padrao(),
+                BTreeMap::new(),
+            )
+            .unwrap();
         b.gravar_evento(&evento(&nova.id, "n1"), "m1").unwrap();
-        assert_eq!(b.encerradas_antes(agora() + 1.0).unwrap(), vec![velha.id.clone()]);
-        assert_eq!(b.apagar_sessao(&velha.id).unwrap(), vec!["/tmp/nao-existe.jpg".to_string()]);
+        assert_eq!(
+            b.encerradas_antes(agora() + 1.0).unwrap(),
+            vec![velha.id.clone()]
+        );
+        assert_eq!(
+            b.apagar_sessao(&velha.id).unwrap(),
+            vec!["/tmp/nao-existe.jpg".to_string()]
+        );
         assert!(b.sessao(&velha.id).unwrap().is_none());
         assert!(b.eventos(&velha.id, None).unwrap().is_empty());
         // A outra sessão segue íntegra, e o gatilho voltou.
@@ -1203,7 +1510,16 @@ mod testes {
     #[test]
     fn fim_previsto_soma_tempo_acrescentado_e_pausas() {
         let b = banco();
-        let mut s = b.criar_sessao("Prova", "TADS", "Prof", 60, politica::padrao(), BTreeMap::new()).unwrap();
+        let mut s = b
+            .criar_sessao(
+                "Prova",
+                "TADS",
+                "Prof",
+                60,
+                politica::padrao(),
+                BTreeMap::new(),
+            )
+            .unwrap();
         assert_eq!(s.fim_previsto(), s.inicio + 3600.0);
         s.duracao_min += 10;
         s.pausas_seg += 90.0;
@@ -1216,18 +1532,25 @@ mod testes {
 
     #[test]
     fn detalhes_iguais_ao_python() {
-        assert_eq!(detalhes_como_python(&json!({"pid": 42, "b": [1, "x"], "a": {"c": null}})),
-                   r#"{"a": {"c": null}, "b": [1, "x"], "pid": 42}"#);
+        assert_eq!(
+            detalhes_como_python(&json!({"pid": 42, "b": [1, "x"], "a": {"c": null}})),
+            r#"{"a": {"c": null}, "b": [1, "x"], "pid": 42}"#
+        );
     }
 
     #[test]
     fn lugar_manual_vence_o_da_instalacao() {
         let b = banco();
         let lab3 = ("LAB3".to_string(), 12);
-        b.registrar_maquina("m1", "pc", "Windows", "0.3.0", Some(&lab3)).unwrap();
+        b.registrar_maquina("m1", "pc", "Windows", "0.3.0", Some(&lab3))
+            .unwrap();
         assert_eq!(b.maquinas().unwrap()[0].local, Some(lab3.clone()));
         b.mover("m1", Some(&("LAB4".to_string(), 2))).unwrap();
-        b.registrar_maquina("m1", "pc", "Windows", "0.3.0", Some(&lab3)).unwrap();
-        assert_eq!(b.maquinas().unwrap()[0].local, Some(("LAB4".to_string(), 2)));
+        b.registrar_maquina("m1", "pc", "Windows", "0.3.0", Some(&lab3))
+            .unwrap();
+        assert_eq!(
+            b.maquinas().unwrap()[0].local,
+            Some(("LAB4".to_string(), 2))
+        );
     }
 }

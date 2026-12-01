@@ -23,7 +23,10 @@ const MOTIVO_ESPERA: &str = "Sua avaliação já tinha começado.";
 /// Sites que o aluno vê: até 200, cada um com até 253 caracteres (o maior nome de domínio).
 /// A lista vai para a tela e para o endereço da página de bloqueio: tamanho limitado.
 pub fn sites_permitidos(valor: &Value) -> Vec<String> {
-    valor.as_array().into_iter().flatten()
+    valor
+        .as_array()
+        .into_iter()
+        .flatten()
         .filter_map(|s| s.as_str())
         .map(|s| s.trim().chars().take(253).collect::<String>())
         .filter(|s| !s.is_empty())
@@ -34,19 +37,37 @@ pub fn sites_permitidos(valor: &Value) -> Vec<String> {
 impl ParaTela {
     pub fn para_json(&self) -> Value {
         match self {
-            ParaTela::Sessao { estado, disciplina, turma, professor, inicio, limite, permitidos } => json!({
+            ParaTela::Sessao {
+                estado,
+                disciplina,
+                turma,
+                professor,
+                inicio,
+                limite,
+                permitidos,
+            } => json!({
                 "t": "sessao", "estado": estado, "disciplina": disciplina, "turma": turma,
                 "professor": professor, "inicio": inicio, "limite": limite, "permitidos": permitidos,
             }),
-            ParaTela::Aluno { matricula, nome } => json!({"t": "aluno", "matricula": matricula, "nome": nome}),
-            ParaTela::AlunoRecusado { motivo } => json!({"t": "aluno", "matricula": "", "nome": "", "recusado": true, "motivo": motivo}),
+            ParaTela::Aluno { matricula, nome } => {
+                json!({"t": "aluno", "matricula": matricula, "nome": nome})
+            }
+            ParaTela::AlunoRecusado { motivo } => {
+                json!({"t": "aluno", "matricula": "", "nome": "", "recusado": true, "motivo": motivo})
+            }
             // `recusado` também: o app anterior mostra o motivo e pede a matrícula.
-            ParaTela::AlunoAguardando { motivo } => json!({"t": "aluno", "matricula": "", "nome": "", "recusado": true,
-                                                          "aguardando": true, "motivo": motivo}),
+            ParaTela::AlunoAguardando { motivo } => {
+                json!({"t": "aluno", "matricula": "", "nome": "", "recusado": true,
+                                                          "aguardando": true, "motivo": motivo})
+            }
             ParaTela::Mensagem { texto, de } => json!({"t": "mensagem", "texto": texto, "de": de}),
-            ParaTela::BloquearTela { bloquear, texto } => json!({"t": "bloquear_tela", "bloquear": bloquear, "texto": texto}),
+            ParaTela::BloquearTela { bloquear, texto } => {
+                json!({"t": "bloquear_tela", "bloquear": bloquear, "texto": texto})
+            }
             ParaTela::ChamadoAtendido => json!({"t": "chamado_atendido"}),
-            ParaTela::SiteBloqueado { dominio } => json!({"t": "site_bloqueado", "dominio": dominio}),
+            ParaTela::SiteBloqueado { dominio } => {
+                json!({"t": "site_bloqueado", "dominio": dominio})
+            }
             ParaTela::Monitorado => json!({"t": "monitorado"}),
             ParaTela::Encerrar => json!({"t": "encerrar"}),
         }
@@ -67,18 +88,37 @@ impl ParaTela {
             },
             // A central é confiável, mas o texto vai para a tela: tamanho limitado.
             "aluno" if valor["aguardando"] == true => ParaTela::AlunoAguardando {
-                motivo: Some(texto("motivo")).filter(|m| !m.trim().is_empty()).unwrap_or_else(|| MOTIVO_ESPERA.into())
-                    .chars().take(200).collect(),
+                motivo: Some(texto("motivo"))
+                    .filter(|m| !m.trim().is_empty())
+                    .unwrap_or_else(|| MOTIVO_ESPERA.into())
+                    .chars()
+                    .take(200)
+                    .collect(),
             },
             "aluno" if valor["recusado"] == true => ParaTela::AlunoRecusado {
-                motivo: Some(texto("motivo")).filter(|m| !m.trim().is_empty()).unwrap_or_else(|| MOTIVO_RECUSA.into())
-                    .chars().take(200).collect(),
+                motivo: Some(texto("motivo"))
+                    .filter(|m| !m.trim().is_empty())
+                    .unwrap_or_else(|| MOTIVO_RECUSA.into())
+                    .chars()
+                    .take(200)
+                    .collect(),
             },
-            "aluno" => ParaTela::Aluno { matricula: valor["matricula"].as_str()?.to_string(), nome: texto("nome") },
-            "mensagem" => ParaTela::Mensagem { texto: valor["texto"].as_str()?.to_string(), de: texto("de") },
-            "bloquear_tela" => ParaTela::BloquearTela { bloquear: valor["bloquear"].as_bool()?, texto: texto("texto") },
+            "aluno" => ParaTela::Aluno {
+                matricula: valor["matricula"].as_str()?.to_string(),
+                nome: texto("nome"),
+            },
+            "mensagem" => ParaTela::Mensagem {
+                texto: valor["texto"].as_str()?.to_string(),
+                de: texto("de"),
+            },
+            "bloquear_tela" => ParaTela::BloquearTela {
+                bloquear: valor["bloquear"].as_bool()?,
+                texto: texto("texto"),
+            },
             "chamado_atendido" => ParaTela::ChamadoAtendido,
-            "site_bloqueado" => ParaTela::SiteBloqueado { dominio: texto("dominio") },
+            "site_bloqueado" => ParaTela::SiteBloqueado {
+                dominio: texto("dominio"),
+            },
             "monitorado" => ParaTela::Monitorado,
             "encerrar" => ParaTela::Encerrar,
             _ => return None,
@@ -101,7 +141,9 @@ impl DoAluno {
 
     pub fn para_json(&self) -> Value {
         match self {
-            DoAluno::Identificar { matricula } => json!({"t": self.codigo(), "matricula": matricula}),
+            DoAluno::Identificar { matricula } => {
+                json!({"t": self.codigo(), "matricula": matricula})
+            }
             DoAluno::InformarNome { nome } => json!({"t": self.codigo(), "nome": nome}),
             _ => json!({"t": self.codigo()}),
         }
@@ -110,9 +152,17 @@ impl DoAluno {
     pub fn de_json(valor: &Value) -> Option<DoAluno> {
         Some(match valor["t"].as_str()? {
             "informar_nome" => {
-                let nome = valor["nome"].as_str()?.split_whitespace().collect::<Vec<_>>().join(" ");
-                if nome.chars().count() > 80 || nome.chars().filter(|c| c.is_alphabetic()).count() < 2
-                    || !nome.chars().all(|c| c.is_alphabetic() || matches!(c, ' ' | '-' | '\'' | '.' | '’')) {
+                let nome = valor["nome"]
+                    .as_str()?
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                if nome.chars().count() > 80
+                    || nome.chars().filter(|c| c.is_alphabetic()).count() < 2
+                    || !nome
+                        .chars()
+                        .all(|c| c.is_alphabetic() || matches!(c, ' ' | '-' | '\'' | '.' | '’'))
+                {
                     return None;
                 }
                 DoAluno::InformarNome { nome }
@@ -125,10 +175,14 @@ impl DoAluno {
             "identificar" => {
                 // Só dígitos, como a matrícula do SUAP: nada mais passa do app para o núcleo.
                 let matricula = valor["matricula"].as_str()?.trim();
-                if !(4..=20).contains(&matricula.len()) || !matricula.bytes().all(|b| b.is_ascii_digit()) {
+                if !(4..=20).contains(&matricula.len())
+                    || !matricula.bytes().all(|b| b.is_ascii_digit())
+                {
                     return None;
                 }
-                DoAluno::Identificar { matricula: matricula.to_string() }
+                DoAluno::Identificar {
+                    matricula: matricula.to_string(),
+                }
             }
             _ => return None,
         })
@@ -137,13 +191,33 @@ impl DoAluno {
     /// Evento que o núcleo grava quando o aluno faz isto: (tipo, gravidade, descrição).
     pub fn evento(&self) -> (&'static str, &'static str, &'static str) {
         match self {
-            DoAluno::Ciente => ("aviso_aceito", "info", "Estudante leu o aviso de monitoramento"),
+            DoAluno::Ciente => (
+                "aviso_aceito",
+                "info",
+                "Estudante leu o aviso de monitoramento",
+            ),
             DoAluno::Chamar => ("chamado", "info", "Estudante chamou o professor"),
-            DoAluno::CancelarChamado => ("chamado_cancelado", "info", "Estudante cancelou o chamado"),
-            DoAluno::Terminei => ("entrega", "info", "Estudante avisou que terminou a avaliação"),
-            DoAluno::NaoSouEu => ("nao_sou_eu", "aviso", "Estudante disse que o nome mostrado não é o dele"),
-            DoAluno::InformarNome { .. } => ("nome_informado", "info", "Estudante informou o nome no app"),
-            DoAluno::Identificar { .. } => ("matricula_informada", "info", "Estudante informou a matrícula no app"),
+            DoAluno::CancelarChamado => {
+                ("chamado_cancelado", "info", "Estudante cancelou o chamado")
+            }
+            DoAluno::Terminei => (
+                "entrega",
+                "info",
+                "Estudante avisou que terminou a avaliação",
+            ),
+            DoAluno::NaoSouEu => (
+                "nao_sou_eu",
+                "aviso",
+                "Estudante disse que o nome mostrado não é o dele",
+            ),
+            DoAluno::InformarNome { .. } => {
+                ("nome_informado", "info", "Estudante informou o nome no app")
+            }
+            DoAluno::Identificar { .. } => (
+                "matricula_informada",
+                "info",
+                "Estudante informou a matrícula no app",
+            ),
         }
     }
 
@@ -164,25 +238,59 @@ mod testes {
     #[test]
     fn ida_e_volta() {
         let todas = [
-            ParaTela::Sessao { estado: "pausada".into(), disciplina: "POO".into(), turma: "TADS 2".into(),
-                               professor: "Prof".into(), inicio: 1.5, limite: Some(9.0),
-                               permitidos: vec!["classroom.google.com".into(), "docs.python.org".into()] },
-            ParaTela::Aluno { matricula: "20231094040001".into(), nome: "Ana Lima".into() },
-            ParaTela::AlunoRecusado { motivo: "Esta matrícula já está em uso no LAB03-PC01. Chame o professor.".into() },
-            ParaTela::AlunoRecusado { motivo: "Você já entregou esta avaliação.".into() },
-            ParaTela::AlunoAguardando { motivo: "Sua avaliação começou no LAB03-PC01.".into() },
-            ParaTela::Mensagem { texto: "Faltam 10 min".into(), de: "Prof".into() },
-            ParaTela::BloquearTela { bloquear: true, texto: "Avaliação pausada".into() },
+            ParaTela::Sessao {
+                estado: "pausada".into(),
+                disciplina: "POO".into(),
+                turma: "TADS 2".into(),
+                professor: "Prof".into(),
+                inicio: 1.5,
+                limite: Some(9.0),
+                permitidos: vec!["classroom.google.com".into(), "docs.python.org".into()],
+            },
+            ParaTela::Aluno {
+                matricula: "20231094040001".into(),
+                nome: "Ana Lima".into(),
+            },
+            ParaTela::AlunoRecusado {
+                motivo: "Esta matrícula já está em uso no LAB03-PC01. Chame o professor.".into(),
+            },
+            ParaTela::AlunoRecusado {
+                motivo: "Você já entregou esta avaliação.".into(),
+            },
+            ParaTela::AlunoAguardando {
+                motivo: "Sua avaliação começou no LAB03-PC01.".into(),
+            },
+            ParaTela::Mensagem {
+                texto: "Faltam 10 min".into(),
+                de: "Prof".into(),
+            },
+            ParaTela::BloquearTela {
+                bloquear: true,
+                texto: "Avaliação pausada".into(),
+            },
             ParaTela::ChamadoAtendido,
-            ParaTela::SiteBloqueado { dominio: "chatgpt.com".into() },
+            ParaTela::SiteBloqueado {
+                dominio: "chatgpt.com".into(),
+            },
             ParaTela::Monitorado,
             ParaTela::Encerrar,
         ];
         for p in todas {
             assert_eq!(ParaTela::de_json(&p.para_json()), Some(p));
         }
-        for a in [DoAluno::Ciente, DoAluno::Chamar, DoAluno::CancelarChamado, DoAluno::Terminei, DoAluno::NaoSouEu,
-                  DoAluno::Identificar { matricula: "20251094010000".into() }, DoAluno::InformarNome { nome: "Ana D’Ávila".into() }] {
+        for a in [
+            DoAluno::Ciente,
+            DoAluno::Chamar,
+            DoAluno::CancelarChamado,
+            DoAluno::Terminei,
+            DoAluno::NaoSouEu,
+            DoAluno::Identificar {
+                matricula: "20251094010000".into(),
+            },
+            DoAluno::InformarNome {
+                nome: "Ana D’Ávila".into(),
+            },
+        ] {
             assert_eq!(DoAluno::de_json(&a.para_json()), Some(a));
         }
     }
@@ -192,15 +300,22 @@ mod testes {
         assert_eq!(ParaTela::de_json(&json!({"t": "outra"})), None);
         assert_eq!(ParaTela::de_json(&json!({"t": "aluno"})), None);
         // Recusa sem motivo ganha o texto padrão.
-        assert!(matches!(ParaTela::de_json(&json!({"t": "aluno", "matricula": "", "recusado": true})),
-                         Some(ParaTela::AlunoRecusado { motivo }) if motivo.contains("em uso")));
+        assert!(
+            matches!(ParaTela::de_json(&json!({"t": "aluno", "matricula": "", "recusado": true})),
+                         Some(ParaTela::AlunoRecusado { motivo }) if motivo.contains("em uso"))
+        );
         // Espera do professor sem motivo também ganha um texto; nunca vira aluno aceito.
         let espera = json!({"t": "aluno", "matricula": "", "nome": "", "recusado": true, "aguardando": true,
                             "matricula_pedida": "20231234"});
-        assert!(matches!(ParaTela::de_json(&espera), Some(ParaTela::AlunoAguardando { motivo }) if !motivo.is_empty()));
+        assert!(
+            matches!(ParaTela::de_json(&espera), Some(ParaTela::AlunoAguardando { motivo }) if !motivo.is_empty())
+        );
         assert_eq!(ParaTela::de_json(&json!("texto")), None);
         assert_eq!(DoAluno::de_json(&json!({"t": "apagar_tudo"})), None);
-        assert_eq!(DoAluno::de_json(&json!({"t": "identificar", "matricula": "1; drop"})), None);
+        assert_eq!(
+            DoAluno::de_json(&json!({"t": "identificar", "matricula": "1; drop"})),
+            None
+        );
         assert_eq!(DoAluno::de_json(&json!({"t": "identificar"})), None);
     }
 }

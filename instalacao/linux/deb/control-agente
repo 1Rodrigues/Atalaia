@@ -1,0 +1,13 @@
+Package: atalaia-agente
+Version: @VERSAO@
+Architecture: amd64
+Maintainer: Equipe Atalaia (NADIC - IFRN Pau dos Ferros)
+Depends: libc6 (>= 2.35), libfontconfig1, libxkbcommon0, libxkbcommon-x11-0, libx11-6, libxcursor1, libxi6, libxrandr2, policykit-1 | pkexec
+Section: admin
+Priority: optional
+Homepage: https://github.com/1Rodrigues/Atalaia
+Description: Atalaia - agente do computador do aluno (avaliações práticas)
+ Monitora o computador do laboratório somente durante uma avaliação iniciada
+ pelo professor: programas e sites da lista, extensões de IA, dispositivos e
+ tentativas de encerrar o monitoramento. Inclui o app do aluno, que mostra o
+ aviso de monitoramento, e o instalador que liga a máquina ao laboratório.

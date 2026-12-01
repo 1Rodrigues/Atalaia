@@ -11,7 +11,10 @@ fn main() {
         recurso
             .set_icon("../../instalacao/windows/setup/atalaia.ico")
             .set("ProductName", "Atalaia")
-            .set("FileDescription", "Atalaia - instalação no computador de aluno")
+            .set(
+                "FileDescription",
+                "Atalaia - instalação no computador de aluno",
+            )
             .set("CompanyName", "Equipe Atalaia (IFRN)")
             .set("LegalCopyright", "Licença MIT");
         recurso.compile().expect("recurso do Windows (ícone)");

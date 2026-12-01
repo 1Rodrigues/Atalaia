@@ -1,15 +1,16 @@
 //! Agente do estudante do Atalaia.
 //!
 //!   atalaia-agente instalar --codigo ATL1-... [--painel HOST[:PORTA]] [--laboratorio LAB3 --pc 12]
-//!                                                                    (Windows, administrador)
+//!                                                  (Windows: administrador; Ubuntu: sudo, e [--manter-wayland])
 //!   atalaia-agente desinstalar
 //!   atalaia-agente estado
 //!   atalaia-agente configurar --codigo ATL1-... [--painel HOST[:PORTA]] [--laboratorio LAB3 --pc 12]
 //!   atalaia-agente nucleo --console        roda em primeiro plano (desenvolvimento)
 //!
-//! Os papéis `servico-nucleo`, `servico-vigia` e `auxiliar` são iniciados pelo próprio Windows.
+//! Os papéis `servico-nucleo` e `servico-vigia` são iniciados pelo sistema (serviços do Windows ou
+//! unidades do systemd); `auxiliar`, só no Windows.
 
-// No Linux só o núcleo portátil é usado; as listas de rede e de janelas são do Windows.
+// Partes da política só usadas pelo lado Windows (listas de rede por endereço, abas).
 #![cfg_attr(not(windows), allow(dead_code))]
 
 mod canal;
@@ -67,6 +68,8 @@ fn principal() -> Result<(), String> {
         }
         #[cfg(windows)]
         Some(outro) => win::comando(outro, &argumentos),
+        #[cfg(target_os = "linux")]
+        Some(outro) => plataforma::comando(outro, &argumentos),
         _ => Err("uso: atalaia-agente instalar|desinstalar|estado|configurar|nucleo --console  (veja docs/instalacao.md)".into()),
     }
 }

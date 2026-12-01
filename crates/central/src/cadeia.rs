@@ -9,14 +9,26 @@ use serde_json::{Map, Value};
 pub const HASH_INICIAL: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
 /// Campos que entram no carimbo.
-pub const CAMPOS: [&str; 9] =
-    ["id", "sessao_id", "maquina_id", "ts", "ts_recebido", "tipo", "gravidade", "descricao", "detalhes"];
+pub const CAMPOS: [&str; 9] = [
+    "id",
+    "sessao_id",
+    "maquina_id",
+    "ts",
+    "ts_recebido",
+    "tipo",
+    "gravidade",
+    "descricao",
+    "detalhes",
+];
 
 /// Texto sempre igual para o mesmo conteúdo: chaves em ordem, sem espaços, acentos como estão.
 pub fn forma_canonica(registro: &Value) -> String {
     let mut recorte = Map::new();
     for campo in CAMPOS {
-        recorte.insert(campo.to_string(), registro.get(campo).cloned().unwrap_or(Value::Null));
+        recorte.insert(
+            campo.to_string(),
+            registro.get(campo).cloned().unwrap_or(Value::Null),
+        );
     }
     // O `Map` do serde_json é ordenado pelas chaves, como `sort_keys=True` do Python.
     Value::Object(recorte).to_string()
@@ -58,8 +70,10 @@ mod testes {
             forma_canonica(&registro),
             r#"{"descricao":"Abriu o ChatGPT","detalhes":"{\"pid\": 42}","gravidade":"alerta","id":"a1","maquina_id":"m1","sessao_id":"s1","tipo":"processo_bloqueado","ts":1732460000.5,"ts_recebido":1732460001.25}"#
         );
-        assert_eq!(calcular_hash(HASH_INICIAL, &registro),
-                   "e3b57118863dfa2de42ccb30e4b65bd0d343c360bd4a400919c70ed996ad218b");
+        assert_eq!(
+            calcular_hash(HASH_INICIAL, &registro),
+            "e3b57118863dfa2de42ccb30e4b65bd0d343c360bd4a400919c70ed996ad218b"
+        );
     }
 
     #[test]

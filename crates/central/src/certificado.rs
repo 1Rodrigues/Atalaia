@@ -26,16 +26,25 @@ impl Certificado {
         }
         let mut parametros = rcgen::CertificateParams::new(Vec::<String>::new())
             .map_err(|e| format!("certificado: {e}"))?;
-        parametros.distinguished_name.push(rcgen::DnType::CommonName, "Atalaia Painel");
+        parametros
+            .distinguished_name
+            .push(rcgen::DnType::CommonName, "Atalaia Painel");
         let agora = std::time::SystemTime::now();
         parametros.not_before = (agora - std::time::Duration::from_secs(86_400)).into();
         parametros.not_after = (agora + std::time::Duration::from_secs(3650 * 86_400)).into();
         let par = rcgen::KeyPair::generate().map_err(|e| format!("chave do certificado: {e}"))?;
-        let certificado = parametros.self_signed(&par).map_err(|e| format!("certificado: {e}"))?;
-        std::fs::write(&arquivo_chave, par.serialize_pem()).map_err(|e| format!("gravar a chave: {e}"))?;
+        let certificado = parametros
+            .self_signed(&par)
+            .map_err(|e| format!("certificado: {e}"))?;
+        std::fs::write(&arquivo_chave, par.serialize_pem())
+            .map_err(|e| format!("gravar a chave: {e}"))?;
         privar(&arquivo_chave);
-        std::fs::write(&arquivo_cert, certificado.pem()).map_err(|e| format!("gravar o certificado: {e}"))?;
-        Ok(Certificado { der: certificado.der().to_vec(), chave_pkcs8: par.serialize_der() })
+        std::fs::write(&arquivo_cert, certificado.pem())
+            .map_err(|e| format!("gravar o certificado: {e}"))?;
+        Ok(Certificado {
+            der: certificado.der().to_vec(),
+            chave_pkcs8: par.serialize_der(),
+        })
     }
 
     pub fn impressao_digital(&self) -> String {
@@ -70,7 +79,9 @@ fn pem_para_der(texto: &str, rotulo: &str) -> Result<Vec<u8>, String> {
         .and_then(|(_, resto)| resto.split_once(&fim))
         .map(|(miolo, _)| miolo.split_whitespace().collect::<String>())
         .ok_or_else(|| format!("PEM sem o bloco {rotulo}"))?;
-    STANDARD.decode(corpo).map_err(|e| format!("PEM inválido: {e}"))
+    STANDARD
+        .decode(corpo)
+        .map_err(|e| format!("PEM inválido: {e}"))
 }
 
 #[cfg(unix)]

@@ -35,13 +35,17 @@ pub fn aplicar(ctx: &Rc<Ctx>, troca_de_modo: bool) {
 
     // A identificação também fica na frente: atrás de um navegador em tela cheia, o aluno não a vê
     // e segue sem confirmar (e sem ser acompanhado) a avaliação inteira.
-    app.set_no_topo(matches!(modo, Modo::Entrada | Modo::Pilula | Modo::Bloqueada | Modo::TransmissaoCheia));
+    app.set_no_topo(matches!(
+        modo,
+        Modo::Entrada | Modo::Pilula | Modo::Bloqueada | Modo::TransmissaoCheia
+    ));
     // A pílula é um indicador, não uma janela de trabalho: fica fora da barra de tarefas.
     #[cfg(windows)]
     {
         use winit::platform::windows::WindowExtWindows;
         let fora_da_barra = modo == Modo::Pilula;
-        app.window().with_winit_window(|w| w.set_skip_taskbar(fora_da_barra));
+        app.window()
+            .with_winit_window(|w| w.set_skip_taskbar(fora_da_barra));
     }
 
     if modo.tela_cheia() {
@@ -52,18 +56,22 @@ pub fn aplicar(ctx: &Rc<Ctx>, troca_de_modo: bool) {
         app.set_jan_max_w(SEM_LIMITE);
         app.set_jan_max_h(SEM_LIMITE);
         let ctx2 = ctx.clone();
-        ctx.t_janela.start(TimerMode::SingleShot, Duration::from_millis(40), move || {
-            let app = ctx2.app();
-            app.set_tela(ctx2.modo.get().nome().into());
-            // No Windows, mantém a mesma janela sem moldura cobrindo o monitor. Alternar
-            // o fullscreen nativo de uma janela transparente pode deixar uma faixa de título
-            // e danificar a transparência ao voltar à pílula (winit 0.30, issue #4733).
-            #[cfg(windows)]
-            cobrir_monitor(&app);
-            #[cfg(not(windows))]
-            app.window().set_fullscreen(true);
-            app.invoke_focar();
-        });
+        ctx.t_janela.start(
+            TimerMode::SingleShot,
+            Duration::from_millis(40),
+            move || {
+                let app = ctx2.app();
+                app.set_tela(ctx2.modo.get().nome().into());
+                // No Windows, mantém a mesma janela sem moldura cobrindo o monitor. Alternar
+                // o fullscreen nativo de uma janela transparente pode deixar uma faixa de título
+                // e danificar a transparência ao voltar à pílula (winit 0.30, issue #4733).
+                #[cfg(windows)]
+                cobrir_monitor(&app);
+                #[cfg(not(windows))]
+                app.window().set_fullscreen(true);
+                app.invoke_focar();
+            },
+        );
         return;
     }
 
@@ -82,7 +90,10 @@ pub fn aplicar(ctx: &Rc<Ctx>, troca_de_modo: bool) {
                 ALTURA_PILULA
             };
             (
-                LogicalSize::new(LARGURA_PILULA + 2.0 * margem, conteudo.ceil() + 2.0 * margem),
+                LogicalSize::new(
+                    LARGURA_PILULA + 2.0 * margem,
+                    conteudo.ceil() + 2.0 * margem,
+                ),
                 true,
                 Ancora::CantoSuperiorDireito,
             )
@@ -99,15 +110,19 @@ pub fn aplicar(ctx: &Rc<Ctx>, troca_de_modo: bool) {
         // Redimensionável: entra no tamanho inicial (como janela fixa) e, no quadro seguinte,
         // as restrições relaxam para um mínimo confortável sem máximo.
         let ctx2 = ctx.clone();
-        ctx.t_janela.start(TimerMode::SingleShot, Duration::from_millis(60), move || {
-            let app = ctx2.app();
-            app.set_jan_min_w(640.0);
-            app.set_jan_min_h(400.0);
-            app.set_jan_max_w(SEM_LIMITE);
-            app.set_jan_max_h(SEM_LIMITE);
-            // Reforça o tamanho inicial: há gerenciadores que ainda não aplicaram o tamanho fixo.
-            app.window().set_size(tamanho);
-        });
+        ctx.t_janela.start(
+            TimerMode::SingleShot,
+            Duration::from_millis(60),
+            move || {
+                let app = ctx2.app();
+                app.set_jan_min_w(640.0);
+                app.set_jan_min_h(400.0);
+                app.set_jan_max_w(SEM_LIMITE);
+                app.set_jan_max_h(SEM_LIMITE);
+                // Reforça o tamanho inicial: há gerenciadores que ainda não aplicaram o tamanho fixo.
+                app.window().set_size(tamanho);
+            },
+        );
     }
 
     if troca_de_modo {
@@ -119,32 +134,54 @@ pub fn aplicar(ctx: &Rc<Ctx>, troca_de_modo: bool) {
 #[cfg(windows)]
 pub fn cobrir_monitor(app: &crate::App) {
     let janela = app.window();
-    let area = janela.with_winit_window(|w| {
-        w.current_monitor().or_else(|| w.primary_monitor()).map(|m| (m.position(), m.size()))
-    }).flatten();
-    let Some((origem, tamanho)) = area else { return };
+    let area = janela
+        .with_winit_window(|w| {
+            w.current_monitor()
+                .or_else(|| w.primary_monitor())
+                .map(|m| (m.position(), m.size()))
+        })
+        .flatten();
+    let Some((origem, tamanho)) = area else {
+        return;
+    };
     let posicao = PhysicalPosition::new(origem.x, origem.y);
     let tamanho = slint::PhysicalSize::new(tamanho.width, tamanho.height);
-    if janela.position() != posicao { janela.set_position(posicao); }
-    if janela.size() != tamanho { janela.set_size(tamanho); }
+    if janela.position() != posicao {
+        janela.set_position(posicao);
+    }
+    if janela.size() != tamanho {
+        janela.set_size(tamanho);
+    }
 }
 
 fn posicionar(app: &crate::App, tamanho: LogicalSize, ancora: &Ancora) {
     let janela = app.window();
     let monitor = janela
-        .with_winit_window(|w| w.current_monitor().or_else(|| w.primary_monitor()).map(|m| (m.position(), m.size())))
+        .with_winit_window(|w| {
+            w.current_monitor()
+                .or_else(|| w.primary_monitor())
+                .map(|m| (m.position(), m.size()))
+        })
         .flatten();
-    let Some((origem, area)) = monitor else { return };
+    let Some((origem, area)) = monitor else {
+        return;
+    };
     let escala = janela.scale_factor();
     let (larg, alt) = (tamanho.width * escala, tamanho.height * escala);
     let (x, y) = match ancora {
-        Ancora::Centro => ((area.width as f32 - larg) / 2.0, (area.height as f32 - alt) / 2.0),
+        Ancora::Centro => (
+            (area.width as f32 - larg) / 2.0,
+            (area.height as f32 - alt) / 2.0,
+        ),
         Ancora::CantoSuperiorDireito => {
             let recuo = (FOLGA_CANTO - app.get_pilula_margem()) * escala;
             (area.width as f32 - larg - recuo, recuo)
         }
     };
-    janela.set_position(PhysicalPosition::new(origem.x + x.round() as i32, origem.y + y.round() as i32));
+    janela.set_position(PhysicalPosition::new(
+        origem.x + x.round() as i32,
+        origem.y + y.round() as i32,
+    ));
 }
 
 /// Redimensiona a janela sem moldura a partir de uma alça ("n", "se", ...).

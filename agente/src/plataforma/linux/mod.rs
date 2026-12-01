@@ -1,9 +1,17 @@
 //! Linux (alvo: Ubuntu). Fachada para o núcleo: as mesmas funções que `win/plataforma.rs` oferece.
 
+mod auxiliar;
+mod dispositivos;
+mod ia_local;
 mod navegadores;
+mod processos;
+mod rede;
+pub mod servico;
+pub mod sessoes;
+pub use servico::comando;
 
-use crate::detectores::processos::{Avaliador, InfoProcesso};
-use crate::detectores::{extensoes, Contexto, Detector, EmThread, Emissor};
+use crate::detectores::processos::InfoProcesso;
+use crate::detectores::{extensoes, Detector, EmThread, Emissor};
 use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
@@ -36,22 +44,80 @@ pub fn tempo_total_ms() -> u64 {
     (tempo_ligado() * 1000.0) as u64
 }
 
+/// Endereços de difusão das placas com IPv4, para achar o painel na rede local.
 pub fn enderecos_de_difusao() -> Vec<String> {
-    Vec::new()
+    let mut saida = Vec::new();
+    for (_, difusao) in ipv4_por_placa() {
+        if !saida.contains(&difusao) {
+            saida.push(difusao);
+        }
+    }
+    saida
 }
 
+/// Placas ligadas que têm endereço IPv4.
+fn enderecos_por_placa() -> Vec<String> {
+    ipv4_por_placa().into_iter().map(|(placa, _)| placa).collect()
+}
+
+/// (placa, endereço de difusão) de cada IPv4 das placas ligadas, sem a de loopback.
+fn ipv4_por_placa() -> Vec<(String, String)> {
+    let mut saida = Vec::new();
+    unsafe {
+        let mut lista: *mut libc::ifaddrs = std::ptr::null_mut();
+        if libc::getifaddrs(&mut lista) != 0 {
+            return saida;
+        }
+        let mut atual = lista;
+        while !atual.is_null() {
+            let item = &*atual;
+            let ligada = item.ifa_flags & (libc::IFF_UP as u32) != 0 && item.ifa_flags & (libc::IFF_LOOPBACK as u32) == 0;
+            if ligada && !item.ifa_addr.is_null() && (*item.ifa_addr).sa_family as i32 == libc::AF_INET && !item.ifa_netmask.is_null() {
+                let ip = u32::from_be((*(item.ifa_addr as *const libc::sockaddr_in)).sin_addr.s_addr);
+                let mascara = u32::from_be((*(item.ifa_netmask as *const libc::sockaddr_in)).sin_addr.s_addr);
+                let difusao = std::net::Ipv4Addr::from(ip | !mascara).to_string();
+                let placa = std::ffi::CStr::from_ptr(item.ifa_name).to_string_lossy().into_owned();
+                saida.push((placa, difusao));
+            }
+            atual = item.ifa_next;
+        }
+        libc::freeifaddrs(lista);
+    }
+    saida
+}
+
+/// Quem está na frente da tela (o login do laboratório é a matrícula). O agente instalado roda
+/// como root e pergunta ao logind; fora do root (desenvolvimento e testes) vale a conta que rodou
+/// o agente.
 pub fn usuario_logado() -> Option<String> {
-    std::env::var("USER").ok().filter(|u| !u.is_empty())
+    if !rodando_como_root() {
+        return std::env::var("USER").ok().filter(|u| !u.is_empty());
+    }
+    sessoes::da_frente().map(|s| s.usuario).filter(|u| !u.is_empty())
 }
 
-/// Ligação do computador e login em que o aluno identificado vale (ver `estado::mesmo_momento`).
+pub fn rodando_como_root() -> bool {
+    unsafe { libc::geteuid() == 0 }
+}
+
+/// Ligação do computador e login em que o aluno identificado vale (ver `estado::mesmo_momento`):
+/// sair da conta e entrar de novo é outra sessão do logind, com outro início.
 pub fn momento_da_sessao() -> serde_json::Value {
-    serde_json::json!({"ligado": ligado_em().round() as i64, "logon": usuario_logado()})
+    let logon = sessoes::da_frente().filter(|_| rodando_como_root()).map(|s| format!("{}@{}", s.usuario, s.inicio / 1_000_000))
+        .or_else(usuario_logado);
+    serde_json::json!({"ligado": ligado_em().round() as i64, "logon": logon})
 }
 
+/// "Ubuntu 24.04.1 LTS (Linux 6.8.0-49-generic)".
 pub fn descricao_do_sistema() -> String {
     let versao = fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
-    format!("Linux {}", versao.trim())
+    let nome = fs::read_to_string("/etc/os-release").ok().and_then(|t| {
+        t.lines().find_map(|l| l.strip_prefix("PRETTY_NAME=")).map(|v| v.trim_matches('"').to_string())
+    });
+    match nome {
+        Some(nome) => format!("{nome} (Linux {})", versao.trim()),
+        None => format!("Linux {}", versao.trim()),
+    }
 }
 
 pub fn rede_ativa() -> bool {
@@ -61,20 +127,24 @@ pub fn rede_ativa() -> bool {
 }
 
 pub fn auxiliar_presente() -> bool {
-    false
+    auxiliar::presente()
 }
 
-pub fn conferir_parceiro(_papel: &str, _emissor: Option<&Emissor>) {}
+pub fn conferir_parceiro(papel: &str, emissor: Option<&Emissor>) {
+    servico::conferir_parceiro(papel, emissor);
+}
 
-/// Sem app do aluno no Linux: a tela, a janela em foco e os pedidos da sessão são só do Windows.
-pub fn para_tela(_novidade: &atalaia_sessao::ParaTela) {}
+/// O app do aluno, na sessão gráfica (`auxiliar.rs`): a tela, a janela em foco e os pedidos.
+pub fn para_tela(novidade: &atalaia_sessao::ParaTela) {
+    auxiliar::para_tela(novidade);
+}
 
 pub fn janela_em_foco() -> Option<serde_json::Value> {
-    None
+    auxiliar::janela_em_foco()
 }
 
-pub fn pedir_a_sessao(_pedido: serde_json::Value, _espera: Duration, retorno: Box<dyn FnOnce(serde_json::Value) + Send>) {
-    retorno(serde_json::json!({"ok": false, "erro": "este agente não tem o app do aluno (só no Windows)"}));
+pub fn pedir_a_sessao(pedido: serde_json::Value, espera: Duration, retorno: Box<dyn FnOnce(serde_json::Value) + Send>) {
+    auxiliar::pedir(pedido, espera, retorno);
 }
 
 fn ler_processo(pid: u32) -> Option<InfoProcesso> {
@@ -90,9 +160,27 @@ fn ler_processo(pid: u32) -> Option<InfoProcesso> {
     let uid = uid_de(&base);
     // Conta de sistema: abaixo de 1000, a não ser que seja a mesma do agente (testes como root).
     let de_sistema = uid.as_deref().map_or(true, |u| u.parse::<u32>().map_or(true, |n| n < 1000)
-        && uid != uid_de("/proc/self"));
+        && uid != uid_de("/proc/self"))
+        || caminho.as_deref().is_some_and(servico_da_sessao);
     let usuario = uid.as_deref().and_then(nome_do_uid);
     Some(InfoProcesso { pid, pai, nome, caminho, cmdline, sessao: 1, de_sistema, usuario, ..Default::default() })
+}
+
+/// Serviços de fundo da sessão do GNOME e do Ubuntu: rodam com a conta do estudante, mas são
+/// do sistema (loja de aplicativos, contas on-line, agenda, indexador, avisos de atualização).
+/// Conversam sozinhos com sites fora da lista; contá-los como programa do estudante enche o
+/// relatório de falsas ocorrências. Só valem na pasta do sistema, onde o estudante não escreve.
+fn servico_da_sessao(caminho: &str) -> bool {
+    const NOMES: &[&str] = &[
+        "gnome-shell", "gnome-software", "snap-store", "snapd-desktop-integration", "update-notifier",
+        "goa-daemon", "goa-identity-service", "gnome-session-binary", "gnome-keyring-daemon",
+        "ubuntu-report", "ubuntu-advantage-desktop-daemon",
+    ];
+    const PREFIXOS: &[&str] = &["gsd-", "evolution-", "tracker-", "gvfsd", "xdg-desktop-portal", "at-spi"];
+    let Some((pasta, nome)) = caminho.rsplit_once('/') else { return false };
+    let do_sistema = ["/usr/bin", "/usr/libexec", "/usr/lib", "/snap/snap-store", "/snap/snapd-desktop-integration"]
+        .iter().any(|p| pasta == *p || pasta.starts_with(&format!("{p}/")));
+    do_sistema && (NOMES.contains(&nome) || PREFIXOS.iter().any(|p| nome.starts_with(p)))
 }
 
 fn uid_de(base: &str) -> Option<String> {
@@ -137,55 +225,36 @@ pub fn listar_processos() -> Vec<InfoProcesso> {
     pids().into_iter().filter_map(ler_processo).collect()
 }
 
+/// Pastas pessoais de quem tem sessão aberta (as extensões de IA dos editores ficam nelas).
 fn casas_de_usuario() -> Vec<PathBuf> {
-    std::env::var("HOME").ok().map(|c| vec![PathBuf::from(c)]).unwrap_or_default()
+    if !rodando_como_root() {
+        return std::env::var("HOME").ok().map(PathBuf::from).into_iter().collect();
+    }
+    let senhas = fs::read_to_string("/etc/passwd").unwrap_or_default();
+    let mut saida: Vec<PathBuf> = Vec::new();
+    for sessao in sessoes::sessoes() {
+        let casa = senhas.lines().find_map(|l| {
+            let campos: Vec<&str> = l.split(':').collect();
+            (campos.len() > 5 && campos[0] == sessao.usuario).then(|| PathBuf::from(campos[5]))
+        });
+        if let Some(casa) = casa.filter(|c| !saida.contains(c)) {
+            saida.push(casa);
+        }
+    }
+    saida
 }
 
 fn ides_abertas() -> HashSet<String> {
     listar_processos().iter().filter_map(|p| crate::politica::ide_de(&p.nome)).map(str::to_string).collect()
 }
 
-fn processos(contexto: Contexto) {
-    let avaliador = Avaliador { emissor: contexto.emissor.clone() };
-    // pid -> executável. No Linux um processo troca de programa sem trocar de pid (exec), então
-    // o executável é conferido a cada passada.
-    let mut vistos: std::collections::HashMap<u32, Option<PathBuf>> = std::collections::HashMap::new();
-    let mut inicio = true;
-    loop {
-        let politica = contexto.politica();
-        let mut atuais = std::collections::HashMap::new();
-        for pid in pids() {
-            let exe = fs::read_link(format!("/proc/{pid}/exe")).ok();
-            // Processo morrendo perde o executável: não é um programa novo.
-            let morrendo = exe.is_none() && vistos.contains_key(&pid);
-            if vistos.get(&pid) != Some(&exe) && !morrendo {
-                if let Some(mut p) = ler_processo(pid) {
-                    p.nome_do_pai = ler_processo(p.pai).map(|pai| pai.nome);
-                    let pegou = avaliador.avaliar(&p, &politica, &contexto, inicio);
-                    // "Bloqueio ativo", como no Windows: programa da lista aberto durante a prova.
-                    if pegou && politica.encerrar_processos && !p.de_sistema && !inicio && encerrar_processo(pid) {
-                        contexto.emissor.emitir("processo_encerrado", crate::protocolo::INFO,
-                            &format!("Programa não autorizado encerrado pelo agente: {}", p.nome),
-                            serde_json::json!({"programa": p.nome, "pid": pid, "motivo": "politica"}));
-                    }
-                    for pasta in Avaliador::pastas_de_extensoes(&p) {
-                        extensoes::registrar_pasta(pasta, extensoes::Origem::Editor);
-                    }
-                }
-            }
-            atuais.insert(pid, exe);
-        }
-        vistos = atuais;
-        inicio = false;
-        if !contexto.dormir(Duration::from_millis(500)) {
-            break;
-        }
-    }
-}
-
 pub fn detectores() -> Vec<Box<dyn Detector>> {
     vec![
-        EmThread::novo("processos", processos),
+        EmThread::novo("processos", processos::rodar),
+        rede::detector(),
+        dispositivos::detector(),
+        ia_local::detector(),
+        auxiliar::detector(),
         extensoes::detector(casas_de_usuario, ides_abertas),
         crate::navegadores::detector(),
     ]
@@ -194,4 +263,21 @@ pub fn detectores() -> Vec<Box<dyn Detector>> {
 /// Grava (`Some`) ou desfaz (`None`) a política gerenciada dos navegadores.
 pub fn politica_dos_navegadores(regras: Option<&crate::navegadores::Regras>) -> Result<Vec<String>, String> {
     navegadores::aplicar(regras)
+}
+
+#[cfg(test)]
+mod testes {
+    use super::servico_da_sessao;
+
+    #[test]
+    fn servicos_do_gnome_so_na_pasta_do_sistema() {
+        assert!(servico_da_sessao("/usr/bin/gnome-shell"));
+        assert!(servico_da_sessao("/usr/libexec/gsd-housekeeping"));
+        assert!(servico_da_sessao("/usr/libexec/evolution-calendar-factory"));
+        assert!(servico_da_sessao("/snap/snap-store/1173/usr/bin/snap-store"));
+        assert!(!servico_da_sessao("/home/aluno/gnome-shell"));
+        assert!(!servico_da_sessao("/usr/local/bin/gnome-software"));
+        assert!(!servico_da_sessao("/usr/bin/firefox"));
+        assert!(!servico_da_sessao("/usr/libexec/gnome-shell-portal-helper"));
+    }
 }

@@ -43,7 +43,8 @@ pub fn conectar() -> Result<Sessao, String> {
     let cano = cano::Cano::abrir()?;
     let (para_tela, recebe_tela) = mpsc::channel();
     let (do_aluno, recebe_aluno) = mpsc::channel();
-    std::thread::Builder::new().name("atalaia-sessao".into())
+    std::thread::Builder::new()
+        .name("atalaia-sessao".into())
         .spawn(move || conversar(cano, para_tela, recebe_aluno))
         .map_err(|e| format!("não consegui ligar a conversa com o agente: {e}"))?;
     Ok(Sessao::nova(recebe_tela, do_aluno))
@@ -65,7 +66,9 @@ fn trabalhador(pedidos: Receiver<(Value, Regras)>, respostas: Sender<Value>) {
 fn conversar(cano: cano::Cano, para_tela: Sender<ParaTela>, do_aluno: Receiver<DoAluno>) {
     let (manda_pedido, recebe_pedido) = mpsc::channel::<(Value, Regras)>();
     let (manda_resposta, recebe_resposta) = mpsc::channel::<Value>();
-    let _ = std::thread::Builder::new().name("atalaia-pedidos".into()).spawn(move || trabalhador(recebe_pedido, manda_resposta));
+    let _ = std::thread::Builder::new()
+        .name("atalaia-pedidos".into())
+        .spawn(move || trabalhador(recebe_pedido, manda_resposta));
     let alvo = std::sync::Arc::new(std::sync::Mutex::new(None));
     let (manda_fechada, recebe_fechada) = mpsc::channel();
     vigia::ligar(alvo.clone(), manda_fechada, para_tela.clone());
@@ -78,7 +81,10 @@ fn conversar(cano: cano::Cano, para_tela: Sender<ParaTela>, do_aluno: Receiver<D
     let mut ativa = false;
     loop {
         let (janelas, janela) = if ativa {
-            (tela::titulos_com_palavras(&regras.palavras, &mut relatadas), tela::janela_em_foco())
+            (
+                tela::titulos_com_palavras(&regras.palavras, &mut relatadas),
+                tela::janela_em_foco(),
+            )
         } else {
             (Vec::new(), None)
         };
@@ -97,16 +103,25 @@ fn conversar(cano: cano::Cano, para_tela: Sender<ParaTela>, do_aluno: Receiver<D
         regras.palavras = textos(&resposta["palavras"]);
         regras.pagina_bloqueio = resposta["pagina_bloqueio"].as_bool().unwrap_or(true);
         regras.disciplina = resposta["disciplina"].as_str().unwrap_or("").to_string();
-        regras.inicio = resposta["inicio"].as_f64().map(hora_local).unwrap_or_default();
+        regras.inicio = resposta["inicio"]
+            .as_f64()
+            .map(hora_local)
+            .unwrap_or_default();
         regras.permitidos = crate::mensagens::sites_permitidos(&resposta["permitidos"]);
         regras.sites = if ativa {
-            crate::comum::RegrasDeSite::de_json(&resposta["regras_de_site"]).map(std::sync::Arc::new)
-        } else { None };
-        *alvo.lock().unwrap_or_else(|e| e.into_inner()) = regras.sites.as_ref().map(|sites| ((**sites).clone(), regras.clone()));
+            crate::comum::RegrasDeSite::de_json(&resposta["regras_de_site"])
+                .map(std::sync::Arc::new)
+        } else {
+            None
+        };
+        *alvo.lock().unwrap_or_else(|e| e.into_inner()) = regras
+            .sites
+            .as_ref()
+            .map(|sites| ((**sites).clone(), regras.clone()));
         for linha in resposta["para_tela"].as_array().into_iter().flatten() {
             if let Some(novidade) = ParaTela::de_json(linha) {
                 if para_tela.send(novidade).is_err() {
-                    return;                               // o app largou a sessão
+                    return; // o app largou a sessão
                 }
             }
         }
@@ -114,7 +129,8 @@ fn conversar(cano: cano::Cano, para_tela: Sender<ParaTela>, do_aluno: Receiver<D
             if ativa {
                 let _ = manda_pedido.send((pedido.clone(), regras.clone()));
             } else {
-                respostas.push(json!({"id": pedido["id"], "ok": false, "erro": "fora da avaliação"}));
+                respostas
+                    .push(json!({"id": pedido["id"], "ok": false, "erro": "fora da avaliação"}));
             }
         }
         if ativa {
@@ -143,10 +159,15 @@ fn conversar(cano: cano::Cano, para_tela: Sender<ParaTela>, do_aluno: Receiver<D
 fn atender(com: &abas::Com, pedido: &Value, regras: &Regras) -> Value {
     match pedido["acao"].as_str() {
         Some("captura") => {
-            let largura = pedido["largura_max"].as_u64().unwrap_or(1600).clamp(320, 3840) as i32;
+            let largura = pedido["largura_max"]
+                .as_u64()
+                .unwrap_or(1600)
+                .clamp(320, 3840) as i32;
             match tela::capturar(largura) {
-                Ok((imagem, largura, altura)) => json!({"ok": true, "formato": "jpeg", "largura": largura,
-                                                        "altura": altura, "imagem": crate::comum::base64(&imagem)}),
+                Ok((imagem, largura, altura)) => {
+                    json!({"ok": true, "formato": "jpeg", "largura": largura,
+                                                        "altura": altura, "imagem": crate::comum::base64(&imagem)})
+                }
                 Err(erro) => json!({"ok": false, "erro": erro}),
             }
         }
@@ -168,7 +189,14 @@ fn atender(com: &abas::Com, pedido: &Value, regras: &Regras) -> Value {
 }
 
 fn textos(valor: &Value) -> Vec<String> {
-    valor.as_array().map(|a| a.iter().filter_map(|p| p.as_str().map(str::to_string)).collect()).unwrap_or_default()
+    valor
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|p| p.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// "14:05" no fuso desta máquina, para a página de bloqueio.
@@ -178,11 +206,16 @@ fn hora_local(segundos: f64) -> String {
     if segundos <= 0.0 {
         return String::new();
     }
-    let intervalos = ((segundos + 11_644_473_600.0) * 10_000_000.0) as u64;   // desde 1601, em 100 ns
-    let arquivo = FILETIME { dwLowDateTime: intervalos as u32, dwHighDateTime: (intervalos >> 32) as u32 };
+    let intervalos = ((segundos + 11_644_473_600.0) * 10_000_000.0) as u64; // desde 1601, em 100 ns
+    let arquivo = FILETIME {
+        dwLowDateTime: intervalos as u32,
+        dwHighDateTime: (intervalos >> 32) as u32,
+    };
     let (mut utc, mut local) = (SYSTEMTIME::default(), SYSTEMTIME::default());
     unsafe {
-        if FileTimeToSystemTime(&arquivo, &mut utc).is_err() || SystemTimeToTzSpecificLocalTime(None, &utc, &mut local).is_err() {
+        if FileTimeToSystemTime(&arquivo, &mut utc).is_err()
+            || SystemTimeToTzSpecificLocalTime(None, &utc, &mut local).is_err()
+        {
             return String::new();
         }
     }

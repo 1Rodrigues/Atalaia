@@ -86,6 +86,7 @@ Como os requisitos dos itens 3.2 e 3.3 do edital aparecem no protótipo. Tudo é
 | 3.3 c | Bloqueio ativo (encerrar processo) | Opção "Bloqueio ativo" e botão "Encerrar" nos processos |
 | 3.3 d | USB, máquina virtual, troca de usuário | Eventos de USB e máquina virtual no feed |
 | 3.3 e | Windows e Linux | Slint compila para ambos |
+| 3.3 e | Ubuntu 22.04 e 24.04 | [Instalação e teste em laboratório](docs/relatorio-ubuntu.md) |
 | 3.3 f | Associação máquina ↔ matrícula | Tela de matrícula do app do aluno |
 | 3.3 g | Modo de sessão de avaliação | Checagem antes de iniciar; pausar, +10 min e encerrar na barra lateral; resumo ao encerrar; consentimento do aluno |
 

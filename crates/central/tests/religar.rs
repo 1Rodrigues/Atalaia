@@ -7,7 +7,12 @@ use atalaia_central::{Central, Configuracao};
 use std::time::{Duration, Instant};
 
 fn configuracao(pasta: &std::path::Path, porta_tcp: u16, porta_udp: u16) -> Configuracao {
-    Configuracao { pasta: pasta.to_path_buf(), porta_agentes: porta_tcp, porta_descoberta: Some(porta_udp), laboratorio: None }
+    Configuracao {
+        pasta: pasta.to_path_buf(),
+        porta_agentes: porta_tcp,
+        porta_descoberta: Some(porta_udp),
+        laboratorio: None,
+    }
 }
 
 #[test]
@@ -16,7 +21,10 @@ fn religar_logo_depois_volta_com_o_farol() {
     let base = 40_000 + (std::process::id() % 5_000) as u16 * 2;
     let (tcp, udp) = (base, base + 1);
     let primeira = Central::iniciar(configuracao(&pasta, tcp, udp)).expect("primeira central");
-    assert!(primeira.farol().is_ok(), "a primeira central sobe com o farol");
+    assert!(
+        primeira.farol().is_ok(),
+        "a primeira central sobe com o farol"
+    );
     atalaia_central::trocar_segredo(&pasta).unwrap();
     drop(primeira);
 
@@ -38,9 +46,15 @@ fn religar_logo_depois_volta_com_o_farol() {
             Err(erro) => panic!("a central não religou: {erro}"),
         }
     };
-    assert!(nova.farol().is_ok(), "a central nova precisa do farol (tentativas: {tentativas})");
+    assert!(
+        nova.farol().is_ok(),
+        "a central nova precisa do farol (tentativas: {tentativas})"
+    );
     assert!(comeco.elapsed() < Duration::from_secs(4));
-    eprintln!("religou em {:?} com {tentativas} tentativa(s) a mais", comeco.elapsed());
+    eprintln!(
+        "religou em {:?} com {tentativas} tentativa(s) a mais",
+        comeco.elapsed()
+    );
     drop(nova);
     let _ = std::fs::remove_dir_all(&pasta);
 }

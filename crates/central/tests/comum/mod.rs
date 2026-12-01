@@ -21,20 +21,34 @@ pub type Linha = WebSocket<StreamOwned<ClientConnection, TcpStream>>;
 struct Fixado(String, Arc<CryptoProvider>);
 
 impl ServerCertVerifier for Fixado {
-    fn verify_server_cert(&self, certificado: &CertificateDer<'_>, _: &[CertificateDer<'_>], _: &ServerName<'_>,
-                          _: &[u8], _: UnixTime) -> Result<ServerCertVerified, rustls::Error> {
+    fn verify_server_cert(
+        &self,
+        certificado: &CertificateDer<'_>,
+        _: &[CertificateDer<'_>],
+        _: &ServerName<'_>,
+        _: &[u8],
+        _: UnixTime,
+    ) -> Result<ServerCertVerified, rustls::Error> {
         if atalaia_central::pareamento::sha256_hex(certificado.as_ref()) == self.0 {
             Ok(ServerCertVerified::assertion())
         } else {
             Err(rustls::Error::General("certificado de outro".into()))
         }
     }
-    fn verify_tls12_signature(&self, m: &[u8], c: &CertificateDer<'_>, a: &DigitallySignedStruct)
-                              -> Result<HandshakeSignatureValid, rustls::Error> {
+    fn verify_tls12_signature(
+        &self,
+        m: &[u8],
+        c: &CertificateDer<'_>,
+        a: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
         verify_tls12_signature(m, c, a, &self.1.signature_verification_algorithms)
     }
-    fn verify_tls13_signature(&self, m: &[u8], c: &CertificateDer<'_>, a: &DigitallySignedStruct)
-                              -> Result<HandshakeSignatureValid, rustls::Error> {
+    fn verify_tls13_signature(
+        &self,
+        m: &[u8],
+        c: &CertificateDer<'_>,
+        a: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
         verify_tls13_signature(m, c, a, &self.1.signature_verification_algorithms)
     }
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
@@ -59,9 +73,20 @@ impl Drop for Laboratorio {
 pub fn laboratorio(nome: &str) -> Laboratorio {
     let pasta = std::env::temp_dir().join(format!("atalaia-brechas-{nome}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&pasta);
-    let central = Central::iniciar(Configuracao { pasta: pasta.clone(), porta_agentes: 0, porta_descoberta: None, laboratorio: None }).unwrap();
+    let central = Central::iniciar(Configuracao {
+        pasta: pasta.clone(),
+        porta_agentes: 0,
+        porta_descoberta: None,
+        laboratorio: None,
+    })
+    .unwrap();
     let codigo = central.codigo_pareamento();
-    let dados: Value = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(codigo.trim_start_matches("ATL1-")).unwrap()).unwrap();
+    let dados: Value = serde_json::from_slice(
+        &URL_SAFE_NO_PAD
+            .decode(codigo.trim_start_matches("ATL1-"))
+            .unwrap(),
+    )
+    .unwrap();
     Laboratorio {
         central,
         pasta,
@@ -96,14 +121,24 @@ impl Laboratorio {
     }
 
     /// Como [`Laboratorio::agente`], com o nome do computador e o lugar no LAB03.
-    pub fn agente_no_pc(&self, maquina_id: &str, usuario: &str, hostname: &str, pc: Option<u32>) -> Linha {
+    pub fn agente_no_pc(
+        &self,
+        maquina_id: &str,
+        usuario: &str,
+        hostname: &str,
+        pc: Option<u32>,
+    ) -> Linha {
         let mut ws = self.linha().unwrap();
         let desafio = ler(&mut ws).unwrap();
         let nonce = desafio["nonce"].as_str().unwrap();
-        let assinatura = atalaia_central::pareamento::assinar(&self.token, &format!("{nonce}|{maquina_id}"));
+        let assinatura =
+            atalaia_central::pareamento::assinar(&self.token, &format!("{nonce}|{maquina_id}"));
         let local = pc.map(|pc| json!({"laboratorio": "LAB03", "pc": pc}));
-        enviar(&mut ws, json!({"t": "ola", "v": 1, "maquina_id": maquina_id, "hostname": hostname, "so": "Windows",
-                               "versao": "0.3.0", "usuario": usuario, "local": local, "assinatura": assinatura}));
+        enviar(
+            &mut ws,
+            json!({"t": "ola", "v": 1, "maquina_id": maquina_id, "hostname": hostname, "so": "Windows",
+                               "versao": "0.3.0", "usuario": usuario, "local": local, "assinatura": assinatura}),
+        );
         let bemvindo = ler(&mut ws).expect("bemvindo");
         assert_eq!(bemvindo["t"], "bemvindo");
         ws
@@ -127,12 +162,22 @@ impl Laboratorio {
     pub fn religar(&mut self) {
         self.central.parar();
         std::thread::sleep(Duration::from_millis(1200));
-        self.central = Central::iniciar(Configuracao { pasta: self.pasta.clone(), porta_agentes: 0, porta_descoberta: None,
-                                                       laboratorio: None }).unwrap();
+        self.central = Central::iniciar(Configuracao {
+            pasta: self.pasta.clone(),
+            porta_agentes: 0,
+            porta_descoberta: None,
+            laboratorio: None,
+        })
+        .unwrap();
     }
 
     pub fn eventos(&self, sessao: &str, tipo: &str) -> usize {
-        self.central.eventos(sessao).unwrap().iter().filter(|e| e.tipo == tipo).count()
+        self.central
+            .eventos(sessao)
+            .unwrap()
+            .iter()
+            .filter(|e| e.tipo == tipo)
+            .count()
     }
 }
 

@@ -13,10 +13,12 @@
 //! O contrato está em `docs/protocolo.md`, seção "Canal entre o núcleo e o app do aluno".
 //!
 //! Divisão: a API, as mensagens e o modo simulado são do Kellyson; o lado Windows
-//! (`windows.rs`) é do Rodrigues.
+//! (`windows.rs`) é do Rodrigues; o lado Linux (`linux.rs`, Ubuntu com X11) segue o mesmo contrato.
 
 #[cfg_attr(not(windows), allow(dead_code))]
 mod comum;
+#[cfg(target_os = "linux")]
+mod linux;
 pub mod mensagens;
 mod simulada;
 #[cfg(windows)]
@@ -30,26 +32,48 @@ pub enum ParaTela {
     /// Avaliação em andamento, pausada ou encerrada. `estado`: `iniciada`, `pausada` ou
     /// `encerrada`. Horas em segundos desde 1970; `limite` é o prazo máximo. `permitidos`: os sites
     /// que o professor liberou, que o aluno vê na pílula e na página de bloqueio.
-    Sessao { estado: String, disciplina: String, turma: String, professor: String, inicio: f64, limite: Option<f64>,
-             permitidos: Vec<String> },
+    Sessao {
+        estado: String,
+        disciplina: String,
+        turma: String,
+        professor: String,
+        inicio: f64,
+        limite: Option<f64>,
+        permitidos: Vec<String>,
+    },
     /// Quem a central acha que está na máquina (login do Windows conferido com a lista da turma).
     /// `nome` vazio: matrícula fora da lista.
-    Aluno { matricula: String, nome: String },
+    Aluno {
+        matricula: String,
+        nome: String,
+    },
     /// A central recusou a identificação (a matrícula está em uso em outra máquina, já entregou,
     /// a prova foi para outra máquina, o professor não autorizou a volta). O app mostra o motivo
     /// e pede a matrícula de novo.
-    AlunoRecusado { motivo: String },
+    AlunoRecusado {
+        motivo: String,
+    },
     /// A prova deste aluno já tinha começado (aqui, antes de reiniciar ou sair da conta, ou em
     /// outra máquina): ela só continua se o professor autorizar. O app mostra a espera e o motivo.
-    AlunoAguardando { motivo: String },
+    AlunoAguardando {
+        motivo: String,
+    },
     /// Identidade e aviso já confirmados nesta avaliação, após reabrir o app.
     Monitorado,
-    Mensagem { texto: String, de: String },
+    Mensagem {
+        texto: String,
+        de: String,
+    },
     /// Cobre a tela (ou libera). Também usado na pausa.
-    BloquearTela { bloquear: bool, texto: String },
+    BloquearTela {
+        bloquear: bool,
+        texto: String,
+    },
     ChamadoAtendido,
     /// O agente fechou a aba de um site fora da lista: a pílula fica âmbar.
-    SiteBloqueado { dominio: String },
+    SiteBloqueado {
+        dominio: String,
+    },
     /// O núcleo mandou o app fechar (fim da avaliação nesta máquina, desinstalação).
     Encerrar,
 }
@@ -67,9 +91,13 @@ pub enum DoAluno {
     NaoSouEu,
     /// Matrícula digitada pelo aluno, quando a conta do Windows não é a dele (conta genérica do
     /// laboratório). A central confere com a lista e responde com `aluno`.
-    Identificar { matricula: String },
+    Identificar {
+        matricula: String,
+    },
     /// Nome informado pelo aluno quando não consta na lista da turma.
-    InformarNome { nome: String },
+    InformarNome {
+        nome: String,
+    },
 }
 
 /// Ligação do app com o núcleo do agente.
@@ -80,7 +108,10 @@ pub struct Sessao {
 
 impl Sessao {
     pub(crate) fn nova(para_tela: Receiver<ParaTela>, do_aluno: Sender<DoAluno>) -> Sessao {
-        Sessao { para_tela, do_aluno }
+        Sessao {
+            para_tela,
+            do_aluno,
+        }
     }
 
     /// Próxima novidade para a tela, sem bloquear. O app chama a cada tique.
@@ -105,15 +136,26 @@ pub fn conectar() -> Result<Sessao, String> {
     {
         windows::conectar()
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
     {
-        Err("o canal com o agente só existe no Windows (use ATALAIA_SESSAO_SIMULADA=1)".into())
+        linux::conectar()
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    {
+        Err(
+            "o canal com o agente só existe no Windows e no Linux (use ATALAIA_SESSAO_SIMULADA=1)"
+                .into(),
+        )
     }
 }
 
 /// Mantém a janela do app na área de trabalho virtual atual.
 #[cfg(windows)]
 pub use windows::seguir_area_virtual;
+
+/// Mantém a janela do app (X11) em todas as áreas de trabalho e a pílula fora da barra de tarefas.
+#[cfg(target_os = "linux")]
+pub use linux::fixar_janela;
 
 /// Encerra o processo na hora, sem a rodada de finalização das bibliotecas carregadas.
 ///

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Instalador do Atalaia
+Comment=Liga este computador ao laboratório (precisa da chave do laboratório e da senha de administrador)
+Exec=/opt/atalaia/atalaia-instalador
+Icon=system-software-install
+Terminal=false
+Categories=System;

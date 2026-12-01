@@ -41,6 +41,8 @@ export component App inherits Window {
     // Chave de instalação: 0 não achada, 1 conferida, 2 inválida.
     in-out property <string> codigo;
     in property <int> codigo-estado;
+    /// Onde deixar as chaves: ao lado do Setup (Windows) ou dos pacotes, no pendrive (Ubuntu).
+    in property <string> onde-ficam-as-chaves: "Deixe as chaves na mesma pasta do Atalaia-Setup.exe.";
     in property <string> chave-origem;
     /// Aberto pelo Atalaia-Setup.exe: no fim, o botão fecha a janela e o Setup termina.
     in property <bool> pelo-setup;
@@ -109,7 +111,7 @@ export component App inherits Window {
                     Button { text: root.codigo-estado == 1 ? "Trocar chave…" : "Abrir chave…"; compact: true; icon: Icons.file-down; has-icon: true; clicked => { root.abrir-arquivo(); } }
                 }
                 if root.codigo-estado != 1: Text {
-                    text: "Cada laboratório tem a sua chave (atalaia-chave-LAB03.atalaia), criada na instalação do PC da mesa daquele laboratório. Deixe as chaves na mesma pasta do Atalaia-Setup.exe.";
+                    text: "Cada laboratório tem a sua chave (atalaia-chave-LAB03.atalaia), criada na instalação do PC da mesa daquele laboratório. " + root.onde-ficam-as-chaves;
                     color: Theme.fg-3;
                     font-size: Theme.fs-small;
                     wrap: word-wrap;

@@ -167,7 +167,8 @@ comportamento. Os testes da central rodam com `cargo test -p atalaia-central`; o
 Para deixar claro o limite do sistema, estes pedidos **não** são casos de uso do Atalaia:
 
 - bloquear a internet por firewall, DNS, proxy ou arquivo `hosts` (item 11.1 d). O agente fecha a
-  aba do site proibido, mas não muda a configuração da máquina;
+  aba do site proibido e, durante a avaliação, grava a lista de sites como política dos navegadores
+  (desfeita no fim; decisão 26 em [`decisoes.md`](decisoes.md));
 - transmitir a tela do professor e detectar texto colado (saíram na integração);
 - gravar a tela continuamente, a webcam ou o áudio;
 - ler o que o estudante digita, o conteúdo das páginas ou dos arquivos;

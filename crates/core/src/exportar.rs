@@ -131,7 +131,10 @@ struct Pdf {
 
 impl Pdf {
     fn novo() -> Self {
-        Pdf { y: ALTURA - MARGEM, ..Default::default() }
+        Pdf {
+            y: ALTURA - MARGEM,
+            ..Default::default()
+        }
     }
 
     fn quebrar_se(&mut self, precisa: f32) {
@@ -148,25 +151,36 @@ impl Pdf {
     }
 
     fn cor(&mut self, (r, g, b): Cor) {
-        self.atual.extend(format!("{r:.3} {g:.3} {b:.3} rg\n").as_bytes());
+        self.atual
+            .extend(format!("{r:.3} {g:.3} {b:.3} rg\n").as_bytes());
     }
 
     fn texto(&mut self, x: f32, y: f32, tamanho: f32, negrito: bool, cor: Cor, s: &str) {
         self.cor(cor);
         let fonte = if negrito { "F2" } else { "F1" };
-        self.atual.extend(format!("BT /{fonte} {tamanho} Tf {x:.1} {y:.1} Td (").as_bytes());
+        self.atual
+            .extend(format!("BT /{fonte} {tamanho} Tf {x:.1} {y:.1} Td (").as_bytes());
         self.atual.extend(winansi(s));
         self.atual.extend(b") Tj ET\n");
     }
 
-    fn texto_direita(&mut self, x_dir: f32, y: f32, tamanho: f32, negrito: bool, cor: Cor, s: &str) {
+    fn texto_direita(
+        &mut self,
+        x_dir: f32,
+        y: f32,
+        tamanho: f32,
+        negrito: bool,
+        cor: Cor,
+        s: &str,
+    ) {
         let w = largura(s, tamanho, negrito);
         self.texto(x_dir - w, y, tamanho, negrito, cor, s);
     }
 
     fn retangulo(&mut self, x: f32, y: f32, w: f32, h: f32, cor: Cor) {
         self.cor(cor);
-        self.atual.extend(format!("{x:.2} {y:.2} {w:.2} {h:.2} re f\n").as_bytes());
+        self.atual
+            .extend(format!("{x:.2} {y:.2} {w:.2} {h:.2} re f\n").as_bytes());
     }
 
     /// Retângulo de cantos redondos (curvas de Bézier, k = 0,5523).
@@ -181,10 +195,23 @@ impl Pdf {
                  {x1:.2} {:.2} l {x1:.2} {:.2} {:.2} {y1:.2} {:.2} {y1:.2} c \
                  {:.2} {y1:.2} l {:.2} {y1:.2} {x:.2} {:.2} {x:.2} {:.2} c \
                  {x:.2} {:.2} l {x:.2} {:.2} {:.2} {y:.2} {:.2} {y:.2} c f\n",
-                x + r, x1 - r, x1 - r + k, y + r - k, y + r,
-                y1 - r, y1 - r + k, x1 - r + k, x1 - r,
-                x + r, x + r - k, y1 - r + k, y1 - r,
-                y + r, y + r - k, x + r - k, x + r,
+                x + r,
+                x1 - r,
+                x1 - r + k,
+                y + r - k,
+                y + r,
+                y1 - r,
+                y1 - r + k,
+                x1 - r + k,
+                x1 - r,
+                x + r,
+                x + r - k,
+                y1 - r + k,
+                y1 - r,
+                y + r,
+                y + r - k,
+                x + r - k,
+                x + r,
             )
             .as_bytes(),
         );
@@ -198,7 +225,17 @@ impl Pdf {
     fn marca_if(&mut self, x: f32, topo: f32, m: f32) {
         let g = m * 0.16;
         let r = m * 0.14;
-        let modulos = [(0, 1), (0, 2), (1, 0), (1, 1), (2, 0), (2, 1), (2, 2), (3, 0), (3, 1)];
+        let modulos = [
+            (0, 1),
+            (0, 2),
+            (1, 0),
+            (1, 1),
+            (2, 0),
+            (2, 1),
+            (2, 2),
+            (3, 0),
+            (3, 1),
+        ];
         self.circulo(x + m / 2.0, topo - m / 2.0, m / 2.0, VERMELHO);
         for (lin, col) in modulos {
             let mx = x + col as f32 * (m + g);
@@ -212,9 +249,23 @@ impl Pdf {
         let d = espessura * 3.2;
         let folga = espessura * 1.4;
         let traco = (w - d) / 2.0 - folga;
-        self.arredondado(x, centro_y - espessura / 2.0, traco, espessura, espessura / 2.0, VERDE);
+        self.arredondado(
+            x,
+            centro_y - espessura / 2.0,
+            traco,
+            espessura,
+            espessura / 2.0,
+            VERDE,
+        );
         self.circulo(x + w / 2.0, centro_y, d / 2.0, VERMELHO);
-        self.arredondado(x + w - traco, centro_y - espessura / 2.0, traco, espessura, espessura / 2.0, VERDE);
+        self.arredondado(
+            x + w - traco,
+            centro_y - espessura / 2.0,
+            traco,
+            espessura,
+            espessura / 2.0,
+            VERDE,
+        );
     }
 
     fn regua(&mut self, y: f32) {
@@ -240,7 +291,14 @@ impl Pdf {
         self.y -= tamanho + depois;
     }
 
-    fn ocorrencia(&mut self, hora: &str, quem: &str, severidade: Severidade, titulo: &str, detalhe: &str) {
+    fn ocorrencia(
+        &mut self,
+        hora: &str,
+        quem: &str,
+        severidade: Severidade,
+        titulo: &str,
+        detalhe: &str,
+    ) {
         const TAMANHO: f32 = 9.5;
         const ALTURA_LINHA: f32 = 13.0;
         const RECUO: f32 = 56.0;
@@ -248,7 +306,14 @@ impl Pdf {
         let titulo = quebrar_texto(titulo, TAMANHO, limite);
         let detalhe = quebrar_texto(detalhe, TAMANHO, limite);
         self.quebrar_se(30.0 + ALTURA_LINHA * (titulo.len() + detalhe.len()).min(4) as f32);
-        self.colunas(9.0, 22.0, &[(0.0, 50.0, hora, false, TEXTO_2), (RECUO, 352.0, quem, true, TEXTO)]);
+        self.colunas(
+            9.0,
+            22.0,
+            &[
+                (0.0, 50.0, hora, false, TEXTO_2),
+                (RECUO, 352.0, quem, true, TEXTO),
+            ],
+        );
         self.severidade(MARGEM + 424.0, self.y + 7.8, severidade);
         for (linhas, cor) in [(&titulo, TEXTO), (&detalhe, TEXTO_2)] {
             for linha in linhas {
@@ -272,7 +337,14 @@ impl Pdf {
         let tx = MARGEM + 3.0 * 7.0 + 2.0 * 1.12 + 9.0;
         self.texto(tx, topo - 10.0, 10.5, true, TEXTO, "INSTITUTO FEDERAL");
         self.texto(tx, topo - 21.0, 8.5, false, TEXTO, "Rio Grande do Norte");
-        self.texto(tx, topo - 31.0, 8.0, false, TEXTO_2, "Campus Pau dos Ferros");
+        self.texto(
+            tx,
+            topo - 31.0,
+            8.0,
+            false,
+            TEXTO_2,
+            "Campus Pau dos Ferros",
+        );
         let dir = LARGURA - MARGEM;
         self.texto_direita(dir, topo - 10.0, 10.5, true, TEXTO, "ATALAIA");
         self.texto_direita(dir, topo - 21.0, 8.5, false, TEXTO_2, tipo);
@@ -359,7 +431,14 @@ impl Pdf {
         for (i, p) in paginas.into_iter().enumerate() {
             self.atual = p;
             self.texto(MARGEM, 30.0, 8.0, false, TEXTO_3, rodape);
-            self.texto_direita(LARGURA - MARGEM, 30.0, 8.0, false, TEXTO_3, &format!("Página {} de {n}", i + 1));
+            self.texto_direita(
+                LARGURA - MARGEM,
+                30.0,
+                8.0,
+                false,
+                TEXTO_3,
+                &format!("Página {} de {n}", i + 1),
+            );
             let u = LARGURA / 9.0;
             self.retangulo(0.0, 0.0, 6.0 * u, 7.0, VERMELHO);
             self.retangulo(6.0 * u, 0.0, 2.0 * u, 7.0, VERDE);
@@ -373,7 +452,10 @@ impl Pdf {
         objs.push(b"<< /Type /Catalog /Pages 2 0 R >>".to_vec());
         let kids: Vec<String> = (0..n).map(|i| format!("{} 0 R", 5 + i * 2)).collect();
         objs.push(format!("<< /Type /Pages /Kids [{}] /Count {n} >>", kids.join(" ")).into_bytes());
-        objs.push(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".to_vec());
+        objs.push(
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
+                .to_vec(),
+        );
         objs.push(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>".to_vec());
         for (i, p) in self.paginas.iter().enumerate() {
             let conteudo = 6 + i * 2;
@@ -403,18 +485,32 @@ impl Pdf {
         for off in offsets {
             out.extend(format!("{off:010} 00000 n \n").as_bytes());
         }
-        out.extend(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objs.len() + 1).as_bytes());
+        out.extend(
+            format!(
+                "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+                objs.len() + 1
+            )
+            .as_bytes(),
+        );
         out
     }
 }
 
 fn duracao(seg: u64) -> String {
     let (h, m) = (seg / 3600, seg % 3600 / 60);
-    if h > 0 { format!("{h} h {m:02} min") } else { format!("{m} min") }
+    if h > 0 {
+        format!("{h} h {m:02} min")
+    } else {
+        format!("{m} min")
+    }
 }
 
 fn plural(n: usize, um: &str, varios: &str) -> String {
-    if n == 1 { format!("1 {um}") } else { format!("{n} {varios}") }
+    if n == 1 {
+        format!("1 {um}")
+    } else {
+        format!("{n} {varios}")
+    }
 }
 
 // ---------------------------------------------------------------- relatórios
@@ -424,7 +520,10 @@ pub fn relatorio_pdf(sala: &Sala) -> Vec<u8> {
     let t = &sala.turma;
     let mut p = Pdf::novo();
     let quando = sala.inicio.unwrap_or_else(chrono::Local::now);
-    p.cabecalho("Relatório da avaliação", &quando.format("%d/%m/%Y").to_string());
+    p.cabecalho(
+        "Relatório da avaliação",
+        &quando.format("%d/%m/%Y").to_string(),
+    );
     p.continuacao = format!("{} · {} · Relatório da avaliação", t.sigla, t.disciplina);
     p.turma(
         &t.sigla,
@@ -433,20 +532,37 @@ pub fn relatorio_pdf(sala: &Sala) -> Vec<u8> {
         &[
             format!("{} · {} min", t.horario, t.duracao_min),
             format!("{} · início às {}", t.laboratorio, quando.format("%H:%M")),
-            format!("{} · {}", match t.alunos_esperados {
-                Some(n) => format!("{} · sem lista nominal", plural(n, "aluno esperado", "alunos esperados")),
-                None => plural(t.alunos.len(), "aluno matriculado", "alunos matriculados"),
-            }, t.codigo),
+            format!(
+                "{} · {}",
+                match t.alunos_esperados {
+                    Some(n) => format!(
+                        "{} · sem lista nominal",
+                        plural(n, "aluno esperado", "alunos esperados")
+                    ),
+                    None => plural(t.alunos.len(), "aluno matriculado", "alunos matriculados"),
+                },
+                t.codigo
+            ),
         ],
     );
 
     let suspeitas: Vec<_> = sala.eventos.iter().filter(|e| e.tipo.suspeito()).collect();
-    let criticas = suspeitas.iter().filter(|e| e.severidade == Severidade::Critico).count();
+    let criticas = suspeitas
+        .iter()
+        .filter(|e| e.severidade == Severidade::Critico)
+        .count();
     let (presentes, total) = sala.presenca();
     p.numeros(
         &[
             ("Duração", duracao(sala.decorrido_seg)),
-            (if t.alunos_esperados.is_some() { "Presença / esperados" } else { "Presença" }, format!("{presentes} de {total}")),
+            (
+                if t.alunos_esperados.is_some() {
+                    "Presença / esperados"
+                } else {
+                    "Presença"
+                },
+                format!("{presentes} de {total}"),
+            ),
             ("Terminaram", format!("{}", sala.entregas())),
             ("Ocorrências", format!("{}", suspeitas.len())),
         ],
@@ -456,19 +572,41 @@ pub fn relatorio_pdf(sala: &Sala) -> Vec<u8> {
     // Provas canceladas pelo professor: antes de tudo, porque mudam a nota de quem está na lista.
     let canceladas = sala.canceladas();
     if !canceladas.is_empty() {
-        p.titulo_secao("Provas canceladas", &plural(canceladas.len(), "aluno · pelo professor", "alunos · pelo professor"));
+        p.titulo_secao(
+            "Provas canceladas",
+            &plural(
+                canceladas.len(),
+                "aluno · pelo professor",
+                "alunos · pelo professor",
+            ),
+        );
         for &a in &canceladas {
             let pc = sala.assentos[a].pc.clone();
-            let quem = sala.aluno_do_assento(a).map(|al| format!("{} · {}", al.nome, al.matricula)).unwrap_or_else(|| pc.clone());
-            let hora = sala.maquinas[a].cancelada_em.map(|h| h.format("%H:%M:%S").to_string()).unwrap_or_default();
-            p.ocorrencia(&hora, &pc, Severidade::Alerta, &format!("Prova cancelada: {quem}"), "Cancelada pelo professor durante a avaliação");
+            let quem = sala
+                .aluno_do_assento(a)
+                .map(|al| format!("{} · {}", al.nome, al.matricula))
+                .unwrap_or_else(|| pc.clone());
+            let hora = sala.maquinas[a]
+                .cancelada_em
+                .map(|h| h.format("%H:%M:%S").to_string())
+                .unwrap_or_default();
+            p.ocorrencia(
+                &hora,
+                &pc,
+                Severidade::Alerta,
+                &format!("Prova cancelada: {quem}"),
+                "Cancelada pelo professor durante a avaliação",
+            );
         }
         p.espaco(16.0);
     }
 
     let linhas = relatorio::resumo(sala, Agrupamento::PorAluno);
     let com = linhas.iter().filter(|l| l.ocorrencias > 0).count();
-    p.titulo_secao("Por aluno", &format!("{} com ocorrência · quem teve mais aparece primeiro", com));
+    p.titulo_secao(
+        "Por aluno",
+        &format!("{} com ocorrência · quem teve mais aparece primeiro", com),
+    );
     let cab = [
         (0.0, 150.0, "Aluno", false, TEXTO_3),
         (160.0, 72.0, "Máquina", false, TEXTO_3),
@@ -482,10 +620,18 @@ pub fn relatorio_pdf(sala: &Sala) -> Vec<u8> {
     for l in linhas {
         let (o, c) = (l.ocorrencias.to_string(), l.criticos.to_string());
         let pc = sala.assentos[l.assento].pc.clone();
-        let ultima = if l.ultima.is_empty() { "Nenhuma".to_string() } else { l.ultima };
+        let ultima = if l.ultima.is_empty() {
+            "Nenhuma".to_string()
+        } else {
+            l.ultima
+        };
         let fraco = l.ocorrencias == 0;
         // Na tabela, quem teve a prova cancelada leva a marca ao lado do nome.
-        let titulo = if sala.maquinas[l.assento].cancelada_em.is_some() { format!("{} (cancelada)", l.titulo) } else { l.titulo.clone() };
+        let titulo = if sala.maquinas[l.assento].cancelada_em.is_some() {
+            format!("{} (cancelada)", l.titulo)
+        } else {
+            l.titulo.clone()
+        };
         p.colunas(
             9.0,
             20.0,
@@ -493,8 +639,20 @@ pub fn relatorio_pdf(sala: &Sala) -> Vec<u8> {
                 (0.0, 150.0, &titulo, true, TEXTO),
                 (160.0, 72.0, &pc, false, TEXTO_2),
                 (240.0, 52.0, &o, false, if fraco { TEXTO_3 } else { TEXTO }),
-                (310.0, 30.0, &c, false, if l.criticos == 0 { TEXTO_3 } else { TEXTO }),
-                (346.0, 137.0, &ultima, false, if fraco { TEXTO_3 } else { TEXTO_2 }),
+                (
+                    310.0,
+                    30.0,
+                    &c,
+                    false,
+                    if l.criticos == 0 { TEXTO_3 } else { TEXTO },
+                ),
+                (
+                    346.0,
+                    137.0,
+                    &ultima,
+                    false,
+                    if fraco { TEXTO_3 } else { TEXTO_2 },
+                ),
             ],
         );
         // O ponto vermelho ao lado das críticas, como no painel.
@@ -507,31 +665,79 @@ pub fn relatorio_pdf(sala: &Sala) -> Vec<u8> {
     }
 
     p.espaco(24.0);
-    p.titulo_secao("Ocorrências", &format!("{} · da mais recente à mais antiga", suspeitas.len()));
+    p.titulo_secao(
+        "Ocorrências",
+        &format!("{} · da mais recente à mais antiga", suspeitas.len()),
+    );
     if suspeitas.is_empty() {
-        p.paragrafo(9.5, false, TEXTO_3, "Nenhuma ocorrência registrada nesta avaliação.", 4.0);
+        p.paragrafo(
+            9.5,
+            false,
+            TEXTO_3,
+            "Nenhuma ocorrência registrada nesta avaliação.",
+            4.0,
+        );
     }
     for e in suspeitas.iter().rev() {
         let quem = e
             .assento
             .map(|a| {
                 let pc = &sala.assentos[a].pc;
-                sala.aluno_do_assento(a).map(|al| format!("{} · {pc}", al.nome_curto())).unwrap_or_else(|| pc.clone())
+                sala.aluno_do_assento(a)
+                    .map(|al| format!("{} · {pc}", al.nome_curto()))
+                    .unwrap_or_else(|| pc.clone())
             })
             .unwrap_or_default();
-        let titulo = relatorio::sem_nome(&e.titulo, e.assento.and_then(|a| sala.aluno_do_assento(a)).map(|al| al.nome_curto()));
+        let titulo = relatorio::sem_nome(
+            &e.titulo,
+            e.assento
+                .and_then(|a| sala.aluno_do_assento(a))
+                .map(|al| al.nome_curto()),
+        );
         let hora = e.hora.format("%H:%M:%S").to_string();
-        let detalhe = if e.detalhe == e.titulo || e.detalhe == titulo { "" } else { &e.detalhe };
+        let detalhe = if e.detalhe == e.titulo || e.detalhe == titulo {
+            ""
+        } else {
+            &e.detalhe
+        };
         p.ocorrencia(&hora, &quem, e.severidade, &titulo, detalhe);
     }
 
     if let Some(lacre) = &sala.lacre {
         p.espaco(24.0);
-        let situacao = if lacre.integro { "conferido, sem alterações" } else { "NÃO CONFERE: o registro foi alterado" };
-        p.titulo_secao("Registro", &format!("{} · {situacao}", plural(lacre.eventos, "evento", "eventos")));
-        p.paragrafo(8.5, true, if lacre.integro { TEXTO } else { VERMELHO }, &lacre.hash, 4.0);
-        p.paragrafo(9.0, false, TEXTO_2, "Último hash (SHA-256) da cadeia de eventos guardada no computador do professor.", 2.0);
-        p.paragrafo(9.0, false, TEXTO_2, "Anote-o na ata: conferido depois, prova que nenhum evento foi apagado ou mudado.", 4.0);
+        let situacao = if lacre.integro {
+            "conferido, sem alterações"
+        } else {
+            "NÃO CONFERE: o registro foi alterado"
+        };
+        p.titulo_secao(
+            "Registro",
+            &format!(
+                "{} · {situacao}",
+                plural(lacre.eventos, "evento", "eventos")
+            ),
+        );
+        p.paragrafo(
+            8.5,
+            true,
+            if lacre.integro { TEXTO } else { VERMELHO },
+            &lacre.hash,
+            4.0,
+        );
+        p.paragrafo(
+            9.0,
+            false,
+            TEXTO_2,
+            "Último hash (SHA-256) da cadeia de eventos guardada no computador do professor.",
+            2.0,
+        );
+        p.paragrafo(
+            9.0,
+            false,
+            TEXTO_2,
+            "Anote-o na ata: conferido depois, prova que nenhum evento foi apagado ou mudado.",
+            4.0,
+        );
     }
     p.fechar("Atalaia · Monitoramento de avaliações · IFRN Campus Pau dos Ferros")
 }
@@ -539,14 +745,23 @@ pub fn relatorio_pdf(sala: &Sala) -> Vec<u8> {
 /// Relatório de uma avaliação anterior, com as ocorrências guardadas.
 pub fn registro_pdf(r: &Registro, ocorrencias: &[Ocorrencia]) -> Vec<u8> {
     let mut p = Pdf::novo();
-    p.cabecalho("Relatório da avaliação", &r.data.format("%d/%m/%Y").to_string());
+    p.cabecalho(
+        "Relatório da avaliação",
+        &r.data.format("%d/%m/%Y").to_string(),
+    );
     p.continuacao = format!("{} · {} · Relatório da avaliação", r.sigla, r.disciplina);
-    let metas: Vec<String> = [&r.nome, &r.horario, &r.laboratorio].iter().filter(|t| !t.trim().is_empty()).map(|t| t.to_string()).collect();
+    let metas: Vec<String> = [&r.nome, &r.horario, &r.laboratorio]
+        .iter()
+        .filter(|t| !t.trim().is_empty())
+        .map(|t| t.to_string())
+        .collect();
     p.turma(&r.sigla, &r.disciplina, "", &metas);
     // Estimativa (turma sem lista), lista da turma, ou só quem entrou.
     let presenca = match r.esperados {
         Some(n) => ("Presença / esperados", format!("{} de {n}", r.presentes)),
-        None if r.matriculados > 0 => ("Presença", format!("{} de {}", r.presentes, r.matriculados)),
+        None if r.matriculados > 0 => {
+            ("Presença", format!("{} de {}", r.presentes, r.matriculados))
+        }
         None => ("Presença", r.presentes.to_string()),
     };
     p.numeros(
@@ -559,20 +774,41 @@ pub fn registro_pdf(r: &Registro, ocorrencias: &[Ocorrencia]) -> Vec<u8> {
         (r.criticas > 0).then(|| (3, plural(r.criticas, "crítica", "críticas"), VERMELHO)),
     );
     if !ocorrencias.is_empty() {
-        p.titulo_secao("Ocorrências", &format!("{} · da mais recente à mais antiga", ocorrencias.len()));
+        p.titulo_secao(
+            "Ocorrências",
+            &format!("{} · da mais recente à mais antiga", ocorrencias.len()),
+        );
         for e in ocorrencias.iter().rev() {
             let quem = if e.matricula.is_empty() || e.maquina.is_empty() {
                 e.aluno.clone()
             } else {
                 format!("{} · {}", e.aluno, e.maquina)
             };
-            p.ocorrencia(&e.hora.format("%H:%M:%S").to_string(), &quem, e.severidade, &e.titulo, &e.detalhe);
+            p.ocorrencia(
+                &e.hora.format("%H:%M:%S").to_string(),
+                &quem,
+                e.severidade,
+                &e.titulo,
+                &e.detalhe,
+            );
         }
     }
     if let Some((eventos, hash)) = &r.lacre {
-        p.titulo_secao("Registro", &format!("{} no lacre do encerramento", plural(*eventos, "evento", "eventos")));
+        p.titulo_secao(
+            "Registro",
+            &format!(
+                "{} no lacre do encerramento",
+                plural(*eventos, "evento", "eventos")
+            ),
+        );
         p.paragrafo(8.5, true, TEXTO, hash, 4.0);
-        p.paragrafo(9.0, false, TEXTO_2, "Último hash (SHA-256) da cadeia de eventos guardada no computador do professor.", 2.0);
+        p.paragrafo(
+            9.0,
+            false,
+            TEXTO_2,
+            "Último hash (SHA-256) da cadeia de eventos guardada no computador do professor.",
+            2.0,
+        );
     }
     p.fechar("Atalaia · Monitoramento de avaliações · IFRN Campus Pau dos Ferros")
 }
@@ -581,8 +817,15 @@ pub fn registro_pdf(r: &Registro, ocorrencias: &[Ocorrencia]) -> Vec<u8> {
 
 /// Documentos/Atalaia (ou Documents, ou a pasta pessoal), criada se faltar.
 pub fn pasta() -> io::Result<PathBuf> {
-    let casa = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_else(|| ".".into());
-    let docs = ["Documentos", "Documents"].iter().map(|d| casa.join(d)).find(|d| d.is_dir()).unwrap_or(casa);
+    let casa = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+        .unwrap_or_else(|| ".".into());
+    let docs = ["Documentos", "Documents"]
+        .iter()
+        .map(|d| casa.join(d))
+        .find(|d| d.is_dir())
+        .unwrap_or(casa);
     let p = docs.join("Atalaia");
     fs::create_dir_all(&p)?;
     Ok(p)
@@ -603,7 +846,13 @@ pub fn gravar(nome: &str, ext: &str, dados: &[u8]) -> io::Result<PathBuf> {
 
 /// Abre o arquivo no programa padrão do sistema.
 pub fn abrir(caminho: &Path) {
-    let cmd = if cfg!(windows) { "explorer" } else if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+    let cmd = if cfg!(windows) {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
     let _ = std::process::Command::new(cmd).arg(caminho).spawn();
 }
 
@@ -613,10 +862,17 @@ mod testes {
 
     #[test]
     fn quebra_endereco_comprido_sem_perder_o_final() {
-        let endereco = format!("https://documentacao.exemplo.org/{}/referencia", "consulta".repeat(38));
+        let endereco = format!(
+            "https://documentacao.exemplo.org/{}/referencia",
+            "consulta".repeat(38)
+        );
         let linhas = quebrar_texto(&endereco, 9.5, 420.0);
         assert!(linhas.len() > 1);
-        assert!(linhas.iter().all(|linha| largura(linha, 9.5, false) <= 420.0));
+        assert!(
+            linhas
+                .iter()
+                .all(|linha| largura(linha, 9.5, false) <= 420.0)
+        );
         assert_eq!(linhas.concat(), endereco);
     }
 
@@ -624,7 +880,13 @@ mod testes {
     fn pdf_bem_formado() {
         let mut p = Pdf::novo();
         for i in 0..120 {
-            p.paragrafo(10.0, false, TEXTO, &format!("Linha {i} · ação (teste) às 08:00"), 4.0);
+            p.paragrafo(
+                10.0,
+                false,
+                TEXTO,
+                &format!("Linha {i} · ação (teste) às 08:00"),
+                4.0,
+            );
         }
         let b = p.fechar("rodapé");
         let s = String::from_utf8_lossy(&b);
@@ -641,11 +903,26 @@ mod testes {
         let mut sala = Sala::nova(crate::suap::turmas_de_hoje().remove(0));
         sala.iniciar();
         let hash = "ab12".repeat(16);
-        assert!(!relatorio_pdf(&sala).windows(64).any(|w| w == hash.as_bytes()));
-        sala.lacre = Some(crate::Lacre { eventos: 42, hash: hash.clone(), integro: true });
+        assert!(
+            !relatorio_pdf(&sala)
+                .windows(64)
+                .any(|w| w == hash.as_bytes())
+        );
+        sala.lacre = Some(crate::Lacre {
+            eventos: 42,
+            hash: hash.clone(),
+            integro: true,
+        });
         let b = relatorio_pdf(&sala);
-        assert!(b.windows(64).any(|w| w == hash.as_bytes()), "hash fora do PDF");
-        assert!(crate::relatorio::csv(&sala).trim_end().ends_with(&format!("último hash {hash}")));
+        assert!(
+            b.windows(64).any(|w| w == hash.as_bytes()),
+            "hash fora do PDF"
+        );
+        assert!(
+            crate::relatorio::csv(&sala)
+                .trim_end()
+                .ends_with(&format!("último hash {hash}"))
+        );
     }
 
     #[test]
@@ -655,7 +932,11 @@ mod testes {
         for _ in 0..2400 {
             sala.passo();
         }
-        sala.lacre = Some(crate::Lacre { eventos: 187, hash: "3f9a".repeat(16), integro: true });
+        sala.lacre = Some(crate::Lacre {
+            eventos: 187,
+            hash: "3f9a".repeat(16),
+            integro: true,
+        });
         let b = relatorio_pdf(&sala);
         assert!(b.starts_with(b"%PDF-1.4"));
         if let Some(dir) = std::env::var_os("ATALAIA_PDF_TESTE") {
@@ -665,7 +946,13 @@ mod testes {
 
     #[test]
     fn relatorios_sem_lista_distinguem_estimativa_de_pessoas_reais() {
-        let mut sala = Sala::nova(crate::suap::turma_manual("MAN", "Avaliação manual", "", "", 25));
+        let mut sala = Sala::nova(crate::suap::turma_manual(
+            "MAN",
+            "Avaliação manual",
+            "",
+            "",
+            25,
+        ));
         sala.ligar_ao_vivo();
         sala.iniciar();
         let aluno = sala.aluno_por_matricula("20251094000001", "Pessoa Teste");

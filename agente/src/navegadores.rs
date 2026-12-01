@@ -29,8 +29,13 @@ pub struct Regras {
     pub permitir: Vec<String>,
 }
 
-// Chromium usa prefixo de caminho e Firefox usa um padrão com asterisco.
+/// Pasta da página de bloqueio do Atalaia (`bloqueado.html`), liberada mesmo no modo "somente
+/// os sites permitidos". Chromium usa prefixo de caminho e Firefox usa um padrão com asterisco.
+#[cfg(windows)]
 const PASTA_PAGINA_DE_BLOQUEIO: &str = "file:///C:/Program%20Files/Atalaia/";
+/// No Ubuntu, o pacote `.deb` instala a página ao lado do agente.
+#[cfg(not(windows))]
+const PASTA_PAGINA_DE_BLOQUEIO: &str = "file:///opt/atalaia/";
 
 impl Regras {
     /// As regras da avaliação, ou nada se o professor desligou a política do navegador.
@@ -66,7 +71,7 @@ impl Regras {
     /// não conhece é ignorada por ele.
     pub fn chromium(&self, edge: bool) -> Value {
         let mut permitir = self.permitir.clone();
-        if permitir.iter().any(|p| p == PASTA_PAGINA_DE_BLOQUEIO) {
+        if PASTA_PAGINA_DE_BLOQUEIO.contains('%') && permitir.iter().any(|p| p == PASTA_PAGINA_DE_BLOQUEIO) {
             // O Chromium decodifica o filtro de arquivo, mas compara com o caminho da URL.
             permitir.push(PASTA_PAGINA_DE_BLOQUEIO.replace('%', "%25"));
         }
@@ -100,10 +105,19 @@ impl Regras {
                 }
             }).collect()
         };
-        json!({
+        let regras = json!({
             "WebsiteFilter": {"Block": padroes(&self.bloquear), "Exceptions": padroes(&self.permitir)},
             "DNSOverHTTPS": {"Enabled": false, "Locked": true},
-        })
+        });
+        #[cfg(target_os = "linux")]
+        let regras = {
+            let mut regras = regras;
+            regras["FirefoxHome"] = json!({"TopSites": false, "SponsoredTopSites": false, "Highlights": false,
+                                           "Pocket": false, "SponsoredPocket": false, "Snippets": false});
+            regras["NetworkPrediction"] = json!(false);
+            regras
+        };
+        regras
     }
 }
 
@@ -195,11 +209,23 @@ mod testes {
         assert!(!ff["WebsiteFilter"]["Exceptions"].to_string().contains("chrome://"));
         let excecoes = ff["WebsiteFilter"]["Exceptions"].as_array().unwrap();
         assert!(r.permitir.contains(&PASTA_PAGINA_DE_BLOQUEIO.into()));
-        assert!(r.chromium(false)["URLAllowlist"].as_array().unwrap()
-            .contains(&json!("file:///C:/Program%2520Files/Atalaia/")));
+        let chromium = r.chromium(false);
+        let liberados_chromium = chromium["URLAllowlist"].as_array().unwrap();
+        assert!(liberados_chromium.contains(&json!(PASTA_PAGINA_DE_BLOQUEIO)));
+        #[cfg(windows)]
+        assert!(liberados_chromium.contains(&json!("file:///C:/Program%2520Files/Atalaia/")));
+        #[cfg(not(windows))]
+        assert_eq!(liberados_chromium.iter().filter(|p| p.as_str().is_some_and(|p| p.starts_with("file:"))).count(), 1);
         assert!(excecoes.contains(&json!(format!("{PASTA_PAGINA_DE_BLOQUEIO}*"))));
         assert!(excecoes.contains(&json!("*://google.com/*")));
         assert!(!excecoes.contains(&json!("*://*.google.com/*")));
+        // a página inicial do Firefox não abre conexões sozinha durante a prova
+        #[cfg(target_os = "linux")]
+        assert_eq!(ff["FirefoxHome"]["TopSites"], json!(false));
+        #[cfg(target_os = "linux")]
+        assert_eq!(ff["FirefoxHome"]["SponsoredTopSites"], json!(false));
+        #[cfg(target_os = "linux")]
+        assert_eq!(ff["NetworkPrediction"], json!(false));
     }
 
     #[test]

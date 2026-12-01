@@ -73,7 +73,12 @@ impl Registro {
 
     /// Nome da avaliação, laboratório e horário, o que houver.
     pub fn detalhe(&self) -> String {
-        [&self.nome, &self.laboratorio, &self.horario].iter().filter(|t| !t.trim().is_empty()).map(|t| t.as_str()).collect::<Vec<_>>().join(" · ")
+        [&self.nome, &self.laboratorio, &self.horario]
+            .iter()
+            .filter(|t| !t.trim().is_empty())
+            .map(|t| t.as_str())
+            .collect::<Vec<_>>()
+            .join(" · ")
     }
 }
 
@@ -134,21 +139,42 @@ pub fn de_sala(sala: &Sala, id: u32, hoje: DateTime<Local>) -> Registro {
         esperados: sala.turma.alunos_esperados,
         entregas: sala.entregas(),
         ocorrencias: suspeitas.len(),
-        criticas: suspeitas.iter().filter(|e| e.severidade == Severidade::Critico).count(),
+        criticas: suspeitas
+            .iter()
+            .filter(|e| e.severidade == Severidade::Critico)
+            .count(),
         desta_sessao: true,
         lacre: sala.lacre.as_ref().map(|l| (l.eventos, l.hash.clone())),
-        eventos_locais: suspeitas.iter().map(|e| {
-            let aluno = e.assento.and_then(|a| sala.aluno_do_assento(a));
-            let maquina = e.assento.and_then(|a| sala.assentos.get(a)).map(|a| a.pc.clone()).unwrap_or_default();
-            let matricula = aluno.map(|a| a.matricula.clone()).unwrap_or_default();
-            let chave_aluno = if matricula.is_empty() { format!("maquina:{maquina}") } else { format!("aluno:{matricula}") };
-            Ocorrencia {
-                hora: e.hora, chave_aluno,
-                aluno: aluno.map(|a| a.nome.clone()).unwrap_or_else(|| format!("Sem identificação · {maquina}")),
-                matricula, maquina, tipo: e.tipo.rotulo(), severidade: e.severidade,
-                titulo: e.titulo.clone(), detalhe: e.detalhe.clone(),
-            }
-        }).collect(),
+        eventos_locais: suspeitas
+            .iter()
+            .map(|e| {
+                let aluno = e.assento.and_then(|a| sala.aluno_do_assento(a));
+                let maquina = e
+                    .assento
+                    .and_then(|a| sala.assentos.get(a))
+                    .map(|a| a.pc.clone())
+                    .unwrap_or_default();
+                let matricula = aluno.map(|a| a.matricula.clone()).unwrap_or_default();
+                let chave_aluno = if matricula.is_empty() {
+                    format!("maquina:{maquina}")
+                } else {
+                    format!("aluno:{matricula}")
+                };
+                Ocorrencia {
+                    hora: e.hora,
+                    chave_aluno,
+                    aluno: aluno
+                        .map(|a| a.nome.clone())
+                        .unwrap_or_else(|| format!("Sem identificação · {maquina}")),
+                    matricula,
+                    maquina,
+                    tipo: e.tipo.rotulo(),
+                    severidade: e.severidade,
+                    titulo: e.titulo.clone(),
+                    detalhe: e.detalhe.clone(),
+                }
+            })
+            .collect(),
     }
 }
 
@@ -164,6 +190,10 @@ mod testes {
         assert_eq!(a, anteriores(&suap::turmas_de_hoje(), hoje, 6));
         assert_eq!(a.len(), 18);
         assert!(a.windows(2).all(|w| w[0].data >= w[1].data));
-        assert!(a.iter().all(|r| r.presentes <= r.matriculados && r.entregas <= r.presentes && r.data < hoje));
+        assert!(
+            a.iter().all(|r| r.presentes <= r.matriculados
+                && r.entregas <= r.presentes
+                && r.data < hoje)
+        );
     }
 }

@@ -4,13 +4,17 @@ use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
 use atalaia_core::relatorio::{self, Agrupamento};
-use atalaia_core::{Demo, Evento, FaseSessao, Lado, ModoTransmissao, Sala, Severidade, Status, Tela, TipoEvento, Turma, suap};
-use slint::{Color, Image, ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use atalaia_core::{
+    Demo, Evento, FaseSessao, Lado, ModoTransmissao, Sala, Severidade, Status, Tela, TipoEvento,
+    Turma, suap,
+};
+use slint::{Color, ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
 use crate::janela;
 use crate::{
-    AbaData, App, BasicoData, CapturaData, DemoData, EventoData, FaltaData, LabData, LugarData, PendenciaData, PresetData, ProcessoData,
-    CategoriaData, ProgramaData, ResumoData, SeatData, Sessao, ToastData, TurmaData, VisitaData,
+    AbaData, App, BasicoData, CapturaData, CategoriaData, DemoData, EventoData, FaltaData, LabData,
+    LugarData, PendenciaData, PresetData, ProcessoData, ProgramaData, ResumoData, SeatData, Sessao,
+    ToastData, TurmaData, VisitaData,
 };
 
 thread_local! {
@@ -136,7 +140,13 @@ impl Modelos {
         s.set_sem_lugar(m.sem_lugar.clone().into());
         s.set_detalhe_capturas(m.capturas.clone().into());
         s.set_demos(ModelRc::new(VecModel::from(
-            Demo::TODOS.iter().map(|d| DemoData { rotulo: d.rotulo().into(), icone: icone_demo(*d).into() }).collect::<Vec<_>>(),
+            Demo::TODOS
+                .iter()
+                .map(|d| DemoData {
+                    rotulo: d.rotulo().into(),
+                    icone: icone_demo(*d).into(),
+                })
+                .collect::<Vec<_>>(),
         )));
         m
     }
@@ -144,15 +154,26 @@ impl Modelos {
 
 /// O que o cartão do pedido de volta diz: onde o aluno pede e por que a prova parou.
 pub fn texto_do_pedido(p: &atalaia_central::PedidoDeVolta) -> String {
-    let onde = if p.de == p.para { format!("No mesmo computador ({})", p.para) } else { format!("No {} · estava no {}", p.para, p.de) };
+    let onde = if p.de == p.para {
+        format!("No mesmo computador ({})", p.para)
+    } else {
+        format!("No {} · estava no {}", p.para, p.de)
+    };
     let mut motivo = p.motivo.clone();
     if let Some(primeira) = motivo.get(..1) {
         motivo = primeira.to_uppercase() + &motivo[1..];
     }
     if p.autorizado {
-        return format!("{onde}. Autorizado: a avaliação continua quando o {} reconectar.", p.para);
+        return format!(
+            "{onde}. Autorizado: a avaliação continua quando o {} reconectar.",
+            p.para
+        );
     }
-    if motivo.is_empty() { onde } else { format!("{onde}. {motivo}.") }
+    if motivo.is_empty() {
+        onde
+    } else {
+        format!("{onde}. {motivo}.")
+    }
 }
 
 /// Uma captura de tela nos detalhes do aluno. Ao vivo, `imagem` é o JPEG que o agente mandou
@@ -168,7 +189,13 @@ pub struct Captura {
 
 impl Captura {
     pub fn simulada(tela: i32, texto: String, hora: String) -> Captura {
-        Captura { tela, texto, hora, imagem: None, arquivo: None }
+        Captura {
+            tela,
+            texto,
+            hora,
+            imagem: None,
+            arquivo: None,
+        }
     }
 }
 
@@ -321,7 +348,9 @@ pub fn tela_atual(sala: &Sala, i: usize) -> (i32, String) {
         match &m.tela {
             Tela::Ide { arquivo } => (0, arquivo.clone()),
             Tela::Terminal => (1, String::new()),
-            Tela::Navegador { dominio, bloqueado } => (if *bloqueado { 3 } else { 2 }, dominio.clone()),
+            Tela::Navegador { dominio, bloqueado } => {
+                (if *bloqueado { 3 } else { 2 }, dominio.clone())
+            }
             Tela::Outra { titulo } => (7, titulo.clone()),
             Tela::Bloqueada => (4, String::new()),
             Tela::Transmissao => (5, String::new()),
@@ -336,15 +365,16 @@ fn assento_ui(sala: &Sala, i: usize, v: &Visao, busca: &str) -> SeatData {
     let aluno = sala.aluno_do_assento(i);
     let status = sala.status(i);
     // Quem terminou não é mais monitorado: nem o título da janela aparece.
-    let (app, janela_titulo) = if !v.mostrar_janela || !m.online || aluno.is_none() || m.entregou_em.is_some() {
-        (0, String::new())
-    } else if m.bloqueada {
-        Tela::Bloqueada.programa()
-    } else if m.recebendo_transmissao {
-        Tela::Transmissao.programa()
-    } else {
-        m.tela.programa()
-    };
+    let (app, janela_titulo) =
+        if !v.mostrar_janela || !m.online || aluno.is_none() || m.entregou_em.is_some() {
+            (0, String::new())
+        } else if m.bloqueada {
+            Tela::Bloqueada.programa()
+        } else if m.recebendo_transmissao {
+            Tela::Transmissao.programa()
+        } else {
+            m.tela.programa()
+        };
     let apagado = !busca.is_empty() && {
         let mut alvo = normalizar(&a.pc);
         if let Some(al) = aluno {
@@ -365,8 +395,13 @@ fn assento_ui(sala: &Sala, i: usize, v: &Visao, busca: &str) -> SeatData {
             .unwrap_or_default()
             .into(),
         iniciais: aluno.map(|x| x.iniciais()).unwrap_or_default().into(),
-        tint: aluno.map(|x| janela::cor_avatar(x.matiz)).unwrap_or_default(),
-        matricula: aluno.map(|x| x.matricula.clone()).unwrap_or_default().into(),
+        tint: aluno
+            .map(|x| janela::cor_avatar(x.matiz))
+            .unwrap_or_default(),
+        matricula: aluno
+            .map(|x| x.matricula.clone())
+            .unwrap_or_default()
+            .into(),
         pc: a.pc.as_str().into(),
         pc_curto: a.pc.rsplit('-').next().unwrap_or(&a.pc).into(),
         status: cod_status(status),
@@ -381,7 +416,11 @@ fn assento_ui(sala: &Sala, i: usize, v: &Visao, busca: &str) -> SeatData {
         ocorrencias: m.ocorrencias as i32,
         chamando: m.chamou_em.is_some(),
         // Lugar marcado e o aluno ainda não chegou: a máquina mostra quem é esperado ali.
-        reservado: match (aluno, sala.lugares_marcados, sala.lugares.get(i).copied().flatten()) {
+        reservado: match (
+            aluno,
+            sala.lugares_marcados,
+            sala.lugares.get(i).copied().flatten(),
+        ) {
             (None, true, Some(esperado)) if m.online && sala.fase != FaseSessao::Encerrada => {
                 sala.turma.alunos[esperado].nome_curto().into()
             }
@@ -398,7 +437,17 @@ fn falta_ui(sala: &Sala, aluno: usize, lugar: Option<usize>) -> FaltaData {
         nome: a.nome.as_str().into(),
         iniciais: a.iniciais().into(),
         matricula: a.matricula.as_str().into(),
-        pc: lugar.map(|l| sala.assentos[l].pc.rsplit('-').next().unwrap_or(&sala.assentos[l].pc).to_string()).unwrap_or_default().into(),
+        pc: lugar
+            .map(|l| {
+                sala.assentos[l]
+                    .pc
+                    .rsplit('-')
+                    .next()
+                    .unwrap_or(&sala.assentos[l].pc)
+                    .to_string()
+            })
+            .unwrap_or_default()
+            .into(),
     }
 }
 
@@ -423,7 +472,20 @@ pub fn lab_ui(l: &atalaia_core::Laboratorio) -> LabData {
         direita: l.direita as i32,
         maquinas: l.maquinas() as i32,
         // 1 com máquina, 0 lugar sem máquina, 2 não é lugar (o meio do U).
-        celulas: ModelRc::new(VecModel::from(l.celulas().iter().map(|&c| if c >= 0 { 1 } else if c == -1 { 0 } else { 2 }).collect::<Vec<_>>())),
+        celulas: ModelRc::new(VecModel::from(
+            l.celulas()
+                .iter()
+                .map(|&c| {
+                    if c >= 0 {
+                        1
+                    } else if c == -1 {
+                        0
+                    } else {
+                        2
+                    }
+                })
+                .collect::<Vec<_>>(),
+        )),
         em_u: l.formato == atalaia_core::Formato::U,
         mesa: mesa_ui(l.mesa),
     }
@@ -440,13 +502,22 @@ pub fn ha_quanto(desde: chrono::DateTime<chrono::Local>) -> String {
 }
 
 pub fn evento_ui(sala: &Sala, e: &Evento) -> EventoData {
-    let nome = e.assento.and_then(|a| sala.aluno_do_assento(a)).map(|al| al.nome_curto()).unwrap_or_default();
+    let nome = e
+        .assento
+        .and_then(|a| sala.aluno_do_assento(a))
+        .map(|al| al.nome_curto())
+        .unwrap_or_default();
     let acao = if nome.is_empty() {
         String::new()
     } else {
-        let resto = e.titulo.strip_prefix(&format!("{nome} ")).unwrap_or(&e.titulo);
+        let resto = e
+            .titulo
+            .strip_prefix(&format!("{nome} "))
+            .unwrap_or(&e.titulo);
         let mut c = resto.chars();
-        c.next().map(|p| p.to_uppercase().chain(c).collect()).unwrap_or_default()
+        c.next()
+            .map(|p| p.to_uppercase().chain(c).collect())
+            .unwrap_or_default()
     };
     EventoData {
         nome: nome.into(),
@@ -464,7 +535,11 @@ pub fn evento_ui(sala: &Sala, e: &Evento) -> EventoData {
 
 fn relogio(seg: i64) -> String {
     let s = seg.max(0);
-    if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s % 3600 / 60, s % 60) } else { format!("{:02}:{:02}", s / 60, s % 60) }
+    if s >= 3600 {
+        format!("{}:{:02}:{:02}", s / 3600, s % 3600 / 60, s % 60)
+    } else {
+        format!("{:02}:{:02}", s / 60, s % 60)
+    }
 }
 
 /// Assentos que recebem uma ação em massa: todos os alunos ou só os selecionados.
@@ -473,7 +548,9 @@ pub fn alvos(sala: &Sala, v: &Visao, so_selecionados: bool) -> Vec<usize> {
     (0..sala.maquinas.len())
         .filter(|i| {
             let m = &sala.maquinas[*i];
-            m.aluno.is_some() && m.entregou_em.is_none() && (!so_selecionados || v.selecao.contains(i))
+            m.aluno.is_some()
+                && m.entregou_em.is_none()
+                && (!so_selecionados || v.selecao.contains(i))
         })
         .collect()
 }
@@ -495,14 +572,25 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
     let total = (sala.duracao_min as f32 * 60.0).max(1.0);
     let (texto, legenda) = match sala.fase {
         FaseSessao::Preparando => (relogio(restante), format!("{} min", sala.duracao_min)),
-        FaseSessao::Encerrada => (relogio(sala.decorrido_seg as i64), "de avaliação".to_string()),
+        FaseSessao::Encerrada => (
+            relogio(sala.decorrido_seg as i64),
+            "de avaliação".to_string(),
+        ),
         _ if restante < 0 => (relogio(-restante), "além do tempo previsto".to_string()),
         FaseSessao::Pausada => (relogio(restante), "pausado".to_string()),
         FaseSessao::EmAndamento => (relogio(restante), format!("de {} min", sala.duracao_min)),
     };
-    sincronizar(&m.cronometro, texto.chars().map(|c| SharedString::from(c.to_string())).collect());
+    sincronizar(
+        &m.cronometro,
+        texto
+            .chars()
+            .map(|c| SharedString::from(c.to_string()))
+            .collect(),
+    );
     s.set_cronometro_legenda(legenda.into());
-    s.set_tempo_esgotado(restante < 0 && sala.fase != FaseSessao::Encerrada && sala.fase != FaseSessao::Preparando);
+    s.set_tempo_esgotado(
+        restante < 0 && sala.fase != FaseSessao::Encerrada && sala.fase != FaseSessao::Preparando,
+    );
     s.set_progresso((sala.decorrido_seg as f32 / total).clamp(0.0, 1.0));
 
     // ---- presença e máquinas
@@ -517,8 +605,10 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
     s.set_chamados(sala.chamados().len() as i32);
 
     // ---- planta do laboratório, lugares e quem falta
-    if s.get_lab_fileiras() != sala.lab.fileiras as i32 || s.get_lab_esquerda() != sala.lab.esquerda as i32
-        || s.get_lab_direita() != sala.lab.direita as i32 || m.celulas.row_count() != sala.lab.fileiras as usize * sala.lab.colunas() as usize
+    if s.get_lab_fileiras() != sala.lab.fileiras as i32
+        || s.get_lab_esquerda() != sala.lab.esquerda as i32
+        || s.get_lab_direita() != sala.lab.direita as i32
+        || m.celulas.row_count() != sala.lab.fileiras as usize * sala.lab.colunas() as usize
         || v.lab_ant.as_ref() != Some(&sala.lab)
     {
         sincronizar(&m.celulas, sala.lab.celulas());
@@ -528,7 +618,11 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
         s.set_lab_direita(sala.lab.direita as i32);
         v.lab_ant = Some(sala.lab.clone());
     }
-    let faltando: Vec<FaltaData> = sala.faltando().into_iter().map(|(a, l)| falta_ui(sala, a, l)).collect();
+    let faltando: Vec<FaltaData> = sala
+        .faltando()
+        .into_iter()
+        .map(|(a, l)| falta_ui(sala, a, l))
+        .collect();
     sincronizar(&m.faltando, faltando);
     s.set_lugares_marcados(sala.lugares_marcados);
     if sala.fase == FaseSessao::Preparando {
@@ -539,19 +633,35 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
             .map(|i| {
                 let esperado = sala.lugares[i];
                 LugarData {
-                    pc: sala.assentos[i].pc.rsplit('-').next().unwrap_or(&sala.assentos[i].pc).into(),
-                    nome: esperado.map(|a| sala.turma.alunos[a].nome_curto()).unwrap_or_default().into(),
-                    iniciais: esperado.map(|a| sala.turma.alunos[a].iniciais()).unwrap_or_default().into(),
+                    pc: sala.assentos[i]
+                        .pc
+                        .rsplit('-')
+                        .next()
+                        .unwrap_or(&sala.assentos[i].pc)
+                        .into(),
+                    nome: esperado
+                        .map(|a| sala.turma.alunos[a].nome_curto())
+                        .unwrap_or_default()
+                        .into(),
+                    iniciais: esperado
+                        .map(|a| sala.turma.alunos[a].iniciais())
+                        .unwrap_or_default()
+                        .into(),
                     ligada: sala.maquinas[i].online,
                     escolhido: esperado.is_some() && esperado == v.lugar_aluno,
                 }
             })
             .collect();
         sincronizar(&m.lugares, lugares);
-        let mut sem: Vec<usize> = (0..sala.turma.alunos.len()).filter(|&a| sala.lugar_de(a).is_none()).collect();
+        let mut sem: Vec<usize> = (0..sala.turma.alunos.len())
+            .filter(|&a| sala.lugar_de(a).is_none())
+            .collect();
         sem.sort_by_key(|&a| atalaia_core::chave_ordem(&sala.turma.alunos[a].nome));
         s.set_com_lugar((sala.turma.alunos.len() - sem.len()) as i32);
-        sincronizar(&m.sem_lugar, sem.into_iter().map(|a| falta_ui(sala, a, None)).collect());
+        sincronizar(
+            &m.sem_lugar,
+            sem.into_iter().map(|a| falta_ui(sala, a, None)).collect(),
+        );
         s.set_lugar_aluno(v.lugar_aluno.map(|a| a as i32).unwrap_or(-1));
         s.set_lugar_aluno_sentado(v.lugar_aluno.is_some_and(|a| sala.lugar_de(a).is_some()));
         s.set_prep_duracao(sala.duracao_min as i32);
@@ -576,11 +686,21 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
     let assentos: Vec<SeatData> = (0..n).map(|i| assento_ui(sala, i, v, &busca)).collect();
     let encontrados = assentos.iter().filter(|a| a.ocupado && !a.apagado).count();
     sincronizar(&m.assentos, assentos);
-    s.set_encontrados(if busca.is_empty() { -1 } else { encontrados as i32 });
+    s.set_encontrados(if busca.is_empty() {
+        -1
+    } else {
+        encontrados as i32
+    });
     s.set_selecionados(v.selecao.len() as i32);
     let contar = |so_sel: bool| {
         let lista = alvos(sala, v, so_sel);
-        (lista.len() as i32, lista.iter().filter(|&&a| sala.maquinas[a].bloqueada).count() as i32)
+        (
+            lista.len() as i32,
+            lista
+                .iter()
+                .filter(|&&a| sala.maquinas[a].bloqueada)
+                .count() as i32,
+        )
     };
     let ((n_todos, b_todos), (n_sel, b_sel)) = (contar(false), contar(true));
     s.set_alvos_todos(n_todos);
@@ -595,11 +715,21 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
         2 => Severidade::Critico,
         _ => Severidade::Info,
     };
-    let filtrados = sala.eventos.iter().filter(|e| e.severidade >= minimo).count();
+    let filtrados = sala
+        .eventos
+        .iter()
+        .filter(|e| e.severidade >= minimo)
+        .count();
     s.set_total_eventos(filtrados as i32);
     sincronizar(
         &m.eventos,
-        sala.eventos.iter().rev().filter(|e| e.severidade >= minimo).take(MAX_FEED).map(|e| evento_ui(sala, e)).collect(),
+        sala.eventos
+            .iter()
+            .rev()
+            .filter(|e| e.severidade >= minimo)
+            .take(MAX_FEED)
+            .map(|e| evento_ui(sala, e))
+            .collect(),
     );
 
     // ---- detalhes
@@ -633,7 +763,11 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
                 })
                 .collect(),
         );
-        let sabe = |recurso: &str| v.recursos.as_ref().is_none_or(|r| r.iter().any(|x| x == recurso));
+        let sabe = |recurso: &str| {
+            v.recursos
+                .as_ref()
+                .is_none_or(|r| r.iter().any(|x| x == recurso))
+        };
         let em_avaliacao = matches!(sala.fase, FaseSessao::EmAndamento | FaseSessao::Pausada);
         s.set_captura_permitida(v.captura_ligada && em_avaliacao && sabe("captura"));
         s.set_detalhe_pode_mensagem(sabe("mensagem"));
@@ -647,22 +781,47 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
         s.set_detalhe_entrada(entrada.into());
         s.set_detalhe_origem(maq.nome_origem.as_str().into());
         s.set_detalhe_chamado(
-            maq.chamou_em.map(|h| format!("Às {} · {}", h.format("%H:%M"), ha_quanto(h))).unwrap_or_default().into(),
+            maq.chamou_em
+                .map(|h| format!("Às {} · {}", h.format("%H:%M"), ha_quanto(h)))
+                .unwrap_or_default()
+                .into(),
         );
-        s.set_detalhe_entrega(maq.entregou_em.map(|h| h.format("%H:%M:%S").to_string()).unwrap_or_default().into());
-        s.set_detalhe_cancelada(maq.cancelada_em.map(|h| h.format("%H:%M:%S").to_string()).unwrap_or_default().into());
+        s.set_detalhe_entrega(
+            maq.entregou_em
+                .map(|h| h.format("%H:%M:%S").to_string())
+                .unwrap_or_default()
+                .into(),
+        );
+        s.set_detalhe_cancelada(
+            maq.cancelada_em
+                .map(|h| h.format("%H:%M:%S").to_string())
+                .unwrap_or_default()
+                .into(),
+        );
         let (pedido, autorizado) = match &v.pedido {
             Some(p) => (texto_do_pedido(p), p.autorizado),
             None => (String::new(), false),
         };
         s.set_detalhe_pedido(pedido.into());
         s.set_detalhe_pedido_autorizado(autorizado);
-        let lado = if assento.lado == Lado::Esquerdo { "esquerda" } else { "direita" };
-        s.set_detalhe_lugar(format!("{} · Fileira {}, à {}", assento.pc, assento.fileira, lado).into());
+        let lado = if assento.lado == Lado::Esquerdo {
+            "esquerda"
+        } else {
+            "direita"
+        };
+        s.set_detalhe_lugar(
+            format!("{} · Fileira {}, à {}", assento.pc, assento.fileira, lado).into(),
+        );
         let busca = normalizar(s.get_detalhe_busca().trim());
         let contem = |texto: &str| busca.is_empty() || normalizar(texto).contains(&busca);
-        sincronizar(&m.det_eventos, sala.eventos_do_assento(a).map(|e| evento_ui(sala, e))
-            .filter(|e| contem(&format!("{} {} {} {}", e.hora, e.titulo, e.acao, e.detalhe))).take(MAX_FEED).collect());
+        sincronizar(
+            &m.det_eventos,
+            sala.eventos_do_assento(a)
+                .map(|e| evento_ui(sala, e))
+                .filter(|e| contem(&format!("{} {} {} {}", e.hora, e.titulo, e.acao, e.detalhe)))
+                .take(MAX_FEED)
+                .collect(),
+        );
         sincronizar(
             &m.det_processos,
             maq.processos
@@ -683,7 +842,12 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
             maq.abas
                 .iter()
                 .filter(|x| contem(&format!("{} {}", x.dominio, x.titulo)))
-                .map(|x| AbaData { dominio: x.dominio.as_str().into(), titulo: x.titulo.as_str().into(), bloqueada: x.bloqueada, ativa: x.ativa })
+                .map(|x| AbaData {
+                    dominio: x.dominio.as_str().into(),
+                    titulo: x.titulo.as_str().into(),
+                    bloqueada: x.bloqueada,
+                    ativa: x.ativa,
+                })
                 .collect(),
         );
         // Histórico de sites: sai dos próprios eventos da máquina, do mais recente ao mais antigo.
@@ -707,7 +871,11 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
         );
     }
     s.set_alvo_unico(
-        v.msg_unico.and_then(|a| sala.aluno_do_assento(a)).map(|al| al.nome_curto()).unwrap_or_default().into(),
+        v.msg_unico
+            .and_then(|a| sala.aluno_do_assento(a))
+            .map(|al| al.nome_curto())
+            .unwrap_or_default()
+            .into(),
     );
 
     // ---- sites básicos (quatro grupos: barato refazer)
@@ -715,14 +883,28 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
         &m.basicos,
         sala.sites_basicos
             .iter()
-            .map(|b| BasicoData { nome: b.nome.as_str().into(), dominios: b.dominios.iter().map(|d| d.trim_start_matches('.')).collect::<Vec<_>>().join(" · ").into(), ligado: b.ligado })
+            .map(|b| BasicoData {
+                nome: b.nome.as_str().into(),
+                dominios: b
+                    .dominios
+                    .iter()
+                    .map(|d| d.trim_start_matches('.'))
+                    .collect::<Vec<_>>()
+                    .join(" · ")
+                    .into(),
+                ligado: b.ligado,
+            })
             .collect(),
     );
 
     // ---- sites (só refaz quando a lista muda, para não recriar os chips a cada segundo)
     if v.sites_ant.as_ref() != Some(&sala.sites_permitidos) {
         v.sites_ant = Some(sala.sites_permitidos.clone());
-        let chips: Vec<SharedString> = sala.sites_permitidos.iter().map(|x| x.as_str().into()).collect();
+        let chips: Vec<SharedString> = sala
+            .sites_permitidos
+            .iter()
+            .map(|x| x.as_str().into())
+            .collect();
         s.set_sites(ModelRc::new(VecModel::from(chips)));
         s.set_total_sites(sala.sites_permitidos.len() as i32);
         let presets: Vec<PresetData> = suap::presets_de_sites()
@@ -741,60 +923,87 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
     let busca = normalizar(v.busca_programas.trim());
     sincronizar(
         &m.programas,
-        sala.programas.iter().enumerate().filter_map(|(i, p)| {
-            let item = atalaia_core::catalogo::item_da_regra(&p.executavel);
-            let termos = item.into_iter().flat_map(|item| {
-                item.processos.iter().chain(item.dominios).chain(item.extensoes)
-            });
-            if !busca.is_empty()
-                && !normalizar(&format!("{} {} {}", p.nome, p.executavel, p.categoria)).contains(&busca)
-                && !termos.into_iter().any(|termo| normalizar(termo).contains(&busca)) {
-                return None;
-            }
-            let cabecalho = if p.categoria != anterior { p.categoria.clone() } else { String::new() };
-            anterior = &p.categoria;
-            let marca = item.and_then(|item| marca_do_catalogo(item.id));
-            let (texto, monograma, cor) = match item {
-                Some(item) => {
-                    let partes = [
-                        (!item.dominios.is_empty()).then_some("Sites"),
-                        (!item.processos.is_empty()).then_some("Programas"),
-                        (!item.extensoes.is_empty()).then_some("Extensões"),
-                    ];
-                    let texto = partes.into_iter().flatten().collect::<Vec<_>>().join(" · ");
-                    let monograma: String = p.nome.split_whitespace().take(2)
-                        .filter_map(|palavra| palavra.chars().next()).flat_map(char::to_uppercase).collect();
-                    let cor = Color::from_argb_encoded(0xff000000 | item.cor);
-                    (texto, monograma, cor)
+        sala.programas
+            .iter()
+            .enumerate()
+            .filter_map(|(i, p)| {
+                let item = atalaia_core::catalogo::item_da_regra(&p.executavel);
+                let termos = item.into_iter().flat_map(|item| {
+                    item.processos
+                        .iter()
+                        .chain(item.dominios)
+                        .chain(item.extensoes)
+                });
+                if !busca.is_empty()
+                    && !normalizar(&format!("{} {} {}", p.nome, p.executavel, p.categoria))
+                        .contains(&busca)
+                    && !termos
+                        .into_iter()
+                        .any(|termo| normalizar(termo).contains(&busca))
+                {
+                    return None;
                 }
-                None => (p.executavel.clone(), String::new(), Color::default()),
-            };
-            Some(ProgramaData {
-                indice: i as i32,
-                cabecalho: cabecalho.into(),
-                nome: p.nome.as_str().into(),
-                executavel: texto.into(),
-                ativo: p.ativo,
-                removivel: item.is_none(),
-                tem_marca: marca.is_some(),
-                marca: marca.unwrap_or_default(),
-                monograma: monograma.into(),
-                cor,
+                let cabecalho = if p.categoria != anterior {
+                    p.categoria.clone()
+                } else {
+                    String::new()
+                };
+                anterior = &p.categoria;
+                let marca = item.and_then(|item| marca_do_catalogo(item.id));
+                let (texto, monograma, cor) = match item {
+                    Some(item) => {
+                        let partes = [
+                            (!item.dominios.is_empty()).then_some("Sites"),
+                            (!item.processos.is_empty()).then_some("Programas"),
+                            (!item.extensoes.is_empty()).then_some("Extensões"),
+                        ];
+                        let texto = partes.into_iter().flatten().collect::<Vec<_>>().join(" · ");
+                        let monograma: String = p
+                            .nome
+                            .split_whitespace()
+                            .take(2)
+                            .filter_map(|palavra| palavra.chars().next())
+                            .flat_map(char::to_uppercase)
+                            .collect();
+                        let cor = Color::from_argb_encoded(0xff000000 | item.cor);
+                        (texto, monograma, cor)
+                    }
+                    None => (p.executavel.clone(), String::new(), Color::default()),
+                };
+                Some(ProgramaData {
+                    indice: i as i32,
+                    cabecalho: cabecalho.into(),
+                    nome: p.nome.as_str().into(),
+                    executavel: texto.into(),
+                    ativo: p.ativo,
+                    removivel: item.is_none(),
+                    tem_marca: marca.is_some(),
+                    marca: marca.unwrap_or_default(),
+                    monograma: monograma.into(),
+                    cor,
+                })
             })
-        }).collect(),
+            .collect(),
     );
     s.set_bloqueio_ativo(sala.bloqueio_ativo);
     s.set_politica_navegador(sala.politica_navegador);
     s.set_internet_livre(sala.internet_livre);
     let mut categorias: Vec<(CategoriaData, Vec<&str>)> = Vec::new();
     for p in &sala.programas {
-        match categorias.iter_mut().find(|(c, _)| c.nome.as_str() == p.categoria) {
+        match categorias
+            .iter_mut()
+            .find(|(c, _)| c.nome.as_str() == p.categoria)
+        {
             Some((c, nomes)) => {
                 c.ligada |= p.ativo;
                 nomes.push(&p.nome);
             }
             None => categorias.push((
-                CategoriaData { nome: p.categoria.as_str().into(), ligada: p.ativo, itens: SharedString::new() },
+                CategoriaData {
+                    nome: p.categoria.as_str().into(),
+                    ligada: p.ativo,
+                    itens: SharedString::new(),
+                },
                 vec![&p.nome],
             )),
         }
@@ -812,7 +1021,11 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
 
     // ---- transmissão
     s.set_transmitindo(sala.transmissao.is_some());
-    let recebendo = sala.maquinas.iter().filter(|x| x.recebendo_transmissao).count();
+    let recebendo = sala
+        .maquinas
+        .iter()
+        .filter(|x| x.recebendo_transmissao)
+        .count();
     s.set_tx_rotulo(
         match sala.transmissao {
             Some(ModoTransmissao::TelaCheia) => format!("Ao vivo · {recebendo}"),
@@ -825,8 +1038,15 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
     // ---- mudar máquina de lugar
     s.set_movendo(match v.movendo.filter(|a| *a < sala.assentos.len()) {
         Some(a) => {
-            let quem = sala.aluno_do_assento(a).map(|x| format!(" de {}", x.nome_curto())).unwrap_or_default();
-            format!("Clique no lugar onde está a máquina{quem} (hoje em {})", sala.assentos[a].pc).into()
+            let quem = sala
+                .aluno_do_assento(a)
+                .map(|x| format!(" de {}", x.nome_curto()))
+                .unwrap_or_default();
+            format!(
+                "Clique no lugar onde está a máquina{quem} (hoje em {})",
+                sala.assentos[a].pc
+            )
+            .into()
         }
         None => SharedString::new(),
     });
@@ -849,7 +1069,11 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
     s.set_relatorio_total(por_aluno.iter().map(|l| l.ocorrencias).sum::<u32>() as i32);
     s.set_relatorio_criticos(por_aluno.iter().map(|l| l.criticos).sum::<u32>() as i32);
     s.set_relatorio_envolvidos(por_aluno.iter().filter(|l| l.ocorrencias > 0).count() as i32);
-    let linhas = if s.get_relatorio_grupo() == 1 { relatorio::resumo(sala, Agrupamento::PorMaquina) } else { por_aluno };
+    let linhas = if s.get_relatorio_grupo() == 1 {
+        relatorio::resumo(sala, Agrupamento::PorMaquina)
+    } else {
+        por_aluno
+    };
     sincronizar(
         &m.relatorio,
         linhas
@@ -869,30 +1093,58 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
     if sala.fase == FaseSessao::Encerrada {
         let suspeitas: Vec<&Evento> = sala.eventos.iter().filter(|e| e.tipo.suspeito()).collect();
         s.set_resumo_ocorrencias(suspeitas.len() as i32);
-        s.set_resumo_criticas(suspeitas.iter().filter(|e| e.severidade == Severidade::Critico).count() as i32);
+        s.set_resumo_criticas(
+            suspeitas
+                .iter()
+                .filter(|e| e.severidade == Severidade::Critico)
+                .count() as i32,
+        );
         s.set_resumo_duracao(relogio(sala.decorrido_seg as i64).into());
-        let fim = sala.eventos.iter().rev().find(|e| matches!(e.tipo, atalaia_core::TipoEvento::SessaoEncerrada)).map(|e| e.hora);
+        let fim = sala
+            .eventos
+            .iter()
+            .rev()
+            .find(|e| matches!(e.tipo, atalaia_core::TipoEvento::SessaoEncerrada))
+            .map(|e| e.hora);
         let horario = match (sala.inicio, fim) {
-            (Some(i), Some(f)) => format!("{} · das {} às {}", sala.turma.sigla, i.format("%H:%M"), f.format("%H:%M")),
+            (Some(i), Some(f)) => format!(
+                "{} · das {} às {}",
+                sala.turma.sigla,
+                i.format("%H:%M"),
+                f.format("%H:%M")
+            ),
             _ => sala.turma.sigla.clone(),
         };
         s.set_resumo_horario(horario.into());
-        let mut pend: Vec<usize> = (0..sala.maquinas.len()).filter(|&i| sala.maquinas[i].pendente.is_some()).collect();
+        let mut pend: Vec<usize> = (0..sala.maquinas.len())
+            .filter(|&i| sala.maquinas[i].pendente.is_some())
+            .collect();
         pend.sort_by_key(|&i| std::cmp::Reverse(sala.maquinas[i].pendente));
         sincronizar(
             &m.pendencias,
             pend.into_iter()
                 .filter_map(|i| {
                     let al = sala.aluno_do_assento(i)?;
-                    let ultima = sala.eventos_do_assento(i).find(|e| e.severidade > Severidade::Info).map(|e| evento_ui(sala, e));
+                    let ultima = sala
+                        .eventos_do_assento(i)
+                        .find(|e| e.severidade > Severidade::Info)
+                        .map(|e| evento_ui(sala, e));
                     Some(PendenciaData {
                         assento: i as i32,
                         nome: al.nome_curto().into(),
                         iniciais: al.iniciais().into(),
                         tint: janela::cor_avatar(al.matiz),
-                        severidade: cod_severidade(sala.maquinas[i].pendente.unwrap_or(Severidade::Alerta)),
+                        severidade: cod_severidade(
+                            sala.maquinas[i].pendente.unwrap_or(Severidade::Alerta),
+                        ),
                         resumo: ultima
-                            .map(|e| format!("{} · {}", e.hora_curta, if e.acao.is_empty() { e.titulo } else { e.acao }))
+                            .map(|e| {
+                                format!(
+                                    "{} · {}",
+                                    e.hora_curta,
+                                    if e.acao.is_empty() { e.titulo } else { e.acao }
+                                )
+                            })
                             .unwrap_or_default()
                             .into(),
                     })
@@ -902,18 +1154,28 @@ pub fn atualizar(ui: &App, sala: &Sala, v: &mut Visao, m: &Modelos) {
         let ausentes = sala.ausentes();
         s.set_resumo_ausentes_n(ausentes.len() as i32);
         let resumo = if sala.turma.alunos_esperados.is_some() {
-            format!("Sem lista nominal: {} aluno(s) identificado(s), {} esperado(s). Não é possível determinar quem faltou.",
-                sala.turma.alunos.len(), sala.turma.alunos_esperados.unwrap_or(0))
+            format!(
+                "Sem lista nominal: {} aluno(s) identificado(s), {} esperado(s). Não é possível determinar quem faltou.",
+                sala.turma.alunos.len(),
+                sala.turma.alunos_esperados.unwrap_or(0)
+            )
         } else if ausentes.is_empty() {
             "Todos os matriculados compareceram.".into()
         } else {
-            ausentes.iter().map(|a| a.nome.as_str()).collect::<Vec<_>>().join(", ")
+            ausentes
+                .iter()
+                .map(|a| a.nome.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
         };
         s.set_resumo_ausentes(resumo.into());
     }
 
     // ---- demonstração
-    let alvo_demo = v.selecao.iter().next().and_then(|a| sala.aluno_do_assento(*a).map(|al| (al.nome_curto(), &sala.assentos[*a].pc)));
+    let alvo_demo = v.selecao.iter().next().and_then(|a| {
+        sala.aluno_do_assento(*a)
+            .map(|al| (al.nome_curto(), &sala.assentos[*a].pc))
+    });
     s.set_demo_alvo(
         match alvo_demo {
             Some((nome, pc)) => format!("{nome} · {pc}"),

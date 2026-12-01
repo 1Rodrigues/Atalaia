@@ -20,8 +20,10 @@ use crate::comum::RegrasDeSite;
 use crate::ParaTela;
 use ::windows::Win32::Foundation::HWND;
 use ::windows::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
-use ::windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, GetMessageW, CHILDID_SELF, EVENT_OBJECT_NAMECHANGE,
-    EVENT_SYSTEM_FOREGROUND, MSG, OBJID_WINDOW, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS};
+use ::windows::Win32::UI::WindowsAndMessaging::{
+    DispatchMessageW, GetMessageW, CHILDID_SELF, EVENT_OBJECT_NAMECHANGE, EVENT_SYSTEM_FOREGROUND,
+    MSG, OBJID_WINDOW, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS,
+};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender};
@@ -39,7 +41,15 @@ const RECONFERIR: Duration = Duration::from_millis(450);
 
 static AVISOS: Mutex<Option<SyncSender<isize>>> = Mutex::new(None);
 
-unsafe extern "system" fn ao_evento(_: HWINEVENTHOOK, _evento: u32, janela: HWND, objeto: i32, filho: i32, _: u32, _: u32) {
+unsafe extern "system" fn ao_evento(
+    _: HWINEVENTHOOK,
+    _evento: u32,
+    janela: HWND,
+    objeto: i32,
+    filho: i32,
+    _: u32,
+    _: u32,
+) {
     // Só a janela em si (não botões, abas ou textos dentro dela).
     if objeto != OBJID_WINDOW.0 || filho != CHILDID_SELF as i32 || janela.0.is_null() {
         return;
@@ -54,20 +64,46 @@ unsafe extern "system" fn ao_evento(_: HWINEVENTHOOK, _evento: u32, janela: HWND
 pub(crate) fn ligar(alvo: Alvo, fechadas: Sender<Value>, para_tela: Sender<ParaTela>) {
     let (avisos, recebe) = mpsc::sync_channel(64);
     *AVISOS.lock().unwrap_or_else(|e| e.into_inner()) = Some(avisos);
-    let _ = std::thread::Builder::new().name("atalaia-avisos".into()).stack_size(128 * 1024).spawn(|| unsafe {
-        let jeito = WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS;
-        let _foco = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None, Some(ao_evento), 0, 0, jeito);
-        let _titulo = SetWinEventHook(EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_NAMECHANGE, None, Some(ao_evento), 0, 0, jeito);
-        // Os avisos fora de contexto chegam pela fila de mensagens desta thread.
-        let mut mensagem = MSG::default();
-        while GetMessageW(&mut mensagem, None, 0, 0).as_bool() {
-            DispatchMessageW(&mensagem);
-        }
-    });
-    let _ = std::thread::Builder::new().name("atalaia-vigia".into()).spawn(move || conferir(recebe, alvo, fechadas, para_tela));
+    let _ = std::thread::Builder::new()
+        .name("atalaia-avisos".into())
+        .stack_size(128 * 1024)
+        .spawn(|| unsafe {
+            let jeito = WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS;
+            let _foco = SetWinEventHook(
+                EVENT_SYSTEM_FOREGROUND,
+                EVENT_SYSTEM_FOREGROUND,
+                None,
+                Some(ao_evento),
+                0,
+                0,
+                jeito,
+            );
+            let _titulo = SetWinEventHook(
+                EVENT_OBJECT_NAMECHANGE,
+                EVENT_OBJECT_NAMECHANGE,
+                None,
+                Some(ao_evento),
+                0,
+                0,
+                jeito,
+            );
+            // Os avisos fora de contexto chegam pela fila de mensagens desta thread.
+            let mut mensagem = MSG::default();
+            while GetMessageW(&mut mensagem, None, 0, 0).as_bool() {
+                DispatchMessageW(&mensagem);
+            }
+        });
+    let _ = std::thread::Builder::new()
+        .name("atalaia-vigia".into())
+        .spawn(move || conferir(recebe, alvo, fechadas, para_tela));
 }
 
-fn conferir(avisos: Receiver<isize>, alvo: Alvo, fechadas: Sender<Value>, para_tela: Sender<ParaTela>) {
+fn conferir(
+    avisos: Receiver<isize>,
+    alvo: Alvo,
+    fechadas: Sender<Value>,
+    para_tela: Sender<ParaTela>,
+) {
     let com = Com::iniciar();
     // Janela -> quando conferir de novo.
     let mut reconferir: HashMap<isize, Instant> = HashMap::new();
@@ -77,7 +113,12 @@ fn conferir(avisos: Receiver<isize>, alvo: Alvo, fechadas: Sender<Value>, para_t
     let mut proxima_varredura = Instant::now() + VARREDURA;
     loop {
         let agora = Instant::now();
-        let prazo = reconferir.values().copied().chain([proxima_varredura]).min().unwrap_or(proxima_varredura);
+        let prazo = reconferir
+            .values()
+            .copied()
+            .chain([proxima_varredura])
+            .min()
+            .unwrap_or(proxima_varredura);
         let mut janelas: Vec<isize> = Vec::new();
         match avisos.recv_timeout(prazo.saturating_duration_since(agora)) {
             Ok(janela) => {
@@ -133,7 +174,9 @@ fn conferir(avisos: Receiver<isize>, alvo: Alvo, fechadas: Sender<Value>, para_t
             }
             for fechada in desta {
                 if let Some(dominio) = fechada["dominio"].as_str() {
-                    let _ = para_tela.send(ParaTela::SiteBloqueado { dominio: dominio.to_string() });
+                    let _ = para_tela.send(ParaTela::SiteBloqueado {
+                        dominio: dominio.to_string(),
+                    });
                 }
                 if fechadas.send(fechada).is_err() {
                     return;

@@ -20,7 +20,9 @@ pub const NOME_PASTA: &str = "Atalaia depuração";
 const LIMITE: u64 = 8 * 1024 * 1024;
 
 fn marcador() -> PathBuf {
-    let base = std::env::var_os("ProgramData").map(PathBuf::from).unwrap_or_else(|| r"C:\ProgramData".into());
+    let base = std::env::var_os("ProgramData")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| r"C:\ProgramData".into());
     base.join("Atalaia").join("depuracao")
 }
 
@@ -41,10 +43,15 @@ pub fn pasta() -> PathBuf {
         return p.into();
     }
     if cfg!(windows) {
-        let publico = std::env::var_os("PUBLIC").map(PathBuf::from).unwrap_or_else(|| r"C:\Users\Public".into());
+        let publico = std::env::var_os("PUBLIC")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| r"C:\Users\Public".into());
         return publico.join("Desktop").join(NOME_PASTA);
     }
-    std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default().join("atalaia-depuracao")
+    std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_default()
+        .join("atalaia-depuracao")
 }
 
 /// Nome deste computador, para o nome dos arquivos.
@@ -53,7 +60,11 @@ pub fn computador() -> String {
         .or_else(|_| std::env::var("HOSTNAME"))
         .ok()
         .filter(|n| !n.trim().is_empty())
-        .or_else(|| std::fs::read_to_string("/etc/hostname").ok().map(|n| n.trim().to_string()))
+        .or_else(|| {
+            std::fs::read_to_string("/etc/hostname")
+                .ok()
+                .map(|n| n.trim().to_string())
+        })
         .unwrap_or_else(|| "computador".into())
 }
 
@@ -105,7 +116,11 @@ fn gravar_em(pasta: &std::path::Path, parte: &str, texto: &str) {
     if linhas.is_empty() {
         linhas = format!("{hora} [{processo}]\r\n");
     }
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&arquivo) {
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&arquivo)
+    {
         let _ = f.write_all(linhas.as_bytes());
     }
 }
@@ -113,10 +128,27 @@ fn gravar_em(pasta: &std::path::Path, parte: &str, texto: &str) {
 /// Primeira linha de cada programa: versão, usuário, pasta e linha de comando.
 pub fn anotar_partida(parte: &str, versao: &str) {
     anotar_com(parte, || {
-        let usuario = std::env::var("USERNAME").or_else(|_| std::env::var("USER")).unwrap_or_default();
-        let exe = std::env::current_exe().map(|e| e.display().to_string()).unwrap_or_default();
-        let args: Vec<String> = std::env::args().skip(1).map(|a| if a.len() > 120 { format!("{}…", &a[..60]) } else { a }).collect();
-        format!("==== {parte} {versao} começou · computador {} · usuário {usuario} · {exe} {}", computador(), args.join(" "))
+        let usuario = std::env::var("USERNAME")
+            .or_else(|_| std::env::var("USER"))
+            .unwrap_or_default();
+        let exe = std::env::current_exe()
+            .map(|e| e.display().to_string())
+            .unwrap_or_default();
+        let args: Vec<String> = std::env::args()
+            .skip(1)
+            .map(|a| {
+                if a.len() > 120 {
+                    format!("{}…", &a[..60])
+                } else {
+                    a
+                }
+            })
+            .collect();
+        format!(
+            "==== {parte} {versao} começou · computador {} · usuário {usuario} · {exe} {}",
+            computador(),
+            args.join(" ")
+        )
     });
 }
 
@@ -126,11 +158,16 @@ mod testes {
 
     #[test]
     fn grava_uma_linha_por_linha_do_texto() {
-        let pasta = std::env::temp_dir().join(format!("atalaia-depuracao-teste-{}", std::process::id()));
+        let pasta =
+            std::env::temp_dir().join(format!("atalaia-depuracao-teste-{}", std::process::id()));
         gravar_em(&pasta, "teste", "primeira\nsegunda");
         let texto = std::fs::read_to_string(arquivo_em(&pasta, "teste")).unwrap();
         assert_eq!(texto.lines().count(), 2);
-        assert!(texto.lines().all(|l| l.contains(&format!("[{}]", std::process::id()))));
+        assert!(
+            texto
+                .lines()
+                .all(|l| l.contains(&format!("[{}]", std::process::id())))
+        );
         let _ = std::fs::remove_dir_all(&pasta);
     }
 }

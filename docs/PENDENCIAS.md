@@ -34,5 +34,16 @@ daqui no mesmo commit.
 ## Para testar no laboratório
 
 - Em alguns cliques nos botões de ação a janela fechou (visto no Hyprland). Conferir no Windows.
-- O binário Linux da release foi compilado com glibc 2.43 e não roda no Fedora 43. O de Windows
-  foi compilado a partir do Linux e ainda não foi testado numa máquina Windows.
+- Ubuntu: o roteiro B passou em duas VMs Ubuntu 24.04 (mesa e aluno, 29 e 30/11, com vídeo):
+  instalação pelos `.deb`, sessão X11, app do aluno, política no Firefox em snap e no Chrome,
+  tentativas de burla, `apt remove` e o aviso de Wayland (`relatorio-ubuntu.md`). Falta conferir em
+  máquinas físicas do laboratório.
+- Ubuntu: conferir no laboratório os falsos críticos que o relatório real mostrou no Windows, agora
+  tratados no Linux (adaptador USB com fio, ferramentas de convidado de VM, serviços do GNOME).
+- Os `.deb` precisam ser montados no Ubuntu 22.04 (integração contínua ou um contêiner
+  `ubuntu:22.04`): montados noutra distribuição, o painel, o app do aluno e o instalador exigem um
+  glibc mais novo, e a montagem para. Montados num contêiner 22.04 (commit `ef10b46`), os quatro
+  executáveis exigem no máximo o glibc 2.35, os dois pacotes instalam pelo `apt` no 22.04 e nenhuma
+  biblioteca falta; no Ubuntu 24.04 com GNOME, painel, app do aluno e instalador abrem.
+- Política dos navegadores no Windows: conferir numa VM fora de domínio que o Chrome e o Edge
+  aplicam a lista com o navegador aberto e que a remoção devolve a política da TI.

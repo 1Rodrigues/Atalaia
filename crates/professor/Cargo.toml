@@ -22,3 +22,6 @@ winresource = "0.1"
 # Versão de demonstração ("Atalaia Demo"): turmas, alunos, avaliações anteriores e ocorrências
 # simulados, com o selo na barra de título. Desligada, nada simulado aparece no painel.
 demonstracao = ["atalaia-core/demonstracao"]
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
