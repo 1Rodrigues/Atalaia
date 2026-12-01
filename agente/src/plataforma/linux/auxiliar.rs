@@ -483,8 +483,8 @@ mod testes {
 
     /// Máscara de sinais bloqueados do processo filho, como o `/proc` mostra.
     fn mascara_do_filho(desbloquear: bool) -> String {
-        let mut comando = std::process::Command::new("/bin/sh");
-        comando.args(["-c", "grep SigBlk /proc/self/status"]);
+        let mut comando = std::process::Command::new("grep");
+        comando.args(["^SigBlk:", "/proc/self/status"]);
         if desbloquear {
             unsafe {
                 comando.pre_exec(|| {
