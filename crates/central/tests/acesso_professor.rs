@@ -44,6 +44,16 @@ fn historico_e_comandos_pertencem_a_matricula_autenticada() {
     assert_eq!(central.sessoes().unwrap().len(), 1);
     central.parar();
     drop(central);
-    std::thread::sleep(std::time::Duration::from_millis(600));
-    std::fs::remove_dir_all(pasta).unwrap();
+    // O vigia acorda a cada segundo e pode ainda segurar o SQLite no Windows.
+    let limite = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        match std::fs::remove_dir_all(&pasta) {
+            Ok(()) => break,
+            Err(erro) if erro.kind() == std::io::ErrorKind::NotFound => break,
+            Err(_) if std::time::Instant::now() < limite => {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            Err(erro) => panic!("não foi possível limpar o banco temporário: {erro}"),
+        }
+    }
 }
