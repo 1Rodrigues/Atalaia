@@ -5,7 +5,7 @@ O cronômetro é zerado pela banca logo antes de cada função (``b.marcar()``);
 preparar o terreno antes da ação chama ``b.marcar()`` de novo no instante da ação.
 
 Grupos: ``triagem`` (o que o edital diz que a comissão fará), ``controle`` (o que NÃO pode
-alertar) e os demais, que vêm dos furos de detecção e da equipe vermelha (`docs/burlas.md`).
+alertar) e os demais, que vêm dos furos de detecção e dos cenários da equipe vermelha.
 """
 
 from __future__ import annotations

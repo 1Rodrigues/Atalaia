@@ -10,7 +10,7 @@
 //!   fechar aba), manda a janela em foco e compara os títulos com a lista de palavras — o que o
 //!   auxiliar Win32 (`agente/src/win/auxiliar.rs`) faz hoje.
 //!
-//! O contrato está em `docs/protocolo.md`, seção "Canal entre o núcleo e o app do aluno".
+//! O formato do contrato está em [`mensagens`]; os tipos públicos são definidos neste módulo.
 //!
 //! Divisão: a API, as mensagens e o modo simulado são do Kellyson; o lado Windows
 //! (`windows.rs`) é do Rodrigues; o lado Linux (`linux.rs`, Ubuntu com X11) segue o mesmo contrato.

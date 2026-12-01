@@ -1,6 +1,6 @@
 # Banca simulada
 
-Reproduz a triagem da comissão (item 8.2.2 do edital) e as burlas de `docs/burlas.md` contra o
+Reproduz a triagem da comissão (item 8.2.2 do edital) e as burlas descritas em `casos.py` contra o
 agente **instalado como serviço**, com as ações feitas por uma **conta comum**, sem administrador.
 Para cada tentativa a banca registra: ação → tempo até o alerta **chegar ao painel** → aprovado ou
 reprovado. Os controles negativos (sites e extensões comuns) só passam se nada alertar.

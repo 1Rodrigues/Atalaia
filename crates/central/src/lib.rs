@@ -2,7 +2,7 @@
 //! repassa as novidades ao painel do professor.
 //!
 //! Porte de `atalaia/painel` (Python) para rodar dentro do app do professor. Fala a versão 1
-//! do protocolo com as extensões da integração (`docs/protocolo.md`).
+//! do protocolo com as extensões da integração (mensagens tratadas em `conexao.rs`).
 //!
 //! Tudo roda em threads: uma escuta os agentes (TLS + WebSocket em `wss://:8443/agente`), uma por
 //! agente conectado, uma responde à descoberta por UDP e uma vigia os sinais de vida. O painel

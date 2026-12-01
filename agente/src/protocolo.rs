@@ -10,7 +10,7 @@ pub const INTERVALO_SINAL_MS: u64 = 2000;
 
 /// O que este agente sabe fazer além do protocolo v1, anunciado no `ola` (`recursos`).
 /// A interface esconde o botão do que não estiver aqui. Cada recurso entra nesta lista no
-/// mesmo commit que o implementa (ver `docs/protocolo.md`, "Extensões da integração").
+/// mesmo commit que o implementa; as mensagens da sessão ficam em `sessao/src/mensagens.rs`.
 const RECURSOS: &[&str] = &["pausa", "encerrar"];
 /// O que precisa da sessão do aluno (app do aluno ou auxiliar, pela `atalaia-sessao`).
 const RECURSOS_DA_SESSAO: &[&str] = &["mensagem", "bloquear_tela", "captura", "abas", "fechar_aba", "janela"];

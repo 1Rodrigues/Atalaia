@@ -48,7 +48,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 const CANO: &str = r"\\.\pipe\atalaia-auxiliar";
 const APP_DO_ALUNO: &str = "atalaia-aluno.exe";
 const TEXTO_DA_FAIXA: &str = "AVALIAÇÃO EM ANDAMENTO  ·  este computador está sendo monitorado (Atalaia)";
-/// O mesmo texto da tela "Estou ciente" do app do aluno (`docs/aviso-aos-estudantes.md`).
+/// Texto do aviso de monitoramento; manter alinhado à tela "Estou ciente" do app do aluno.
 const TEXTO_DO_AVISO: &str = "Este computador está sendo monitorado durante a avaliação.\n\n\
 Enquanto a avaliação durar, o professor vê:\n\
   • os programas abertos e as extensões de IA nos editores e navegadores;\n\

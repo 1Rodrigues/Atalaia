@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 /// "Máquina" dos eventos do próprio painel (início de sessão, pausa...).
 pub const MAQUINA_PAINEL: &str = "painel";
 
-// Limites contra agente adulterado (os mesmos do painel Python; ver docs/arquitetura.md).
+// Limites contra agente adulterado, também exercitados em tests/brechas.rs.
 /// Eventos por segundo e rajada por máquina. O excedente não é confirmado: o agente honesto
 /// reenvia depois; o que inunda fica no teto.
 const EVENTOS_POR_SEGUNDO: f64 = 50.0;

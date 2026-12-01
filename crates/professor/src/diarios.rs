@@ -1,6 +1,6 @@
 //! Diários do SUAP → turmas do painel.
 //!
-//! O formato segue a resposta real de `/api/ensino/meus-diarios/` (ver `docs/suap.md`):
+//! O formato segue a resposta real de `/api/ensino/meus-diarios/` (tipos em `atalaia_suap`):
 //! uma entrada de horário por aula de 45 minutos com o dia por extenso, a sala em
 //! `locais_de_aula` e os alunos em `participantes`.
 

@@ -19,12 +19,12 @@
 
 <p align="center">
   <a href="#vídeos">Vídeos</a> ·
-  <a href="#instalar">Instalar</a> ·
-  <a href="#o-que-faz">O que faz</a> ·
-  <a href="#requisitos-do-edital">Edital</a> ·
-  <a href="#arquitetura">Arquitetura</a> ·
-  <a href="#desenvolvimento">Desenvolvimento</a> ·
-  <a href="#documentação">Documentação</a>
+  <a href="#instalação-e-uso">Instalar</a> ·
+  <a href="#instalação-e-uso">O que faz</a> ·
+  <a href="#requisitos-e-limites-da-versão">Edital</a> ·
+  <a href="#arquitetura-e-tecnologias">Arquitetura</a> ·
+  <a href="#compilar-e-testar">Desenvolvimento</a> ·
+  <a href="#documentação-complementar">Documentação</a>
 </p>
 
 ## Vídeos
@@ -51,198 +51,207 @@
 | Programa proibido aberto → percebido | — | **0 a 1 ms** (aviso do kernel) |
 
 **124** programas, sites e extensões no catálogo de proibidos, cada um com a sua marca. Nenhuma configuração por professor: entra com o SUAP e inicia.
-Medições em [`docs/relatorio-testes-0.4.2.md`](docs/relatorio-testes-0.4.2.md) e [`docs/relatorio-ubuntu.md`](docs/relatorio-ubuntu.md).
+Medições em [relatório Windows de 28/11](https://github.com/1Rodrigues/Atalaia/blob/fc3a680/docs/relatorio-testes-0.4.2.md) e [`docs/relatorio-ubuntu.md`](docs/relatorio-ubuntu.md).
 
-## Instalar
 
-Versão **0.5.0**, na [página da release](https://github.com/1Rodrigues/Atalaia/releases/tag/v0.5.0):
+Painel do professor e agente do estudante para acompanhar computadores do laboratório durante avaliações práticas. Projeto para o **I Desafio NADIC**, IFRN – Campus Pau dos Ferros, Edital nº 01/2026.
 
-| Sistema | Arquivo | Serve para |
-|---|---|---|
-| Windows 10 ou 11, 64 bits | `Atalaia-Setup-0.5.0.exe` | Mesa do professor e computadores de aluno (um Setup só) |
-| Ubuntu 22.04 ou mais novo | `atalaia-painel_0.5.0_amd64.deb` | Mesa do professor |
-| Ubuntu 22.04 ou mais novo | `atalaia-agente_0.5.0_amd64.deb` | Computadores de aluno |
+**Plataformas: Windows 10/11 e Ubuntu 22.04 ou mais novo, de 64 bits.** No Ubuntu, captura e leitura das janelas usam X11; Wayland tem limitações descritas no guia. O código está organizado na branch `main`.
 
-**Um laboratório = uma mesa = uma chave.** O PC da mesa é instalado para um laboratório e guarda a identidade dele; qualquer professor que sentar nele só entra com o SUAP. Cada computador de aluno é instalado numa sala e numa cadeira e só fala com a mesa daquela sala. Mesa e alunos podem ser de sistemas diferentes: o protocolo é o mesmo.
+## Código e versões
 
-<details open>
-<summary><b>Windows</b></summary>
+- [Código-fonte e histórico](https://github.com/1Rodrigues/Atalaia).
+- [Versão 0.5.0](https://github.com/1Rodrigues/Atalaia/releases/tag/v0.5.0): `Atalaia-Setup-0.5.0.exe`, `atalaia-painel_0.5.0_amd64.deb` e `atalaia-agente_0.5.0_amd64.deb`.
+- [Todas as versões publicadas](https://github.com/1Rodrigues/Atalaia/releases).
+- [Compilação a partir do código-fonte](#compilar-e-testar).
 
-**1. PC da mesa do professor** (uma vez por laboratório)
+## Arquitetura e tecnologias
 
-1. Rode o Setup **do pendrive** → UAC: **Sim** → **Avançar**.
-2. Escolha **PC da mesa do professor do laboratório** → **Avançar**.
-3. Escolha o **laboratório** desta mesa (LAB03, por exemplo) → **Avançar** → **Instalar**.
-4. O Setup libera o firewall, cria o atalho **Atalaia** e grava a **chave do laboratório** (`atalaia-chave-LAB03.atalaia`) no pendrive, ao lado dele. **Concluir.**
-
-**2. Cada computador de aluno**
-
-1. Com o mesmo pendrive (Setup e chaves na mesma pasta), rode o Setup → UAC: **Sim** → **Avançar**.
-2. **Computador de aluno** já vem marcado → **Avançar** → **Instalar**.
-3. Escolha a **sala** e clique na **cadeira** → **Instalar** → **Concluir**.
-
-Pronto: o computador aparece no painel da mesa daquela sala, no lugar escolhido. Antes da prova, **tire o pendrive** (pendrive conectado gera alerta).
-
-> Os executáveis ainda não são assinados. Baixado da internet, o Windows pode mostrar "O Windows protegeu o computador": **Mais informações → Executar assim mesmo**. Copiado para um pendrive, em geral não há aviso. Como resolver de vez: [`docs/instalacao.md`](docs/instalacao.md#como-tirar-o-aviso).
-
-</details>
-
-<details>
-<summary><b>Ubuntu</b></summary>
-
-**1. Mesa do professor**
-
-```sh
-sudo apt install ./atalaia-painel_0.5.0_amd64.deb
-pkexec atalaia-painel --preparar-mesa --laboratorio LAB01 --professor professor --chave-em /media/$USER/PENDRIVE
-```
-
-A preparação cria a central do laboratório e grava a chave `atalaia-chave-LAB01.atalaia` no pendrive. Depois, abra "Atalaia - Painel do Professor" no menu.
-
-**2. Cada computador de aluno**
-
-1. `sudo apt install ./atalaia-agente_0.5.0_amd64.deb` (ou dois cliques no arquivo).
-2. Com a chave no pendrive, abra **Instalador do Atalaia** no menu, escolha a cadeira na planta e confirme a senha de administrador.
-
-A sessão gráfica passa a ser **X11**, para o agente ver as janelas e capturar a tela sem perguntar ao aluno. Os alunos entram com a própria conta e **não** podem ter `sudo`.
-
-</details>
-
-**No dia da prova:** o professor abre o **Atalaia** na mesa, entra com o SUAP, escolhe a turma e inicia. O aluno entra com a própria conta; nada aparece até o professor clicar em **Iniciar avaliação**. Então a janela do Atalaia abre (**Sou eu** → **Estou ciente**) e fica só a pílula "Monitorado" no canto da tela.
-
-Guia completo, com suporte, modo de depuração e problemas comuns: [`docs/instalacao.md`](docs/instalacao.md).
-
-## O que faz
-
-### Painel do professor
-
-- **Entrada pelo SUAP** com matrícula e senha. As turmas do dia vêm dos diários do professor (horário, sala e alunos); turmas criadas à mão ficam guardadas para as próximas provas.
-- **Preparação numa tela só:** internet só com a lista ou liberada; ao achar algo proibido, bloquear ou só registrar; grupos do catálogo (IA, editores com IA, agentes de terminal, extensões de IDE, mensagens, acesso remoto, máquinas virtuais, repositórios de código). À direita, a planta do laboratório com os lugares.
-- **Ao vivo:** a planta com o estado de cada computador (normal, alerta, crítico, desconectado, terminou), a atividade da sala e avisos que abrem o detalhe da ocorrência.
-- **Ações:** capturar a tela de um aluno (só durante a avaliação e só quando o professor pede), encerrar um processo, mandar mensagem, bloquear as telas, transmitir a tela do professor, cancelar a prova de um aluno.
-- **Relatório:** alunos à esquerda e as ocorrências de quem foi escolhido à direita, em PDF (no padrão visual do IFRN) ou planilha. As avaliações anteriores abrem no próprio painel.
-
-### Computador do aluno
-
-- **Agente** em Rust, com dois serviços que se vigiam (núcleo e vigia): programas, sites (inclusive pelo nome no TLS), extensões de IDE, pendrive, celular como modem, máquina virtual e troca de usuário.
-- **Política dos navegadores** durante a avaliação (Chrome, Edge, Firefox, Brave, Chromium), desfeita no fim sem tocar na política da TI. Buscadores, captcha, login e CDNs continuam liberados.
-- **App do aluno:** confirmação de identidade e ciência, pílula sempre no topo com disciplina e tempo, **Chamar o professor** e **Terminei**.
-
-### Privacidade
-
-O monitoramento só existe durante a avaliação. A tela do aluno nunca aparece na planta: a captura é pontual, pedida pelo professor e registrada. O registro de eventos tem cadeia de hash. Detalhes em [`docs/privacidade.md`](docs/privacidade.md) e [`docs/aviso-aos-estudantes.md`](docs/aviso-aos-estudantes.md).
-
-## Requisitos do edital
-
-| Item | Requisito | Como o Atalaia atende |
-| --- | --- | --- |
-| 3.2 a | Processos com lista de bloqueio configurável | Catálogo de proibidos na preparação; processos nos detalhes do aluno, com "Encerrar" |
-| 3.2 b | Rede (domínios de IA, lista configurável) | Internet "só a lista" ou "liberada"; consulta de nome e SNI do TLS; política dos navegadores |
-| 3.2 c | Interrupção do agente | Núcleo e vigia se reerguem; o painel mostra o computador desconectado e registra a parada |
-| 3.2 d | Painel em tempo real | Planta do laboratório com o estado de cada computador, atividade e avisos |
-| 3.2 e | Registro com data, hora, máquina e descrição | Atividade, linha do tempo do aluno e registro da central com cadeia de hash |
-| 3.2 f | Relatório por estudante ou por máquina | Relatório no painel, em PDF e planilha |
-| 3.2 g | Rede local | Central na mesa do professor; agentes por TLS e WebSocket, descoberta por UDP |
-| 3.2 h | Instalação documentada | Este README, [`docs/instalacao.md`](docs/instalacao.md) e os vídeos |
-| 3.3 a | Extensões de IA em IDEs | Grupo "Extensões de IDE" do catálogo (Copilot, Codeium, Tabnine, Continue, Cline…) |
-| 3.3 b | Captura de tela sob demanda | "Capturar tela" nos detalhes do aluno, só durante a avaliação |
-| 3.3 c | Bloqueio ativo | "Bloquear" ou "Só registrar" na preparação; encerrar processo pelo painel |
-| 3.3 d | USB, máquina virtual, troca de usuário | Detectados pelo agente e mostrados como ocorrência |
-| 3.3 e | Windows e Linux | Windows 10 e 11; Ubuntu 22.04 e 24.04 ([relatório](docs/relatorio-ubuntu.md)) |
-| 3.3 f | Associação máquina ↔ matrícula | Cadeira escolhida na instalação; aluno confirma a identidade ao iniciar |
-| 3.3 g | Modo de sessão de avaliação | Preparar, iniciar, pausar, mais tempo e encerrar; nada é monitorado fora da sessão |
-
-## Arquitetura
-
-Workspace Cargo com o painel, o app do aluno, a central e o instalador, mais o agente à parte:
-
-```
-Atalaia/
-├── crates/
-│   ├── core/        atalaia-core: modelos, estado da sala, catálogo de proibidos, SUAP e relatório (sem UI)
-│   ├── central/     atalaia-central: recebe os agentes (TLS, WebSocket), sessões e registro com cadeia de hash
-│   ├── professor/   binário `atalaia` (painel do professor, com a central dentro)
-│   ├── aluno/       binário `atalaia-aluno` (app do aluno)
-│   └── instalador/  binário `atalaia-instalador` (liga um PC a uma sala e a uma cadeira)
-├── agente/          agente do estudante, para Windows e Ubuntu (serviços núcleo e vigia)
-├── ui/              Slint compartilhado: tema, marca, componentes, ícones e fontes
-├── instalacao/      Setup do Windows e pacotes .deb do Ubuntu
-├── bench/           medições e a banca simulada, que roda no GitHub Actions
-├── docs/            casos de uso, diagramas, arquitetura, protocolo, privacidade, design e relatórios
-└── atalaia/, tests/ protótipo em Python, só como referência
-```
+A central roda dentro do painel da mesa. Cada PC de aluno inicia a conexão com ela pela rede local; o professor acompanha as ocorrências e envia comandos. SUAP é opcional: a entrada manual permite usar a solução sem internet.
 
 ```mermaid
 flowchart LR
-    AG["Agente<br/>(Windows ou Ubuntu)<br/>processos, sites, dispositivos"]
-    APP["App do aluno<br/>(Slint)"]
-    CEN["atalaia-central<br/>TLS, sessões, registro"]
-    VIVO["ao_vivo.rs"]
-    SALA["atalaia_core::Sala<br/>estado da tela"]
-    PROF["Painel do professor<br/>(Slint)"]
-    SUAP["SUAP<br/>turmas e diários"]
-
-    AG <-- "rede local" --> CEN
-    AG <-- "canal local" --> APP
-    CEN <--> VIVO
-    VIVO --> SALA
-    SUAP --> SALA
-    SALA --> PROF
-    PROF -- "ações" --> VIVO
+    subgraph mesa["Mesa do professor"]
+        painel["Painel Slint"]
+        central["Central Rust"]
+        dados[("SQLite e capturas")]
+        painel <--> central
+        central --> dados
+    end
+    subgraph pc["PC do aluno · Windows ou Ubuntu"]
+        agente["Agente: núcleo e vigia"]
+        app["App do aluno"]
+        agente <-->|"Canal local: pipe ou socket Unix"| app
+    end
+    agente <-->|"LAN · TLS e WebSocket"| central
+    suap["SUAP opcional"] <-->|"HTTPS · login e turmas"| painel
 ```
 
-## Desenvolvimento
+O [Cargo.toml](Cargo.toml) lista **seis crates**; agente e biblioteca de sessão complementam a solução:
 
-Requisitos: Rust stable ≥ 1.95 ([rustup.rs](https://rustup.rs)). No Linux, compilador C e as bibliotecas de desenvolvimento do Slint (fontconfig, xkbcommon e Wayland ou X11).
-
-```sh
-cargo run -p atalaia          # painel do professor
-cargo run -p atalaia-aluno    # app do aluno
-cargo test                    # testes
-cargo build --release         # executáveis em target/release/
-```
-
-A versão de demonstração ("Atalaia Demo") tem turmas, avaliações e ocorrências simuladas:
-
-```sh
-cargo run -p atalaia --features demonstracao
-cargo run -p atalaia-aluno --features demonstracao
-```
-
-<details>
-<summary>Variáveis de ambiente</summary>
-
-`ATALAIA_CENA`, `ATALAIA_SIMULADO` e `ATALAIA_SESSAO_SIMULADA` só valem na versão de demonstração.
-
-| Variável | Efeito |
-| --- | --- |
-| `ATALAIA_CENA` | Abre o app direto em uma tela específica. As cenas estão em `crates/professor/src/cenas.rs` e `crates/aluno/src/cena.rs`. |
-| `ATALAIA_TEMA` | Força o tema: `claro` ou `escuro`. Sem ela, segue o sistema. |
-| `ATALAIA_SIMULADO` | Com `1`, o painel não liga a central e mostra a sala simulada. |
-| `ATALAIA_SESSAO_SIMULADA` | Com `1`, o app do aluno se liga a uma sessão de exemplo como se o agente o tivesse aberto. |
-| `ATALAIA_DADOS` | Pasta da central (banco, certificado, capturas). Sem ela: `%LOCALAPPDATA%\Atalaia\painel` ou `~/.local/share/atalaia-painel`. |
-
-No PowerShell: `$env:ATALAIA_TEMA="claro"; cargo run -p atalaia`.
-
-</details>
-
-## Documentação
-
-| Para quem | Documento |
+| Componente | Responsabilidade |
 |---|---|
-| Quem instala | [`docs/instalacao.md`](docs/instalacao.md) |
-| Quem quer entender o sistema | [`docs/casos-de-uso.md`](docs/casos-de-uso.md), [`docs/casos-de-uso-expandidos.md`](docs/casos-de-uso-expandidos.md) |
-| Quem mexe no código | [`docs/INTEGRACAO.md`](docs/INTEGRACAO.md), [`docs/arquitetura.md`](docs/arquitetura.md), [`docs/diagrama-de-classes.md`](docs/diagrama-de-classes.md), [`docs/diagramas-de-sequencia.md`](docs/diagramas-de-sequencia.md), [`docs/protocolo.md`](docs/protocolo.md), [`docs/decisoes.md`](docs/decisoes.md) |
-| Design e identidade visual | [`docs/DESIGN.md`](docs/DESIGN.md) |
-| Privacidade e segurança | [`docs/privacidade.md`](docs/privacidade.md), [`docs/burlas.md`](docs/burlas.md), [`docs/relatorio-brechas.md`](docs/relatorio-brechas.md) |
-| Estudantes | [`docs/aviso-aos-estudantes.md`](docs/aviso-aos-estudantes.md) |
-| Resultados dos testes | [`docs/relatorio-testes-0.4.2.md`](docs/relatorio-testes-0.4.2.md), [`docs/relatorio-ubuntu.md`](docs/relatorio-ubuntu.md), [`docs/relatorio-agente.md`](docs/relatorio-agente.md), [`docs/relatorio-sites-permitidos.md`](docs/relatorio-sites-permitidos.md), [`bench/banca/RESULTADOS.md`](bench/banca/RESULTADOS.md) |
+| `crates/core` · `atalaia-core` | Estado da sala, modelos e relatórios PDF/CSV. |
+| `crates/central` · `atalaia-central` | Comunicação, pareamento, sessões, comandos, banco e integridade. |
+| `crates/suap` · `atalaia-suap` | Autenticação e turmas/alunos do SUAP. |
+| `crates/professor` · `atalaia` | Interface do professor e central embutida. |
+| `crates/aluno` · `atalaia-aluno` | Identificação, aviso, pílula e ações do aluno. |
+| `crates/instalador` · `atalaia-instalador` | Instalação do aluno com chave, laboratório e cadeira. |
+| `agente/` · compilado à parte | Serviços, detectores, recuperação e fila de eventos. |
+| `agente/sessao/` · biblioteca compartilhada | Canal com o app, captura e acesso às janelas no Windows e no Linux/X11. |
+
+Tecnologias: **Rust** (edições 2024/2021), **Slint 1.19**, APIs **Win32/ETW/UI Automation**, **systemd, netlink/BPF e X11** no Ubuntu, **rustls/ring** para TLS, **tungstenite** para WebSocket e **rusqlite/SQLite** para registros. A mesa usa 8443/TCP e descoberta autenticada em 48555/UDP. O agente confere o certificado da mesa e mantém uma fila limitada de eventos até a confirmação.
+
+## Instalação e uso
+
+No Windows, o mesmo Setup instala os dois papéis. Como administrador, instale primeiro a **mesa**, escolhendo o laboratório; o Setup grava a chave ao lado do instalador. Depois, em cada **PC do aluno**, use Setup e chave na mesma pasta e escolha laboratório/cadeira. Mesa e alunos devem estar na mesma rede local; alunos usam contas comuns do Windows.
+
+No Ubuntu, instale os pacotes `.deb` da mesa e do aluno e prepare a chave conforme o [guia Ubuntu](docs/instalacao.md#ubuntu).
+
+Passos completos, atualização, desinstalação e problemas comuns: [guia de instalação](docs/instalacao.md).
+
+```mermaid
+flowchart TD
+    mesa["Instalar a mesa e gerar a chave"] --> alunos["Instalar os alunos: laboratório e cadeira"]
+    alunos --> turma["Professor entra e escolhe ou cria a turma"]
+    turma --> regras["Continuar → Regras da avaliação"]
+    regras --> iniciar["Continuar → Iniciar avaliação → Confirmar"]
+    iniciar --> identificar["Aluno se identifica e confirma ciência"]
+    identificar --> acompanhar["Acompanhar máquinas e ocorrências"]
+    acompanhar --> encerrar["Encerrar e exportar PDF ou CSV"]
+```
+
+1. Abra **Atalaia** na mesa. Use **Entrar sem o SUAP** para testar offline, ou matrícula/senha do SUAP com conta de servidor autorizada.
+2. Escolha uma turma ou **Criar turma à mão**. Confira os PCs na planta e a lista de matrículas/nomes.
+3. Clique em **Continuar** e revise **Liberados**, **Proibidos** e as opções de monitoramento. Para os testes abaixo, mantenha ChatGPT e Discord proibidos; habilite bloqueio ativo para demonstrar fechamento.
+4. Clique em **Continuar** para abrir a sala, depois em **Iniciar avaliação** e **Confirmar**. O agente abre o app do aluno, que se identifica e confirma **Estou ciente**. Nome digitado fora da lista aparece como não conferido.
+5. Acompanhe a atividade e os detalhes do aluno. Marcar uma ocorrência como vista não apaga seu registro.
+
+### Reproduzir três detecções
+
+Execute em equipamento próprio ou laboratório autorizado, um caso por vez. Confira aluno, máquina, horário e descrição no painel.
+
+| Tentativa | Ação | Resultado a conferir |
+|---|---|---|
+| Programa proibido | Abrir Discord, instalado e incluído em **Proibidos**. | Ocorrência do programa; com bloqueio ativo, encerramento. |
+| Serviço de IA | No Edge (Windows) ou Firefox/Chrome (Ubuntu), tentar abrir `https://chatgpt.com`. | Registro da tentativa e fechamento/bloqueio conforme as regras. |
+| Desconexão | Desconectar a rede do aluno por mais de sete segundos e reconectar. | Máquina desconectada, ocorrência de perda de resposta e recuperação. |
+
+A triagem do item 8.2.2 também inclui **ativar plugin de IA na IDE** e **tentar encerrar o agente**. Nesses casos, observe o registro no painel: instalação de uma extensão e acesso negado pelo Windows, isoladamente, não comprovam a detecção de uso ou de tentativa de interrupção.
+
+### Encerrar e exportar
+
+Use **Encerrar avaliação** e **Avaliação → Relatório…**. **Exportar planilha (CSV)** e **Exportar PDF** geram arquivos com identificação e histórico. Confira se os três casos aparecem no arquivo. O exportador gera o relatório da avaliação, com os alunos e máquinas identificados; a interface não oferece exportação individual filtrada.
+
+Ao exportar, escolha a pasta na janela **Salvar**; o painel sugere a pasta `Atalaia` dentro de `Documentos` ou `Documents`. O aviso oferece **Abrir**. As avaliações guardadas ficam em **Avaliações anteriores**.
+
+## Requisitos e limites da versão
+
+A tabela descreve os recursos implementados e suas limitações. Os testes de Windows e Ubuntu estão resumidos abaixo; os resultados correspondem às versões e aos ambientes indicados.
+
+| Item do edital | Situação |
+|---|---|
+| 3.2(a) · Processos | Detecção contínua e lista configurável em Windows e Ubuntu; no Linux, eventos do kernel e varredura de processos. |
+| 3.2(b) · Rede | Windows: DNS/rede por ETW, domínios e abas; políticas de navegador quando habilitadas. Ubuntu: captura de DNS e SNI, associação ao processo e políticas de navegador; não lê conteúdo HTTPS. |
+| 3.2(c) · Interrupção | Serviços núcleo/vigia e detecção de falta de sinal. Silêncio não distingue imediatamente queda de rede, travamento e desligamento abrupto. |
+| 3.2(d) · Painel | Planta, estados e atividade ligados à central em tempo real. |
+| 3.2(e) · Registro | SQLite na mesa, data/hora, máquina, descrição e cadeia de hash. O protocolo do aluno não oferece exclusão; veja os limites de acesso local em [Privacidade](#privacidade). |
+| 3.2(f) · Relatório | PDF/CSV da avaliação, com identificação e histórico; sem exportação individual filtrada na interface. |
+| 3.2(g–h) · LAN e instalação | Modo manual sem SUAP; Setup Windows e pacotes `.deb` Ubuntu, com guia para mesa/aluno. |
+| 3.3(a) · Plugins | Extensões e sinais de ativação em editores compatíveis. A presença da extensão não comprova seu uso. |
+| 3.3(b) · Captura | Windows e Ubuntu/X11, sob demanda e durante a sessão, conforme política. Wayland não oferece a mesma captura. |
+| 3.3(c) · Bloqueio ativo | Encerramento automático/manual de programas no Windows e no Ubuntu. |
+| 3.3(d) · USB, VM, usuário | Detectores de USB, virtualização e sessões no Windows e no Ubuntu; evidências e limites nos relatórios de cada plataforma. |
+| 3.3(e) · Windows/Linux | Windows 10/11 e Ubuntu 22.04+. Fluxo real relatado em VMs Ubuntu 24.04; X11 para captura/janelas, com aviso de limitação em Wayland. |
+| 3.3(f) · Matrícula | Identificação por máquina, recusa de duplicidade e autorização de retorno; nome digitado não autentica identidade. |
+| 3.3(g) · Sessão | Detectores/comandos seguem a avaliação. O sinal de vida ainda envia usuário logado fora dela, limitação em relação ao item 11.1(a). |
+
+Mensagens, chamados, entrega, cancelamento da prova de um aluno pelo professor e bloqueio de tela são recursos adicionais. Transmissão da tela do professor está fora desta entrega e não é requisito do edital.
+
+### Evidências de testes
+
+Os [testes 0.4.0](https://github.com/1Rodrigues/Atalaia/blob/fc3a680/docs/relatorio-testes-0.4.0.md) e [0.4.1](https://github.com/1Rodrigues/Atalaia/blob/fc3a680/docs/relatorio-testes-0.4.1.md), preservados no histórico do Git, relatam instalação/ciclo em VMs Windows 10. As [correções de 28/11](https://github.com/1Rodrigues/Atalaia/blob/fc3a680/docs/relatorio-testes-0.4.2.md) foram conferidas em três VMs Windows 11, com Setup 0.4.1 e executáveis substituídos. A carga de 40 agentes inclui **38 clientes simulados**; as 30 tentativas no Edge repetem um cenário, não são 30 casos distintos.
+
+O [relatório Ubuntu](docs/relatorio-ubuntu.md) registra o agente real, testes automatizados e o roteiro em duas VMs Ubuntu 24.04, com pacotes 0.4.2, instalação, três detecções, captura, exportação e remoção. São evidências anteriores ao pacote 0.5.0; não equivalem a uma nova validação integral dessa release.
+
+Os relatórios registram as versões testadas, falhas e casos não executados. Testes automatizados estão em [crates/central/tests](crates/central/tests), [agente/src](agente/src) e [crates/suap/tests](crates/suap/tests).
+
+## Privacidade
+
+O uso previsto é durante avaliações nos laboratórios, com informação prévia aos estudantes. Eventos e capturas são enviados à mesa pela LAN; SUAP é opcional para login/turmas. Não há keylogger, coleta da área de transferência, áudio ou webcam. Captura é pontual e solicitada pelo professor.
+
+Limites de privacidade desta versão: o sinal de vida inclui o [usuário logado fora da sessão](agente/src/nucleo.rs); [capturas](agente/sessao/src/windows/tela.rs) e títulos podem conter conteúdo pessoal; e o Setup concede `users-modify` à [pasta da mesa](instalacao/windows/setup/atalaia.iss). No Ubuntu, a pasta da mesa é restrita ao root e ao grupo `atalaia`, conforme o [guia](docs/instalacao.md#ubuntu). A cadeia de hash detecta alterações no registro, mas não impede acesso local ao arquivo por contas com permissão. Essas limitações restringem o atendimento ao item 11 do edital.
+
+Com bloqueio ativo e política de navegador, o agente altera temporariamente configurações gerenciadas de domínios, DNS sobre HTTPS, QUIC e assistentes. O agente tem [rotinas de restauração](agente/src/navegadores.rs); na [desinstalação](agente/src/win/servico.rs), erros nessa restauração não impedem a remoção dos dados de estado. O histórico da mesa é preservado pelo desinstalador. Avaliações antigas podem ser apagadas pelo professor ou pelo prazo de guarda configurado.
+
+## Compilar e testar
+
+Use Rust stable compatível com manifestos/lockfiles. No Linux, também são necessárias as dependências do backend Slint escolhido (compilador C, fontconfig, xkbcommon e Wayland/X11).
+
+```sh
+cargo build --release --locked
+cargo build --release --locked --manifest-path agente/Cargo.toml
+cargo run --locked -p atalaia
+cargo test --locked -p atalaia-core -p atalaia-central -p atalaia-suap
+cargo test --locked --manifest-path agente/Cargo.toml
+```
+
+Binários do workspace: `target/release/`; agente: `agente/target/release/`. O app do aluno normal é iniciado pelo agente. O [Setup](instalacao/windows/setup/atalaia.iss) e o [workflow](.github/workflows/interface.yml) definem o empacotamento Windows; os [scripts de pacotes `.deb`](instalacao/linux/deb/) preparam a distribuição Ubuntu.
+
+Compilações com `--features demonstracao` oferecem dados fictícios identificados como **Atalaia Demo**. `ATALAIA_SIMULADO=1` simula a sala sem central; `ATALAIA_SESSAO_SIMULADA=1` simula a sessão do aluno. Esses modos não comprovam detecções reais.
+
+## Uso de inteligência artificial
+
+A equipe utilizou **Claude Code** e **Codex** como apoio à implementação, inclusive para gerar trechos de código, e à automação de testes repetidos em máquinas virtuais. Na produção do vídeo, utilizou assistência de IA para elaborar o roteiro e auxiliar na montagem e nos ajustes de edição. **A narração final é humana.**
 
 ## Créditos e licenças
 
-- Código sob a [licença MIT](LICENSE).
-- Interface com [Slint](https://slint.dev), nativa, sem webview.
-- Identidade visual do *Manual de Aplicação da Identidade Visual para os Setores do IFRN*: verde `#2f9e41`, vermelho `#cd191e` e a assinatura de setor.
-- Fonte [Open Sans](https://fonts.google.com/specimen/Open+Sans), embutida no app (SIL OFL 1.1, em `ui/fonts/`).
-- Ícones [Solar](https://icon-sets.iconify.design/solar/) (estilo Bold), de [480 Design](https://www.figma.com/community/file/1166831539721848736), licença [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-- Marcas do catálogo de proibidos e do banner da biblioteca [Simple Icons](https://simpleicons.org) ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)); as que faltam viram monogramas.
+O código próprio tem licença [MIT](LICENSE). As licenças de terceiros continuam aplicáveis aos respectivos componentes. A lista identifica dependências diretas e recursos incorporados; não substitui os avisos do pacote nem comprova compatibilidade integral da distribuição.
+
+### Interface e recursos
+
+| Recurso | Origem, licença e atribuição |
+|---|---|
+| Slint 1.19 · SixtyFPS GmbH | [Licenças](https://github.com/slint-ui/slint/tree/v1.19.0/LICENSES): alternativas GPL-3.0-only, Royalty-free 2.0 ou comercial. A [Royalty-free 2.0](https://github.com/slint-ui/slint/blob/v1.19.0/LICENSES/LicenseRef-Slint-Royalty-free-2.0.md) permite distribuição desktop sob suas condições de atribuição. |
+| Solar Bold · 480 Design | [Solar via Iconify](https://icon-sets.iconify.design/solar/), CC BY 4.0. SVGs separados, nomes/cor adaptados; [atribuição](ui/icons/LICENSE-SOLAR.txt). |
+| Open Sans · Open Sans Project Authors | Fontes incorporadas, [SIL OFL 1.1](ui/fonts/OFL.txt), copyright 2020. |
+| Simple Icons | [Registro local](ui/marcas/README.md), [CC0 1.0](https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md). A licença dos SVGs não concede direitos sobre marcas. |
+| XP.css · Adam Hammad e Jordan Scales | CSS do protótipo Python, baseado em 98.css. [MIT preservada](atalaia/painel/web/xp/LICENSE-XP.css.txt), [origem](https://github.com/botoxparty/XP.css). A licença do CSS não estabelece, por si só, a licença das fontes WOFF do diretório. |
+| Identidade IFRN | Referência: Manual de Aplicação da Identidade Visual para os Setores do IFRN (ASCE). MIT do código não relicencia sinais institucionais. |
+
+<a href="https://slint.dev"><img src="https://raw.githubusercontent.com/slint-ui/slint/v1.19.0/logo/MadeWithSlint-logo-whitebg.png" alt="Made with Slint" width="180"></a>
+
+A alternativa de atribuição pelo selo Slint exige uma página publicamente acessível. A licença também prevê atribuição pelo widget `AboutSlint` em uma tela acessível do aplicativo.
+
+### Bibliotecas Rust do painel, central e agente
+
+Manifestos: [workspace](Cargo.toml), crates da arquitetura acima, [agente](agente/Cargo.toml) e [sessão](agente/sessao/Cargo.toml). Versões resolvidas/transitivas: [Cargo.lock](Cargo.lock) e [agente/Cargo.lock](agente/Cargo.lock).
+
+| Dependências diretas | Licença declarada nas fontes consultadas |
+|---|---|
+| [serde](https://crates.io/crates/serde), [serde_json](https://crates.io/crates/serde_json), [chrono](https://crates.io/crates/chrono), [rand](https://crates.io/crates/rand), [base64](https://crates.io/crates/base64) | MIT OR Apache-2.0 |
+| [rcgen](https://crates.io/crates/rcgen), [tungstenite](https://crates.io/crates/tungstenite), [ureq](https://crates.io/crates/ureq), [windows](https://crates.io/crates/windows), [windows-sys](https://crates.io/crates/windows-sys) | MIT OR Apache-2.0 |
+| [rustls](https://crates.io/crates/rustls) | Apache-2.0 OR ISC OR MIT |
+| [ring](https://github.com/briansmith/ring/blob/main/LICENSE) | Apache-2.0 AND ISC; conservar os avisos dos componentes incluídos. |
+| [rusqlite](https://crates.io/crates/rusqlite), [rfd](https://crates.io/crates/rfd), [winresource](https://crates.io/crates/winresource) | MIT. `rusqlite` incorpora SQLite via `libsqlite3-sys`. |
+| [rpassword](https://crates.io/crates/rpassword) | Apache-2.0 |
+| [jpeg-encoder](https://crates.io/crates/jpeg-encoder) | (MIT OR Apache-2.0) AND IJG. This software is based in part on the work of the Independent JPEG Group. |
+| [libc](https://crates.io/crates/libc), [x11rb](https://crates.io/crates/x11rb) | MIT OR Apache-2.0; chamadas do sistema e integração X11 no Linux. |
+| slint e slint-build | Alternativas descritas na tabela da interface. |
+
+### Protótipo, experimentos e ferramentas
+
+O protótipo Python tem dependências no [pyproject.toml](pyproject.toml) e em [requirements.txt](requirements.txt): [aiohttp](https://pypi.org/project/aiohttp/) (Apache-2.0), [psutil](https://pypi.org/project/psutil/) (BSD-3-Clause), [cryptography](https://pypi.org/project/cryptography/) (Apache-2.0 OR BSD-3-Clause), [fpdf2](https://pypi.org/project/fpdf2/) (LGPL-3.0-or-later), [mss](https://pypi.org/project/mss/) (MIT) e [Pillow](https://pypi.org/project/Pillow/) (MIT-CMU). Não são a implementação Rust do painel entregue.
+
+Testes/empacotamento Python declaram [pytest](https://pypi.org/project/pytest/), [pytest-asyncio](https://pypi.org/project/pytest-asyncio/), [Hypothesis](https://pypi.org/project/hypothesis/), [PyInstaller](https://pypi.org/project/pyinstaller/) e [setuptools](https://pypi.org/project/setuptools/). Experimentos em [bench/](bench/) usam [Electron](https://github.com/electron/electron/blob/main/LICENSE), [eframe/egui](https://github.com/emilk/egui/blob/main/LICENSE-MIT), [tao](https://crates.io/crates/tao), [wry](https://crates.io/crates/wry), [aes](https://crates.io/crates/aes), [aes-gcm](https://crates.io/crates/aes-gcm), [hkdf](https://crates.io/crates/hkdf), [libc](https://crates.io/crates/libc) e [sha2](https://crates.io/crates/sha2); scripts usam [Playwright](https://github.com/microsoft/playwright-python) e [pywebview](https://github.com/r0x0r/pywebview/blob/master/LICENSE). Esses projetos mantêm suas próprias licenças/transitivas e não integram o Setup Rust apenas por estarem no repositório. A distribuição desses componentes está sujeita às respectivas licenças, incluindo LGPL do fpdf2 e a [exceção do PyInstaller](https://github.com/pyinstaller/pyinstaller/blob/develop/COPYING.txt).
+
+Referências de projeto também registradas na documentação: Veyon como inspiração para ações do professor; `emilkowalski/skills` no [plano visual histórico](https://github.com/1Rodrigues/Atalaia/blob/fc3a680/docs/PLANO.md); `mgifford/accessibility-skills` nas [diretrizes de acessibilidade](https://github.com/1Rodrigues/Atalaia/blob/fc3a680/docs/DESIGN.md); e os projetos consultados na [pesquisa SUAP](https://github.com/1Rodrigues/Atalaia/blob/fc3a680/docs/suap.md#projetos-consultados). Essas referências orientaram comportamento e desenho do projeto.
+
+O instalador usa [Inno Setup, de Jordan Russell e Martijn Laan](https://jrsoftware.org/files/is/license.txt). Os relatos de automação utilizam QEMU/KVM, Wine e cargo-xwin. As licenças e os avisos das dependências transitivas também se aplicam aos componentes incorporados na distribuição.
+
+## Documentação complementar
+
+- [Instalação da mesa e dos PCs de alunos](docs/instalacao.md).
+- [Casos de uso e fluxos principais](docs/casos-de-uso.md).
+- [Evidências de instalação e testes no Ubuntu](docs/relatorio-ubuntu.md).
+- [Diagramas de sequência e estados](docs/diagramas-de-sequencia.md).

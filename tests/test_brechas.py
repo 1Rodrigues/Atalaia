@@ -1,4 +1,4 @@
-"""Regressões das brechas encontradas na revisão do painel (ver docs/relatorio-brechas.md).
+"""Regressões das brechas encontradas na revisão do painel Python.
 
 Cada teste reproduz um ataque ou um defeito concreto — um agente adulterado
 mandando valores fora do protocolo, um corpo de requisição quebrado, um
