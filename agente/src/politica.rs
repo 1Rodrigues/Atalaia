@@ -230,6 +230,38 @@ const DOMINIOS_SISTEMA: &[&str] = &[
     "verisign.com", "googleapis.com", "mozilla.net", "wpad", "isatap", "localhost", "edge.microsoft.com",
     "msedge.api.cdp.microsoft.com", "nelreports.net", "omnicdn.com", "s-microsoft.com", "gvt1.com", "gvt2.com",
     "ocsp.pki.goog", "symcb.com", "entrust.net", "identrust.com",
+    // serviços de fundo do Ubuntu e do GNOME (avaliações da loja, firmware, pacotes e snaps)
+    #[cfg(target_os = "linux")]
+    "odrs.gnome.org",
+    #[cfg(target_os = "linux")]
+    "fwupd.org",
+    #[cfg(target_os = "linux")]
+    "launchpadcontent.net",
+    #[cfg(target_os = "linux")]
+    "snapcraftcontent.com",
+    // atualização e telemetria dos navegadores, vistas na VM Ubuntu com o Firefox em snap e o Chrome
+    #[cfg(target_os = "linux")]
+    "mozgcp.net",
+    #[cfg(target_os = "linux")]
+    "firefox-portal-detection.com",
+    #[cfg(target_os = "linux")]
+    "dl.google.com",
+    #[cfg(target_os = "linux")]
+    "clients2.googleusercontent.com",
+    // vistos no primeiro uso do Firefox em snap (30/11): codec, relé de privacidade, CDN da
+    // Mozilla, lista de complementos e o teste de IPv6 do sistema
+    #[cfg(target_os = "linux")]
+    "openh264.org",
+    #[cfg(target_os = "linux")]
+    "mozilla-ohttp.fastly-edge.com",
+    #[cfg(target_os = "linux")]
+    "www-mozilla.fastly-edge.com",
+    #[cfg(target_os = "linux")]
+    "mozilla.map.fastly.net",
+    #[cfg(target_os = "linux")]
+    "services.addons.mozilla.org",
+    #[cfg(target_os = "linux")]
+    "ipv4only.arpa",
     // serviços de fundo dos navegadores e do Windows, sob domínios que também têm páginas
     "clients1.google.com", "clients2.google.com", "clients3.google.com", "clients4.google.com",
     "clients5.google.com", "clients6.google.com", "safebrowsing.google.com", "update.google.com",
@@ -285,11 +317,37 @@ pub fn classificar_rede(descricao: &str, nome: &str, tipo: u32) -> (&'static str
     }
 }
 
+/// Serviços do próprio sistema com nome de programa proibido: o serviço do WSL no Windows e, no
+/// Linux, as ferramentas de convidado de máquina virtual (o computador do laboratório pode ser
+/// uma VM) e o `zed` do ZFS (homônimo do editor Zed). Eles rodam sozinhos e não são o estudante
+/// abrindo uma máquina virtual ou um editor com IA.
+const SERVICOS_DO_SISTEMA_LINUX: &[&str] = &[
+    "vmtoolsd", "vmware-vmblock-fuse", "vmware-user", "vmware-user-suid-wrapper", "vmware-toolbox-cmd",
+    "vboxservice", "vboxclient", "vboxdrmclient", "qemu-ga", "spice-vdagent", "spice-vdagentd", "zed",
+];
+
+/// No Windows, pelo nome (`wslservice.exe`). No Linux, pelo nome e pelo caminho: só vale o
+/// executável numa pasta do sistema, onde só o root escreve; um programa renomeado para
+/// `vmtoolsd` na pasta do estudante continua sendo avaliado.
+fn servico_do_sistema(nome: &str, exe: Option<&str>) -> bool {
+    let base = normalizar_nome(nome);
+    if base == "wslservice" {
+        return true;
+    }
+    if !cfg!(target_os = "linux") || !SERVICOS_DO_SISTEMA_LINUX.contains(&base.as_str()) {
+        return false;
+    }
+    exe.is_some_and(|caminho| {
+        ["/usr/bin/", "/usr/sbin/", "/usr/lib/", "/usr/libexec/", "/bin/", "/sbin/", "/lib/"].iter().any(|p| caminho.starts_with(p))
+            && normalizar_nome(caminho) == base
+    })
+}
+
 pub fn categoria_critica(categoria: &str) -> bool {
     matches!(categoria, "ia" | "mensagem" | "remoto" | "vm" | "vpn" | "proxy")
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 pub fn titulo_e_busca(titulo: &str) -> bool {
     let titulo = titulo.to_lowercase();
     [" - pesquisar", " - pesquisa google", " - google search", " - bing search", " - duckduckgo search"]
@@ -387,7 +445,7 @@ impl Politica {
     /// programa renomeado) e, para intérpretes (`node`, `python`...), os primeiros argumentos.
     pub fn classificar_processo(&self, nome: &str, exe: Option<&str>, nome_original: Option<&str>,
                                 cmdline: &[String]) -> Option<(String, String)> {
-        if normalizar_nome(nome) == "wslservice" {
+        if servico_do_sistema(nome, exe) {
             return None;
         }
         let candidatos = candidatos_de(nome, exe, nome_original, cmdline);
@@ -475,7 +533,7 @@ impl Politica {
         }
     }
 
-    #[cfg(any(windows, test))]
+    #[cfg(any(windows, target_os = "linux", test))]
     pub fn gravidade_de_site(&self, dominio: &str) -> &'static str {
         match self.classificar_dominio(dominio) {
             Veredito::Bloqueado(categoria) if categoria_critica(&categoria) => crate::protocolo::ALERTA,
@@ -733,6 +791,20 @@ mod testes {
         assert_eq!(classificar_rede("WireGuard Tunnel", "wg0", 6).0, "vpn");
     }
 
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn servicos_do_sistema_no_linux_nao_sao_programa_proibido() {
+        let p = super::Politica::do_painel(&serde_json::json!({}));
+        // ferramentas de convidado da VMware (open-vm-tools) e o zed do ZFS
+        assert_eq!(p.classificar_processo("vmware-vmblock-fuse", Some("/usr/bin/vmware-vmblock-fuse"), None, &[]), None);
+        assert_eq!(p.classificar_processo("vmware-user-suid-wrapper", Some("/usr/bin/vmware-user-suid-wrapper"), None, &[]), None);
+        assert_eq!(p.classificar_processo("zed", Some("/usr/sbin/zed"), None, &[]), None);
+        // o editor Zed e um programa renomeado fora das pastas do sistema continuam pegos
+        assert!(p.classificar_processo("zed", Some("/home/aluno/.local/zed.app/bin/zed"), None, &[]).is_some());
+        assert!(p.classificar_processo("vmware-user", Some("/home/aluno/vmware-user"), None, &[]).is_some());
+        assert!(p.classificar_processo("vmware", Some("/usr/bin/vmware"), None, &[]).is_some());
+    }
+
     use super::*;
     use serde_json::json;
 
@@ -827,6 +899,12 @@ mod testes {
         let fundo = p.classificar_dominio("clients2.google.com");
         assert_eq!(fundo, Veredito::Liberado);
         assert_eq!(p.suspeita_de_acesso(&fundo, false, true), None);
+        // serviços de fundo do Firefox em snap no Ubuntu
+        #[cfg(target_os = "linux")]
+        for d in ["ciscobinary.openh264.org", "mozilla-ohttp.fastly-edge.com", "services.addons.mozilla.org", "ipv4only.arpa"] {
+            assert_eq!(p.classificar_dominio(d), Veredito::Liberado, "{d}");
+        }
+        assert_ne!(p.classificar_dominio("addons.mozilla.org"), Veredito::Liberado);
         // as listas de bloqueio continuam valendo (IA vira alerta de IA, não "fora da lista")
         assert_eq!(p.classificar_dominio("chatgpt.com"), Veredito::Bloqueado("ia".into()));
         assert_eq!(p.classificar_dominio("gemini.google.com"), Veredito::Bloqueado("ia".into()));

@@ -1,0 +1,19 @@
+Atalaia - agente do computador do aluno (Ubuntu)
+
+O que faz: só durante uma avaliação iniciada pelo professor, observa programas e sites da lista,
+extensões de IA, dispositivos e tentativas de encerrar o monitoramento. Fora da avaliação, apenas
+mantém a conexão com o painel. Detalhes: docs/privacidade.md no repositório.
+
+Ligar ao laboratório (uma vez por computador):
+  - menu > "Instalador do Atalaia", com a chave do laboratório no pendrive; ou
+  - sudo atalaia-agente instalar --codigo ATL1-... --laboratorio LAB3 --pc 12
+
+O que a instalação muda, e a remoção (apt remove atalaia-agente) desfaz:
+  - serviços atalaia-agente e atalaia-vigia (systemd, root);
+  - dados em /var/lib/atalaia-agente (só o root lê);
+  - sessão gráfica em X11 no GDM (/etc/gdm3/custom.conf; o original fica ao lado,
+    .atalaia-original). Use --manter-wayland para não mudar;
+  - durante a avaliação (configurável no painel): política dos navegadores em
+    /etc/opt/chrome, /etc/chromium, /etc/opt/edge, /etc/brave e /etc/firefox, desfeita no fim.
+
+Conferir: atalaia-agente estado   |   journalctl -u atalaia-agente

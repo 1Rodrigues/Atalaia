@@ -41,7 +41,7 @@ serve para filtros e relatórios.
 | `plugin_ia_ativo` | alerta | Plugin de IA em uso numa IDE | `plugin, editor, sinal` (`processo`, `ativacao`, `rede` ou `login`) |
 | `extensao_ia` | aviso / alerta | Extensão de IA instalada (aviso se já estava; alerta se apareceu na prova) | `extensao, nome, onde, caminho, estado` |
 | `extensao_removida` | info | Extensão de IA removida | `extensao, onde` |
-| `site_bloqueado` | alerta / aviso | Acesso a domínio bloqueado (o navegador só por consulta de nome: aviso, e só quando o agente não fecha abas) | `dominio, categoria, programa, pid, via` (`dns`, `ip` ou `ip-compartilhado`) |
+| `site_bloqueado` | alerta / aviso | Acesso a domínio bloqueado (o navegador só por consulta de nome: aviso, e só quando o agente não fecha abas) | `dominio, categoria, programa, pid, via` (`dns`, `ip` ou `ip-compartilhado`; no Ubuntu, `dns` ou `tls`) |
 | `site_consultado` | info | O navegador procurou um domínio bloqueado; a aba é conferida e, achada, vira `aba_fechada` | `dominio, categoria, programa, pid, via` |
 | `internet` | conforme a regra `internet` | Acesso a site fora das listas | `dominio` ou `ip, porta`; `programa, pid` |
 | `site_nao_permitido` | alerta / aviso | Modo `permitidos`: site fora da lista (aviso quando é buscador ou portal acessado pelo navegador) | `dominio, programa, pid, portal` |
@@ -54,7 +54,9 @@ serve para filtros e relatórios.
 | `armazenamento_removido`, `usb`, `usb_removido` | info / aviso | Dispositivos | `dispositivo` |
 | `interface_rede` | alerta / aviso | Rede nova (celular, Bluetooth, VPN, Wi-Fi) ou troca de rede | `classe, nome, descricao` |
 | `rede_caiu`, `rede_voltou`, `interface_rede_caiu` | alerta / info | Estado das placas | — |
-| `troca_usuario`, `sessao_remota`, `usuario_saiu`, `usuario_voltou` | alerta / aviso / info | Sessões do Windows | `usuario, sessao` |
+| `troca_usuario`, `sessao_remota`, `usuario_saiu`, `usuario_voltou` | alerta / aviso / info | Sessões do Windows (no Ubuntu, do logind) | `usuario, sessao` |
+| `sessao_wayland` | aviso | Ubuntu: a sessão gráfica é Wayland, sem título das janelas nem captura de tela | `usuario, sessao` |
+| `politica_navegador`, `politica_navegador_falhou` | info / aviso | Política dos navegadores aplicada no início da avaliação (ou mudada pelo professor), ou falha ao gravar | `navegadores, bloqueados, permitidos` ou `erro` |
 | `maquina_virtual` | aviso | O sistema roda dentro de uma VM | `hipervisor` |
 | `relogio_alterado` | alerta | Salto no relógio do sistema | `segundos` |
 | `maquina_suspensa` | alerta | Computador dormiu ou hibernou | `segundos` |
@@ -261,6 +263,7 @@ As identificações de uma máquina (login e matrícula informada) seguem o limi
 | `fechar_abas` | bool | `true` | Site bloqueado ou fora da lista: registrar **e** fechar a aba |
 | `pagina_bloqueio` | bool | `true` | Depois de fechar, abrir a página "Este site é bloqueado pelo Atalaia" |
 | `detectar_usb`, `detectar_vm`, `detectar_extensoes` | bool | `true` | Os interruptores de "Detecções" das configurações |
+| `politica_navegador` | bool | `true` | Gravar a lista de sites como política gerenciada dos navegadores durante a avaliação ("Bloquear sites no próprio navegador") |
 
 O painel Python descarta chaves que não conhece (`normalizar_politica`); a central em Rust as
 repassa.
@@ -269,6 +272,12 @@ repassa.
 
 O app do aluno (`atalaia-aluno.exe`, Slint) passa a ser o auxiliar: o núcleo o abre na sessão do
 estudante e confere o executável, como hoje. A conversa é JSON por linha no mesmo canal nomeado.
+
+No Ubuntu, o mesmo contrato corre num socket Unix (`/run/atalaia/sessao.sock`, uma linha JSON por
+mensagem nos dois sentidos). O núcleo confere o executável do outro lado pelo kernel
+(`SO_PEERCRED`) e o app confere que do outro lado está o root. O app não fecha abas no Ubuntu
+(`fechar_aba` responde com o motivo): quem barra o site é a política do navegador. Os recursos
+anunciados no `ola` são `mensagem, bloquear_tela, captura, abas, janela`.
 
 | Direção | `t` | Campos |
 |---|---|---|

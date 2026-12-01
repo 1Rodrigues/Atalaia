@@ -12,13 +12,18 @@ pub const INTERVALO_SINAL_MS: u64 = 2000;
 /// A interface esconde o botão do que não estiver aqui. Cada recurso entra nesta lista no
 /// mesmo commit que o implementa (ver `docs/protocolo.md`, "Extensões da integração").
 const RECURSOS: &[&str] = &["pausa", "encerrar"];
-/// O que precisa da sessão do aluno (app do aluno ou auxiliar, pela `atalaia-sessao`): só no Windows.
+/// O que precisa da sessão do aluno (app do aluno ou auxiliar, pela `atalaia-sessao`).
 const RECURSOS_DA_SESSAO: &[&str] = &["mensagem", "bloquear_tela", "captura", "abas", "fechar_aba", "janela"];
+/// No Ubuntu (X11), o app do aluno faz o mesmo, menos fechar aba: quem barra o site é a política
+/// do navegador. "abas" traz só o título da aba ativa de cada janela.
+const RECURSOS_DA_SESSAO_LINUX: &[&str] = &["mensagem", "bloquear_tela", "captura", "abas", "janela"];
 
 pub fn recursos() -> Vec<&'static str> {
     let mut lista = RECURSOS.to_vec();
     if cfg!(windows) {
         lista.extend_from_slice(RECURSOS_DA_SESSAO);
+    } else if cfg!(target_os = "linux") {
+        lista.extend_from_slice(RECURSOS_DA_SESSAO_LINUX);
     }
     lista
 }

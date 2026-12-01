@@ -243,6 +243,26 @@ impl Ctx {
                 geometria::cobrir_monitor(&self.app());
             }
         }
+        // Ubuntu (X11): em todas as áreas de trabalho, e a pílula fora da barra de tarefas.
+        #[cfg(target_os = "linux")]
+        if self.ligacao.is_some() && self.modo.get() != Modo::Encerrada {
+            use slint::winit_030::{WinitWindowAccessor, winit::raw_window_handle::{HasWindowHandle, RawWindowHandle}};
+            let pilula = self.modo.get() == Modo::Pilula;
+            self.app().window().with_winit_window(|w| {
+                if let Ok(handle) = w.window_handle() {
+                    let janela = match handle.as_raw() {
+                        RawWindowHandle::Xlib(h) => Some(h.window as u32),
+                        RawWindowHandle::Xcb(h) => Some(h.window.get()),
+                        _ => None,
+                    };
+                    if let Some(janela) = janela {
+                        if let Err(erro) = atalaia_sessao::fixar_janela(janela, pilula) {
+                            atalaia_core::depuracao::anotar("aluno", &erro);
+                        }
+                    }
+                }
+            });
+        }
         if self.ligacao.is_some()
             && self.na_entrada()
             && self.achado.borrow().is_none()

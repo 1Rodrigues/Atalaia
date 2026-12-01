@@ -1655,13 +1655,16 @@ fn gravar_pareamento(arquivo: &str, laboratorio: Option<&str>) -> Result<(), Str
 }
 
 /// `atalaia --preparar-mesa [--chave-em PASTA]`: o Setup chama na instalação do PC da mesa do
-/// professor, como administrador. Cria a central na pasta do computador (ou aproveita a que já
+/// professor, como administrador (no Ubuntu, o técnico chama pelo `pkexec`). Cria a central na pasta do computador (ou aproveita a que já
 /// existe, numa atualização) e grava a chave de instalação dos alunos em PASTA.
 /// Instalação do PC da mesa (pelo Setup): fixa o laboratório deste computador, cria a central na
 /// pasta do computador e grava a chave de instalação do laboratório (`atalaia-chave-LAB03.atalaia`).
-fn preparar_mesa(destino: Option<&str>, laboratorio: Option<&str>) -> Result<std::path::PathBuf, String> {
-    let pasta = atalaia_central::pasta_da_mesa().ok_or("só o Windows tem a pasta da mesa")?;
-    std::fs::create_dir_all(&pasta).map_err(|e| format!("{}: {e}", pasta.display()))?;
+fn preparar_mesa(destino: Option<&str>, laboratorio: Option<&str>, professores: &[String]) -> Result<std::path::PathBuf, String> {
+    let pasta = atalaia_central::pasta_da_mesa().ok_or("este sistema não tem a pasta da mesa")?;
+    std::fs::create_dir_all(&pasta).map_err(|e| {
+        let root = if cfg!(windows) { "" } else { " (rode como administrador: pkexec atalaia-painel --preparar-mesa ...)" };
+        format!("{}: {e}{root}", pasta.display())
+    })?;
     if let Some(lab) = laboratorio.map(str::trim).filter(|l| !l.is_empty()) {
         let aceito = lab.chars().count() <= 32 && lab.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
         if !aceito {
@@ -1691,6 +1694,7 @@ fn preparar_mesa(destino: Option<&str>, laboratorio: Option<&str>) -> Result<std
     let _ = std::fs::write(&labs_arquivo, lab::escrever(&labs));
     let chave = atalaia_central::chave::da_pasta(&pasta, fixo.as_deref().unwrap_or(""), &lab::escrever(&da_chave),
                                                  &Local::now().format("%d/%m/%Y %H:%M").to_string())?;
+    liberar_para_os_professores(&pasta, professores)?;
     depurar(|| format!("preparar mesa: laboratório {} · chave para {:?}", fixo.as_deref().unwrap_or("nenhum"), destino));
     let mut tentativas: Vec<std::path::PathBuf> = destino.map(std::path::PathBuf::from).into_iter().collect();
     // Pasta sem permissão de escrita (CD, pendrive travado): a área de trabalho pública.
@@ -1700,12 +1704,114 @@ fn preparar_mesa(destino: Option<&str>, laboratorio: Option<&str>) -> Result<std
     let mut ultimo_erro = "sem pasta para gravar a chave".to_string();
     for pasta in tentativas {
         match atalaia_central::chave::gravar(&chave, &pasta) {
-            Ok(arquivo) => return Ok(arquivo),
+            Ok(arquivo) => {
+                proteger_chave(&arquivo);
+                return Ok(arquivo);
+            }
             Err(erro) => ultimo_erro = erro,
         }
     }
     Err(ultimo_erro)
 }
+
+/// Grupo do sistema das contas que usam o painel na mesa do Ubuntu (o pacote o cria).
+#[cfg(unix)]
+const GRUPO_DA_MESA: &str = "atalaia";
+
+/// Ubuntu: a preparação roda como root (pelo `pkexec`), mas o painel roda com a conta de quem
+/// entra na mesa. A central do laboratório (segredo de pareamento, certificado, avaliações) fica
+/// só para o root e o grupo `atalaia`: pasta `root:atalaia` 2770, arquivos 0660. Outra conta do
+/// computador (um aluno que use a mesa) não lê nem troca nada. Entram no grupo as contas dadas em
+/// `--professor` e quem pediu a preparação; as outras, com `sudo adduser CONTA atalaia`.
+#[cfg(unix)]
+fn liberar_para_os_professores(pasta: &std::path::Path, contas: &[String]) -> Result<(), String> {
+    let gid = grupo_da_mesa()?;
+    let mut contas: Vec<String> = contas.to_vec();
+    if let Some(quem) = conta_de_quem_pediu() {
+        contas.push(quem);
+    }
+    for conta in contas.iter().filter(|c| !c.is_empty() && c.as_str() != "root") {
+        let valida = conta.len() <= 32 && conta.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
+        if !valida {
+            return Err(format!("conta \"{conta}\" inválida"));
+        }
+        let ok = std::process::Command::new("usermod").args(["-aG", GRUPO_DA_MESA, conta]).status().is_ok_and(|s| s.success());
+        if !ok {
+            return Err(format!("não consegui pôr a conta {conta} no grupo {GRUPO_DA_MESA}"));
+        }
+        println!("Conta {conta} no grupo {GRUPO_DA_MESA}: ela abre o painel deste laboratório (vale a partir do próximo login).");
+    }
+    proteger(pasta, Some(gid))
+}
+
+#[cfg(not(unix))]
+fn liberar_para_os_professores(_pasta: &std::path::Path, _contas: &[String]) -> Result<(), String> {
+    Ok(())   // no Windows, o Setup cria a pasta com a permissão
+}
+
+/// Pasta 2770 (o grupo passa para o que for criado dentro) e arquivos 0660, dono root:grupo.
+#[cfg(unix)]
+fn proteger(pasta: &std::path::Path, gid: Option<u32>) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    let ajustar = |caminho: &std::path::Path, modo: u32| -> Result<(), String> {
+        if let Some(gid) = gid {
+            std::os::unix::fs::chown(caminho, Some(0), Some(gid)).map_err(|e| format!("{}: {e}", caminho.display()))?;
+        }
+        std::fs::set_permissions(caminho, std::fs::Permissions::from_mode(modo)).map_err(|e| format!("{}: {e}", caminho.display()))
+    };
+    ajustar(pasta, 0o2770)?;
+    for item in std::fs::read_dir(pasta).map_err(|e| format!("{}: {e}", pasta.display()))?.flatten() {
+        match item.file_type() {
+            Ok(t) if t.is_dir() => proteger(&item.path(), gid)?,
+            Ok(t) if t.is_file() => ajustar(&item.path(), 0o660)?,
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// O número do grupo `atalaia`; cria o grupo se o pacote não criou (instalação sem o `.deb`).
+#[cfg(unix)]
+fn grupo_da_mesa() -> Result<u32, String> {
+    let procurar = || {
+        std::fs::read_to_string("/etc/group").ok()?.lines().find_map(|linha| {
+            let mut campos = linha.split(':');
+            (campos.next()? == GRUPO_DA_MESA).then(|| campos.nth(1)?.parse::<u32>().ok()).flatten()
+        })
+    };
+    if let Some(gid) = procurar() {
+        return Ok(gid);
+    }
+    let _ = std::process::Command::new("groupadd").args(["--system", GRUPO_DA_MESA]).status();
+    procurar().ok_or_else(|| format!("não consegui criar o grupo {GRUPO_DA_MESA}"))
+}
+
+/// A conta de quem chamou o `pkexec` ou o `sudo`.
+#[cfg(unix)]
+fn conta_de_quem_pediu() -> Option<String> {
+    if let Some(conta) = std::env::var("SUDO_USER").ok().filter(|c| !c.is_empty()) {
+        return Some(conta);
+    }
+    let uid = std::env::var("PKEXEC_UID").ok()?;
+    std::fs::read_to_string("/etc/passwd").ok()?.lines().find_map(|linha| {
+        let campos: Vec<&str> = linha.split(':').collect();
+        (campos.len() > 2 && campos[2] == uid).then(|| campos[0].to_string())
+    })
+}
+
+/// A chave gravada numa pasta comum do computador: só o root e o grupo leem (num pendrive FAT a
+/// permissão não existe, e o erro é ignorado).
+#[cfg(unix)]
+fn proteger_chave(arquivo: &std::path::Path) {
+    use std::os::unix::fs::PermissionsExt;
+    if let Ok(gid) = grupo_da_mesa() {
+        let _ = std::os::unix::fs::chown(arquivo, Some(0), Some(gid));
+    }
+    let _ = std::fs::set_permissions(arquivo, std::fs::Permissions::from_mode(0o640));
+}
+
+#[cfg(not(unix))]
+fn proteger_chave(_arquivo: &std::path::Path) {}
 
 /// Linha no registro de depuração do painel (só com o modo de depuração ligado).
 fn depurar(texto: impl FnOnce() -> String) {
@@ -1713,6 +1819,12 @@ fn depurar(texto: impl FnOnce() -> String) {
 }
 
 fn main() -> Result<(), slint::PlatformError> {
+    // Ubuntu: o que o painel cria na pasta da mesa (o diário do banco) fica com o grupo da mesa,
+    // para a próxima conta do grupo também gravar.
+    #[cfg(unix)]
+    if atalaia_central::pasta_da_mesa().is_some_and(|p| p.is_dir()) {
+        unsafe { libc::umask(0o007) };
+    }
     let argumentos: Vec<String> = std::env::args().collect();
     atalaia_core::depuracao::anotar_partida("painel", env!("CARGO_PKG_VERSION"));
     if argumentos.iter().any(|a| a == "--diagnostico") {
@@ -1722,7 +1834,10 @@ fn main() -> Result<(), slint::PlatformError> {
     if argumentos.iter().any(|a| a == "--preparar-mesa") {
         let destino = argumentos.iter().position(|a| a == "--chave-em").and_then(|j| argumentos.get(j + 1));
         let laboratorio = argumentos.iter().position(|a| a == "--laboratorio").and_then(|j| argumentos.get(j + 1));
-        match preparar_mesa(destino.map(String::as_str), laboratorio.map(String::as_str)) {
+        // `--professor CONTA` (Ubuntu): conta que abre o painel; pode repetir ou separar por vírgula.
+        let professores: Vec<String> = argumentos.windows(2).filter(|par| par[0] == "--professor")
+            .flat_map(|par| par[1].split(',').map(|c| c.trim().to_string()).collect::<Vec<_>>()).collect();
+        match preparar_mesa(destino.map(String::as_str), laboratorio.map(String::as_str), &professores) {
             Ok(arquivo) => println!("Chave de instalação: {}", arquivo.display()),
             Err(erro) => {
                 depurar(|| format!("preparar mesa falhou: {erro}"));
@@ -1830,8 +1945,15 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
                 Err(erro) => {
                     depurar(|| format!("central NÃO ligou: {erro}"));
-                    let depois = if DEMONSTRACAO { "O painel segue em demonstração." } else { "Feche e abra o Atalaia de novo." };
-                    e.toast(1, "wifi-off", "Sem conexão com os agentes", &format!("{erro}. {depois}"));
+                    // Ubuntu: a central da mesa é só do grupo `atalaia`.
+                    let sem_acesso = cfg!(target_os = "linux") && atalaia_central::pasta_da_mesa().filter(|p| p.is_dir()).is_some_and(|p| std::fs::read_dir(p).is_err());
+                    if sem_acesso {
+                        e.toast(1, "triangle-alert", "Esta conta não usa o painel deste laboratório",
+                                "Peça ao técnico para pôr a conta no grupo atalaia (sudo adduser CONTA atalaia) e entre de novo.");
+                    } else {
+                        let depois = if DEMONSTRACAO { "O painel segue em demonstração." } else { "Feche e abra o Atalaia de novo." };
+                        e.toast(1, "wifi-off", "Sem conexão com os agentes", &format!("{erro}. {depois}"));
+                    }
                 }
             }
         }
@@ -3059,5 +3181,26 @@ fn aplicar_escala(ui: &App) {
     let scale_factor = base * ESCALA.get();
     if (ui.window().scale_factor() - scale_factor).abs() > 0.001 {
         ui.window().dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor });
+    }
+}
+
+#[cfg(all(test, unix))]
+mod testes_mesa {
+    use super::proteger;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn pasta_da_mesa_so_para_o_grupo() {
+        let pasta = std::env::temp_dir().join(format!("atalaia-mesa-{}", std::process::id()));
+        std::fs::create_dir_all(pasta.join("sub")).unwrap();
+        std::fs::write(pasta.join("atalaia.db"), b"").unwrap();
+        std::fs::write(pasta.join("sub/certificado.pem"), b"").unwrap();
+        proteger(&pasta, None).unwrap();
+        let modo = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o7777;
+        assert_eq!(modo(&pasta), 0o2770);
+        assert_eq!(modo(&pasta.join("sub")), 0o2770);
+        assert_eq!(modo(&pasta.join("atalaia.db")), 0o660);
+        assert_eq!(modo(&pasta.join("sub/certificado.pem")), 0o660);
+        let _ = std::fs::remove_dir_all(&pasta);
     }
 }

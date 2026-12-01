@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Atalaia - Painel do Professor
+Comment=Monitoramento do laboratório durante avaliações práticas
+Exec=/opt/atalaia/atalaia-painel
+Icon=utilities-system-monitor
+Terminal=false
+Categories=Education;

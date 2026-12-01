@@ -119,7 +119,7 @@ fn avaliacao_completa_com_o_agente_de_verdade() {
     // Comando com resposta.
     let processos = central.listar_processos(&maquina.id);
     assert_eq!(processos["ok"], true, "{processos}");
-    // Comando que este agente ainda não faz: a central recusa antes de mandar.
+    // Comando que precisa do app do aluno, que não está aberto neste teste: recusado com o motivo.
     assert_eq!(central.abas(&maquina.id)["ok"], false);
 
     // O professor encerra um programa do aluno; o pid 1 (do sistema) é recusado.

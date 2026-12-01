@@ -1,0 +1,11 @@
+Package: atalaia-painel
+Version: @VERSAO@
+Architecture: amd64
+Maintainer: Equipe Atalaia (NADIC - IFRN Pau dos Ferros)
+Depends: libc6 (>= 2.35), libfontconfig1, libxkbcommon0, libxkbcommon-x11-0, libx11-6, libxcursor1, libxi6, libxrandr2
+Section: education
+Priority: optional
+Homepage: https://github.com/1Rodrigues/Atalaia
+Description: Atalaia - painel do professor (avaliações práticas)
+ Painel em tempo real do laboratório durante a avaliação: situação de cada
+ computador, ocorrências, relatório por estudante e as regras da prova.

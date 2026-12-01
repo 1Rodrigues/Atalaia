@@ -33,13 +33,13 @@ Modelos UML do sistema atual:
 
 | Decisão | Motivo |
 |---|---|
-| Painel em Python; agente em Rust para Windows, com o agente Python como referência e para Linux | Um executável por módulo, sem dependências nos laboratórios. O agente Rust foi o mais leve nos experimentos (ver [`decisoes.md`](decisoes.md), decisão 1) |
+| Painel em Python; agente em Rust para Windows e Ubuntu, com o agente Python como referência | Um executável por módulo, sem dependências nos laboratórios. O agente Rust foi o mais leve nos experimentos (ver [`decisoes.md`](decisoes.md), decisão 1); no Ubuntu ele usa os avisos do kernel (decisões 28 a 31) |
 | O agente abre a conexão, o painel só escuta | As máquinas dos estudantes não precisam de porta aberta nem de regra de firewall |
 | WebSocket sobre TLS, certificado conferido por impressão digital | Canal cifrado sem depender de autoridade certificadora nem de internet |
 | SQLite no painel | Um arquivo, sem servidor; suporta com folga uma sala de 40 máquinas |
 | Dois processos no agente (núcleo e vigia) + gerenciador de serviços | Três camadas contra interrupção: parceiro, serviço do sistema e ausência de sinal no painel |
 | Auxiliar separado, na sessão do usuário | Serviços do sistema não enxergam a tela nem abrem janelas (sessão 0 no Windows) |
-| ETW no Windows (e leitura de pacotes no protótipo Linux) em vez de proxy ou troca de DNS | Não altera nenhuma configuração do sistema (item 11.1 d) |
+| ETW no Windows e filtro BPF no kernel do Ubuntu, em vez de proxy ou troca de DNS | Não altera DNS, proxy nem firewall (item 11.1 d). A única alteração durante a avaliação é a política dos navegadores, temporária e desfeita no fim (decisão 26) |
 | Nada do que vem do agente é confiável, mesmo depois do pareamento | O estudante tem a máquina na mão e pode extrair o segredo. Toda mensagem passa por `painel/validacao.py` e por limites de taxa e de conexões |
 | Listas por categoria, editáveis no painel | Serviços de IA mudam rápido; o professor ajusta sem reinstalar nada |
 | Interface em HTML servida só em 127.0.0.1 | Sem instalar nada além do painel; inacessível a partir das máquinas dos estudantes |
