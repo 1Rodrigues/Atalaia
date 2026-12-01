@@ -20,14 +20,21 @@ component Estado inherits HorizontalLayout {
 // ---------------------------------------------------------------- iniciar (checagem)
 
 /// Um número do resumo, pequeno: o foco do modal é o relatório.
-component Numero inherits VerticalLayout {
+component Numero inherits Rectangle {
     in property <string> rotulo;
     in property <string> valor;
     in property <string> detalhe;
-    spacing: 2px;
     horizontal-stretch: 1;
-    Text { text: root.valor; color: Theme.fg; font-size: Theme.fs-title; font-weight: 700; overflow: elide; }
-    Text { text: root.detalhe == "" ? root.rotulo : root.rotulo + " · " + root.detalhe; color: Theme.fg-3; font-size: Theme.fs-small; overflow: elide; }
+    border-radius: Theme.r-card;
+    background: Theme.surface-2;
+    height: lay.preferred-height;
+    lay := VerticalLayout {
+        padding: 12px;
+        padding-left: 14px;
+        spacing: 2px;
+        Text { text: root.valor; color: Theme.fg; font-size: Theme.fs-title; font-weight: 700; overflow: elide; }
+        Text { text: root.detalhe == "" ? root.rotulo : root.rotulo + " · " + root.detalhe; color: Theme.fg-3; font-size: Theme.fs-small; overflow: elide; }
+    }
 }
 
 /// Fim da avaliação: o relatório em PDF em primeiro lugar ("Salvar relatório PDF" abre o salvar
@@ -48,7 +55,7 @@ export component ModalResumo inherits Modal {
         // O relatório: o que o professor leva da avaliação.
         Rectangle {
             border-radius: Theme.r-panel;
-            background: Theme.dark ? #1e2a21 : #eaf4ec;
+            background: Theme.surface-2;
             height: rel.preferred-height;
             rel := HorizontalLayout {
                 padding: 20px;
@@ -96,11 +103,9 @@ export component ModalResumo inherits Modal {
             }
         }
 
-        // Os números, numa linha.
+        // Os números, em bloquinhos numa linha.
         HorizontalLayout {
-            padding-left: 4px;
-            padding-right: 4px;
-            spacing: 16px;
+            spacing: 8px;
             Numero { rotulo: "Duração"; valor: Sessao.resumo-duracao; }
             Numero { rotulo: Sessao.turma.lista-aberta ? "Presença / esperados" : "Presença"; valor: Sessao.presentes + " de " + Sessao.total-alunos; }
             Numero { rotulo: "Terminaram"; valor: Sessao.entregas + " de " + Sessao.presentes; }

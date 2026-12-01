@@ -552,7 +552,7 @@ component LinhaSite inherits Rectangle {
 /// Preparar a avaliação, num modal de duas etapas por cima das turmas de hoje:
 /// 1. a avaliação (nome, duração) e o laboratório com os lugares;
 /// 2. os sites permitidos, que o aluno vê durante a prova, e as regras.
-/// A faixa de baixo, tingida, leva o "Continuar": da etapa 1 para a 2 e da 2 para a sala de espera.
+/// A faixa de baixo, cinza, leva o "Continuar": da etapa 1 para a 2 e da 2 para a sala de espera.
 export component Preparar inherits Rectangle {
     accessible-role: groupbox;
     accessible-label: "Preparar avaliação";
@@ -834,11 +834,11 @@ export component Preparar inherits Rectangle {
                 }
             }
 
-            // ---- faixa do Continuar: o fundo tingido leva o olho para o botão
+            // ---- faixa do Continuar: o fundo cinza separa a ação do conteúdo
             Rectangle {
                 height: root.compacta ? 64px : 76px;
-                background: Theme.dark ? #1e2a21 : #eaf4ec;
-                Rectangle { y: 0; height: 1px; background: Theme.dark ? #2b3a2f : #d4e8d8; }
+                background: Theme.bg;
+                Rectangle { y: 0; height: 1px; background: Theme.surface-3; }
                 HorizontalLayout {
                     padding-left: root.pad;
                     padding-right: root.pad;
