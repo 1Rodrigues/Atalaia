@@ -10,6 +10,8 @@
 //! O app abre numa tela falsa (Xvfb), não na de quem roda o teste. A política dos navegadores
 //! fica desligada: ela grava no `/etc` (o teste dela usa uma pasta temporária).
 
+#![cfg(target_os = "linux")]
+
 use atalaia_central::{Central, Configuracao, NovaSessao};
 use serde_json::json;
 use std::path::{Path, PathBuf};

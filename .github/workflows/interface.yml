@@ -95,6 +95,9 @@ jobs:
 
   ubuntu:
     runs-on: ubuntu-22.04
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
     permissions:
       contents: write
     steps:
@@ -119,9 +122,13 @@ jobs:
         run: |
           cargo build --manifest-path agente/Cargo.toml
           cargo build -p atalaia-aluno
-          cargo test -p atalaia-central --test agente_ubuntu --no-run
-          sudo -E $(ls target/debug/deps/agente_ubuntu-* | grep -v '\.d$' | head -1) --ignored --nocapture
-          sudo -E $(ls agente/target/debug/deps/atalaia_agente-* | grep -v '\.d$' | head -1) --ignored --test-threads=1
+          executavel_de_teste() {
+            cargo test "$@" --no-run --message-format=json | jq -ser 'map(select(.profile.test == true and .executable != null)) | if length == 1 then .[0].executable else error("executável de teste ausente ou ambíguo") end'
+          }
+          teste_central=$(executavel_de_teste -p atalaia-central --test agente_ubuntu)
+          teste_agente=$(executavel_de_teste --manifest-path agente/Cargo.toml --bin atalaia-agente)
+          sudo -E "$teste_central" --ignored --nocapture
+          sudo -E "$teste_agente" --ignored --test-threads=1
       - name: pacotes .deb
         run: |
           versao=$(sed -n 's/^version = "\(.*\)"/\1/p' crates/professor/Cargo.toml | head -1)
