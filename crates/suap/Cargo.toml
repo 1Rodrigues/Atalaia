@@ -1,6 +1,6 @@
 [package]
 name = "atalaia-suap"
-version = "0.4.2"
+version = "0.5.0"
 edition = "2024"
 description = "Cliente do SUAP do IFRN para o Atalaia: entrada do professor e registro das respostas da API"
 license = "MIT"
