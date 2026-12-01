@@ -515,7 +515,9 @@ async def test_mensagem_acima_do_limite_derruba_so_quem_mandou(painel):
     central = painel.central
     async with agente_falso(painel) as ws:
         assert (await ws.receive_json())["t"] == "bemvindo"
-        await ws.send_str(json.dumps({"t": "sinal", "resumo": {"x": "a" * (5 * 1024 * 1024)}}))
+        # O servidor pode fechar a conexão enquanto o cliente ainda escreve.
+        with contextlib.suppress(ConnectionError):
+            await ws.send_str(json.dumps({"t": "sinal", "resumo": {"x": "a" * (5 * 1024 * 1024)}}))
         assert await fechou(ws)
     await aguardar(lambda: not central.maquinas[ID_ATACANTE].conectada)
 
