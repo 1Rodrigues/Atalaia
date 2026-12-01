@@ -83,7 +83,7 @@ class Maquina:
         self.ultimo_alerta = None        # o que mostrar no cartão enquanto houver alerta pendente
         self.balde = Balde(EVENTOS_POR_SEGUNDO, RAJADA_EVENTOS)
         self.ultima_identificacao = 0.0  # relógio monotônico
-        self.ultimo_aviso_excesso = 0.0
+        self.ultimo_aviso_excesso = float("-inf")
 
     def situacao(self) -> str:
         """Exatamente as três situações pedidas no edital."""
