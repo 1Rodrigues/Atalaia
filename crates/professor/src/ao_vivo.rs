@@ -56,7 +56,9 @@ pub struct AoVivo {
 impl AoVivo {
     /// Liga a central. `Err` com o motivo (porta ocupada, por exemplo): o painel segue simulado.
     pub fn ligar() -> Result<AoVivo, String> {
-        AoVivo::com(Configuracao::default())
+        let av = AoVivo::com(Configuracao::default())?;
+        av.central.bloquear_acesso();
+        Ok(av)
     }
 
     pub fn com(configuracao: Configuracao) -> Result<AoVivo, String> {

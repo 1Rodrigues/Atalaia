@@ -52,7 +52,8 @@ BEGIN SELECT RAISE(ABORT, 'o registro de eventos nao pode ser apagado'); END;
 
 /// Colunas acrescentadas depois do primeiro esquema: (tabela, coluna, tipo). As do lacre têm o
 /// mesmo nome no painel Python.
-const COLUNAS_NOVAS: [(&str, &str, &str); 9] = [
+const COLUNAS_NOVAS: [(&str, &str, &str); 10] = [
+    ("sessoes", "responsavel", "TEXT"),
     ("sessoes", "pausas_seg", "REAL DEFAULT 0"),
     ("sessoes", "hash_final", "TEXT"),
     ("sessoes", "total_eventos", "INTEGER"),
@@ -329,6 +330,22 @@ impl Banco {
         let token = pareamento::novo_token();
         self.salvar_config("token", &json!(token))?;
         Ok(token)
+    }
+
+    pub fn atribuir_responsavel(&self, sessao: &str, responsavel: &str) -> R<()> {
+        self.db.execute("UPDATE sessoes SET responsavel = ?2 WHERE id = ?1 AND responsavel IS NULL",
+            params![sessao, responsavel]).map_err(erro)?;
+        Ok(())
+    }
+
+    pub fn responsavel(&self, sessao: &str) -> R<Option<String>> {
+        self.db.query_row("SELECT responsavel FROM sessoes WHERE id = ?1", [sessao],
+            |r| r.get::<_, Option<String>>(0)).optional().map(Option::flatten).map_err(erro)
+    }
+
+    pub fn sessao_da_captura(&self, captura: &str) -> R<Option<String>> {
+        self.db.query_row("SELECT sessao_id FROM capturas WHERE id = ?1", [captura], |r| r.get(0))
+            .optional().map_err(erro)
     }
 
     pub fn politica(&self) -> Value {

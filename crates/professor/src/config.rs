@@ -354,7 +354,7 @@ pub const ITENS: &[Item] = &[
         3,
         "Tela do aluno",
         "Captura de tela sob demanda",
-        "",
+        "O aluno revisa a imagem e autoriza seu envio a cada pedido.",
         true,
         "screenshot captura tela imagem privacidade",
     )

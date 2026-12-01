@@ -466,7 +466,7 @@ impl Ouvinte for Nucleo {
                 }
                 let (pendentes, id, emissor) = (self.pendentes.clone(), pedido["id"].clone(), self.emissor());
                 let acao = acao.to_string();
-                let espera = Duration::from_secs(if acao == "captura" { 12 } else { 10 });
+                let espera = Duration::from_secs(if acao == "captura" { 55 } else { 10 });
                 plataforma::pedir_a_sessao(pedido_app, espera, Box::new(move |mut resposta| {
                     if acao == "fechar_aba" && resposta["ok"] == true {
                         if let Some(emissor) = emissor {
@@ -527,10 +527,12 @@ impl Ouvinte for Nucleo {
     }
 
     fn resumo(&self) -> Value {
-        let em_sessao = self.em_sessao();
-        // Janela em foco: só durante a avaliação (contrato: `sinal.resumo.janela`).
-        let janela = if em_sessao { plataforma::janela_em_foco() } else { None };
-        json!({"usuario": plataforma::usuario_logado(), "em_sessao": em_sessao,
+        // Segura o estado até terminar a leitura: o encerramento não pode atravessar a coleta.
+        let sessao = self.sessao.lock().unwrap();
+        let em_sessao = sessao.is_some();
+        let usuario = em_sessao.then(plataforma::usuario_logado).flatten();
+        let janela = em_sessao.then(plataforma::janela_em_foco).flatten();
+        json!({"usuario": usuario, "em_sessao": em_sessao,
                "auxiliar": plataforma::auxiliar_presente(), "fila": self.fila.tamanho(), "agente": VERSAO,
                "janela": janela})
     }
@@ -541,7 +543,9 @@ impl Ouvinte for Nucleo {
 
     fn apresentacao(&self) -> Value {
         json!({"hostname": plataforma::nome_do_computador(), "so": plataforma::descricao_do_sistema(),
-               "versao": VERSAO, "usuario": plataforma::usuario_logado(),
+               "versao": VERSAO,
+               // O aperto de mão só identifica a máquina. A identificação do aluno vai após a sessão.
+               "usuario": Value::Null,
                "local": self.cfg.local_valor(), "recursos": crate::protocolo::recursos()})
     }
 

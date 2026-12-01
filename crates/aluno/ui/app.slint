@@ -2,7 +2,7 @@
 // entrada → pílula sempre no topo → estados disparados pelo professor (painel de demonstração).
 // O Rust (src/main.rs) cuida do tamanho/posição/nível da janela; aqui fica só o desenho.
 
-import { Theme, Icons, TitleBar } from "components.slint";
+import { Theme, Icons, TitleBar, Button } from "components.slint";
 import { LinhaSessao } from "comum.slint";
 import { Entrada } from "entrada.slint";
 import { Pilula } from "pilula.slint";
@@ -300,6 +300,35 @@ export component App inherits Window {
             border-radius: root.com-moldura && !root.maximizada ? 12px : 0;
             acionar(a) => { root.demo(a); }
             fechar => { root.alternar-demo(); }
+        }
+    }
+}
+
+
+export component PedidoCaptura inherits Window {
+    title: "Atalaia · Autorizar envio de captura";
+    preferred-width: 720px;
+    preferred-height: 560px;
+    min-width: 480px;
+    min-height: 400px;
+    always-on-top: true;
+    background: Theme.surface;
+    default-font-family: Theme.font;
+    in property <image> previa;
+    callback responder(bool);
+    VerticalLayout {
+        padding: 20px;
+        spacing: 12px;
+        Text { text: "O professor pediu esta captura"; color: Theme.fg; font-size: 20px; font-weight: 600; }
+        Text {
+            text: "Esta imagem foi tirada no momento do pedido e ainda não foi enviada. Confira se contém conversa, senha ou outro conteúdo pessoal. Envie somente se estiver de acordo. O pedido expira em até 45 segundos.";
+            color: Theme.fg-2; font-size: 14px; wrap: word-wrap;
+        }
+        Image { source: root.previa; image-fit: contain; vertical-stretch: 1; }
+        HorizontalLayout {
+            spacing: 12px;
+            Button { text: "Não enviar"; clicked => { root.responder(false); } }
+            Button { text: "Enviar esta imagem"; kind: "primary"; clicked => { root.responder(true); } }
         }
     }
 }

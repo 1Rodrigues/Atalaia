@@ -443,6 +443,10 @@ component ModalDetalhes inherits Modal {
                     if Sessao.detalhe-aba == 2: VerticalLayout {
                         padding-right: 12px;
                         spacing: 12px;
+                        Text {
+                            text: "Solicite apenas conteúdo da avaliação. A imagem pode conter dados pessoais; o aluno pode recusar seu envio.";
+                            color: Theme.fg-2; font-size: Theme.fs-small; wrap: word-wrap;
+                        }
                         HorizontalLayout {
                             spacing: 12px;
                             VerticalLayout {
@@ -457,7 +461,7 @@ component ModalDetalhes inherits Modal {
                                     font-weight: 650;
                                 }
                                 Text {
-                                    text: Sessao.detalhe-capturas.length == 0 ? "Só quando você pede, e só durante a avaliação."
+                                    text: Sessao.detalhe-capturas.length == 0 ? "O aluno revisa a imagem antes de autorizar o envio."
                                         : "Esta às " + Sessao.detalhe-capturas[Sessao.detalhe-captura-sel].hora + " · " + Sessao.detalhe.pc
                                             + (Sessao.detalhe-capturas[Sessao.detalhe-captura-sel].real ? "" : " · simulada");
                                     color: Theme.fg-3;
@@ -1456,17 +1460,17 @@ component LinhaResumo inherits Rectangle {
     accessible-role: list-item;
     accessible-label: cabecalho ? "" : d.titulo + ", " + d.subtitulo + ", " + d.ocorrencias + (d.ocorrencias == 1 ? " ocorrência" : " ocorrências")
         + (d.criticos > 0 ? ", " + d.criticos + (d.criticos == 1 ? " crítica" : " críticas") : "");
-    accessible-action-default => { if !root.cabecalho { Sessao.abrir-detalhes(root.d.assento); } }
+    accessible-action-default => { if !root.cabecalho { Sessao.relatorio-assento = root.d.assento; } }
     height: cabecalho ? 28px : 54px;
     border-radius: Theme.r-card;
-    background: !cabecalho && ta.has-hover ? Theme.hover : transparent;
+    background: !cabecalho && (ta.has-hover || Sessao.relatorio-assento == d.assento) ? Theme.hover : transparent;
     animate background { duration: Theme.t-fast; easing: ease-out; }
     ta := TouchArea {
         enabled: !root.cabecalho;
         mouse-cursor: root.cabecalho ? default : pointer;
-        clicked => { Sessao.abrir-detalhes(root.d.assento); }
+        clicked => { Sessao.relatorio-assento = root.d.assento; }
     }
-    Foco { enabled: !root.cabecalho; raio: root.border-radius; ativar => { Sessao.abrir-detalhes(root.d.assento); } }
+    Foco { enabled: !root.cabecalho; raio: root.border-radius; ativar => { Sessao.relatorio-assento = root.d.assento; } }
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 12px;
@@ -1563,6 +1567,16 @@ component ModalRelatorio inherits Modal {
                     clicked => { Sessao.relatorio-grupo = 1; Sessao.relatorio-agrupar(1); }
                 }
                 Rectangle { vertical-stretch: 1; min-height: 16px; }
+                ItemTrilho {
+                    text: "Exportar todos";
+                    icon: Icons.users;
+                    ativo: Sessao.relatorio-assento < 0;
+                    clicked => { Sessao.relatorio-assento = -1; }
+                }
+                Text {
+                    text: Sessao.relatorio-assento < 0 ? "Exportação: avaliação inteira" : "Exportação: somente a linha selecionada";
+                    color: Theme.fg-2; font-size: Theme.fs-small; wrap: word-wrap;
+                }
                 // Ao vivo: refaz a cadeia de hash dos eventos gravados na central.
                 if Sessao.ao-vivo: ItemTrilho { text: "Conferir registro"; icon: Icons.shield-check; clicked => { Sessao.conferir-registro(); } }
                 ItemTrilho { text: "Exportar planilha (CSV)"; icon: Icons.file-spreadsheet; clicked => { Sessao.exportar("CSV"); } }
@@ -1594,7 +1608,7 @@ component ModalRelatorio inherits Modal {
                 spacing: 14px;
                 CabecalhoConteudo {
                     titulo: Sessao.relatorio-grupo == 0 ? "Por aluno" : "Por máquina";
-                    subtitulo: "Quem teve mais ocorrências aparece primeiro.";
+                    subtitulo: "Selecione uma linha para exportar seu histórico ou escolha Exportar todos.";
                     fechar => { Sessao.fechar-modal(); }
                 }
                 VerticalLayout {

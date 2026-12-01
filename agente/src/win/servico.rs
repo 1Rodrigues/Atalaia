@@ -231,7 +231,9 @@ impl Ouvinte for Socorro {
     fn caiu(&self, _tentou: bool) {}
     fn painel_falso(&self, _endereco: &str) {}
     fn resumo(&self) -> Value {
-        json!({"usuario": super::adaptadores::usuario_ativo(), "em_sessao": estado::ler_sessao().is_some(),
+        let em_sessao = estado::ler_sessao().is_some();
+        let usuario = em_sessao.then(super::adaptadores::usuario_ativo).flatten();
+        json!({"usuario": usuario, "em_sessao": em_sessao,
                "vigia_no_lugar_do_nucleo": true, "agente": VERSAO})
     }
     fn pendentes(&self) -> Vec<Value> {
@@ -240,7 +242,7 @@ impl Ouvinte for Socorro {
     fn apresentacao(&self) -> Value {
         // O vigia não atende comandos: não anuncia recursos.
         json!({"hostname": super::plataforma::nome_do_computador(), "so": super::plataforma::descricao_do_sistema(),
-               "versao": VERSAO, "usuario": super::adaptadores::usuario_ativo(),
+               "versao": VERSAO, "usuario": Value::Null,
                "local": self.local, "recursos": []})
     }
     fn despedida(&self) -> String {
@@ -454,25 +456,57 @@ pub fn instalar(codigo: &str, painel: Option<&str>, local: Option<estado::Local>
     Ok(())
 }
 
-pub fn desinstalar() -> Result<(), String> {
-    let scm = gerenciador(SC_MANAGER_CONNECT)?;
+/// Prepara a remoção sem apagar serviços, executáveis ou os dados de recuperação.
+/// O Setup pode cancelar a desinstalação se a restauração falhar.
+pub fn preparar_desinstalacao() -> Result<(), String> {
     let dados = estado::pasta();
-    let _ = std::fs::create_dir_all(&dados);
-    let _ = std::fs::write(dados.join("manutencao"), "desinstalando");
-    std::thread::sleep(Duration::from_millis(1500));    // o núcleo avisa o painel antes de sair
+    std::fs::create_dir_all(&dados).map_err(|e| format!("sem acesso aos dados do agente: {e}"))?;
+    std::fs::write(dados.join("manutencao"), "desinstalando")
+        .map_err(|e| format!("não consegui entrar em manutenção: {e}"))?;
+    std::thread::sleep(Duration::from_millis(1500));
     for nome in [VIGIA, NUCLEO] {
         parar_servico(nome);
-        let alca = unsafe { OpenServiceW(scm.0, w(nome).as_ptr(), 0x0001_0000) };   // DELETE
-        if !alca.is_null() {
-            let servico = Servico(alca);
-            unsafe { DeleteService(servico.0) };
+        if estado_do_servico(nome).is_some_and(|(estado, _)| estado != SERVICE_STOPPED) {
+            return Err(format!("o serviço {nome} não parou; remoção cancelada"));
         }
     }
     super::auxiliar::encerrar_todos();
     super::etw::parar_sessao_orfa();
-    // Antes de apagar os dados: a anotação diz o que devolver aos navegadores.
-    let _ = super::navegadores::aplicar(None);
-    let _ = std::fs::remove_dir_all(&dados);
+    super::navegadores::aplicar(None)
+        .map_err(|e| format!("Não foi possível restaurar os navegadores: {e}. Os dados de recuperação foram preservados; corrija a causa e execute a desinstalação novamente."))?;
+    Ok(())
+}
+
+pub fn cancelar_desinstalacao() -> Result<(), String> {
+    let marcador = estado::pasta().join("manutencao");
+    if marcador.exists() {
+        std::fs::remove_file(marcador).map_err(|e| format!("não consegui sair da manutenção: {e}"))?;
+    }
+    for nome in [NUCLEO, VIGIA] {
+        if estado_do_servico(nome).is_some_and(|(estado, _)| estado != SERVICE_RUNNING) && !iniciar_servico(nome) {
+            return Err(format!("não consegui reiniciar {nome}"));
+        }
+    }
+    Ok(())
+}
+
+pub fn desinstalar() -> Result<(), String> {
+    preparar_desinstalacao()?;
+    let scm = gerenciador(SC_MANAGER_CONNECT)?;
+    let dados = estado::pasta();
+    for nome in [VIGIA, NUCLEO] {
+        let alca = unsafe { OpenServiceW(scm.0, w(nome).as_ptr(), 0x0001_0000) };
+        if alca.is_null() {
+            if ultimo_erro() != 1060 { return Err(format!("não consegui abrir {nome} para remoção (erro {})", ultimo_erro())); }
+        } else {
+            let servico = Servico(alca);
+            if unsafe { DeleteService(servico.0) } == 0 && ultimo_erro() != 1072 {
+                return Err(format!("não consegui remover {nome} (erro {})", ultimo_erro()));
+            }
+        }
+    }
+    std::fs::remove_dir_all(&dados)
+        .map_err(|e| format!("Não foi possível remover os dados do agente: {e}"))?;
     if let Some(acima) = dados.parent() {
         let _ = std::fs::remove_dir(acima);              // %ProgramData%\Atalaia, se ficou vazia
     }

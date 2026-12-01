@@ -1,11 +1,11 @@
 //! Estado vivo da central: máquinas, sessão em andamento e comandos à espera de resposta.
 
 use crate::banco::{
-    origem, Banco, Evento, Integridade, MaquinaSalva, Participante, ResumoSessao, Sessao,
+    Banco, Evento, Integridade, MaquinaSalva, Participante, ResumoSessao, Sessao, origem,
 };
 use crate::certificado::Certificado;
-use crate::{agora, conexao, farol, pareamento, politica, ALERTA, AVISO, INFO, LIMITE_SEM_SINAL};
-use serde_json::{json, Value};
+use crate::{ALERTA, AVISO, INFO, LIMITE_SEM_SINAL, agora, conexao, farol, pareamento, politica};
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
 use std::net::TcpListener;
 use std::path::PathBuf;
@@ -802,6 +802,8 @@ impl Interno {
 }
 
 pub struct Central {
+    /// None: uso interno da biblioteca; Some(""): painel bloqueado; outra chave: responsável autenticado.
+    responsavel: Mutex<Option<String>>,
     interno: Arc<Interno>,
     novidades: Mutex<Receiver<Novidade>>,
     pasta: PathBuf,
@@ -827,6 +829,12 @@ pub fn limpar_nome(texto: &str, conta: &str) -> Option<String> {
 /// Matrícula do SUAP (só dígitos), não uma conta genérica do laboratório.
 pub fn parece_matricula(texto: &str) -> bool {
     (4..=20).contains(&texto.len()) && texto.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// Critério de acesso ao painel: matrícula com sete dígitos ASCII.
+/// O formato não autentica a conta; aplicar à identidade confirmada pelo SUAP.
+pub fn matricula_de_professor(texto: &str) -> bool {
+    texto.len() == 7 && texto.bytes().all(|b| b.is_ascii_digit())
 }
 
 /// Código de pareamento da central guardada em `pasta`, sem ligá-la (cria o banco e o
@@ -931,15 +939,20 @@ impl Central {
         };
         crate::depurar(|| {
             format!(
-            "central ligada · pasta {} · agentes na porta TCP {porta} · descoberta {} · laboratório {} · {} máquina(s) cadastrada(s) · sessão {}",
-            cfg.pasta.display(),
-            match (&farol, cfg.porta_descoberta) { (Ok(()), Some(p)) => format!("na porta UDP {p}"), (Err(e), _) => format!("DESLIGADA ({e})"), _ => "?".into() },
-            cfg.laboratorio.as_deref().unwrap_or("qualquer um"),
-            cadastradas,
-            sessao_ativa,
-        )
+                "central ligada · pasta {} · agentes na porta TCP {porta} · descoberta {} · laboratório {} · {} máquina(s) cadastrada(s) · sessão {}",
+                cfg.pasta.display(),
+                match (&farol, cfg.porta_descoberta) {
+                    (Ok(()), Some(p)) => format!("na porta UDP {p}"),
+                    (Err(e), _) => format!("DESLIGADA ({e})"),
+                    _ => "?".into(),
+                },
+                cfg.laboratorio.as_deref().unwrap_or("qualquer um"),
+                cadastradas,
+                sessao_ativa,
+            )
         });
         Ok(Central {
+            responsavel: Mutex::new(None),
             interno,
             novidades: Mutex::new(novidades),
             pasta: cfg.pasta,
@@ -951,6 +964,62 @@ impl Central {
 
     fn nucleo(&self) -> MutexGuard<'_, Nucleo> {
         self.interno.nucleo()
+    }
+
+    /// O painel chama ao abrir e ao sair. Os agentes continuam conectados, sem liberar os registros.
+    pub fn bloquear_acesso(&self) {
+        *self.responsavel.lock().unwrap() = Some(String::new());
+        self.novidades.lock().unwrap().try_iter().for_each(drop);
+    }
+
+    /// Chamar somente após autenticação SUAP. A matrícula deve ter sete dígitos.
+    /// Não recebe a matrícula digitada na tela: recebe a identidade devolvida pelo SUAP.
+    pub fn autorizar_professor(&self, matricula_autenticada: &str) -> R<()> {
+        if !matricula_de_professor(matricula_autenticada) {
+            return Err("a matrícula autenticada do professor deve ter 7 dígitos".into());
+        }
+        *self.responsavel.lock().unwrap() = Some(format!("suap:{matricula_autenticada}"));
+        Ok(())
+    }
+
+    /// Sem SUAP, uma entrada manual não pode assumir a identidade de um professor autenticado.
+    pub fn autorizar_entrada_local(&self) {
+        *self.responsavel.lock().unwrap() =
+            Some(format!("local:{}", pareamento::aleatorio_hex(32)));
+    }
+
+    fn conferir_acesso(&self, sessao_id: &str) -> R<()> {
+        let responsavel = self.responsavel.lock().unwrap().clone();
+        match responsavel {
+            None => Ok(()),
+            Some(r)
+                if !r.is_empty()
+                    && self.nucleo().banco.responsavel(sessao_id)?.as_ref() == Some(&r) =>
+            {
+                Ok(())
+            }
+            _ => Err(
+                "esta avaliação pertence a outro professor ou não possui matrícula vinculada"
+                    .into(),
+            ),
+        }
+    }
+
+    fn conferir_acesso_atual(&self) -> R<()> {
+        if self
+            .responsavel
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(String::is_empty)
+        {
+            return Err("entre com sua conta para acessar a avaliação".into());
+        }
+        let sessao = self.nucleo().sessao.as_ref().map(|s| s.id.clone());
+        if let Some(id) = sessao {
+            self.conferir_acesso(&id)?;
+        }
+        Ok(())
     }
 
     // ------------------------------------------------------------------ informações
@@ -975,6 +1044,10 @@ impl Central {
 
     /// Mudanças desde a última chamada, na ordem em que aconteceram.
     pub fn novidades(&self) -> Vec<Novidade> {
+        if self.conferir_acesso_atual().is_err() {
+            self.novidades.lock().unwrap().try_iter().for_each(drop);
+            return Vec::new();
+        }
         self.novidades
             .lock()
             .map(|r| r.try_iter().collect())
@@ -982,6 +1055,9 @@ impl Central {
     }
 
     pub fn maquinas(&self) -> Vec<MaquinaPublica> {
+        if self.conferir_acesso_atual().is_err() {
+            return Vec::new();
+        }
         let nucleo = self.nucleo();
         let mut lista: Vec<MaquinaPublica> = nucleo
             .maquinas
@@ -997,12 +1073,18 @@ impl Central {
     }
 
     pub fn sessao(&self) -> Option<Sessao> {
+        if self.conferir_acesso_atual().is_err() {
+            return None;
+        }
         self.nucleo().sessao.clone()
     }
 
     /// Avaliação em curso e quanto dela já passou, sem as pausas (a pausa em curso também não
     /// conta). É o relógio de verdade: o das máquinas, que não perde tempo se o painel travar.
     pub fn relogio_da_sessao(&self) -> Option<(String, u64)> {
+        if self.conferir_acesso_atual().is_err() {
+            return None;
+        }
         let nucleo = self.nucleo();
         let sessao = nucleo.sessao.as_ref()?;
         let agora = agora();
@@ -1023,6 +1105,8 @@ impl Central {
 
     // ------------------------------------------------------------------ sessão
     pub fn iniciar_sessao(&self, nova: NovaSessao) -> R<Sessao> {
+        self.conferir_acesso_atual()?;
+        let responsavel = self.responsavel.lock().unwrap().clone();
         crate::depurar(|| {
             format!(
                 "iniciar avaliação: {} · {} ({} na lista, {} min) · política {}",
@@ -1046,6 +1130,11 @@ impl Central {
             politica,
             nova.lista,
         )?;
+        if let Some(responsavel) = responsavel {
+            nucleo
+                .banco
+                .atribuir_responsavel(&sessao.id, &responsavel)?;
+        }
         nucleo.sessao = Some(sessao.clone());
         let ids: Vec<String> = nucleo.maquinas.keys().cloned().collect();
         for id in &ids {
@@ -1082,6 +1171,7 @@ impl Central {
 
     /// Congela o cronômetro e cobre as telas; os detectores seguem ligados.
     pub fn pausar(&self) -> R<()> {
+        self.conferir_acesso_atual()?;
         crate::depurar(|| "avaliação pausada".into());
         let mut nucleo = self.nucleo();
         let Some(sessao) = nucleo.sessao.as_mut() else {
@@ -1103,6 +1193,7 @@ impl Central {
 
     /// Libera as telas e empurra o prazo máximo pelo tempo que ficou pausada.
     pub fn retomar(&self) -> R<()> {
+        self.conferir_acesso_atual()?;
         crate::depurar(|| "avaliação retomada".into());
         let mut nucleo = self.nucleo();
         let Some(sessao) = nucleo.sessao.as_mut() else {
@@ -1125,6 +1216,7 @@ impl Central {
     }
 
     pub fn mais_tempo(&self, minutos: u32) -> R<()> {
+        self.conferir_acesso_atual()?;
         let mut nucleo = self.nucleo();
         let Some(sessao) = nucleo.sessao.as_mut() else {
             return Err("não há avaliação em andamento".into());
@@ -1142,12 +1234,14 @@ impl Central {
     }
 
     pub fn encerrar_sessao(&self) -> R<Option<Sessao>> {
+        self.conferir_acesso_atual()?;
         crate::depurar(|| "encerrar avaliação".into());
         self.nucleo().encerrar_sessao(false)
     }
 
     /// Troca as regras (da sessão em andamento ou das próximas) e devolve a versão normalizada.
     pub fn atualizar_politica(&self, nova: &Value) -> R<Value> {
+        self.conferir_acesso_atual()?;
         let politica = politica::normalizar(nova);
         let mut nucleo = self.nucleo();
         match nucleo.sessao.as_mut() {
@@ -1170,6 +1264,9 @@ impl Central {
     // ------------------------------------------------------------------ comandos
     /// Pede algo ao agente e espera a resposta (bloqueia: chame fora da thread da interface).
     pub fn comando(&self, maquina_id: &str, acao: &str, extra: Value, espera: Duration) -> Value {
+        if let Err(erro) = self.conferir_acesso_atual() {
+            return json!({"ok": false, "erro": erro});
+        }
         let (resposta_tx, resposta_rx) = mpsc::channel();
         let comando_id = pareamento::aleatorio_hex(8);
         {
@@ -1240,27 +1337,46 @@ impl Central {
 
     /// Captura sob demanda. Grava a imagem na pasta da sessão e devolve o caminho.
     pub fn capturar_tela(&self, maquina_id: &str) -> R<PathBuf> {
-        let permitida = self
-            .nucleo()
-            .sessao
-            .as_ref()
-            .map(|s| s.politica["permitir_captura"] != false);
-        if permitida == Some(false) {
-            return Err("captura desativada nas regras desta avaliação".into());
-        }
+        self.conferir_acesso_atual()?;
+        let sessao_id = {
+            let nucleo = self.nucleo();
+            let sessao = nucleo
+                .sessao
+                .as_ref()
+                .ok_or("não há avaliação em andamento")?;
+            if sessao.politica["permitir_captura"] == false {
+                return Err("captura desativada nas regras desta avaliação".into());
+            }
+            if !nucleo
+                .maquinas
+                .get(maquina_id)
+                .is_some_and(|m| m.recursos.iter().any(|r| r == "captura_consentida"))
+            {
+                return Err("atualize o agente: a captura exige autorização do aluno".into());
+            }
+            sessao.id.clone()
+        };
         let resposta = self.comando(
             maquina_id,
             "captura",
             json!({"largura_max": 1600}),
-            Duration::from_secs(15),
+            Duration::from_secs(60),
         );
         let mut nucleo = self.nucleo();
-        let Some(sessao_id) = nucleo.sessao.as_ref().map(|s| s.id.clone()) else {
-            return Err("a avaliação acabou".into());
-        };
+        if !nucleo
+            .sessao
+            .as_ref()
+            .is_some_and(|s| s.id == sessao_id && s.politica["permitir_captura"] != false)
+        {
+            return Err("a avaliação acabou ou a captura foi desativada".into());
+        }
         let imagem = resposta["imagem"]
             .as_str()
-            .filter(|b| resposta["ok"] == true && b.len() <= LIMITE_CAPTURA * 4 / 3 + 4)
+            .filter(|b| {
+                resposta["ok"] == true
+                    && resposta["consentida"] == true
+                    && b.len() <= LIMITE_CAPTURA * 4 / 3 + 4
+            })
             .and_then(|b| {
                 use base64::Engine;
                 base64::engine::general_purpose::STANDARD.decode(b).ok()
@@ -1337,6 +1453,9 @@ impl Central {
 
     /// Mensagem do professor na tela dos alunos. Devolve quantas máquinas receberam.
     pub fn enviar_mensagem(&self, alvos: &[String], texto: &str, de: &str) -> usize {
+        if self.conferir_acesso_atual().is_err() {
+            return 0;
+        }
         let enviados = self.avisar_maquinas(alvos, "mensagem", json!({"texto": texto, "de": de}));
         if enviados > 0 {
             self.nucleo().registrar(
@@ -1351,6 +1470,9 @@ impl Central {
     }
 
     pub fn bloquear_telas(&self, alvos: &[String], bloquear: bool, texto: &str) -> usize {
+        if self.conferir_acesso_atual().is_err() {
+            return 0;
+        }
         let enviados = self.avisar_maquinas(
             alvos,
             "bloquear_tela",
@@ -1380,6 +1502,9 @@ impl Central {
     /// O professor cancelou a prova deste aluno: a tela da máquina fica bloqueada com o aviso e o
     /// cancelamento entra no registro (e no relatório). Devolve se a máquina recebeu o aviso.
     pub fn cancelar_prova(&self, maquina_id: &str, aluno: &str) -> bool {
+        if self.conferir_acesso_atual().is_err() {
+            return false;
+        }
         let enviados = self.avisar_maquinas(
             &[maquina_id.to_string()],
             "bloquear_tela",
@@ -1396,6 +1521,9 @@ impl Central {
     }
 
     pub fn chamado_atendido(&self, maquina_id: &str) {
+        if self.conferir_acesso_atual().is_err() {
+            return;
+        }
         self.avisar_maquinas(&[maquina_id.to_string()], "chamado_atendido", json!({}));
         self.nucleo().registrar(
             maquina_id,
@@ -1408,6 +1536,7 @@ impl Central {
 
     // ------------------------------------------------------------------ máquinas
     pub fn marcar_vistos(&self, maquina_id: &str) -> R<()> {
+        self.conferir_acesso_atual()?;
         let mut nucleo = self.nucleo();
         let Some(sessao_id) = nucleo.sessao.as_ref().map(|s| s.id.clone()) else {
             return Ok(());
@@ -1425,24 +1554,30 @@ impl Central {
     /// para esta por aqui (nem como autorização implícita): o aluno pede a volta nesta máquina e
     /// o professor autoriza o pedido.
     pub fn identificar(&self, maquina_id: &str, matricula: &str, nome: &str) -> R<()> {
+        self.conferir_acesso_atual()?;
         self.nucleo()
             .identificar_pelo_professor(maquina_id, matricula, nome)
     }
 
     /// Pedidos de volta à espera do professor (ou autorizados e ainda não usados).
     pub fn pedidos_de_volta(&self) -> Vec<PedidoDeVolta> {
+        if self.conferir_acesso_atual().is_err() {
+            return Vec::new();
+        }
         self.nucleo().pedidos_de_volta()
     }
 
     /// O professor autoriza o pedido: vale uma vez, para a máquina que pediu. Se ela está
     /// conectada, a prova passa para ela na hora; senão, quando ela voltar e pedir de novo.
     pub fn autorizar_volta(&self, pedido_id: &str) -> R<()> {
+        self.conferir_acesso_atual()?;
         crate::depurar(|| format!("autorizar volta {pedido_id}"));
         self.nucleo().autorizar_volta(pedido_id)
     }
 
     /// O professor recusa o pedido: a máquina que pediu fica sem o aluno.
     pub fn recusar_volta(&self, pedido_id: &str) -> R<()> {
+        self.conferir_acesso_atual()?;
         crate::depurar(|| format!("recusar volta {pedido_id}"));
         self.nucleo().recusar_volta(pedido_id)
     }
@@ -1480,12 +1615,17 @@ impl Central {
 
     // ------------------------------------------------------------------ registro
     pub fn sessoes(&self) -> R<Vec<ResumoSessao>> {
-        self.nucleo().banco.sessoes()
+        let sessoes = self.nucleo().banco.sessoes()?;
+        Ok(sessoes
+            .into_iter()
+            .filter(|r| self.conferir_acesso(&r.sessao.id).is_ok())
+            .collect())
     }
 
     /// Apaga de vez uma avaliação encerrada, com os eventos e as capturas (ver
     /// [`Banco::apagar_sessao`]). Entrega atrasada para ela, depois disso, é descartada.
     pub fn apagar_sessao(&self, sessao_id: &str) -> R<()> {
+        self.conferir_acesso(sessao_id)?;
         crate::depurar(|| format!("apagar avaliação {sessao_id}"));
         let arquivos = {
             let mut nucleo = self.nucleo();
@@ -1506,6 +1646,10 @@ impl Central {
     pub fn apagar_vencidas(&self, dias: u32) -> R<usize> {
         let antes = agora() - dias as f64 * 86_400.0;
         let vencidas = self.nucleo().banco.encerradas_antes(antes)?;
+        let vencidas: Vec<_> = vencidas
+            .into_iter()
+            .filter(|id| self.conferir_acesso(id).is_ok())
+            .collect();
         for id in &vencidas {
             self.apagar_sessao(id)?;
         }
@@ -1514,26 +1658,36 @@ impl Central {
 
     /// Participações de uma avaliação: quem entrou, em que máquina está a prova e em que estado.
     pub fn participacoes(&self, sessao_id: &str) -> R<Vec<crate::banco::Participacao>> {
+        self.conferir_acesso(sessao_id)?;
         self.nucleo().banco.participacoes(sessao_id)
     }
 
     pub fn eventos(&self, sessao_id: &str) -> R<Vec<Evento>> {
+        self.conferir_acesso(sessao_id)?;
         self.nucleo().banco.eventos(sessao_id, None)
     }
 
     pub fn participantes(&self, sessao_id: &str) -> R<HashMap<String, Participante>> {
+        self.conferir_acesso(sessao_id)?;
         self.nucleo().banco.participantes(sessao_id)
     }
 
     pub fn eventos_da_maquina(&self, sessao_id: &str, maquina_id: &str) -> R<Vec<Evento>> {
+        self.conferir_acesso(sessao_id)?;
         self.nucleo().banco.eventos(sessao_id, Some(maquina_id))
     }
 
     pub fn verificar_integridade(&self, sessao_id: &str) -> R<Integridade> {
+        self.conferir_acesso(sessao_id)?;
         self.nucleo().banco.verificar_integridade(sessao_id)
     }
 
     pub fn captura(&self, captura_id: &str) -> R<Option<PathBuf>> {
+        let sessao = self.nucleo().banco.sessao_da_captura(captura_id)?;
+        let Some(sessao) = sessao else {
+            return Ok(None);
+        };
+        self.conferir_acesso(&sessao)?;
         Ok(self.nucleo().banco.captura(captura_id)?.map(PathBuf::from))
     }
 
@@ -1616,6 +1770,25 @@ mod testes {
     use super::*;
     use crate::banco::estado_participacao;
 
+    #[test]
+    fn painel_aceita_apenas_matricula_de_sete_digitos() {
+        for matricula in ["1234567", "0123456"] {
+            assert!(matricula_de_professor(matricula));
+        }
+        for matricula in [
+            "",
+            "123456",
+            "12345678",
+            "20251094040004",
+            "123456a",
+            "123 567",
+            " 1234567",
+            "１２３４５６７",
+        ] {
+            assert!(!matricula_de_professor(matricula), "{matricula}");
+        }
+    }
+
     /// Núcleo com uma avaliação aberta e duas máquinas conectadas no LAB03 (PC 1 e PC 2).
     fn nucleo(nome: &str) -> (Nucleo, PathBuf) {
         let pasta =
@@ -1680,9 +1853,11 @@ mod testes {
             .unwrap();
         assert_eq!(resposta["recusado"], true);
         assert!(resposta.get("aguardando").is_none());
-        assert!(eventos(&nucleo)
-            .iter()
-            .any(|e| e.tipo == "matricula_em_uso" && e.gravidade == ALERTA));
+        assert!(
+            eventos(&nucleo)
+                .iter()
+                .any(|e| e.tipo == "matricula_em_uso" && e.gravidade == ALERTA)
+        );
         assert!(nucleo.pedidos_de_volta().is_empty());
         let _ = std::fs::remove_dir_all(pasta);
     }
@@ -1725,9 +1900,11 @@ mod testes {
             "{}",
             pedido.descricao
         );
-        assert!(!eventos(&nucleo)
-            .iter()
-            .any(|e| e.tipo == "troca_de_computador"));
+        assert!(
+            !eventos(&nucleo)
+                .iter()
+                .any(|e| e.tipo == "troca_de_computador")
+        );
         assert_ne!(
             nucleo
                 .banco
@@ -1837,14 +2014,18 @@ mod testes {
             "Não foi possível conferir sua matrícula agora. Chame o professor."
         );
         let sessao = nucleo.sessao.clone().unwrap().id;
-        assert!(nucleo
-            .banco
-            .participante(&sessao, "pc1")
-            .unwrap()
-            .is_none_or(|p| p.matricula.is_none()));
-        assert!(nucleo
-            .identificar_pelo_professor("pc2", "20231234", "")
-            .is_err());
+        assert!(
+            nucleo
+                .banco
+                .participante(&sessao, "pc1")
+                .unwrap()
+                .is_none_or(|p| p.matricula.is_none())
+        );
+        assert!(
+            nucleo
+                .identificar_pelo_professor("pc2", "20231234", "")
+                .is_err()
+        );
         let _ = std::fs::remove_dir_all(pasta);
     }
 }

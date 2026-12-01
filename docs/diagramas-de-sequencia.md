@@ -105,13 +105,22 @@ sequenceDiagram
     participant C as Central
     participant A as Agente Windows
     participant S as Sessão do estudante
+    actor E as Estudante
     P->>I: Solicitar captura da máquina
     I->>C: Executar pedido em segundo plano
     C->>C: Conferir sessão, conexão e recurso anunciado
     alt Comando permitido
         C->>A: Comando de captura com identificador
         A->>S: Capturar tela
-        S-->>A: Imagem ou erro
+        S->>S: Guardar imagem apenas em memória
+        S-->>E: Mostrar prévia da imagem inicial
+        alt Aluno autoriza em até 45 segundos e avaliação continua
+            E->>S: Enviar esta imagem
+            S-->>A: Mesma imagem autorizada
+        else Recusa, expiração ou fim da avaliação
+            S->>S: Descartar imagem
+            S-->>A: Resposta sem imagem
+        end
         A-->>C: Resposta do comando
         C-->>I: Resultado
         I-->>P: Exibir captura ou erro
@@ -150,4 +159,4 @@ stateDiagram-v2
     Encerrada --> [*]
 ```
 
-Durante a pausa, os detectores continuam ativos. Ao retomar, o prazo é ajustado pelo tempo pausado. Encerrar a avaliação interrompe os detectores associados à sessão, mas o agente mantém a conexão e o sinal de vida, que inclui o usuário logado. Fontes: [central](../crates/central/src/central.rs) e [núcleo](../agente/src/nucleo.rs).
+Durante a pausa, os detectores continuam ativos. Ao retomar, o prazo é ajustado pelo tempo pausado. Encerrar a avaliação interrompe os detectores associados à sessão, mas o agente mantém a conexão e o sinal de vida técnico, sem a identificação do usuário fora da avaliação. Fontes: [central](../crates/central/src/central.rs) e [núcleo](../agente/src/nucleo.rs).

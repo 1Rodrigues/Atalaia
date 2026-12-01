@@ -517,6 +517,14 @@ fn plural(n: usize, um: &str, varios: &str) -> String {
 
 /// Relatório completo da avaliação em andamento ou recém-encerrada.
 pub fn relatorio_pdf(sala: &Sala) -> Vec<u8> {
+    relatorio_pdf_filtrado(sala, Agrupamento::PorAluno, None)
+}
+
+pub fn relatorio_pdf_filtrado(
+    sala: &Sala,
+    agrupamento: Agrupamento,
+    assento: Option<usize>,
+) -> Vec<u8> {
     let t = &sala.turma;
     let mut p = Pdf::novo();
     let quando = sala.inicio.unwrap_or_else(chrono::Local::now);
@@ -546,7 +554,17 @@ pub fn relatorio_pdf(sala: &Sala) -> Vec<u8> {
         ],
     );
 
-    let suspeitas: Vec<_> = sala.eventos.iter().filter(|e| e.tipo.suspeito()).collect();
+    let escopo = assento
+        .map(|a| relatorio::chave_grupo(sala, Some(a), agrupamento))
+        .unwrap_or_else(|| "Todos os alunos e máquinas".into());
+    p.paragrafo(10.0, true, TEXTO, &format!("Histórico: {escopo}"), 8.0);
+    p.paragrafo(9.0, false, TEXTO_2, "Duração e presença referem-se à avaliação completa; os eventos abaixo respeitam a seleção.", 8.0);
+    let mut suspeitas: Vec<_> = sala
+        .eventos
+        .iter()
+        .filter(|e| assento.is_none_or(|a| e.assento == Some(a)))
+        .collect();
+    suspeitas.sort_by_key(|e| (relatorio::chave_grupo(sala, e.assento, agrupamento), e.hora));
     let criticas = suspeitas
         .iter()
         .filter(|e| e.severidade == Severidade::Critico)
@@ -570,7 +588,11 @@ pub fn relatorio_pdf(sala: &Sala) -> Vec<u8> {
     );
 
     // Provas canceladas pelo professor: antes de tudo, porque mudam a nota de quem está na lista.
-    let canceladas = sala.canceladas();
+    let canceladas: Vec<_> = sala
+        .canceladas()
+        .into_iter()
+        .filter(|a| assento.is_none_or(|selecionado| *a == selecionado))
+        .collect();
     if !canceladas.is_empty() {
         p.titulo_secao(
             "Provas canceladas",
@@ -601,14 +623,32 @@ pub fn relatorio_pdf(sala: &Sala) -> Vec<u8> {
         p.espaco(16.0);
     }
 
-    let linhas = relatorio::resumo(sala, Agrupamento::PorAluno);
+    let linhas: Vec<_> = relatorio::resumo(sala, agrupamento)
+        .into_iter()
+        .filter(|l| assento.is_none_or(|a| l.assento == a))
+        .collect();
     let com = linhas.iter().filter(|l| l.ocorrencias > 0).count();
+    let titulo_grupo = if agrupamento == Agrupamento::PorAluno {
+        "Por aluno"
+    } else {
+        "Por máquina"
+    };
     p.titulo_secao(
-        "Por aluno",
+        titulo_grupo,
         &format!("{} com ocorrência · quem teve mais aparece primeiro", com),
     );
     let cab = [
-        (0.0, 150.0, "Aluno", false, TEXTO_3),
+        (
+            0.0,
+            150.0,
+            if agrupamento == Agrupamento::PorAluno {
+                "Aluno"
+            } else {
+                "Máquina"
+            },
+            false,
+            TEXTO_3,
+        ),
         (160.0, 72.0, "Máquina", false, TEXTO_3),
         (240.0, 52.0, "Ocorrências", false, TEXTO_3),
         (300.0, 40.0, "Críticas", false, TEXTO_3),
@@ -666,8 +706,11 @@ pub fn relatorio_pdf(sala: &Sala) -> Vec<u8> {
 
     p.espaco(24.0);
     p.titulo_secao(
-        "Ocorrências",
-        &format!("{} · da mais recente à mais antiga", suspeitas.len()),
+        "Histórico",
+        &format!(
+            "{} eventos · {titulo_grupo} · ordem cronológica",
+            suspeitas.len()
+        ),
     );
     if suspeitas.is_empty() {
         p.paragrafo(
@@ -678,7 +721,13 @@ pub fn relatorio_pdf(sala: &Sala) -> Vec<u8> {
             4.0,
         );
     }
-    for e in suspeitas.iter().rev() {
+    let mut grupo_anterior = String::new();
+    for e in &suspeitas {
+        let grupo = relatorio::chave_grupo(sala, e.assento, agrupamento);
+        if grupo != grupo_anterior {
+            p.titulo_secao(&grupo, "");
+            grupo_anterior = grupo;
+        }
         let quem = e
             .assento
             .map(|a| {
@@ -728,7 +777,7 @@ pub fn relatorio_pdf(sala: &Sala) -> Vec<u8> {
             9.0,
             false,
             TEXTO_2,
-            "Último hash (SHA-256) da cadeia de eventos guardada no computador do professor.",
+            "Último hash (SHA-256) da avaliação completa, incluindo eventos fora deste recorte.",
             2.0,
         );
         p.paragrafo(
@@ -744,6 +793,10 @@ pub fn relatorio_pdf(sala: &Sala) -> Vec<u8> {
 
 /// Relatório de uma avaliação anterior, com as ocorrências guardadas.
 pub fn registro_pdf(r: &Registro, ocorrencias: &[Ocorrencia]) -> Vec<u8> {
+    registro_pdf_com_escopo(r, ocorrencias, "Todos os alunos e máquinas")
+}
+
+pub fn registro_pdf_com_escopo(r: &Registro, ocorrencias: &[Ocorrencia], escopo: &str) -> Vec<u8> {
     let mut p = Pdf::novo();
     p.cabecalho(
         "Relatório da avaliação",
@@ -756,6 +809,8 @@ pub fn registro_pdf(r: &Registro, ocorrencias: &[Ocorrencia]) -> Vec<u8> {
         .map(|t| t.to_string())
         .collect();
     p.turma(&r.sigla, &r.disciplina, "", &metas);
+    p.paragrafo(10.0, true, TEXTO, &format!("Histórico: {escopo}"), 8.0);
+    p.paragrafo(9.0, false, TEXTO_2, "Duração e presença referem-se à avaliação completa; os eventos abaixo respeitam a seleção.", 8.0);
     // Estimativa (turma sem lista), lista da turma, ou só quem entrou.
     let presenca = match r.esperados {
         Some(n) => ("Presença / esperados", format!("{} de {n}", r.presentes)),
@@ -769,9 +824,15 @@ pub fn registro_pdf(r: &Registro, ocorrencias: &[Ocorrencia]) -> Vec<u8> {
             ("Duração", duracao(r.duracao_seg)),
             presenca,
             ("Terminaram", format!("{}", r.entregas)),
-            ("Ocorrências", format!("{}", r.ocorrencias)),
+            ("Ocorrências", format!("{}", ocorrencias.len())),
         ],
-        (r.criticas > 0).then(|| (3, plural(r.criticas, "crítica", "críticas"), VERMELHO)),
+        {
+            let criticas = ocorrencias
+                .iter()
+                .filter(|e| e.severidade == Severidade::Critico)
+                .count();
+            (criticas > 0).then(|| (3, plural(criticas, "crítica", "críticas"), VERMELHO))
+        },
     );
     if !ocorrencias.is_empty() {
         p.titulo_secao(
@@ -806,7 +867,7 @@ pub fn registro_pdf(r: &Registro, ocorrencias: &[Ocorrencia]) -> Vec<u8> {
             9.0,
             false,
             TEXTO_2,
-            "Último hash (SHA-256) da cadeia de eventos guardada no computador do professor.",
+            "Último hash (SHA-256) da avaliação completa, incluindo eventos fora deste recorte.",
             2.0,
         );
     }
@@ -859,6 +920,43 @@ pub fn abrir(caminho: &Path) {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn exportacao_individual_nao_inclui_outro_aluno() {
+        let mut sala = Sala::nova(crate::suap::turmas_de_hoje().remove(0));
+        sala.iniciar();
+        sala.eventos.clear();
+        let primeiro = sala.aluno_por_matricula("11111111", "Aluno Primeiro");
+        let segundo = sala.aluno_por_matricula("22222222", "Aluno Segundo");
+        sala.maquinas[0].aluno = Some(primeiro);
+        sala.maquinas[1].aluno = Some(segundo);
+        // Cancelamentos de outros alunos também devem ficar fora do recorte individual.
+        sala.maquinas[1].cancelada_em = Some(chrono::Local::now());
+        for (assento, texto) in [(0, "EVENTO_PRIMEIRO"), (1, "EVENTO_SEGUNDO")] {
+            sala.registrar_externo(
+                Some(assento),
+                crate::TipoEvento::Outro("teste".into()),
+                Severidade::Critico,
+                texto,
+                "",
+                chrono::Local::now(),
+            );
+        }
+        for grupo in [Agrupamento::PorAluno, Agrupamento::PorMaquina] {
+            let pdf = relatorio_pdf_filtrado(&sala, grupo, Some(0));
+            let pdf = String::from_utf8_lossy(&pdf);
+            let csv = relatorio::csv_filtrado(&sala, grupo, Some(0));
+            for texto in [pdf.as_ref(), &csv] {
+                assert!(texto.contains("EVENTO_PRIMEIRO"));
+                assert!(texto.contains("11111111"));
+                assert!(!texto.contains("EVENTO_SEGUNDO"));
+                assert!(!texto.contains("22222222"));
+                assert!(!texto.contains("Aluno Segundo"));
+            }
+        }
+        let todos = relatorio::csv_filtrado(&sala, Agrupamento::PorMaquina, None);
+        assert!(todos.contains("EVENTO_PRIMEIRO") && todos.contains("EVENTO_SEGUNDO"));
+    }
 
     #[test]
     fn quebra_endereco_comprido_sem_perder_o_final() {

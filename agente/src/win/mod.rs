@@ -20,6 +20,8 @@ pub fn comando(nome: &str, argumentos: &[String]) -> Result<(), String> {
             servico::instalar(&codigo, crate::opcao(argumentos, "--painel").as_deref(), crate::local_das_opcoes(argumentos)?)
         }
         "desinstalar" => servico::desinstalar(),
+        "preparar-desinstalacao" => servico::preparar_desinstalacao(),
+        "cancelar-desinstalacao" => servico::cancelar_desinstalacao(),
         "servico-nucleo" => servico::rodar_como_servico(servico::NUCLEO),
         "servico-vigia" => servico::rodar_como_servico(servico::VIGIA),
         "auxiliar" => auxiliar::rodar(),

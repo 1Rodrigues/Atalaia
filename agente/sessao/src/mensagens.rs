@@ -13,7 +13,7 @@
 //! | aluno → núcleo | `identificar` | `matricula` |
 
 use crate::{DoAluno, ParaTela};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// Motivo mostrado quando a central recusa a matrícula sem dizer por quê.
 const MOTIVO_RECUSA: &str = "Esta matrícula já está em uso em outro computador. Chame o professor.";
@@ -69,6 +69,10 @@ impl ParaTela {
                 json!({"t": "site_bloqueado", "dominio": dominio})
             }
             ParaTela::Monitorado => json!({"t": "monitorado"}),
+            ParaTela::PedirCaptura { id, imagem } => {
+                json!({"t": "pedir_captura", "id": id, "imagem": imagem.as_slice()})
+            }
+            ParaTela::CancelarCaptura { id } => json!({"t": "cancelar_captura", "id": id}),
             ParaTela::Encerrar => json!({"t": "encerrar"}),
         }
     }
@@ -120,6 +124,19 @@ impl ParaTela {
                 dominio: texto("dominio"),
             },
             "monitorado" => ParaTela::Monitorado,
+            "pedir_captura" => ParaTela::PedirCaptura {
+                id: valor["id"].as_str()?.into(),
+                imagem: std::sync::Arc::new(
+                    valor["imagem"]
+                        .as_array()?
+                        .iter()
+                        .map(|b| u8::try_from(b.as_u64()?).ok())
+                        .collect::<Option<Vec<_>>>()?,
+                ),
+            },
+            "cancelar_captura" => ParaTela::CancelarCaptura {
+                id: valor["id"].as_str()?.into(),
+            },
             "encerrar" => ParaTela::Encerrar,
             _ => return None,
         })
@@ -130,6 +147,7 @@ impl DoAluno {
     pub fn codigo(&self) -> &'static str {
         match self {
             DoAluno::Ciente => "ciente",
+            DoAluno::AutorizarCaptura { .. } => "autorizar_captura",
             DoAluno::Chamar => "chamar",
             DoAluno::CancelarChamado => "cancelar_chamado",
             DoAluno::Terminei => "terminei",
@@ -141,6 +159,9 @@ impl DoAluno {
 
     pub fn para_json(&self) -> Value {
         match self {
+            DoAluno::AutorizarCaptura { id, permitir } => {
+                json!({"t": self.codigo(), "id": id, "permitir": permitir})
+            }
             DoAluno::Identificar { matricula } => {
                 json!({"t": self.codigo(), "matricula": matricula})
             }
@@ -167,6 +188,10 @@ impl DoAluno {
                 }
                 DoAluno::InformarNome { nome }
             }
+            "autorizar_captura" => DoAluno::AutorizarCaptura {
+                id: valor["id"].as_str()?.into(),
+                permitir: valor["permitir"].as_bool()?,
+            },
             "ciente" => DoAluno::Ciente,
             "chamar" => DoAluno::Chamar,
             "cancelar_chamado" => DoAluno::CancelarChamado,
@@ -191,6 +216,21 @@ impl DoAluno {
     /// Evento que o núcleo grava quando o aluno faz isto: (tipo, gravidade, descrição).
     pub fn evento(&self) -> (&'static str, &'static str, &'static str) {
         match self {
+            DoAluno::AutorizarCaptura { permitir, .. } => {
+                if *permitir {
+                    (
+                        "captura_autorizada",
+                        "info",
+                        "Estudante autorizou o envio da captura",
+                    )
+                } else {
+                    (
+                        "captura_recusada",
+                        "info",
+                        "Estudante recusou o envio da captura",
+                    )
+                }
+            }
             DoAluno::Ciente => (
                 "aviso_aceito",
                 "info",
@@ -273,12 +313,27 @@ mod testes {
                 dominio: "chatgpt.com".into(),
             },
             ParaTela::Monitorado,
+            ParaTela::PedirCaptura {
+                id: "captura-1".into(),
+                imagem: std::sync::Arc::new(vec![1, 2, 3]),
+            },
+            ParaTela::CancelarCaptura {
+                id: "captura-1".into(),
+            },
             ParaTela::Encerrar,
         ];
         for p in todas {
             assert_eq!(ParaTela::de_json(&p.para_json()), Some(p));
         }
         for a in [
+            DoAluno::AutorizarCaptura {
+                id: "captura-1".into(),
+                permitir: true,
+            },
+            DoAluno::AutorizarCaptura {
+                id: "captura-1".into(),
+                permitir: false,
+            },
             DoAluno::Ciente,
             DoAluno::Chamar,
             DoAluno::CancelarChamado,

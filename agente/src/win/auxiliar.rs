@@ -54,12 +54,14 @@ Enquanto a avaliação durar, o professor vê:\n\
   • os programas abertos e as extensões de IA nos editores e navegadores;\n\
   • os sites acessados (só o nome do site, não o conteúdo das páginas);\n\
   • o programa e o título da janela que você está usando;\n\
-  • os títulos das abas do navegador e a sua tela, só quando ele pedir;\n\
+  • os títulos das abas do navegador, quando ele pedir;\n\
+  • uma imagem da tela, somente após você conferir a prévia no app e autorizar o envio;\n\
   • dispositivos conectados (pendrive, celular, outra rede);\n\
   • tentativas de encerrar o monitoramento.\n\n\
 Programas e sites proibidos podem ser fechados automaticamente.\n\n\
-Não são coletados: teclas digitadas, senhas, área de transferência, conteúdo de páginas, \
-mensagens ou arquivos. Os registros ficam apenas no computador do professor, na rede do \
+Não são lidos teclas digitadas, área de transferência ou arquivos. Títulos e imagens da tela \
+podem mostrar conteúdo pessoal: confira a prévia antes de autorizar o envio. \
+Os registros ficam apenas no computador do professor, na rede do \
 laboratório. O monitoramento termina quando o professor encerra a avaliação.\n\n\
 Clique em OK para confirmar que está ciente.";
 

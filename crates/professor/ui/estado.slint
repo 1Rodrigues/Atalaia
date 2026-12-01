@@ -548,6 +548,7 @@ export global Sessao {
     callback bloquear-telas(bool);
 
     // ---- relatório
+    in-out property <int> relatorio-assento: -1; // -1 exporta todos
     in-out property <int> relatorio-grupo: 0; // 0 por aluno, 1 por máquina
     in property <[ResumoData]> relatorio;
     in property <int> relatorio-total;

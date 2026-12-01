@@ -73,6 +73,25 @@ pub fn resumo(sala: &Sala, agrupamento: Agrupamento) -> Vec<LinhaResumo> {
     linhas
 }
 
+pub fn chave_grupo(sala: &Sala, assento: Option<usize>, agrupamento: Agrupamento) -> String {
+    let Some(a) = assento else {
+        return "Avaliação".into();
+    };
+    let pc = sala
+        .assentos
+        .get(a)
+        .map(|a| a.pc.as_str())
+        .unwrap_or("Máquina desconhecida");
+    let aluno = sala
+        .aluno_do_assento(a)
+        .map(|al| format!("{} · {}", al.nome, al.matricula));
+    match (agrupamento, aluno) {
+        (Agrupamento::PorAluno, Some(aluno)) => format!("{aluno} · {pc}"),
+        (_, Some(aluno)) => format!("{pc} · {aluno}"),
+        (_, None) => pc.to_string(),
+    }
+}
+
 /// Planilha com todos os eventos (separador ponto e vírgula, como o Excel em português espera).
 /// Texto seguro para uma célula de planilha separada por `;`.
 ///
@@ -93,8 +112,19 @@ pub fn celula(texto: &str) -> String {
 }
 
 pub fn csv(sala: &Sala) -> String {
+    csv_filtrado(sala, Agrupamento::PorAluno, None)
+}
+
+/// A seleção usa o assento estável, não a posição da linha ordenada na interface.
+pub fn csv_filtrado(sala: &Sala, agrupamento: Agrupamento, assento: Option<usize>) -> String {
     let mut s = String::from("data;hora;maquina;matricula;aluno;severidade;tipo;descricao\n");
-    for e in &sala.eventos {
+    let mut eventos: Vec<_> = sala
+        .eventos
+        .iter()
+        .filter(|e| assento.is_none_or(|a| e.assento == Some(a)))
+        .collect();
+    eventos.sort_by_key(|e| (chave_grupo(sala, e.assento, agrupamento), e.hora));
+    for e in eventos {
         let (pc, mat, nome) = match e.assento {
             Some(a) => {
                 let al = sala.aluno_do_assento(a);
@@ -125,7 +155,7 @@ pub fn csv(sala: &Sala) -> String {
             "NÃO CONFERE"
         };
         s.push_str(&format!(
-            ";;;;;;Registro;{} eventos, {situacao}, último hash {}\n",
+            ";;;;;;Registro da avaliação completa;{} eventos, {situacao}, último hash {}\n",
             lacre.eventos, lacre.hash
         ));
     }

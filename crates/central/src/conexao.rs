@@ -363,7 +363,7 @@ fn apertar_maos(
         maquina.conexao = conexao;
         maquina.conectada = true;
         maquina.ultimo_sinal = Instant::now();
-        maquina.resumo = json!({"usuario": usuario});
+        maquina.resumo = json!({"usuario": if usuario.is_empty() { None } else { Some(&usuario) }});
         maquina.recursos = recursos;
         maquina.despedida = None;
         let fora = maquina.caiu_em.take().map(|caiu| agora() - caiu);

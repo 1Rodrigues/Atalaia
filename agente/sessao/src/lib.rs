@@ -21,6 +21,7 @@ mod comum;
 mod linux;
 pub mod mensagens;
 mod simulada;
+mod captura;
 #[cfg(windows)]
 mod windows;
 
@@ -70,6 +71,9 @@ pub enum ParaTela {
         texto: String,
     },
     ChamadoAtendido,
+    /// Autorização pontual; nunca substituída pela ciência geral do monitoramento.
+    PedirCaptura { id: String, imagem: std::sync::Arc<Vec<u8>> },
+    CancelarCaptura { id: String },
     /// O agente fechou a aba de um site fora da lista: a pílula fica âmbar.
     SiteBloqueado {
         dominio: String,
@@ -83,6 +87,7 @@ pub enum ParaTela {
 pub enum DoAluno {
     /// Leu o aviso de monitoramento ("Estou ciente").
     Ciente,
+    AutorizarCaptura { id: String, permitir: bool },
     Chamar,
     CancelarChamado,
     /// "Terminei": o aluno avisa que acabou a avaliação.

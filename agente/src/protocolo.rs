@@ -13,10 +13,25 @@ pub const INTERVALO_SINAL_MS: u64 = 2000;
 /// mesmo commit que o implementa; as mensagens da sessão ficam em `sessao/src/mensagens.rs`.
 const RECURSOS: &[&str] = &["pausa", "encerrar"];
 /// O que precisa da sessão do aluno (app do aluno ou auxiliar, pela `atalaia-sessao`).
-const RECURSOS_DA_SESSAO: &[&str] = &["mensagem", "bloquear_tela", "captura", "abas", "fechar_aba", "janela"];
+const RECURSOS_DA_SESSAO: &[&str] = &[
+    "mensagem",
+    "bloquear_tela",
+    "captura",
+    "captura_consentida",
+    "abas",
+    "fechar_aba",
+    "janela",
+];
 /// No Ubuntu (X11), o app do aluno faz o mesmo, menos fechar aba: quem barra o site é a política
 /// do navegador. "abas" traz só o título da aba ativa de cada janela.
-const RECURSOS_DA_SESSAO_LINUX: &[&str] = &["mensagem", "bloquear_tela", "captura", "abas", "janela"];
+const RECURSOS_DA_SESSAO_LINUX: &[&str] = &[
+    "mensagem",
+    "bloquear_tela",
+    "captura",
+    "captura_consentida",
+    "abas",
+    "janela",
+];
 
 pub fn recursos() -> Vec<&'static str> {
     let mut lista = RECURSOS.to_vec();
@@ -34,7 +49,10 @@ pub const ALERTA: &str = "alerta";
 
 /// Hora do relógio da máquina, em segundos desde 1970.
 pub fn relogio() -> f64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs_f64())
+        .unwrap_or(0.0)
 }
 
 /// Identificador único de um evento (32 caracteres hexadecimais aleatórios).
@@ -42,7 +60,10 @@ pub fn novo_id() -> String {
     use ring::rand::SecureRandom;
     let mut bytes = [0u8; 16];
     if ring::rand::SystemRandom::new().fill(&mut bytes).is_err() {
-        let n = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+        let n = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
         bytes.copy_from_slice(&n.to_le_bytes());
     }
     hex(&bytes)
@@ -57,7 +78,14 @@ pub fn hex(bytes: &[u8]) -> String {
 }
 
 /// Monta um evento no formato que trafega e é gravado pelo painel.
-pub fn novo_evento(sessao_id: &str, ts: f64, tipo: &str, gravidade: &str, descricao: &str, detalhes: Value) -> Value {
+pub fn novo_evento(
+    sessao_id: &str,
+    ts: f64,
+    tipo: &str,
+    gravidade: &str,
+    descricao: &str,
+    detalhes: Value,
+) -> Value {
     json!({
         "id": novo_id(),
         "sessao_id": sessao_id,

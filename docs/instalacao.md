@@ -16,7 +16,7 @@ Guia para **Windows 10/11 e Ubuntu 22.04+ de 64 bits**, mesa e alunos na mesma r
 2. Escolha **PC da mesa do professor do laboratório**.
 3. Selecione o laboratório, por exemplo `LAB03`, e instale.
 4. Confira a chave `atalaia-chave-LAB03.atalaia` gravada ao lado do Setup e clique em **Concluir**.
-5. Abra **Atalaia** pelo atalho. O Setup configura o firewall da mesa para **8443/TCP** e **48555/UDP**.
+5. Entre no Windows com a matrícula do professor (**7 dígitos**) e abra **Atalaia** pelo atalho. O Setup configura o firewall da mesa para **8443/TCP** e **48555/UDP**. A conta do técnico pode preparar a mesa como administrador; o uso do painel, inclusive sem SUAP, exige o login Windows por matrícula de professor.
 
 A central guarda a identidade do laboratório em `%ProgramData%\Atalaia\painel`. Uma mesa representa um laboratório; os alunos devem usar a chave correspondente. A pasta contém registros e segredos: conferir as permissões de acesso, pois o Setup atual usa `users-modify` (ver [privacidade](../README.md#privacidade)).
 
@@ -41,8 +41,8 @@ Para laboratórios com Ubuntu 22.04 ou mais novo (64 bits), há dois pacotes `.d
 
 | Pacote | Computador | O que traz |
 |---|---|---|
-| `atalaia-agente_0.5.0_amd64.deb` | Aluno | Agente, app do aluno e o "Instalador do Atalaia" |
-| `atalaia-painel_0.5.0_amd64.deb` | Mesa do professor | O painel (o mesmo do Windows), com a central que recebe os agentes |
+| `atalaia-agente_0.5.1_amd64.deb` | Aluno | Agente, app do aluno e o "Instalador do Atalaia" |
+| `atalaia-painel_0.5.1_amd64.deb` | Mesa do professor | O painel (o mesmo do Windows), com a central que recebe os agentes |
 
 A ideia é a mesma do Windows: a mesa do professor cria a chave do laboratório
 (`atalaia-chave-LAB03.atalaia`), e cada computador de aluno é ligado a uma sala e a uma cadeira.
@@ -51,7 +51,7 @@ Mesa e alunos podem até ser de sistemas diferentes: o protocolo é o mesmo.
 ### Mesa do professor
 
 ```
-sudo apt install ./atalaia-painel_0.5.0_amd64.deb
+sudo apt install ./atalaia-painel_0.5.1_amd64.deb
 ```
 
 Depois, com o pendrive conectado, prepare a mesa do laboratório (uma vez, como o Setup faz no
@@ -74,7 +74,7 @@ libera as portas dos agentes (8443/tcp e 48555/udp).
 
 ### Cada computador de aluno
 
-1. `sudo apt install ./atalaia-agente_0.5.0_amd64.deb` (ou dois cliques no arquivo).
+1. `sudo apt install ./atalaia-agente_0.5.1_amd64.deb` (ou dois cliques no arquivo).
 2. Com a chave do laboratório no pendrive, abra **Instalador do Atalaia** no menu. Ele acha a chave no
    pendrive (ou em Downloads), mostra a planta, o técnico escolhe a cadeira, e o Ubuntu pede a senha
    de administrador (`pkexec`), como o Windows pede o UAC.
@@ -108,7 +108,7 @@ Conferir: `atalaia-agente estado` e `journalctl -u atalaia-agente`.
 
 Para atualizar, encerre a avaliação e execute o novo Setup em cada máquina. Confira novamente chave, laboratório, cadeira e comunicação.
 
-Para remover, use **Configurações do Windows → Aplicativos → Atalaia → Desinstalar**, como administrador. No aluno, conferir remoção dos serviços/arquivos e restauração das políticas de navegador. Erros na restauração não impedem a remoção dos dados de estado pelo desinstalador.
+Para remover, use **Configurações do Windows → Aplicativos → Atalaia → Desinstalar**, como administrador. No aluno, conferir remoção dos serviços/arquivos e restauração das políticas de navegador. Se a restauração falhar, o desinstalador interrompe a preparação da remoção e preserva os arquivos de recuperação. Como administrador, execute `atalaia-agente.exe preparar-desinstalacao` para consultar o erro; corrija a causa e tente novamente.
 
 Na mesa, o desinstalador preserva `%ProgramData%\Atalaia\painel` para manter identidade/histórico. A edição de depuração também preserva registros de diagnóstico. A destinação desses dados deve ser definida pelo responsável; desinstalar não significa apagar todo o histórico da mesa.
 
@@ -120,6 +120,7 @@ Na mesa, o desinstalador preserva `%ProgramData%\Atalaia\painel` para manter ide
 | Chave não encontrada | Arquivo `atalaia-chave-<LAB>.atalaia` na mesma pasta do Setup; usar a opção de procurar arquivo quando oferecida. |
 | Aluno não abre | Avaliação iniciada, usuário logado, serviços ativos e app instalado ao lado do agente. |
 | Matrícula já em uso ou retorno bloqueado | Conferir o outro PC e a participação; professor autoriza a volta quando cabível. Entrega é final para a participação. |
+| Acesso restrito ao abrir o painel no Windows | Entrar no Windows com a matrícula de professor de 7 dígitos. A checagem usa a conta do sistema; mudar `USERNAME` ou digitar outro nome no app não libera acesso. |
 | SUAP indisponível | **Entrar sem o SUAP** e criar turma à mão. |
 | Instalador bloqueado | Conferir origem/assinatura e procedimento com a TI; não desabilitar proteções indiscriminadamente. |
 

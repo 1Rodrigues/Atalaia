@@ -125,6 +125,8 @@ var
   ArquivoChaveMesa: String;  { onde a chave da mesa foi gravada }
   Resultado: String;         { frase da tela final }
   AgenteParado: Boolean;     { o Setup parou um agente que já rodava }
+  DesinstalacaoPreparada: Boolean;
+  DesinstalacaoIniciada: Boolean;
   Copiou: Boolean;           { chegou ao fim da cópia dos arquivos }
 
 function EhMesa: Boolean;
@@ -601,6 +603,35 @@ begin
   end;
 end;
 
+{ Antes de permitir que o Inno apague executáveis, restaura as políticas. Falha aborta
+  mantendo o programa e o diário para o administrador tentar novamente. }
+function InitializeUninstall: Boolean;
+var
+  Codigo: Integer;
+  Agente: String;
+begin
+  Result := True;
+  Agente := ExpandConstant('{app}\atalaia-agente.exe');
+  if not FileExists(Agente) then exit;
+  Result := Exec(Agente, 'preparar-desinstalacao', ExpandConstant('{sys}'), SW_HIDE, ewWaitUntilTerminated, Codigo);
+  if Result then Result := Codigo = 0;
+  DesinstalacaoPreparada := Result;
+  if not Result then
+    SuppressibleMsgBox('Não foi possível preparar a remoção e restaurar os navegadores. ' +
+      'O Atalaia e os dados de recuperação foram preservados. ' +
+      'Execute atalaia-agente.exe preparar-desinstalacao como administrador para consultar o erro e tente novamente.',
+      mbError, MB_OK, IDOK);
+end;
+
+procedure DeinitializeUninstall;
+var
+  Codigo: Integer;
+begin
+  if DesinstalacaoPreparada and not DesinstalacaoIniciada then
+    Exec(ExpandConstant('{app}\atalaia-agente.exe'), 'cancelar-desinstalacao',
+      ExpandConstant('{sys}'), SW_HIDE, ewWaitUntilTerminated, Codigo);
+end;
+
 { Desinstalação: o agente remove os próprios serviços e dados; a mesa tira as regras do firewall.
   A central da mesa (%ProgramData%\Atalaia\painel) fica: reinstalar não invalida a chave. }
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
@@ -608,11 +639,17 @@ var
   Codigo: Integer;
 begin
   if CurUninstallStep <> usUninstall then exit;
+  DesinstalacaoIniciada := True;
   Exec(ExpandConstant('{sys}\schtasks.exe'), '/Delete /TN "Atalaia diagnostico" /F', ExpandConstant('{sys}'), SW_HIDE, ewWaitUntilTerminated, Codigo);
   Exec(ExpandConstant('{sys}\schtasks.exe'), '/Delete /TN "Atalaia diagnostico na partida" /F', ExpandConstant('{sys}'), SW_HIDE, ewWaitUntilTerminated, Codigo);
   DeleteFile(ExpandConstant('{commonappdata}\Atalaia\depuracao'));
   if FileExists(ExpandConstant('{app}\atalaia-agente.exe')) then
-    Exec(ExpandConstant('{app}\atalaia-agente.exe'), 'desinstalar', ExpandConstant('{sys}'), SW_HIDE, ewWaitUntilTerminated, Codigo);
+  begin
+    if not Exec(ExpandConstant('{app}\atalaia-agente.exe'), 'desinstalar', ExpandConstant('{sys}'), SW_HIDE, ewWaitUntilTerminated, Codigo) then
+      RaiseException('Não foi possível executar a remoção do agente.');
+    if Codigo <> 0 then
+      RaiseException('A remoção do agente não foi concluída. Os dados de recuperação devem ser preservados.');
+  end;
   if FileExists(ExpandConstant('{app}\atalaia.exe')) then
     Exec(ExpandConstant('{sys}\netsh.exe'), 'advfirewall firewall delete rule name=all program="' + ExpandConstant('{app}\atalaia.exe') + '"',
          ExpandConstant('{sys}'), SW_HIDE, ewWaitUntilTerminated, Codigo);

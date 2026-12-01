@@ -141,6 +141,7 @@ pub struct Ctx {
     ultimo_erro_area: Cell<Option<Instant>>,
     /// Mensagem do professor que chegou quando a pílula não estava na tela.
     mensagem_pendente: RefCell<Option<String>>,
+    captura_pendente: RefCell<Option<(String, PedidoCaptura)>>,
     /// Ao vivo: matrícula que o aluno digitou (conta do Windows que não é a dele).
     digitada: RefCell<Option<String>>,
     /// Quando o app abriu: sem resposta do agente em [`ESPERA_IDENTIFICACAO`], pede a matrícula.
@@ -157,6 +158,52 @@ pub struct Ctx {
 }
 
 impl Ctx {
+    fn fechar_captura(&self, id: Option<&str>) {
+        if self.captura_pendente.borrow().as_ref().is_some_and(|(atual, _)| id.is_none_or(|id| id == atual)) {
+            if let Some((_, janela)) = self.captura_pendente.borrow_mut().take() {
+                let _ = janela.hide();
+                janela.set_previa(slint::Image::default());
+            }
+        }
+    }
+
+    fn pedir_captura(self: &Rc<Self>, id: String, imagem: &[u8]) {
+        self.fechar_captura(None);
+        let janela = PedidoCaptura::new().ok();
+        let previa = slint::Image::load_from_data(imagem, Some("jpeg")).ok();
+        let (Some(janela), Some(previa)) = (janela, previa) else {
+            self.enviar(DoAluno::AutorizarCaptura { id, permitir: false });
+            return;
+        };
+        janela.set_previa(previa);
+        janela.on_responder({
+            let ctx = Rc::downgrade(self);
+            let id = id.clone();
+            move |permitir| {
+                if let Some(ctx) = ctx.upgrade() {
+                    ctx.fechar_captura(Some(&id));
+                    ctx.enviar(DoAluno::AutorizarCaptura { id: id.clone(), permitir });
+                }
+            }
+        });
+        janela.window().on_close_requested({
+            let ctx = Rc::downgrade(self);
+            let id = id.clone();
+            move || {
+                if let Some(ctx) = ctx.upgrade() {
+                    ctx.fechar_captura(Some(&id));
+                    ctx.enviar(DoAluno::AutorizarCaptura { id: id.clone(), permitir: false });
+                }
+                slint::CloseRequestResponse::HideWindow
+            }
+        });
+        if janela.show().is_err() {
+            self.enviar(DoAluno::AutorizarCaptura { id, permitir: false });
+            return;
+        }
+        *self.captura_pendente.borrow_mut() = Some((id, janela));
+    }
+
     fn app(&self) -> App {
         self.app.unwrap()
     }
@@ -795,7 +842,7 @@ impl Ctx {
                         }
                         self.descobrir();
                     }
-                    "encerrada" if modo != Modo::Encerrada => self.executar("encerrada"),
+                    "encerrada" if modo != Modo::Encerrada => { self.fechar_captura(None); self.executar("encerrada"); },
                     _ => {}
                 }
             }
@@ -892,6 +939,8 @@ impl Ctx {
                 app.set_busca(3);
                 app.invoke_focar();
             }
+            ParaTela::PedirCaptura { id, imagem } => self.pedir_captura(id, &imagem),
+            ParaTela::CancelarCaptura { id } => self.fechar_captura(Some(&id)),
             ParaTela::Mensagem { texto, .. } => {
                 if modo == Modo::Pilula {
                     self.mensagem(&texto);
@@ -934,6 +983,7 @@ impl Ctx {
                 }
             }
             ParaTela::Encerrar => {
+                self.fechar_captura(None);
                 let _ = slint::quit_event_loop();
             }
         }
@@ -1051,6 +1101,7 @@ fn main() -> Result<(), slint::PlatformError> {
         #[cfg(windows)]
         ultimo_erro_area: Cell::new(None),
         mensagem_pendente: RefCell::new(None),
+        captura_pendente: RefCell::new(None),
         digitada: RefCell::new(None),
         aberto_em: Instant::now(),
         t_relogio: Timer::default(),

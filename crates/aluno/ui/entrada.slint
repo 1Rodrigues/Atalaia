@@ -293,7 +293,7 @@ export component Entrada inherits Rectangle {
                 ItemMonitorado { icone: Icons.cpu; titulo: "Programas abertos"; detalhe: "E as extensões de IA nos editores e navegadores"; }
                 ItemMonitorado { icone: Icons.globe; titulo: "Sites acessados"; detalhe: "Só o nome do site, não o conteúdo das páginas"; }
                 ItemMonitorado { icone: Icons.app-window; titulo: "A janela que você está usando"; detalhe: "O programa e o título da janela"; }
-                ItemMonitorado { icone: Icons.camera; titulo: "Abas do navegador e a sua tela"; detalhe: "Só quando o professor pedir"; }
+                ItemMonitorado { icone: Icons.camera; titulo: "Abas do navegador e a sua tela"; detalhe: "A pedido do professor. A imagem da tela só é enviada após você conferir a prévia e autorizar"; }
                 ItemMonitorado { icone: Icons.usb; titulo: "Dispositivos conectados"; detalhe: "Pendrive, celular, outra rede"; }
             }
             Rectangle { vertical-stretch: 1; min-height: 14px; }
@@ -309,7 +309,7 @@ export component Entrada inherits Rectangle {
                         spacing: 2px;
                         Text { text: "Apenas durante a avaliação"; color: Theme.fg; font-size: Theme.fs-body; font-weight: 620; }
                         Text {
-                            text: "Termina quando o professor encerra. Não são coletados teclas, senhas, área de transferência, mensagens ou arquivos. Programas e sites proibidos podem ser fechados.";
+                            text: "Termina quando o professor encerra. Não lê teclas digitadas, área de transferência ou arquivos. Títulos e imagens da tela podem mostrar conteúdo pessoal: confira a prévia antes de autorizar o envio. Programas e sites proibidos podem ser fechados.";
                             color: Theme.fg-2;
                             font-size: Theme.fs-small;
                             wrap: word-wrap;

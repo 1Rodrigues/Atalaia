@@ -170,7 +170,7 @@ fn avaliacao_no_ubuntu_como_no_laboratorio() {
         "a consulta ao site proibido não foi vista"
     );
 
-    // App do aluno numa tela X11 falsa: conecta no canal e atende a captura.
+    // App do aluno numa tela X11 falsa: conecta no canal e pede autorização para enviar a captura.
     let tela = ":97";
     let _xvfb = Filho(
         Command::new("Xvfb")
@@ -196,13 +196,10 @@ fn avaliacao_no_ubuntu_como_no_laboratorio() {
         esperar(15, || central.maquinas()[0].resumo["auxiliar"] == true),
         "o app do aluno não conectou"
     );
-    let arquivo = central.capturar_tela(&maquina.id).expect("captura de tela");
-    let imagem = std::fs::read(&arquivo).unwrap();
-    assert!(
-        imagem.starts_with(&[0xff, 0xd8, 0xff]) && imagem.len() > 1000,
-        "captura sem JPEG"
-    );
-    eprintln!("captura: {} bytes", imagem.len());
+    // Ninguém autoriza na tela falsa: a prévia expira e nenhuma imagem chega à mesa.
+    // O envio dos mesmos bytes da prévia é conferido nos testes de atalaia-sessao/captura.
+    assert!(maquina.recursos.iter().any(|r| r == "captura_consentida"));
+    assert!(central.capturar_tela(&maquina.id).is_err(), "enviou imagem sem consentimento");
     let janela = central.maquinas()[0].resumo["janela"].clone();
     eprintln!("janela em foco: {janela}");
     assert!(

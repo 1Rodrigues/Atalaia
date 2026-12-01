@@ -48,7 +48,7 @@ fn existe(caminho: &str) -> bool {
 }
 
 /// Abre a chave, criando a que faltar; as criadas agora entram em `criadas`.
-fn criar(caminho: &str, criadas: &mut Vec<String>) -> Result<Chave, String> {
+fn criar(caminho: &str, criadas: &mut Vec<String>, antes: &[Value]) -> Result<Chave, String> {
     let partes: Vec<&str> = caminho.split('\\').collect();
     for n in 1..=partes.len() {
         let parcial = partes[..n].join("\\");
@@ -56,6 +56,7 @@ fn criar(caminho: &str, criadas: &mut Vec<String>) -> Result<Chave, String> {
             criadas.push(parcial);
         }
     }
+    anotar(criadas, antes)?;
     let mut h: HKEY = std::ptr::null_mut();
     let mut disposicao = 0u32;
     let erro = unsafe {
@@ -125,22 +126,23 @@ fn escrever_lista(chave: &Chave, itens: &[String], tinha: usize) -> Result<(), S
         escrever(chave, &(i + 1).to_string(), REG_SZ, &texto_sz(item))?;
     }
     for i in itens.len()..tinha {
-        unsafe { RegDeleteValueW(chave.0, w(&(i + 1).to_string()).as_ptr()) };
+        conferir_remocao(unsafe { RegDeleteValueW(chave.0, w(&(i + 1).to_string()).as_ptr()) })?;
     }
     Ok(())
 }
 
 /// Grava um objeto JSON sob `caminho`, anotando o que havia antes em `antes`.
 fn gravar_objeto(caminho: &str, objeto: &Map<String, Value>, criadas: &mut Vec<String>, antes: &mut Vec<Value>) -> Result<(), String> {
-    let chave = criar(caminho, criadas)?;
+    let chave = criar(caminho, criadas, antes)?;
     for (nome, valor) in objeto {
         match valor {
             Value::Object(filho) => gravar_objeto(&format!("{caminho}\\{nome}"), filho, criadas, antes)?,
             Value::Array(itens) => {
                 let caminho_lista = format!("{caminho}\\{nome}");
-                let lista = criar(&caminho_lista, criadas)?;
+                let lista = criar(&caminho_lista, criadas, antes)?;
                 let ja = ler_lista(&lista);
                 antes.push(json!({"lista": caminho_lista, "itens": ja}));
+                anotar(criadas, antes)?;
                 let mut todos = ja.clone();
                 for item in itens.iter().filter_map(Value::as_str) {
                     if !todos.iter().any(|t| t.eq_ignore_ascii_case(item)) {
@@ -153,6 +155,7 @@ fn gravar_objeto(caminho: &str, objeto: &Map<String, Value>, criadas: &mut Vec<S
                 let anterior = ler(&chave, nome);
                 antes.push(json!({"chave": caminho, "nome": nome,
                                   "antes": anterior.map(|(tipo, dados)| json!({"tipo": tipo, "hex": hex(&dados)}))}));
+                anotar(criadas, antes)?;
                 match outro {
                     Value::String(t) => escrever(&chave, nome, REG_SZ, &texto_sz(t))?,
                     Value::Bool(b) => escrever(&chave, nome, REG_DWORD, &(*b as u32).to_le_bytes())?,
@@ -168,7 +171,7 @@ fn gravar_objeto(caminho: &str, objeto: &Map<String, Value>, criadas: &mut Vec<S
 /// Grava (`Some`) ou desfaz (`None`). Devolve os navegadores atingidos.
 pub fn aplicar(regras: Option<&Regras>) -> Result<Vec<String>, String> {
     // Sempre a partir do estado original: uma lista nova do professor desfaz a anterior antes.
-    desfazer();
+    desfazer()?;
     let Some(regras) = regras else { return Ok(Vec::new()) };
     let mut criadas: Vec<String> = Vec::new();
     let mut antes: Vec<Value> = Vec::new();
@@ -178,7 +181,7 @@ pub fn aplicar(regras: Option<&Regras>) -> Result<Vec<String>, String> {
         if let Some(objeto) = regras.chromium(*edge).as_object() {
             resultado = gravar_objeto(caminho, objeto, &mut criadas, &mut antes);
         }
-        anotar(&criadas, &antes);
+        anotar(&criadas, &antes)?;
         if resultado.is_err() {
             break;
         }
@@ -188,49 +191,71 @@ pub fn aplicar(regras: Option<&Regras>) -> Result<Vec<String>, String> {
         if let Some(objeto) = regras.firefox().as_object() {
             resultado = gravar_objeto(FIREFOX, objeto, &mut criadas, &mut antes);
         }
-        anotar(&criadas, &antes);
+        anotar(&criadas, &antes)?;
         atingidos.push("Firefox".into());
     }
     resultado.map(|_| atingidos)
 }
 
-fn anotar(criadas: &[String], antes: &[Value]) {
-    let _ = crate::estado::gravar_atomico(&anotacoes(), json!({"criadas": criadas, "antes": antes}).to_string().as_bytes());
+fn anotar(criadas: &[String], antes: &[Value]) -> Result<(), String> {
+    crate::estado::gravar_atomico(&anotacoes(), json!({"criadas": criadas, "antes": antes}).to_string().as_bytes())
+        .map_err(|e| format!("não consegui preservar a configuração original dos navegadores: {e}"))
 }
 
-/// Devolve cada valor e lista como estava e apaga as chaves que o Atalaia criou.
-fn desfazer() {
-    let Some(anotado) = std::fs::read(anotacoes()).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else { return };
-    // De trás para frente: se o mesmo valor foi anotado duas vezes, vale o mais antigo.
-    for item in anotado["antes"].as_array().into_iter().flatten().rev() {
-        if let Some(caminho) = item["lista"].as_str() {
-            if let Some(lista) = abrir(caminho) {
-                let agora = ler_lista(&lista).len();
-                let itens: Vec<String> = item["itens"].as_array().into_iter().flatten()
-                    .filter_map(|i| i.as_str().map(str::to_string)).collect();
-                let _ = escrever_lista(&lista, &itens, agora);
-            }
-        } else if let (Some(caminho), Some(nome)) = (item["chave"].as_str(), item["nome"].as_str()) {
-            if let Some(chave) = abrir(caminho) {
-                match item["antes"].as_object() {
-                    Some(antes) => {
-                        let tipo = antes.get("tipo").and_then(Value::as_u64).unwrap_or(REG_SZ as u64) as u32;
-                        let dados = de_hex(antes.get("hex").and_then(Value::as_str).unwrap_or(""));
-                        let _ = escrever(&chave, nome, tipo, &dados);
-                    }
-                    None => unsafe {
-                        RegDeleteValueW(chave.0, w(nome).as_ptr());
-                    },
+fn conferir_remocao(codigo: u32) -> Result<(), String> {
+    if codigo == 0 || codigo == 2 { Ok(()) } // já ausente também está restaurado
+    else { Err(format!("não consegui remover a política do navegador (erro {codigo})")) }
+}
+
+fn abrir_restauracao(caminho: &str) -> Result<Option<Chave>, String> {
+    let mut h: HKEY = std::ptr::null_mut();
+    let codigo = unsafe { RegOpenKeyExW(HKEY_LOCAL_MACHINE, w(caminho).as_ptr(), 0, KEY_READ | KEY_WRITE, &mut h) };
+    match codigo {
+        0 => Ok(Some(Chave(h))),
+        2 => Ok(None),
+        _ => Err(format!("não consegui restaurar {caminho} (erro {codigo})")),
+    }
+}
+
+/// Qualquer falha conserva o diário: a desinstalação não pode apagar a única cópia do original.
+fn desfazer() -> Result<(), String> {
+    crate::navegadores::restaurar_anotacoes(&anotacoes(), |anotado| {
+        for item in anotado["antes"].as_array().unwrap().iter().rev() {
+            if let Some(caminho) = item["lista"].as_str() {
+                let itens = item["itens"].as_array().ok_or("lista original inválida")?;
+                let itens: Vec<String> = itens.iter().map(|v| v.as_str().map(str::to_string)
+                    .ok_or("item original inválido")).collect::<Result<_, _>>()?;
+                match abrir_restauracao(caminho)? {
+                    Some(lista) => escrever_lista(&lista, &itens, ler_lista(&lista).len())?,
+                    None if itens.is_empty() => {},
+                    None => return Err(format!("a chave original {caminho} desapareceu; diário preservado")),
                 }
+            } else if let (Some(caminho), Some(nome)) = (item["chave"].as_str(), item["nome"].as_str()) {
+                match (abrir_restauracao(caminho)?, item.get("antes")) {
+                    (Some(chave), Some(Value::Object(antes))) => {
+                        let tipo = antes.get("tipo").and_then(Value::as_u64).ok_or("tipo original inválido")?;
+                        let texto = antes.get("hex").and_then(Value::as_str).ok_or("valor original inválido")?;
+                        if texto.len() % 2 != 0 || !texto.bytes().all(|c| c.is_ascii_hexdigit()) {
+                            return Err("valor original corrompido; diário preservado".into());
+                        }
+                        escrever(&chave, nome, tipo as u32, &de_hex(texto))?;
+                    }
+                    (Some(chave), Some(Value::Null)) => {
+                        conferir_remocao(unsafe { RegDeleteValueW(chave.0, w(nome).as_ptr()) })?;
+                    }
+                    (None, Some(Value::Null)) => {},
+                    _ => return Err(format!("não consegui restaurar {caminho}\\{nome}; diário preservado")),
+                }
+            } else {
+                return Err("entrada inválida no diário de restauração".into());
             }
         }
-    }
-    let mut criadas: Vec<String> = anotado["criadas"].as_array().into_iter().flatten()
-        .filter_map(|c| c.as_str().map(str::to_string)).collect();
-    criadas.sort_by_key(|c| std::cmp::Reverse(c.matches('\\').count()));
-    for caminho in criadas {
-        // Só sai se não tem subchaves; a TI pode ter criado algo dentro depois.
-        unsafe { RegDeleteKeyW(HKEY_LOCAL_MACHINE, w(&caminho).as_ptr()) };
-    }
-    let _ = std::fs::remove_file(anotacoes());
+        let mut criadas: Vec<&str> = anotado["criadas"].as_array().unwrap().iter()
+            .map(|c| c.as_str().ok_or("chave inválida no diário")).collect::<Result<_, _>>()?;
+        criadas.sort_by_key(|c| std::cmp::Reverse(c.matches('\\').count()));
+        for caminho in criadas {
+            conferir_remocao(unsafe { RegDeleteKeyW(HKEY_LOCAL_MACHINE, w(caminho).as_ptr()) })?;
+        }
+        Ok(())
+    })
 }

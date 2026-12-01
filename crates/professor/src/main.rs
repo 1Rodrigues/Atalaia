@@ -7,6 +7,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod acesso;
 mod ao_vivo;
 #[cfg(feature = "demonstracao")]
 mod cenas;
@@ -1266,9 +1267,22 @@ impl Estado {
             );
             return;
         }
+        if let Some(av) = &self.ao_vivo {
+            av.central.bloquear_acesso();
+        }
+        self.historico.clear();
+        self.relatorio_anterior = relatorio_anterior::RelatorioAnterior::default();
+        self.desfazer.clear();
+        self.abrir.clear();
+        self.v.capturas.clear();
+        self.login_matricula.clear();
         self.sala = None;
         self.retorno = None;
         let s = ui.global::<Sessao>();
+        self.historico_ui(ui);
+        s.set_relatorio_grupos(ModelRc::default());
+        s.set_relatorio_visiveis(ModelRc::default());
+        s.set_relatorio_assento(-1);
         s.set_modal(0);
         s.set_login_fase(0);
         s.set_login_manual(false);
@@ -1616,7 +1630,10 @@ impl Estado {
                     tentativa += 1;
                     std::thread::sleep(Duration::from_millis(200));
                 }
-                Ok(av) => break Some(av),
+                Ok(av) => {
+                    let _ = av.central.autorizar_professor(&self.login_matricula);
+                    break Some(av);
+                }
                 Err(_) if tentativa < 15 => {
                     tentativa += 1;
                     std::thread::sleep(Duration::from_millis(200));
@@ -1872,7 +1889,7 @@ impl Estado {
         )));
     }
 
-    /// O SUAP de verdade respondeu. Só conta de servidor entra; as turmas são os diários do
+    /// O SUAP de verdade respondeu. A matrícula autenticada deve ter sete dígitos; as turmas são os diários do
     /// professor (as de hoje na tela inicial, as outras em "Outra turma"). Entrando, o registro do
     /// que veio (sem senha, tokens nem dados pessoais) fica em Documentos/Atalaia, para conferir o
     /// formato das respostas.
@@ -1924,8 +1941,8 @@ impl Estado {
         let da_equipe = (DEMONSTRACAO || atalaia_core::depuracao::ativo())
             && simulacao::da_equipe(&matricula, &self.simulacao);
         match r {
-            Ok(c) if !c.servidor() && !da_equipe => {
-                // Conta de aluno (ou outra que não é de servidor): o painel é só para professores.
+            Ok(c) if !atalaia_central::matricula_de_professor(&c.matricula) && !da_equipe => {
+                // O critério é a matrícula devolvida pelo SUAP, não a conta do Windows ou o cargo.
                 s.set_login_fase(4);
                 s.set_login_senha("".into());
                 if let Some(t) = c.token {
@@ -1935,6 +1952,24 @@ impl Estado {
                 }
             }
             Ok(c) => {
+                self.login_matricula = c.matricula.clone();
+                if let Some(av) = &self.ao_vivo {
+                    let autorizacao =
+                        if da_equipe && !atalaia_central::matricula_de_professor(&c.matricula) {
+                            // Contas da equipe no modo de demonstração não assumem o histórico de professores.
+                            av.central.autorizar_entrada_local();
+                            Ok(())
+                        } else {
+                            av.central.autorizar_professor(&c.matricula)
+                        };
+                    if let Err(erro) = autorizacao {
+                        s.set_login_fase(3);
+                        s.set_login_senha("".into());
+                        self.info("user", "Identificação incompleta", &erro);
+                        return;
+                    }
+                }
+                self.carregar_historico();
                 self.token_suap = c.token.clone();
                 if !c.nome.is_empty() {
                     self.professor_nome = c.nome.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -1943,7 +1978,7 @@ impl Estado {
                 s.set_login_fase(0);
                 s.set_login_senha("".into());
                 s.set_tela(0);
-                if !c.servidor() {
+                if da_equipe && !atalaia_central::matricula_de_professor(&c.matricula) {
                     // Na demonstração e no modo de depuração: a equipe do Atalaia entra com turmas simuladas.
                     {
                         self.da_equipe = true;
@@ -2040,6 +2075,10 @@ impl Estado {
         if nome.is_empty() {
             return;
         }
+        if let Some(av) = &self.ao_vivo {
+            av.central.autorizar_entrada_local();
+        }
+        self.historico.clear();
         self.modo_manual = true;
         self.professor_nome = nome.split_whitespace().collect::<Vec<_>>().join(" ");
         self.turmas.clear();
@@ -2100,6 +2139,9 @@ impl Estado {
         }
         if modal == 5 {
             s.set_msg_texto("".into());
+        }
+        if modal == 7 {
+            s.set_relatorio_assento(-1);
         }
         if modal == 13 {
             s.set_outra_busca("".into());
@@ -2481,6 +2523,16 @@ fn main() -> Result<(), slint::PlatformError> {
         unsafe { libc::umask(0o007) };
     }
     let argumentos: Vec<String> = std::env::args().collect();
+    // Antes de abrir a central, ler registros, criar a janela ou oferecer entrada sem SUAP.
+    if let Err(erro) = acesso::conferir(&argumentos) {
+        eprintln!("atalaia: {erro}");
+        rfd::MessageDialog::new()
+            .set_title("Atalaia · acesso restrito")
+            .set_description(&erro)
+            .set_level(rfd::MessageLevel::Warning)
+            .show();
+        std::process::exit(1);
+    }
     atalaia_core::depuracao::anotar_partida("painel", env!("CARGO_PKG_VERSION"));
     if argumentos.iter().any(|a| a == "--diagnostico") {
         println!(
@@ -2788,9 +2840,9 @@ fn main() -> Result<(), slint::PlatformError> {
         let mat = s.get_login_matricula().trim().to_string();
         s.set_login_fase(1);
         if suap_simulado() {
-            // Simulação: matrícula só com dígitos e senha com 4+ caracteres passam.
-            let ok = !mat.is_empty()
-                && mat.chars().all(|c| c.is_ascii_digit())
+            // Simulação: reproduz o formato da matrícula, sem autenticação real.
+            let ok = (atalaia_central::matricula_de_professor(&mat)
+                || simulacao::da_equipe(&mat, &e.simulacao))
                 && s.get_login_senha().chars().count() >= 4;
             e.espera_suap = Some(if ok { ESPERA_SUAP } else { ESPERA_SUAP + 100 });
             return;
@@ -3293,9 +3345,12 @@ fn main() -> Result<(), slint::PlatformError> {
             e.exportar_registro(&r);
         }
     });
-    ligar!(on_relatorio_anterior_exportar, |e, _u| {
-        if let Some(r) = e.relatorio_anterior.registro.clone() {
-            e.exportar_registro(&r);
+    ligar!(on_relatorio_anterior_exportar, |e, u| {
+        if let Some(r) = e.relatorio_anterior.registro.as_ref() {
+            let (eventos, escopo) = e.relatorio_anterior.exportacao(&u);
+            let dados = exportar::registro_pdf_com_escopo(r, &eventos, &escopo);
+            let nome = format!("{} {} recorte", r.sigla, r.data.format("%Y-%m-%d"));
+            e.salvar_relatorio(&nome, "pdf", &dados);
         }
     });
     ligar!(on_historico_apagar, |e, u, id| {
@@ -3411,7 +3466,7 @@ fn main() -> Result<(), slint::PlatformError> {
             if let Some(av) = &e.ao_vivo {
                 av.pedir_captura(a);
                 let pc = sala.assentos[a].pc.clone();
-                e.info("camera", "Pedindo a captura…", &pc);
+                e.info("camera", "Aguardando autorização do aluno", &format!("{pc} · O aluno revisará a imagem tirada no momento do pedido. Não solicite conteúdo de conversas ou senhas; a autorização não elimina esse risco."));
                 return;
             }
             sala.capturar_tela(a);
@@ -3786,8 +3841,10 @@ fn main() -> Result<(), slint::PlatformError> {
     });
 
     // ---- relatório
-    ligar!(on_relatorio_agrupar, |_e, _u, _i| {});
-    ligar!(on_exportar, |e, _u, formato| {
+    ligar!(on_relatorio_agrupar, |_e, u, _i| {
+        u.global::<Sessao>().set_relatorio_assento(-1);
+    });
+    ligar!(on_exportar, |e, u, formato| {
         if let (Some(av), Some(sala)) = (&e.ao_vivo, &mut e.sala) {
             av.lacrar(sala);
         }
@@ -3797,13 +3854,28 @@ fn main() -> Result<(), slint::PlatformError> {
             sala.turma.sigla,
             chrono::Local::now().format("%Y-%m-%d %Hh%M")
         );
+        let selecao = u.global::<Sessao>();
+        let assento = usize::try_from(selecao.get_relatorio_assento()).ok();
+        if assento.is_some_and(|a| a >= sala.maquinas.len()) {
+            return;
+        }
+        let agrupamento = if selecao.get_relatorio_grupo() == 1 {
+            relatorio::Agrupamento::PorMaquina
+        } else {
+            relatorio::Agrupamento::PorAluno
+        };
+        let nome = if let Some(a) = assento {
+            format!("{nome} PC-{}", a + 1)
+        } else {
+            nome
+        };
         if formato.as_str() == "CSV" {
             // BOM para o Excel reconhecer os acentos.
             let mut b = "\u{feff}".as_bytes().to_vec();
-            b.extend(relatorio::csv(sala).into_bytes());
+            b.extend(relatorio::csv_filtrado(sala, agrupamento, assento).into_bytes());
             e.salvar_relatorio(&nome, "csv", &b);
         } else {
-            let pdf = exportar::relatorio_pdf(sala);
+            let pdf = exportar::relatorio_pdf_filtrado(sala, agrupamento, assento);
             e.salvar_relatorio(&nome, "pdf", &pdf);
         }
     });

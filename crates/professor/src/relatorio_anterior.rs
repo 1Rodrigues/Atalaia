@@ -96,6 +96,16 @@ impl RelatorioAnterior {
         }
     }
 
+    pub fn exportacao(&self, ui: &App) -> (Vec<Ocorrencia>, String) {
+        let s = ui.global::<Sessao>();
+        let filtro = self.filtro(&s);
+        let eventos = self.eventos.iter().filter(|e| filtro(e)
+            && self.escolhido.as_ref().is_none_or(|chave| &e.chave_aluno == chave)).cloned().collect();
+        let aluno = self.escolhido.as_ref().and_then(|chave| self.alunos.iter().find(|a| &a.0 == chave))
+            .map(|a| a.1.as_str()).unwrap_or("Todos os alunos e máquinas");
+        (eventos, format!("{aluno} · filtros da tela aplicados"))
+    }
+
     pub fn atualizar(&self, ui: &App) {
         let s = ui.global::<Sessao>();
         let filtro = self.filtro(&s);

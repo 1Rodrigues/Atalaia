@@ -18,6 +18,10 @@ use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+};
 use std::time::{Duration, Instant};
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{
@@ -78,27 +82,49 @@ pub fn conectar() -> Result<Sessao, String> {
 }
 
 /// Atende os pedidos numa thread própria: uma captura não pode calar a conversa com o núcleo.
-fn trabalhador(pedidos: Receiver<Value>, respostas: Sender<Value>) {
+enum Retorno {
+    Comando(Value),
+    Captura(crate::captura::Pendente),
+}
+
+fn trabalhador(pedidos: Receiver<(Value, Arc<AtomicBool>)>, respostas: Sender<Retorno>) {
     let mut tela = Tela::abrir().ok();
-    for pedido in pedidos {
-        let mut atendido = match pedido["acao"].as_str() {
-            Some("captura") => {
-                let largura = pedido["largura_max"]
-                    .as_u64()
-                    .unwrap_or(1600)
-                    .clamp(320, 3840) as u32;
-                match tela
-                    .as_mut()
-                    .ok_or_else(sem_x11)
-                    .and_then(|t| t.capturar(largura))
-                {
-                    Ok((imagem, largura, altura)) => {
-                        json!({"ok": true, "formato": "jpeg", "largura": largura,
-                                                            "altura": altura, "imagem": comum::base64(&imagem)})
-                    }
-                    Err(erro) => json!({"ok": false, "erro": erro}),
-                }
+    for (pedido, valida) in pedidos {
+        let captura_local = pedido["acao"] == "captura";
+        if !valida.load(Ordering::Acquire) {
+            let _ = respostas.send(Retorno::Comando(json!({"id": pedido["id"], "ok": false,
+                "erro": "avaliação encerrada", "captura_local": captura_local})));
+            continue;
+        }
+        if captura_local {
+            let prazo = Instant::now() + Duration::from_secs(45);
+            let largura = pedido["largura_max"]
+                .as_u64()
+                .unwrap_or(1600)
+                .clamp(320, 3840) as u32;
+            let retorno = match tela
+                .as_mut()
+                .ok_or_else(sem_x11)
+                .and_then(|t| t.capturar(largura))
+            {
+                Ok((imagem, largura, altura)) => Retorno::Captura(crate::captura::Pendente {
+                    id: pedido["id"].as_str().unwrap_or_default().into(),
+                    imagem: Arc::new(imagem),
+                    largura,
+                    altura,
+                    prazo,
+                    sessao_valida: valida,
+                }),
+                Err(erro) => Retorno::Comando(
+                    json!({"id": pedido["id"], "ok": false, "erro": erro, "captura_local": true}),
+                ),
+            };
+            if respostas.send(retorno).is_err() {
+                return;
             }
+            continue;
+        }
+        let mut atendido = match pedido["acao"].as_str() {
             Some("abas") => match tela.as_mut() {
                 Some(t) => {
                     json!({"ok": true, "navegadores": t.navegadores(), "so_aba_ativa": true})
@@ -110,7 +136,7 @@ fn trabalhador(pedidos: Receiver<Value>, respostas: Sender<Value>) {
             _ => json!({"ok": false, "erro": "pedido desconhecido"}),
         };
         atendido["id"] = pedido["id"].clone();
-        if respostas.send(atendido).is_err() {
+        if respostas.send(Retorno::Comando(atendido)).is_err() {
             return;
         }
     }
@@ -121,8 +147,8 @@ fn sem_x11() -> String {
 }
 
 fn conversar(conexao: UnixStream, para_tela: Sender<ParaTela>, do_aluno: Receiver<DoAluno>) {
-    let (manda_pedido, recebe_pedido) = mpsc::channel::<Value>();
-    let (manda_resposta, recebe_resposta) = mpsc::channel::<Value>();
+    let (manda_pedido, recebe_pedido) = mpsc::channel::<(Value, Arc<AtomicBool>)>();
+    let (manda_resposta, recebe_resposta) = mpsc::channel::<Retorno>();
     let _ = std::thread::Builder::new()
         .name("atalaia-pedidos".into())
         .spawn(move || trabalhador(recebe_pedido, manda_resposta));
@@ -140,7 +166,57 @@ fn conversar(conexao: UnixStream, para_tela: Sender<ParaTela>, do_aluno: Receive
     let mut respostas: Vec<Value> = Vec::new();
     let mut relatadas: HashMap<String, Instant> = HashMap::new();
     let mut linha = String::new();
+    let mut valida = Arc::new(AtomicBool::new(false));
+    let mut inicio_sessao = Value::Null;
+    let mut captura: Option<crate::captura::Pendente> = None;
+    let mut captura_em_andamento = false;
+    let mut prontas = Vec::new();
     loop {
+        prontas.extend(recebe_resposta.try_iter());
+        for pronta in prontas.drain(..) {
+            match pronta {
+                Retorno::Comando(mut resposta) => {
+                    if resposta["captura_local"] == true {
+                        captura_em_andamento = false;
+                    }
+                    resposta.as_object_mut().unwrap().remove("captura_local");
+                    respostas.push(resposta);
+                }
+                Retorno::Captura(local) => {
+                    if local.valida() {
+                        let _ = para_tela.send(ParaTela::PedirCaptura {
+                            id: local.id.clone(),
+                            imagem: local.imagem.clone(),
+                        });
+                        captura = Some(local);
+                    } else {
+                        respostas.push(local.responder(false));
+                        captura_em_andamento = false;
+                    }
+                }
+            }
+        }
+        if captura.as_ref().is_some_and(|c| !c.valida()) {
+            let local = captura.take().unwrap();
+            let _ = para_tela.send(ParaTela::CancelarCaptura {
+                id: local.id.clone(),
+            });
+            respostas.push(local.responder(false));
+            captura_em_andamento = false;
+        }
+        let mut acoes = Vec::new();
+        for acao in do_aluno.try_iter() {
+            if let DoAluno::AutorizarCaptura { id, permitir } = acao {
+                if captura.as_ref().is_some_and(|c| c.id == id) {
+                    let local = captura.take().unwrap();
+                    let _ = para_tela.send(ParaTela::CancelarCaptura { id });
+                    respostas.push(local.responder(permitir && ativa));
+                    captura_em_andamento = false;
+                }
+            } else {
+                acoes.push(acao.para_json());
+            }
+        }
         let (janelas, janela) = match (ativa, tela.as_mut()) {
             (true, Some(t)) => (
                 t.titulos_com_palavras(&palavras, &mut relatadas),
@@ -148,8 +224,6 @@ fn conversar(conexao: UnixStream, para_tela: Sender<ParaTela>, do_aluno: Receive
             ),
             _ => (Vec::new(), None),
         };
-        let acoes: Vec<Value> = do_aluno.try_iter().map(|a| a.para_json()).collect();
-        respostas.extend(recebe_resposta.try_iter());
         let estado = json!({"abas_fechadas": [], "t": "estado", "pid": std::process::id(), "janelas": janelas, "janela": janela,
                             "respostas": std::mem::take(&mut respostas), "do_aluno": acoes});
         linha.clear();
@@ -158,11 +232,24 @@ fn conversar(conexao: UnixStream, para_tela: Sender<ParaTela>, do_aluno: Receive
             .and_then(|_| leitor.read_line(&mut linha).ok().filter(|n| *n > 0))
             .and_then(|_| serde_json::from_str::<Value>(&linha).ok());
         let Some(resposta) = resposta else {
+            valida.store(false, Ordering::Release);
             // O núcleo sumiu (serviço parado ou reiniciando): o app fecha; o núcleo abre outro.
             let _ = para_tela.send(ParaTela::Encerrar);
             return;
         };
         ativa = resposta["ativa"].as_bool().unwrap_or(false);
+        if !ativa || inicio_sessao != resposta["inicio"] {
+            valida.store(false, Ordering::Release);
+            valida = Arc::new(AtomicBool::new(ativa));
+            inicio_sessao = resposta["inicio"].clone();
+            if let Some(local) = captura.take() {
+                let _ = para_tela.send(ParaTela::CancelarCaptura {
+                    id: local.id.clone(),
+                });
+                respostas.push(local.responder(false));
+                captura_em_andamento = false;
+            }
+        }
         palavras = resposta["palavras"]
             .as_array()
             .map(|a| {
@@ -174,16 +261,22 @@ fn conversar(conexao: UnixStream, para_tela: Sender<ParaTela>, do_aluno: Receive
         for novidade in resposta["para_tela"].as_array().into_iter().flatten() {
             if let Some(novidade) = ParaTela::de_json(novidade) {
                 if para_tela.send(novidade).is_err() {
+                    valida.store(false, Ordering::Release);
                     return;
                 }
             }
         }
         for pedido in resposta["pedidos"].as_array().into_iter().flatten() {
-            if ativa {
-                let _ = manda_pedido.send(pedido.clone());
-            } else {
+            if !ativa {
                 respostas
                     .push(json!({"id": pedido["id"], "ok": false, "erro": "fora da avaliação"}));
+            } else if pedido["acao"] == "captura" && captura_em_andamento {
+                respostas.push(json!({"id": pedido["id"], "ok": false, "erro": "já há uma captura aguardando o aluno"}));
+            } else {
+                if pedido["acao"] == "captura" {
+                    captura_em_andamento = true;
+                }
+                let _ = manda_pedido.send((pedido.clone(), valida.clone()));
             }
         }
         if ativa {
@@ -195,6 +288,7 @@ fn conversar(conexao: UnixStream, para_tela: Sender<ParaTela>, do_aluno: Receive
         } else {
             ociosas += 1;
             if ativa_alguma_vez || ociosas > 6 {
+                valida.store(false, Ordering::Release);
                 let _ = para_tela.send(ParaTela::Encerrar);
                 return;
             }
@@ -204,7 +298,7 @@ fn conversar(conexao: UnixStream, para_tela: Sender<ParaTela>, do_aluno: Receive
         }
         if respostas.is_empty() {
             if let Ok(pronta) = recebe_resposta.recv_timeout(Duration::from_millis(500)) {
-                respostas.push(pronta);
+                prontas.push(pronta);
             }
         }
     }

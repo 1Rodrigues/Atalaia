@@ -22,6 +22,27 @@ use crate::protocolo::{AVISO, INFO};
 use serde_json::{json, Value};
 use std::time::Duration;
 
+/// Só elimina o diário depois de restaurar tudo. Erros de leitura, formato ou escrita
+/// deixam a recuperação disponível para uma nova tentativa do administrador.
+#[cfg(any(windows, test))]
+pub(crate) fn restaurar_anotacoes(
+    arquivo: &std::path::Path,
+    restaurar: impl FnOnce(&Value) -> Result<(), String>,
+) -> Result<(), String> {
+    let bytes = match std::fs::read(arquivo) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(format!("não consegui ler o diário de restauração: {e}")),
+    };
+    let anotado: Value = serde_json::from_slice(&bytes)
+        .map_err(|e| format!("diário de restauração inválido: {e}"))?;
+    if !anotado["antes"].is_array() || !anotado["criadas"].is_array() {
+        return Err("diário de restauração sem os valores originais".into());
+    }
+    restaurar(&anotado)?;
+    std::fs::remove_file(arquivo).map_err(|e| format!("não consegui concluir a restauração: {e}"))
+}
+
 /// Sites para o navegador bloquear e liberar. `bloquear` com `*` é "tudo, menos `permitir`".
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Regras {
@@ -240,5 +261,36 @@ mod testes {
         assert_eq!(c["DnsOverHttpsMode"], "off");
         assert_eq!(c["HubsSidebarEnabled"], false);
         assert!(r.chromium(false).get("HubsSidebarEnabled").is_none());
+    }
+}
+
+#[cfg(test)]
+mod testes_recuperacao {
+    use super::*;
+
+    #[test]
+    fn falha_preserva_diario_e_nova_tentativa_conclui() {
+        let arquivo = std::env::temp_dir().join(format!("atalaia-restauracao-{}.json", std::process::id()));
+        let original = br#"{"antes":[{"chave":"teste"}],"criadas":[]}"#;
+        std::fs::write(&arquivo, original).unwrap();
+        assert!(restaurar_anotacoes(&arquivo, |_| Err("acesso negado".into())).is_err());
+        assert_eq!(std::fs::read(&arquivo).unwrap(), original);
+        restaurar_anotacoes(&arquivo, |v| {
+            assert_eq!(v["antes"][0]["chave"], "teste");
+            Ok(())
+        }).unwrap();
+        assert!(!arquivo.exists());
+        restaurar_anotacoes(&arquivo, |_| panic!("sem diário, nada a restaurar")).unwrap();
+    }
+
+    #[test]
+    fn diario_corrompido_nao_e_descartado() {
+        let arquivo = std::env::temp_dir().join(format!("atalaia-restauracao-corrompida-{}.json", std::process::id()));
+        for bytes in [b"{".as_slice(), b"{}".as_slice()] {
+            std::fs::write(&arquivo, bytes).unwrap();
+            assert!(restaurar_anotacoes(&arquivo, |_| panic!("não aplicar formato inválido")).is_err());
+            assert_eq!(std::fs::read(&arquivo).unwrap(), bytes);
+        }
+        std::fs::remove_file(arquivo).unwrap();
     }
 }

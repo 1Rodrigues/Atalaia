@@ -33,7 +33,7 @@ O professor escolhe ou cria a turma, revisa as regras e inicia a avaliação. SU
 
 ![Casos de uso: acompanhamento](imagens/casos-de-uso-3-acompanhamento.svg)
 
-A captura é da tela do **aluno**, solicitada pelo professor durante a avaliação. Os comandos dependem dos recursos anunciados pelo agente. A transmissão da tela do professor não faz parte desses casos.
+A captura é da tela do **aluno**, solicitada pelo professor durante a avaliação. A imagem inicial fica em memória e é mostrada ao aluno, que autoriza ou recusa o envio daquela mesma imagem. Os comandos dependem dos recursos anunciados pelo agente. A transmissão da tela do professor não faz parte desses casos.
 
 ### Comunicação e conexão
 
@@ -51,7 +51,7 @@ O app recebe a sessão pelo canal local do agente. Identificação, ciência, ch
 
 ![Casos de uso: relatório e integridade](imagens/casos-de-uso-6-registro.svg)
 
-PDF e CSV incluem identificação e histórico da avaliação. O arquivo exportado abrange a avaliação, sem filtro individual na interface. A cadeia de hash permite conferir alterações nos registros; não substitui permissões de acesso ao banco.
+PDF e CSV incluem identificação e histórico da avaliação. O professor pode exportar todos ou selecionar um aluno/máquina; o relatório de uma avaliação anterior respeita a seleção e os filtros da tela. A cadeia de hash permite conferir alterações nos registros; não substitui permissões de acesso ao banco.
 
 ## Catálogo
 

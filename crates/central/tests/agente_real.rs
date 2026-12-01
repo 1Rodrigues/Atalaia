@@ -12,6 +12,9 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 fn agente() -> Option<PathBuf> {
+    if let Some(caminho) = std::env::var_os("ATALAIA_AGENTE_TESTE") {
+        return Some(caminho.into());
+    }
     let raiz = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../agente/target");
     let nome = if cfg!(windows) {
         "atalaia-agente.exe"
@@ -106,6 +109,15 @@ fn avaliacao_completa_com_o_agente_de_verdade() {
     );
     let maquina = central.maquinas().remove(0);
     assert_eq!(maquina.situacao, Situacao::Normal);
+    assert!(
+        maquina.resumo["usuario"].is_null(),
+        "conexão sem avaliação expôs o usuário"
+    );
+    // Mais de um ciclo de sinal: também precisa continuar sem identidade fora da sessão.
+    std::thread::sleep(Duration::from_millis(2300));
+    let ociosa = central.maquinas().remove(0);
+    assert!(ociosa.resumo["usuario"].is_null());
+    assert!(ociosa.resumo["janela"].is_null());
     assert_eq!(
         maquina.local,
         Some(("LAB3".to_string(), 12)),
@@ -220,6 +232,11 @@ fn avaliacao_completa_com_o_agente_de_verdade() {
         esperar(10, || !em_sessao(&central)),
         "agente não saiu da sessão"
     );
+    assert!(
+        central.maquinas()[0].resumo["usuario"].is_null(),
+        "identidade ainda enviada depois do fim"
+    );
+    assert!(central.maquinas()[0].resumo["janela"].is_null());
     let integridade = central.verificar_integridade(&sessao.id).unwrap();
     assert!(
         integridade.integro && integridade.total >= 5,
