@@ -28,7 +28,7 @@ use std::time::{Duration, Instant};
 use atalaia_core::{Aluno, Turma, suap};
 use chrono::Local;
 use atalaia_sessao::{DoAluno, ParaTela};
-use slint::{ComponentHandle, Timer, TimerMode};
+use slint::{ComponentHandle, Model, Timer, TimerMode};
 
 #[path = "../../../ui/renderizador.rs"]
 mod renderizador;
@@ -366,6 +366,26 @@ impl Ctx {
         self.t_aviso.start(TimerMode::SingleShot, Duration::from_secs(5), move || ctx.recolher());
     }
 
+    /// Os sites permitidos nesta prova, no cartão da pílula (no início e a pedido do aluno).
+    pub fn ver_sites(self: &Rc<Self>) {
+        if self.modo.get() != Modo::Pilula || self.app().get_permitidos().row_count() == 0 {
+            return;
+        }
+        self.t_aviso.stop();
+        let app = self.app();
+        app.set_pilula_alerta(false);
+        app.set_pilula_visao(5);
+        self.expandir(true);
+        geometria::aplicar(self, false);
+        // Abrir a lista inteira cria as linhas no quadro seguinte: a altura certa vem depois.
+        let ctx = self.clone();
+        self.t_geometria.start(TimerMode::SingleShot, Duration::from_millis(40), move || {
+            if ctx.modo.get() == Modo::Pilula && ctx.expandida.get() {
+                geometria::aplicar(&ctx, false);
+            }
+        });
+    }
+
     fn mensagem(self: &Rc<Self>, mensagem: &str) {
         let app = self.app();
         self.t_aviso.stop();
@@ -628,7 +648,9 @@ impl Ctx {
         let app = self.app();
         let modo = self.modo.get();
         match novidade {
-            ParaTela::Sessao { estado, disciplina, turma, professor, inicio, .. } => {
+            ParaTela::Sessao { estado, disciplina, turma, professor, inicio, permitidos, .. } => {
+                let sites: Vec<slint::SharedString> = permitidos.iter().map(|s| s.as_str().into()).collect();
+                app.set_permitidos(slint::ModelRc::new(slint::VecModel::from(sites)));
                 let sigla = turma.split(" · ").next().filter(|s| !s.is_empty()).unwrap_or(&disciplina).to_string();
                 app.set_sigla(sigla.into());
                 app.set_disciplina(disciplina.as_str().into());
@@ -834,6 +856,12 @@ fn main() -> Result<(), slint::PlatformError> {
     } else if DEMONSTRACAO {
         app.set_laboratorio(suap::LABORATORIO.into());
         app.set_pc(PC.into());
+        // Os sites liberados de uma avaliação de exemplo, mais um endereço grande.
+        let sites: Vec<slint::SharedString> = suap::sites_permitidos_padrao().into_iter()
+            .chain(["docs.python.org".into(), "developer.mozilla.org".into(), "docs.oracle.com".into(),
+                    "moodle.pfe.ifrn.edu.br/course/view.php?id=4821-programacao-orientada-a-objetos".into()])
+            .map(Into::into).collect();
+        app.set_permitidos(slint::ModelRc::new(slint::VecModel::from(sites)));
     } else {
         // Nada de aluno, turma ou laboratório inventados: só o aviso de que não há agente.
         app.set_inativo(true);
@@ -932,9 +960,15 @@ fn main() -> Result<(), slint::PlatformError> {
                 ctx.mudar_modo(Modo::Bloqueada);
             } else {
                 ctx.mudar_modo(Modo::Pilula);
+                // A prova começou: primeiro os sites que pode abrir (uma mensagem pendente vem por cima).
+                ctx.ver_sites();
                 ctx.mostrar_pendente();
             }
         }
+    });
+    app.on_ver_sites({
+        let ctx = ctx.clone();
+        move || ctx.ver_sites()
     });
 
     // Pílula e demonstração

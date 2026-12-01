@@ -83,6 +83,9 @@ export component PaginaBloqueio inherits Rectangle {
     in property <string> sigla;
     in property <int> segundos;
     in property <bool> chamado;
+    /// Sites liberados: até 5 à vista; o resto atrás de "Mostrar todos" (como em bloqueado.html).
+    in property <[string]> permitidos;
+    private property <bool> todos: false;
     callback voltar();
     callback chamar();
     private property <float> t: 0;
@@ -90,11 +93,21 @@ export component PaginaBloqueio inherits Rectangle {
     init => { t = 1; }
     background: Theme.bg;
 
-    VerticalLayout {
+    // Rola quando a lista de sites não cabe; o rodapé fica fora da área de rolagem.
+    rolagem := Flickable {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height - 72px;
+        viewport-height: max(self.height, conteudo.preferred-height);
+    conteudo := VerticalLayout {
+        width: rolagem.width;
+        height: max(rolagem.height, self.preferred-height);
+        padding-top: 24px;
+        padding-bottom: 16px;
         alignment: center;
         spacing: 0;
         opacity: root.t;
-        y: (1 - root.t) * 8px;
         HorizontalLayout {
             alignment: center;
             Rectangle {
@@ -152,6 +165,58 @@ export component PaginaBloqueio inherits Rectangle {
             font-size: 14px;
             horizontal-alignment: center;
         }
+        if root.permitidos.length > 0: HorizontalLayout {
+            alignment: center;
+            padding-top: 24px;
+            Rectangle {
+                width: min(520px, root.width - 48px);
+                border-radius: 14px;
+                background: Theme.surface-2;
+                height: caixa.preferred-height;
+                caixa := VerticalLayout {
+                    padding: 14px;
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    spacing: 4px;
+                    Text { text: "Sites permitidos nesta prova"; color: Theme.fg; font-size: 14px; font-weight: 650; }
+                    Rectangle { height: 4px; }
+                    lista := Flickable {
+                        height: min(itens.preferred-height, root.todos ? root.height * 0.4 : 1000px);
+                        content-height: itens.preferred-height;
+                        itens := VerticalLayout {
+                            x: 0;
+                            y: 0;
+                            width: lista.width;
+                            spacing: 4px;
+                            for s[i] in root.permitidos: VerticalLayout {
+                                if root.todos || i < 5: Rectangle {
+                                    border-radius: 8px;
+                                    background: Theme.surface-3;
+                                    height: linha-site.preferred-height;
+                                    linha-site := HorizontalLayout {
+                                        padding: 6px;
+                                        padding-left: 8px;
+                                        spacing: 8px;
+                                        VerticalLayout { alignment: center; Rectangle { width: 6px; height: 6px; border-radius: 3px; background: Theme.ok; } }
+                                        Text { horizontal-stretch: 1; text: s; color: Theme.fg; font-size: 14px; font-weight: 600; wrap: char-wrap; }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if root.permitidos.length > 5: HorizontalLayout {
+                        alignment: start;
+                        padding-top: 4px;
+                        Button {
+                            text: root.todos ? "Mostrar menos" : "Mostrar todos (" + root.permitidos.length + ")";
+                            kind: "ghost";
+                            compact: true;
+                            clicked => { root.todos = !root.todos; }
+                        }
+                    }
+                }
+            }
+        }
         Rectangle { height: 28px; }
         HorizontalLayout {
             alignment: center;
@@ -164,6 +229,7 @@ export component PaginaBloqueio inherits Rectangle {
                 clicked => { root.chamar(); }
             }
         }
+    }
     }
 
     Rectangle {

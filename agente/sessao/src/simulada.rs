@@ -17,6 +17,7 @@ pub fn conectar() -> Sessao {
         professor: "Prof. Demonstração".into(),
         inicio: agora,
         limite: Some(agora + 90.0 * 60.0),
+        permitidos: vec!["classroom.google.com".into(), "docs.python.org".into(), "developer.mozilla.org".into()],
     };
     let roteiro: Vec<(u64, ParaTela)> = vec![
         (0, sessao("iniciada")),

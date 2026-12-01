@@ -3,7 +3,7 @@
 //!
 //! | Direção | `t` | Campos |
 //! |---|---|---|
-//! | núcleo → aluno | `sessao` | `estado, disciplina, turma, professor, inicio, limite` |
+//! | núcleo → aluno | `sessao` | `estado, disciplina, turma, professor, inicio, limite, permitidos` |
 //! | núcleo → aluno | `aluno` | `matricula, nome`; recusada: `recusado: true, motivo`; à espera do professor: também `aguardando: true` |
 //! | núcleo → aluno | `mensagem` | `texto, de` |
 //! | núcleo → aluno | `bloquear_tela` | `bloquear, texto` |
@@ -20,12 +20,23 @@ const MOTIVO_RECUSA: &str = "Esta matrícula já está em uso em outro computado
 /// Motivo mostrado na espera pelo professor quando a central não diz qual é.
 const MOTIVO_ESPERA: &str = "Sua avaliação já tinha começado.";
 
+/// Sites que o aluno vê: até 200, cada um com até 253 caracteres (o maior nome de domínio).
+/// A lista vai para a tela e para o endereço da página de bloqueio: tamanho limitado.
+pub fn sites_permitidos(valor: &Value) -> Vec<String> {
+    valor.as_array().into_iter().flatten()
+        .filter_map(|s| s.as_str())
+        .map(|s| s.trim().chars().take(253).collect::<String>())
+        .filter(|s| !s.is_empty())
+        .take(200)
+        .collect()
+}
+
 impl ParaTela {
     pub fn para_json(&self) -> Value {
         match self {
-            ParaTela::Sessao { estado, disciplina, turma, professor, inicio, limite } => json!({
+            ParaTela::Sessao { estado, disciplina, turma, professor, inicio, limite, permitidos } => json!({
                 "t": "sessao", "estado": estado, "disciplina": disciplina, "turma": turma,
-                "professor": professor, "inicio": inicio, "limite": limite,
+                "professor": professor, "inicio": inicio, "limite": limite, "permitidos": permitidos,
             }),
             ParaTela::Aluno { matricula, nome } => json!({"t": "aluno", "matricula": matricula, "nome": nome}),
             ParaTela::AlunoRecusado { motivo } => json!({"t": "aluno", "matricula": "", "nome": "", "recusado": true, "motivo": motivo}),
@@ -52,6 +63,7 @@ impl ParaTela {
                 professor: texto("professor"),
                 inicio: valor["inicio"].as_f64().unwrap_or_default(),
                 limite: valor["limite"].as_f64(),
+                permitidos: sites_permitidos(&valor["permitidos"]),
             },
             // A central é confiável, mas o texto vai para a tela: tamanho limitado.
             "aluno" if valor["aguardando"] == true => ParaTela::AlunoAguardando {
@@ -153,7 +165,8 @@ mod testes {
     fn ida_e_volta() {
         let todas = [
             ParaTela::Sessao { estado: "pausada".into(), disciplina: "POO".into(), turma: "TADS 2".into(),
-                               professor: "Prof".into(), inicio: 1.5, limite: Some(9.0) },
+                               professor: "Prof".into(), inicio: 1.5, limite: Some(9.0),
+                               permitidos: vec!["classroom.google.com".into(), "docs.python.org".into()] },
             ParaTela::Aluno { matricula: "20231094040001".into(), nome: "Ana Lima".into() },
             ParaTela::AlunoRecusado { motivo: "Esta matrícula já está em uso no LAB03-PC01. Chame o professor.".into() },
             ParaTela::AlunoRecusado { motivo: "Você já entregou esta avaliação.".into() },

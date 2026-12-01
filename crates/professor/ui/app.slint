@@ -10,8 +10,7 @@ import { BarraMenus } from "menus.slint";
 import { PilulaTransmissao } from "painel.slint";
 import { Entrar } from "entrar.slint";
 import { ModalResumo, ModalHistorico, ModalRelatorioAnterior } from "avaliacao.slint";
-import { Preparar, ModalLab, ModalOutraTurma, ModalRegras } from "preparar.slint";
-import { ModalIniciar } from "regras.slint";
+import { Preparar, ModalLab, ModalOutraTurma } from "preparar.slint";
 import { ModalSobre } from "sobre.slint";
 
 export { Theme, Sessao }
@@ -74,6 +73,18 @@ export component App inherits Window {
                 Sessao.fechar-modal();
                 return accept;
             }
+            // Esc desfaz o "Iniciar avaliação" ainda não confirmado.
+            if e.text == Key.Escape && Sessao.confirmar-inicio {
+                Sessao.confirmar-inicio = false;
+                return accept;
+            }
+            // Esc na preparação: um passo atrás (etapa 2 → 1 → turmas).
+            if e.text == Key.Escape && Sessao.tela == 3 {
+                if Sessao.prep-secao == 1 { Sessao.prep-secao = 0; }
+                else if Sessao.prep-etapa == 1 { Sessao.prep-etapa = 0; }
+                else { Sessao.voltar-turmas(); }
+                return accept;
+            }
             // Esc também desfaz a busca ativa (um passo atrás).
             if e.text == Key.Escape && Sessao.tela == 1 && Sessao.busca != "" {
                 Sessao.busca = "";
@@ -126,8 +137,10 @@ export component App inherits Window {
             if e.modifiers.control && e.text == Key.Return {
                 if Sessao.modal == 14 { Sessao.ed-salvar(); return accept; }
                 if Sessao.modal == 13 && Sessao.outra-aba == 1 && Sessao.manual-sigla != "" { Sessao.criar-turma-manual(); return accept; }
-                if Sessao.modal == 0 && Sessao.tela == 3 { Sessao.abrir-modal(17); return accept; }
-                if Sessao.modal == 17 { Sessao.abrir-painel(); return accept; }
+                if Sessao.modal == 0 && Sessao.tela == 3 {
+                    if Sessao.prep-etapa == 0 { Sessao.prep-secao = 0; Sessao.prep-etapa = 1; } else { Sessao.abrir-painel(); }
+                    return accept;
+                }
                 return reject;
             }
             // Ctrl+1…4: seções da preparação, abas dos detalhes e da janela "Outra turma".
@@ -159,13 +172,14 @@ export component App inherits Window {
         // (boas-vindas e entrar), o verde sobe até o topo e a marca fica branca sobre ele.
         Rectangle {
             x: 0;
-            y: Sessao.tela == 1 || Sessao.tela == 3 ? 40px : 0;
+            y: Sessao.tela == 1 ? 40px : 0;
             width: parent.width;
             height: parent.height - self.y;
-            if Sessao.tela == 0: BoasVindas { }
+            // A preparação abre num modal por cima das turmas de hoje.
+            if Sessao.tela == 0 || Sessao.tela == 3: BoasVindas { }
             if Sessao.tela == 1: Painel { }
             if Sessao.tela == 2: Entrar { }
-            if Sessao.tela == 3: Preparar { }
+            if Sessao.tela == 3: Preparar { y: 40px; height: parent.height - 40px; }
         }
         TitleBar {
             x: 0;
@@ -174,7 +188,6 @@ export component App inherits Window {
             sobre-faixa: root.faixa;
             selo: Sessao.demonstracao ? "DEMO · DADOS SIMULADOS" : "";
             title: Sessao.tela == 1 ? Sessao.turma.sigla + " · " + (Sessao.prep-titulo == "" ? "" : Sessao.prep-titulo + " · ") + Sessao.turma.laboratorio
-                : Sessao.tela == 3 ? "Preparar avaliação · " + Sessao.turma.sigla
                 : "";
             show-config: Sessao.tela != 2;
             config => { Sessao.abrir-modal(9); }
@@ -192,8 +205,6 @@ export component App inherits Window {
         ModalRelatorioAnterior { }
         ModalLab { }
         ModalOutraTurma { }
-        ModalIniciar { }
-        ModalRegras { }
         Configuracoes { }
         // Depois das configurações: abre por cima delas pela seção "Sobre".
         ModalSobre { }
@@ -211,7 +222,7 @@ export component App inherits Window {
     // Largura da coluna verde por baixo da barra de título (0 = sem coluna).
     // A entrada e as turmas de hoje têm a coluna verde (limites de `Entrar.com-coluna` e
     // `BoasVindas.com-coluna`).
-    private property <length> faixa: (Sessao.tela == 2 && root.width >= 880px) || (Sessao.tela == 0 && root.width >= 1000px) ? 340px : 0;
+    private property <length> faixa: (Sessao.tela == 2 && root.width >= 880px) || ((Sessao.tela == 0 || Sessao.tela == 3) && root.width >= 1000px) ? 340px : 0;
 
     init => { teclado.focus(); Camada.janela-w = self.width; }
     changed width => { Camada.janela-w = self.width; }

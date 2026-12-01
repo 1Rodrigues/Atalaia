@@ -19,6 +19,7 @@ const EXTENSOES: (&str, &str) = ("Extensões de IDE", "ia");
 const MENSAGENS: (&str, &str) = ("Mensagens", "mensagem");
 const REMOTO: (&str, &str) = ("Acesso remoto", "remoto");
 const VIRTUAL: (&str, &str) = ("Máquinas virtuais", "vm");
+const CODIGO: (&str, &str) = ("Repositórios de código", "codigo");
 
 macro_rules! item {
     ($grupo:ident, $id:literal, $nome:literal, $cor:literal, $processos:expr, $dominios:expr, $extensoes:expr $(, $palavras:literal)*) => {
@@ -154,6 +155,8 @@ pub static ITENS: &[Item] = &[
     item!(VIRTUAL, "wsl", "WSL", 0x715b19, ["wsl", "wslhost"], [], []),
     item!(VIRTUAL, "bluestacks", "BlueStacks", 0x327947, ["bluestacks*"], ["bluestacks.com"], []),
     item!(VIRTUAL, "nox", "Nox", 0x314c92, ["nox*"], ["bignox.com"], []),
+    // Código pronto de colegas e de projetos: bloqueado por padrão, como os buscadores.
+    item!(CODIGO, "github", "GitHub", 0x24292f, ["githubdesktop"], ["github.com", "github.dev", "raw.githubusercontent.com", "gist.githubusercontent.com"], []),
 ];
 
 pub fn item_da_regra(executavel: &str) -> Option<&'static Item> {

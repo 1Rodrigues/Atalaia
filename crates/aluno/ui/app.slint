@@ -64,6 +64,9 @@ export component App inherits Window {
     in property <bool> pilula-alerta <=> pilula.alerta;
     in property <string> mensagem;
     in property <string> site;
+    /// Sites que o professor liberou: na pílula e na página de bloqueio.
+    in property <[string]> permitidos;
+    in-out property <bool> sites-abertos <=> pilula.sites-abertos;
     in property <bool> chamado;
     /// A avaliação acabou porque o aluno avisou que terminou (não pelo professor).
     in property <bool> terminou;
@@ -84,6 +87,7 @@ export component App inherits Window {
     callback chamar();
     /// Sai da página de site bloqueado (volta ao que o aluno estava fazendo).
     callback sair-bloqueio();
+    callback ver-sites();
     callback terminar();
     callback cancelar-termino();
     callback confirmar-termino();
@@ -201,6 +205,7 @@ export component App inherits Window {
                     sigla: root.sigla;
                     segundos: root.segundos;
                     chamado: root.chamado;
+                    permitidos: root.permitidos;
                     voltar => { root.sair-bloqueio(); }
                     chamar => { root.chamar(); }
                 }
@@ -270,8 +275,10 @@ export component App inherits Window {
             professor: root.professor;
             mensagem: root.mensagem;
             site: root.site;
+            permitidos: root.permitidos;
             chamado: root.chamado;
             hover(h) => { root.pilula-hover(h); }
+            ver-sites => { root.ver-sites(); }
             ok => { root.mensagem-ok(); }
             chamar => { root.chamar(); }
             terminar => { root.terminar(); }

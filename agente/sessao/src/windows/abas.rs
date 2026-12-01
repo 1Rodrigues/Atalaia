@@ -235,7 +235,7 @@ impl Com {
             return;
         }
         let Some(pagina) = pagina_de_bloqueio() else { return };
-        let endereco = comum::endereco_da_pagina(&pagina, site, &regras.disciplina, &regras.inicio);
+        let endereco = comum::endereco_da_pagina(&pagina, site, &regras.disciplina, &regras.inicio, &regras.permitidos);
         if std::process::Command::new(&janela.caminho).arg(endereco).spawn().is_ok() && esperar {
             // A aba nova precisa entrar na janela antes de a última aba sair.
             std::thread::sleep(Duration::from_millis(900));

@@ -1,5 +1,5 @@
 // Regras rápidas da avaliação: as decisões que mudam de prova para prova, num lugar só. Aparecem
-// no modal de regras da preparação (17) e na confirmação do início (10).
+// na segunda etapa da preparação.
 
 import { Theme, Icons, Icon, Button, Switch, Segmented, Modal, Foco, Dica } from "components.slint";
 import { Sessao } from "estado.slint";
@@ -119,31 +119,3 @@ export component RegrasRapidas inherits VerticalLayout {
 }
 
 /// Confirmação do início: as regras à vista, uma última chance de mudar, e começar.
-export component ModalIniciar inherits Modal {
-    open: Sessao.modal == 10;
-    instant: Sessao.via-teclado;
-    card-width: 560px;
-    title: "Iniciar avaliação";
-    subtitle: Sessao.turma.sigla + (Sessao.prep-titulo == "" ? "" : " · " + Sessao.prep-titulo) + " · " + Sessao.prep-duracao + " min";
-    close => { Sessao.fechar-modal(); }
-    VerticalLayout {
-        padding: 24px;
-        padding-top: 4px;
-        spacing: 0;
-        RegrasRapidas { }
-        Rectangle { height: 26px; }
-        HorizontalLayout {
-            spacing: 10px;
-            alignment: end;
-            Button { text: "Voltar"; kind: "ghost"; height: 40px; clicked => { Sessao.fechar-modal(); } }
-            Button {
-                text: "Iniciar agora";
-                kind: "primary";
-                height: 40px;
-                icon: Icons.play;
-                has-icon: true;
-                clicked => { Sessao.iniciar-agora(); }
-            }
-        }
-    }
-}

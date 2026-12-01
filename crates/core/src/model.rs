@@ -125,6 +125,8 @@ pub enum Status {
     Desligada,
     /// O aluno avisou que terminou: o monitoramento da máquina foi desligado.
     Entregue,
+    /// O professor cancelou a prova deste aluno: o cartão fica desativado.
+    Cancelada,
 }
 
 impl Status {
@@ -137,6 +139,7 @@ impl Status {
             Status::Desconectada => "Desconectada",
             Status::Desligada => "Desligada",
             Status::Entregue => "Entregue",
+            Status::Cancelada => "Prova cancelada",
         }
     }
 }
@@ -178,6 +181,8 @@ pub enum TipoEvento {
     ChamadoAtendido,
     /// O aluno avisou que terminou a avaliação.
     Entrega,
+    /// O professor cancelou a prova de um aluno.
+    ProvaCancelada,
     /// Ocorrência do agente sem tipo próprio na interface (IA local, VPN, relógio...), pelo
     /// código que ele usa (`ia_local`, `interface_rede`...).
     Outro(String),
@@ -207,6 +212,7 @@ impl TipoEvento {
             AlertaVisto => "Revisão",
             Chamado | ChamadoAtendido => "Chamado",
             Entrega => "Entrega",
+            ProvaCancelada => "Prova cancelada",
             Outro(codigo) => rotulo_do_agente(codigo),
         }
     }
@@ -242,6 +248,7 @@ impl TipoEvento {
             Chamado => "hand",
             ChamadoAtendido => "check",
             Entrega => "circle-check",
+            ProvaCancelada => "circle-x",
             Outro(codigo) => icone_do_agente(codigo),
         }
     }
@@ -433,6 +440,8 @@ pub struct Maquina {
     pub chamou_em: Option<DateTime<Local>>,
     /// Hora em que o aluno avisou que terminou.
     pub entregou_em: Option<DateTime<Local>>,
+    /// Hora em que o professor cancelou a prova deste aluno.
+    pub cancelada_em: Option<DateTime<Local>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

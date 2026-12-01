@@ -457,6 +457,25 @@ impl Estado {
     }
 
     /// Avisa onde o arquivo foi gravado e oferece abrir.
+    /// Salva um relatório onde o professor escolher, como o "Salvar como" do navegador: a pasta
+    /// Documentos/Atalaia e o nome vêm sugeridos. Cancelado, nada é gravado.
+    fn salvar_relatorio(&mut self, nome: &str, ext: &str, dados: &[u8]) {
+        let tipo = if ext == "csv" { "Planilha CSV" } else { "PDF" };
+        let mut dialogo = rfd::FileDialog::new()
+            .set_title("Salvar relatório")
+            .set_file_name(format!("{nome}.{ext}"))
+            .add_filter(tipo, &[ext]);
+        if let Ok(pasta) = exportar::pasta() {
+            dialogo = dialogo.set_directory(pasta);
+        }
+        let Some(mut caminho) = dialogo.save_file() else { return };
+        if caminho.extension().is_none_or(|e| !e.eq_ignore_ascii_case(ext)) {
+            caminho.set_extension(ext);
+        }
+        let r = std::fs::write(&caminho, dados).map(|()| caminho);
+        self.exportado(r);
+    }
+
     fn exportado(&mut self, r: std::io::Result<std::path::PathBuf>) {
         match r {
             Ok(caminho) => {
@@ -778,7 +797,7 @@ impl Estado {
                 }
             },
         };
-        self.exportado(exportar::gravar(&nome, "pdf", &dados));
+        self.salvar_relatorio(&nome, "pdf", &dados);
     }
 
     /// Avaliações anteriores dentro do prazo de guarda, com o filtro de turma.
@@ -848,9 +867,10 @@ impl Estado {
 
     /// "Iniciar": tudo já foi decidido na preparação, então começa direto.
     /// Iniciar passa pela confirmação com as regras rápidas.
+    /// "Iniciar avaliação": o botão vira "Confirmar" e "Cancelar" no mesmo lugar.
     fn pedir_inicio(&mut self, ui: &App) {
         if self.sala.as_ref().is_some_and(|s| s.fase == FaseSessao::Preparando) {
-            self.abrir_modal(ui, 10);
+            ui.global::<Sessao>().set_confirmar_inicio(true);
         }
     }
 
@@ -867,6 +887,7 @@ impl Estado {
                 }
             }
             sala.iniciar();
+            ui.global::<Sessao>().set_confirmar_inicio(false);
             ui.global::<Sessao>().set_modal(0);
             self.retorno = None;
             self.info("play", "Avaliação iniciada", "Monitoramento ativo em todas as máquinas");
@@ -1009,6 +1030,7 @@ impl Estado {
         self.labs_ui(ui);
         let s = ui.global::<Sessao>();
         s.set_prep_titulo(titulo.into());
+        s.set_prep_etapa(0);
         s.set_prep_secao(0);
         s.set_busca("".into());
         s.set_programas_busca("".into());
@@ -1504,7 +1526,7 @@ impl Estado {
 
     /// Checagem, resumo e avaliações anteriores voltam a abrir depois do modal aberto a partir deles.
     fn lembrar_retorno(&mut self, atual: i32, novo: i32) {
-        if matches!(atual, 10..=12 | 17) && atual != novo {
+        if matches!(atual, 10..=12) && atual != novo {
             self.retorno = Some(atual);
         }
     }
@@ -1964,6 +1986,8 @@ fn main() -> Result<(), slint::PlatformError> {
             e.labs_ui(&u);
             let s = u.global::<Sessao>();
             s.set_modal(0);
+            s.set_confirmar_inicio(false);
+            s.set_prep_etapa(1);
             s.set_tela(3);
         }
     });
@@ -2440,6 +2464,21 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     });
 
+    // Cancelar a prova de um aluno: só pelo modal do aluno. Nas máquinas de verdade, a central
+    // bloqueia a tela com o aviso e grava o cancelamento no registro.
+    ligar!(on_cancelar_prova_detalhe, |e, _u| {
+        let (Some(sala), Some(a)) = (&mut e.sala, e.v.detalhe) else { return };
+        let nome = sala.aluno_do_assento(a).map(|x| x.nome_curto()).unwrap_or_default();
+        if let Some(av) = &e.ao_vivo
+            && let Some(maquina) = av.maquina_do_assento(a)
+        {
+            av.central.cancelar_prova(&maquina, &nome);
+        }
+        if sala.cancelar_prova(a).is_some() {
+            e.info("circle-x", "Prova cancelada", &nome);
+        }
+    });
+
     // ---- sites permitidos
     ligar!(on_adicionar_site, |e, _u, texto| {
         let site = match importar::site(&texto) {
@@ -2613,15 +2652,15 @@ fn main() -> Result<(), slint::PlatformError> {
         }
         let Some(sala) = &e.sala else { return };
         let nome = format!("{} {}", sala.turma.sigla, chrono::Local::now().format("%Y-%m-%d %Hh%M"));
-        let r = if formato.as_str() == "CSV" {
+        if formato.as_str() == "CSV" {
             // BOM para o Excel reconhecer os acentos.
             let mut b = "\u{feff}".as_bytes().to_vec();
             b.extend(relatorio::csv(sala).into_bytes());
-            exportar::gravar(&nome, "csv", &b)
+            e.salvar_relatorio(&nome, "csv", &b);
         } else {
-            exportar::gravar(&nome, "pdf", &exportar::relatorio_pdf(sala))
-        };
-        e.exportado(r);
+            let pdf = exportar::relatorio_pdf(sala);
+            e.salvar_relatorio(&nome, "pdf", &pdf);
+        }
     });
 
     // ---- demonstração (as ocorrências simuladas só existem na versão Demo)

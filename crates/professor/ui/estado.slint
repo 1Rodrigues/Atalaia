@@ -261,7 +261,7 @@ export global Sessao {
                                               // 5 mensagem, 6 bloquear, 7 relatório, 8 demonstração, 9 configurações,
                                               // 10 iniciar avaliação, 11 resumo, 12 avaliações anteriores,
                                               // 13 outra turma, 14 editor de laboratório, 15 sobre,
-                                              // 16 relatório anterior, 17 regras da avaliação
+                                              // 16 relatório anterior
     callback abrir-modal(int);
     callback fechar-modal();
     /// A última entrada veio do teclado: modais abrem e fecham sem animação.
@@ -310,6 +310,7 @@ export global Sessao {
     callback criar-turma-manual();
 
     // ---- preparar a avaliação (tela 3)
+    in-out property <int> prep-etapa: 0;      // 0 a avaliação e o laboratório, 1 os sites e as regras
     in-out property <int> prep-secao: 0;      // 0 a preparação (uma tela só), 1 trocar o laboratório
     in-out property <string> prep-titulo;
     in property <int> prep-duracao: 90;
@@ -373,6 +374,8 @@ export global Sessao {
     callback iniciar();
     /// Começa de fato, da confirmação.
     callback iniciar-agora();
+    /// Depois de "Iniciar avaliação": no lugar do botão, "Confirmar" e "Cancelar".
+    in-out property <bool> confirmar-inicio: false;
     callback pausar();
     callback retomar();
     callback encerrar();
@@ -465,6 +468,9 @@ export global Sessao {
     in-out property <string> detalhe-busca;
     in property <string> detalhe-chamado;     // "" sem chamado aberto
     in property <string> detalhe-entrega;     // "" se ainda não terminou
+    in property <string> detalhe-cancelada;   // hora do cancelamento da prova; "" se não foi cancelada
+    /// Cancela a prova do aluno aberto nos detalhes (só existe no modal do aluno).
+    callback cancelar-prova-detalhe();
     /// Pedido de volta à avaliação (o aluno religou, saiu da conta ou foi para outra máquina):
     /// onde e por quê. "" sem pedido.
     in property <string> detalhe-pedido;

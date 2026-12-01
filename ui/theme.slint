@@ -107,7 +107,8 @@ export global Theme {
 }
 
 /// Cor de status a partir do código vindo do Rust:
-/// 0 livre, 1 normal, 2 alerta, 3 crítico, 4 desconectada, 5 desligada.
+/// 0 livre, 1 normal, 2 alerta, 3 crítico, 4 desconectada, 5 desligada, 6 terminou,
+/// 7 prova cancelada pelo professor.
 export global Status {
     public pure function color(s: int) -> color {
         if s == 1 { return Theme.ok; }
@@ -129,6 +130,7 @@ export global Status {
         if s == 3 { return "Crítico"; }
         if s == 4 { return "Desconectada"; }
         if s == 6 { return "Terminou"; }
+        if s == 7 { return "Cancelada"; }
         return "Desligada";
     }
 }

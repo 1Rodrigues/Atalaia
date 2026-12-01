@@ -181,7 +181,9 @@ fn codificar(texto: &str) -> String {
 }
 
 /// Endereço `file:///` da página "Este site é bloqueado", com os parâmetros que ela lê.
-pub fn endereco_da_pagina(caminho: &str, site: &str, disciplina: &str, inicio: &str) -> String {
+/// `permitidos` vai separado por vírgula em `permitidos=`; a lista é cortada para o endereço não
+/// passar de uns 6 mil caracteres, e `mais=` diz quantos ficaram de fora.
+pub fn endereco_da_pagina(caminho: &str, site: &str, disciplina: &str, inicio: &str, permitidos: &[String]) -> String {
     let caminho = caminho.replace('\\', "/");
     let caminho: String = caminho.split('/').map(|parte| if parte.ends_with(':') { parte.to_string() } else { codificar(parte) })
         .collect::<Vec<_>>().join("/");
@@ -192,6 +194,25 @@ pub fn endereco_da_pagina(caminho: &str, site: &str, disciplina: &str, inicio: &
     if !inicio.is_empty() {
         // O rodapé da página mostra "Monitorado · Atalaia desde 14:05".
         endereco.push_str(&format!("&sigla=Atalaia&inicio={}", codificar(inicio)));
+    }
+    if !permitidos.is_empty() {
+        let mut lista = String::new();
+        let mut cabem = 0;
+        for site in permitidos {
+            let codificado = codificar(site);
+            if lista.len() + codificado.len() + 3 > 6000 {
+                break;
+            }
+            if cabem > 0 {
+                lista.push_str("%2C");
+            }
+            lista.push_str(&codificado);
+            cabem += 1;
+        }
+        endereco.push_str(&format!("&permitidos={lista}"));
+        if cabem < permitidos.len() {
+            endereco.push_str(&format!("&mais={}", permitidos.len() - cabem));
+        }
     }
     endereco
 }
@@ -264,7 +285,12 @@ mod testes {
         assert_eq!(base64(b"fo"), "Zm8=");
         assert_eq!(base64(b"foo"), "Zm9v");
         assert_eq!(base64(b"foobar"), "Zm9vYmFy");
-        assert_eq!(endereco_da_pagina(r"C:\Program Files\Atalaia\bloqueado.html", "chatgpt.com", "POO & Cia", "14:05"),
+        assert_eq!(endereco_da_pagina(r"C:\Program Files\Atalaia\bloqueado.html", "chatgpt.com", "POO & Cia", "14:05", &[]),
                    "file:///C:/Program%20Files/Atalaia/bloqueado.html?site=chatgpt.com&disciplina=POO%20%26%20Cia&sigla=Atalaia&inicio=14%3A05");
+        let permitidos = ["classroom.google.com".to_string(), "docs.python.org".to_string()];
+        assert!(endereco_da_pagina("/b.html", "x.com", "", "", &permitidos).ends_with("&permitidos=classroom.google.com%2Cdocs.python.org"));
+        let muitos: Vec<String> = (0..400).map(|i| format!("site-numero-{i}-com-nome-bem-comprido.exemplo.com.br")).collect();
+        let endereco = endereco_da_pagina("/b.html", "x.com", "", "", &muitos);
+        assert!(endereco.len() < 6200 && endereco.contains("&mais="));
     }
 }

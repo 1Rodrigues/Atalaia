@@ -309,6 +309,9 @@ impl Sala {
 
     pub fn status(&self, assento: usize) -> Status {
         let m = &self.maquinas[assento];
+        if m.aluno.is_some() && m.cancelada_em.is_some() {
+            return Status::Cancelada;
+        }
         match (m.online, m.aluno) {
             (false, Some(_)) => Status::Desconectada,
             (false, None) => Status::Desligada,
@@ -509,6 +512,32 @@ impl Sala {
         m.recebendo_transmissao = false;
         let nome = self.aluno_do_assento(assento).map(|a| a.nome_curto()).unwrap_or_default();
         Some(self.registrar(Some(assento), TipoEvento::Entrega, Severidade::Info, &format!("{nome} terminou a avaliação"), "Monitoramento desta máquina desligado"))
+    }
+
+    /// O professor cancela a prova deste aluno: o cartão fica desativado, os pedidos dele
+    /// (chamado, término) deixam de valer e o cancelamento entra no relatório.
+    pub fn cancelar_prova(&mut self, assento: usize) -> Option<u64> {
+        let m = &mut self.maquinas[assento];
+        if m.aluno.is_none() || m.cancelada_em.is_some() {
+            return None;
+        }
+        m.cancelada_em = Some(Local::now());
+        m.chamou_em = None;
+        m.pendente = None;
+        m.bloqueada = true;
+        m.recebendo_transmissao = false;
+        let nome = self.aluno_do_assento(assento).map(|a| a.nome_curto()).unwrap_or_default();
+        Some(self.registrar(Some(assento), TipoEvento::ProvaCancelada, Severidade::Alerta,
+                            &format!("Prova de {nome} cancelada pelo professor"), "Tela bloqueada até o fim da avaliação"))
+    }
+
+    /// Alunos com a prova cancelada pelo professor, em ordem de cancelamento.
+    pub fn canceladas(&self) -> Vec<usize> {
+        let mut v: Vec<usize> = (0..self.maquinas.len())
+            .filter(|&i| self.maquinas[i].aluno.is_some() && self.maquinas[i].cancelada_em.is_some())
+            .collect();
+        v.sort_by_key(|&i| self.maquinas[i].cancelada_em);
+        v
     }
 
     pub fn capturar_tela(&mut self, assento: usize) {
@@ -1046,6 +1075,23 @@ mod testes {
         assert!(sala.demo(Demo::SiteIa, None).is_some());
         assert_eq!(sala.eventos.len(), antes + 1);
     }
+
+    #[test]
+    fn prova_cancelada_desativa_o_cartao_e_vai_para_o_relatorio() {
+        let mut sala = Sala::nova(suap::turmas_de_hoje().remove(0));
+        sala.iniciar();
+        let a = (0..200).find_map(|_| {
+            sala.passo();
+            (0..sala.maquinas.len()).find(|&i| sala.maquinas[i].aluno.is_some())
+        }).expect("algum aluno entra");
+        assert!(sala.cancelar_prova(a).is_some());
+        assert_eq!(sala.status(a), Status::Cancelada);
+        assert!(sala.cancelar_prova(a).is_none(), "cancelar de novo não registra outra vez");
+        assert_eq!(sala.canceladas(), vec![a]);
+        assert!(sala.eventos.iter().any(|e| e.tipo == TipoEvento::ProvaCancelada && e.assento == Some(a)));
+        let pdf = crate::exportar::relatorio_pdf(&sala);
+        assert!(!pdf.is_empty());
+    }
 }
 
 /// Máquina desligada e sem ninguém: o ponto de partida ao vivo.
@@ -1065,6 +1111,7 @@ fn maquina_vazia() -> Maquina {
         recebendo_transmissao: false,
         chamou_em: None,
         entregou_em: None,
+        cancelada_em: None,
     }
 }
 
@@ -1088,6 +1135,7 @@ fn maquinas_novas(n: usize, rng: &mut SmallRng) -> Vec<Maquina> {
                 recebendo_transmissao: false,
                 chamou_em: None,
                 entregou_em: None,
+                cancelada_em: None,
             }
         })
         .collect()

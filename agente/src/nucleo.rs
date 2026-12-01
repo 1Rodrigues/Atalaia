@@ -371,7 +371,8 @@ fn parece_matricula(texto: &str) -> bool {
 fn tela_da_sessao(bruta: &Value, estado: &str) -> ParaTela {
     let texto = |campo: &str| bruta[campo].as_str().unwrap_or("").to_string();
     ParaTela::Sessao { estado: estado.to_string(), disciplina: texto("nome"), turma: texto("turma"), professor: texto("professor"),
-                       inicio: bruta["inicio"].as_f64().unwrap_or_default(), limite: bruta["limite"].as_f64() }
+                       inicio: bruta["inicio"].as_f64().unwrap_or_default(), limite: bruta["limite"].as_f64(),
+                       permitidos: atalaia_sessao::mensagens::sites_permitidos(&bruta["politica"]["sites_permitidos"]) }
 }
 
 /// O professor só encerra programa do estudante: nada do sistema, de outra conta ou do agente.
