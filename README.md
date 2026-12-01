@@ -19,6 +19,7 @@
 
 <p align="center">
   <a href="#vídeos">Vídeos</a> ·
+  <a href="#telas">Telas</a> ·
   <a href="#instalação-e-uso">Instalar</a> ·
   <a href="#instalação-e-uso">O que faz</a> ·
   <a href="#requisitos-e-limites-da-versão">Edital</a> ·
@@ -42,6 +43,23 @@
   </tr>
 </table>
 
+## Telas
+
+<p align="center">
+  <img src="docs/imagens/tela-painel.png" alt="Painel ao vivo: planta do Laboratório 03 com o estado de cada aluno, cronômetro, presença e atividade da sala" width="100%">
+  <br><sub>Avaliação ao vivo: a planta do laboratório, o cronômetro e a atividade da sala.</sub>
+</p>
+
+<table>
+  <tr>
+    <td width="33%" align="center"><img src="docs/imagens/tela-regras.png" alt="Preparação: sites permitidos, regras e grupos de proibidos"><br><sub>Sites permitidos e regras</sub></td>
+    <td width="33%" align="center"><img src="docs/imagens/tela-aluno.png" alt="Detalhes de um aluno com a linha do tempo das ocorrências e as ações do professor"><br><sub>Detalhes do aluno</sub></td>
+    <td width="33%" align="center"><img src="docs/imagens/tela-fim.png" alt="Fim da avaliação com o relatório em PDF, presença e ocorrências"><br><sub>Fim da avaliação e relatório</sub></td>
+  </tr>
+</table>
+
+<sub>Capturas da versão de demonstração, com dados simulados.</sub>
+
 ## Em números
 
 | | Windows | Ubuntu |
@@ -50,7 +68,7 @@
 | Memória do agente | **≈ 13 MiB** (privada) | **6 MiB** (residente) |
 | Programa proibido aberto → percebido | — | **0 a 1 ms** (aviso do kernel) |
 
-**124** programas, sites e extensões no catálogo de proibidos, cada um com a sua marca. Nenhuma configuração por professor: entra com o SUAP e inicia.
+**125** sites, programas e extensões no catálogo de proibidos, cada um com a sua marca. Nenhuma configuração por professor: entra com o SUAP e inicia.
 Medições em [relatório Windows de 28/11](https://github.com/1Rodrigues/Atalaia/blob/fc3a680/docs/relatorio-testes-0.4.2.md) e [`docs/relatorio-ubuntu.md`](docs/relatorio-ubuntu.md).
 
 
