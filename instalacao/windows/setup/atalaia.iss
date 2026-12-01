@@ -20,7 +20,7 @@
 ;   Atalaia-Setup.exe /VERYSILENT /TIPO=aluno /LAB=LAB03 /PC=7 [/CHAVE=D:\atalaia-chave-LAB03.atalaia]
 
 #ifndef Versao
-  #define Versao "0.0.0"
+  #define Versao "0.5.0"
 #endif
 #ifndef Pacote
   #define Pacote "..\..\..\pacote"
