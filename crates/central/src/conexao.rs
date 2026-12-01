@@ -41,18 +41,30 @@ struct Vaga {
 
 impl Vaga {
     fn pedir(interno: &Arc<Interno>, ip: std::net::IpAddr) -> Option<Vaga> {
-        let mut pendentes = interno.pendentes_ip.lock().unwrap_or_else(|e| e.into_inner());
+        let mut pendentes = interno
+            .pendentes_ip
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let total: usize = pendentes.values().sum();
-        if total >= PENDENTES_TOTAL || pendentes.get(&ip).copied().unwrap_or(0) >= PENDENTES_POR_IP {
+        if total >= PENDENTES_TOTAL || pendentes.get(&ip).copied().unwrap_or(0) >= PENDENTES_POR_IP
+        {
             return None;
         }
         *pendentes.entry(ip).or_default() += 1;
-        Some(Vaga { interno: interno.clone(), ip, ocupada: true })
+        Some(Vaga {
+            interno: interno.clone(),
+            ip,
+            ocupada: true,
+        })
     }
 
     fn liberar(&mut self) {
         if std::mem::take(&mut self.ocupada) {
-            let mut pendentes = self.interno.pendentes_ip.lock().unwrap_or_else(|e| e.into_inner());
+            let mut pendentes = self
+                .interno
+                .pendentes_ip
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
             if let Some(n) = pendentes.get_mut(&self.ip) {
                 *n -= 1;
                 if *n == 0 {
@@ -71,7 +83,10 @@ impl Drop for Vaga {
 
 /// Id de máquina aceito: 8 a 64 letras, números, `_` ou `-` (o agente usa 32 hexadecimais).
 pub(crate) fn formato_maquina(id: &str) -> bool {
-    (8..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    (8..=64).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
 /// Resumo do sinal: objeto pequeno, com `usuario` em texto curto.
@@ -82,7 +97,11 @@ fn validar_resumo(resumo: &Value) -> Value {
     let mut limpo = resumo.clone();
     if let Some(usuario) = limpo.get("usuario") {
         let usuario: String = usuario.as_str().unwrap_or("").chars().take(60).collect();
-        limpo["usuario"] = if usuario.is_empty() { Value::Null } else { json!(usuario) };
+        limpo["usuario"] = if usuario.is_empty() {
+            Value::Null
+        } else {
+            json!(usuario)
+        };
     }
     limpo
 }
@@ -92,7 +111,9 @@ fn validar_resumo(resumo: &Value) -> Value {
 pub fn atender(interno: Arc<Interno>, tcp: TcpStream, origem: SocketAddr) {
     // Antes da prova do segredo, qualquer um da rede chega aqui: limita quantos esperam.
     let Some(mut vaga) = Vaga::pedir(&interno, origem.ip()) else {
-        crate::depurar(|| format!("conexão de {origem} recusada: conexões demais esperando o pareamento"));
+        crate::depurar(|| {
+            format!("conexão de {origem} recusada: conexões demais esperando o pareamento")
+        });
         return;
     };
     crate::depurar(|| format!("conexão TCP de {origem}"));
@@ -100,13 +121,18 @@ pub fn atender(interno: Arc<Interno>, tcp: TcpStream, origem: SocketAddr) {
     let _ = tcp.set_nodelay(true);
     let _ = tcp.set_read_timeout(Some(PRAZO_OLA));
     let _ = tcp.set_write_timeout(Some(Duration::from_secs(5)));
-    let Ok(tls) = rustls::ServerConnection::new(interno.tls.clone()) else { return };
+    let Ok(tls) = rustls::ServerConnection::new(interno.tls.clone()) else {
+        return;
+    };
     let fluxo = rustls::StreamOwned::new(tls, tcp);
     let so_agente = |pedido: &Request, resposta: Response| -> Result<Response, ErrorResponse> {
         if pedido.uri().path() == "/agente" {
             Ok(resposta)
         } else {
-            Err(tungstenite::http::Response::builder().status(404).body(None).expect("resposta 404"))
+            Err(tungstenite::http::Response::builder()
+                .status(404)
+                .body(None)
+                .expect("resposta 404"))
         }
     };
     let config = WebSocketConfig {
@@ -122,9 +148,14 @@ pub fn atender(interno: Arc<Interno>, tcp: TcpStream, origem: SocketAddr) {
         }
     };
 
-    let Some((maquina_id, conexao, saida)) = apertar_maos(&interno, &mut ws, origem) else { return };
+    let Some((maquina_id, conexao, saida)) = apertar_maos(&interno, &mut ws, origem) else {
+        return;
+    };
     vaga.liberar();
-    let _ = ws.get_ref().sock.set_read_timeout(Some(Duration::from_millis(200)));
+    let _ = ws
+        .get_ref()
+        .sock
+        .set_read_timeout(Some(Duration::from_millis(200)));
 
     loop {
         if interno.parar.load(Ordering::Acquire) {
@@ -154,7 +185,9 @@ pub fn atender(interno: Arc<Interno>, tcp: TcpStream, origem: SocketAddr) {
         }
         match ws.read() {
             Ok(Message::Text(texto)) => {
-                let Ok(dados) = serde_json::from_str::<Value>(&texto) else { continue };
+                let Ok(dados) = serde_json::from_str::<Value>(&texto) else {
+                    continue;
+                };
                 let resposta = tratar(&mut interno.nucleo(), &maquina_id, &dados);
                 if let Some(resposta) = resposta {
                     if ws.send(Message::Text(resposta.to_string())).is_err() {
@@ -165,7 +198,9 @@ pub fn atender(interno: Arc<Interno>, tcp: TcpStream, origem: SocketAddr) {
             Ok(Message::Close(_)) => break,
             // Ping do agente (a resposta sai sozinha) ou outro quadro: também é sinal de vida.
             Ok(_) => tocar(&interno, &maquina_id),
-            Err(tungstenite::Error::Io(e)) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
+            Err(tungstenite::Error::Io(e))
+                if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) =>
+            {
                 let _ = ws.flush();
             }
             Err(_) => break,
@@ -174,25 +209,41 @@ pub fn atender(interno: Arc<Interno>, tcp: TcpStream, origem: SocketAddr) {
 
     // A linha caiu. Só marca a queda se esta ainda é a conexão atual da máquina.
     let mut nucleo = interno.nucleo();
-    let atual = nucleo.maquinas.get(&maquina_id).is_some_and(|m| m.conexao == conexao);
+    let atual = nucleo
+        .maquinas
+        .get(&maquina_id)
+        .is_some_and(|m| m.conexao == conexao);
     if atual {
-        let descricao = match nucleo.maquinas.get(&maquina_id).and_then(|m| m.despedida.clone()) {
+        let descricao = match nucleo
+            .maquinas
+            .get(&maquina_id)
+            .and_then(|m| m.despedida.clone())
+        {
             Some(motivo) => format!("Agente avisou antes de sair: {motivo}"),
-            None => "Conexão caiu de repente (agente encerrado, máquina desligada ou rede cortada)".to_string(),
+            None => "Conexão caiu de repente (agente encerrado, máquina desligada ou rede cortada)"
+                .to_string(),
         };
         crate::depurar(|| format!("{maquina_id} ({origem}) desconectou: {descricao}"));
         nucleo.marcar_desconectada(&maquina_id, &descricao);
     } else {
-        crate::depurar(|| format!("{maquina_id} ({origem}): conexão antiga encerrada (já havia outra)"));
+        crate::depurar(|| {
+            format!("{maquina_id} ({origem}): conexão antiga encerrada (já havia outra)")
+        });
     }
 }
 
 /// Desafio, conferência da assinatura, cadastro e boas-vindas.
 /// Devolve o id da máquina, o número desta conexão e a fila de saída.
-fn apertar_maos(interno: &Interno, ws: &mut Linha, origem: SocketAddr)
-                -> Option<(String, u64, mpsc::Receiver<Value>)> {
+fn apertar_maos(
+    interno: &Interno,
+    ws: &mut Linha,
+    origem: SocketAddr,
+) -> Option<(String, u64, mpsc::Receiver<Value>)> {
     let desafio = pareamento::aleatorio_hex(16);
-    ws.send(Message::Text(json!({"t": "desafio", "nonce": desafio, "v": VERSAO_PROTOCOLO}).to_string())).ok()?;
+    ws.send(Message::Text(
+        json!({"t": "desafio", "nonce": desafio, "v": VERSAO_PROTOCOLO}).to_string(),
+    ))
+    .ok()?;
     let Some(ola) = ler_json(ws) else {
         crate::depurar(|| format!("{origem}: não mandou o olá a tempo"));
         return None;
@@ -203,58 +254,112 @@ fn apertar_maos(interno: &Interno, ws: &mut Linha, origem: SocketAddr)
         fechar(ws, CloseCode::Library(4400), "mensagem invalida");
         return None;
     }
-    let assinatura_ok =
-        pareamento::conferir(&interno.token, &format!("{desafio}|{maquina_id}"), ola["assinatura"].as_str().unwrap_or(""));
-    if ola["t"] != "ola" || ola["v"].as_i64() != Some(VERSAO_PROTOCOLO) || maquina_id.is_empty()
-        || maquina_id == crate::central::MAQUINA_PAINEL || !assinatura_ok
+    let assinatura_ok = pareamento::conferir(
+        &interno.token,
+        &format!("{desafio}|{maquina_id}"),
+        ola["assinatura"].as_str().unwrap_or(""),
+    );
+    if ola["t"] != "ola"
+        || ola["v"].as_i64() != Some(VERSAO_PROTOCOLO)
+        || maquina_id.is_empty()
+        || maquina_id == crate::central::MAQUINA_PAINEL
+        || !assinatura_ok
     {
-        crate::depurar(|| format!(
+        crate::depurar(|| {
+            format!(
             "{origem} ({maquina_id}, {}): pareamento inválido (assinatura {}, protocolo {}). A chave deste PC é de outra mesa ou de antes de \"Gerar nova chave\"",
-            ola["hostname"].as_str().unwrap_or("?"), if assinatura_ok { "certa" } else { "errada" }, ola["v"]));
+            ola["hostname"].as_str().unwrap_or("?"), if assinatura_ok { "certa" } else { "errada" }, ola["v"])
+        });
         fechar(ws, CloseCode::Library(4401), "pareamento invalido");
         return None;
     }
 
-    let texto = |campo: &str, limite: usize| -> String { ola[campo].as_str().unwrap_or("").chars().take(limite).collect() };
+    let texto = |campo: &str, limite: usize| -> String {
+        ola[campo]
+            .as_str()
+            .unwrap_or("")
+            .chars()
+            .take(limite)
+            .collect()
+    };
     let (hostname, so, versao) = (texto("hostname", 80), texto("so", 80), texto("versao", 20));
-    let hostname = if hostname.is_empty() { "?".to_string() } else { hostname };
+    let hostname = if hostname.is_empty() {
+        "?".to_string()
+    } else {
+        hostname
+    };
     let usuario = texto("usuario", 80);
-    let local = ola["local"]["laboratorio"].as_str().zip(ola["local"]["pc"].as_u64()).and_then(|(lab, pc)| {
-        let lab: String = lab.trim().chars().take(32).collect();
-        (!lab.is_empty() && (1..=9999).contains(&pc)).then_some((lab, pc as u32))
-    });
+    let local = ola["local"]["laboratorio"]
+        .as_str()
+        .zip(ola["local"]["pc"].as_u64())
+        .and_then(|(lab, pc)| {
+            let lab: String = lab.trim().chars().take(32).collect();
+            (!lab.is_empty() && (1..=9999).contains(&pc)).then_some((lab, pc as u32))
+        });
     // Mesa de um laboratório: só entram os computadores instalados nele.
     if let (Some(fixo), Some((lab, pc))) = (&interno.laboratorio, &local) {
         if !lab.eq_ignore_ascii_case(fixo) {
-            crate::depurar(|| format!("{origem} ({hostname}): recusado, é do {lab} (PC {pc}) e esta mesa é do {fixo}"));
+            crate::depurar(|| {
+                format!(
+                    "{origem} ({hostname}): recusado, é do {lab} (PC {pc}) e esta mesa é do {fixo}"
+                )
+            });
             fechar(ws, CloseCode::Library(4403), "outro laboratorio");
             return None;
         }
     }
-    crate::depurar(|| format!(
-        "{origem}: entrou {hostname} ({maquina_id}) · {} · agente {versao} · {so} · usuário {}",
-        local.as_ref().map(|(l, p)| format!("{l} PC {p}")).unwrap_or_else(|| "sem lugar na planta".into()),
-        if usuario.is_empty() { "nenhum" } else { usuario.as_str() }));
+    crate::depurar(|| {
+        format!(
+            "{origem}: entrou {hostname} ({maquina_id}) · {} · agente {versao} · {so} · usuário {}",
+            local
+                .as_ref()
+                .map(|(l, p)| format!("{l} PC {p}"))
+                .unwrap_or_else(|| "sem lugar na planta".into()),
+            if usuario.is_empty() {
+                "nenhum"
+            } else {
+                usuario.as_str()
+            }
+        )
+    });
     let recursos: Vec<String> = ola["recursos"]
         .as_array()
-        .map(|lista| lista.iter().filter_map(|r| r.as_str()).map(|r| r.chars().take(40).collect()).take(40).collect())
+        .map(|lista| {
+            lista
+                .iter()
+                .filter_map(|r| r.as_str())
+                .map(|r| r.chars().take(40).collect())
+                .take(40)
+                .collect()
+        })
         .unwrap_or_default();
 
     let (entrada, saida) = mpsc::channel();
     let (conexao, sessao) = {
         let mut nucleo = interno.nucleo();
-        nucleo.banco.registrar_maquina(&maquina_id, &hostname, &so, &versao, local.as_ref()).ok()?;
-        let salva = nucleo.banco.maquinas().ok()?.into_iter().find(|m| m.id == maquina_id)?;
+        nucleo
+            .banco
+            .registrar_maquina(&maquina_id, &hostname, &so, &versao, local.as_ref())
+            .ok()?;
+        let salva = nucleo
+            .banco
+            .maquinas()
+            .ok()?
+            .into_iter()
+            .find(|m| m.id == maquina_id)?;
         let conexao = nucleo.proxima_conexao;
         nucleo.proxima_conexao += 1;
-        let maquina = nucleo.maquinas.entry(maquina_id.clone()).or_insert_with(|| Maquina::nova(salva.clone()));
+        let maquina = nucleo
+            .maquinas
+            .entry(maquina_id.clone())
+            .or_insert_with(|| Maquina::nova(salva.clone()));
         maquina.salva = salva;
         // Mesmo id com a linha antiga de pé: pode ser o agente reiniciado, mas também alguém
         // usando o segredo de outra máquina. Nunca em silêncio.
         let substituida = maquina.conectada && maquina.saida.is_some();
         let ip_anterior = maquina.ip.clone();
         maquina.ip = Some(origem.ip().to_string());
-        maquina.saida = Some(entrada);     // a fila antiga cai aqui: a conexão anterior se encerra
+        maquina.saida = Some(entrada); // a fila antiga cai aqui: a conexão anterior se encerra
         maquina.conexao = conexao;
         maquina.conectada = true;
         maquina.ultimo_sinal = Instant::now();
@@ -269,22 +374,40 @@ fn apertar_maos(interno: &Interno, ws: &mut Linha, origem: SocketAddr)
                              &format!("Nova conexão com a identidade desta máquina derrubou a anterior (de {} para {ip_novo})",
                                       ip_anterior.as_deref().unwrap_or("?")), json!({}));
         } else if let Some(anterior) = ip_anterior.filter(|ip| sessao.is_some() && *ip != ip_novo) {
-            nucleo.registrar(&maquina_id, "ip_mudou", AVISO,
-                             &format!("A máquina voltou de outro endereço: {anterior} → {ip_novo}"), json!({}));
+            nucleo.registrar(
+                &maquina_id,
+                "ip_mudou",
+                AVISO,
+                &format!("A máquina voltou de outro endereço: {anterior} → {ip_novo}"),
+                json!({}),
+            );
         }
         if let Some(sessao) = &sessao {
             if !usuario.is_empty() {
-                let _ = nucleo.banco.identificar(&sessao.id, &maquina_id, None, None, Some(&usuario), None);
+                let _ = nucleo.banco.identificar(
+                    &sessao.id,
+                    &maquina_id,
+                    None,
+                    None,
+                    Some(&usuario),
+                    None,
+                );
             }
             if let Some(fora) = fora {
-                nucleo.registrar(&maquina_id, "reconectou", INFO,
-                                 &format!("Voltou a responder após {fora:.0} s fora do ar"), json!({"segundos": fora}));
+                nucleo.registrar(
+                    &maquina_id,
+                    "reconectou",
+                    INFO,
+                    &format!("Voltou a responder após {fora:.0} s fora do ar"),
+                    json!({"segundos": fora}),
+                );
             }
         }
         nucleo.emitir_maquina(&maquina_id);
         (conexao, sessao)
     };
-    let bemvindo = json!({"t": "bemvindo", "hora": agora(), "sessao": sessao.map(|s| s.para_agente())});
+    let bemvindo =
+        json!({"t": "bemvindo", "hora": agora(), "sessao": sessao.map(|s| s.para_agente())});
     ws.send(Message::Text(bemvindo.to_string())).ok()?;
     Some((maquina_id, conexao, saida))
 }
@@ -304,15 +427,30 @@ fn tratar(nucleo: &mut Nucleo, maquina_id: &str, dados: &Value) -> Option<Value>
         }
         "eventos" => {
             let lote = dados["lote"].as_array().cloned().unwrap_or_default();
-            crate::depurar(|| lote.iter().map(|e| format!("{maquina_id} evento {} [{}] {}",
-                e["tipo"].as_str().unwrap_or("?"), e["nivel"].as_str().unwrap_or("?"), e["descricao"].as_str().unwrap_or(""))).collect::<Vec<_>>().join("\n"));
+            crate::depurar(|| {
+                lote.iter()
+                    .map(|e| {
+                        format!(
+                            "{maquina_id} evento {} [{}] {}",
+                            e["tipo"].as_str().unwrap_or("?"),
+                            e["nivel"].as_str().unwrap_or("?"),
+                            e["descricao"].as_str().unwrap_or("")
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            });
             let ids = nucleo.receber_eventos(maquina_id, &lote);
             Some(json!({"t": "recebido", "ids": ids}))
         }
         "resposta" => {
             // Só vale a resposta da máquina a quem o comando foi mandado.
             let id = dados["id"].as_str().unwrap_or("");
-            if nucleo.pendentes.get(id).is_some_and(|(dono, _)| dono == maquina_id) {
+            if nucleo
+                .pendentes
+                .get(id)
+                .is_some_and(|(dono, _)| dono == maquina_id)
+            {
                 if let Some((_, quem_espera)) = nucleo.pendentes.remove(id) {
                     let _ = quem_espera.send(dados.clone());
                 }
@@ -338,10 +476,22 @@ fn tratar(nucleo: &mut Nucleo, maquina_id: &str, dados: &Value) -> Option<Value>
             if !crate::central::parece_matricula(matricula) {
                 return nucleo.identificar_conta(maquina_id, matricula, como);
             }
-            nucleo.identificar(maquina_id, matricula, dados["nome"].as_str().unwrap_or(""), como)
+            nucleo.identificar(
+                maquina_id,
+                matricula,
+                dados["nome"].as_str().unwrap_or(""),
+                como,
+            )
         }
         "despedida" => {
-            maquina.despedida = Some(dados["motivo"].as_str().unwrap_or("").chars().take(200).collect());
+            maquina.despedida = Some(
+                dados["motivo"]
+                    .as_str()
+                    .unwrap_or("")
+                    .chars()
+                    .take(200)
+                    .collect(),
+            );
             None
         }
         _ => None,
@@ -365,6 +515,9 @@ fn ler_json(ws: &mut Linha) -> Option<Value> {
 }
 
 fn fechar(ws: &mut Linha, codigo: CloseCode, motivo: &str) {
-    let _ = ws.close(Some(CloseFrame { code: codigo, reason: motivo.to_string().into() }));
+    let _ = ws.close(Some(CloseFrame {
+        code: codigo,
+        reason: motivo.to_string().into(),
+    }));
     let _ = ws.flush();
 }

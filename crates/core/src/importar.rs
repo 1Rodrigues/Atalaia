@@ -18,10 +18,16 @@ fn linhas(texto: &str) -> Vec<Vec<String>> {
         .map(|l| {
             let sep = [';', '\t', ','].into_iter().find(|c| l.contains(*c));
             let campos: Vec<String> = match sep {
-                Some(c) => l.split(c).map(|x| x.trim().trim_matches('"').trim().to_string()).collect(),
+                Some(c) => l
+                    .split(c)
+                    .map(|x| x.trim().trim_matches('"').trim().to_string())
+                    .collect(),
                 None => vec![l.trim().trim_matches('"').trim().to_string()],
             };
-            campos.into_iter().filter(|c| !c.is_empty()).collect::<Vec<_>>()
+            campos
+                .into_iter()
+                .filter(|c| !c.is_empty())
+                .collect::<Vec<_>>()
         })
         .filter(|c| !c.is_empty())
         .collect()
@@ -42,7 +48,12 @@ fn lista_json(texto: &str) -> Option<Vec<Value>> {
 /// Primeiro campo de texto do objeto entre as chaves dadas.
 fn campo(v: &Value, chaves: &[&str]) -> Option<String> {
     let o = v.as_object()?;
-    chaves.iter().find_map(|k| o.iter().find(|(c, _)| c.eq_ignore_ascii_case(k)).and_then(|(_, x)| x.as_str()).map(str::to_string))
+    chaves.iter().find_map(|k| {
+        o.iter()
+            .find(|(c, _)| c.eq_ignore_ascii_case(k))
+            .and_then(|(_, x)| x.as_str())
+            .map(str::to_string)
+    })
 }
 
 /// Domínios de uma lista (ainda sem normalizar). Cabeçalhos como "site" ou "domínio" são pulados.
@@ -50,10 +61,18 @@ pub fn dominios(texto: &str) -> Vec<String> {
     if let Some(v) = lista_json(texto) {
         return v
             .iter()
-            .filter_map(|x| x.as_str().map(str::to_string).or_else(|| campo(x, &["dominio", "domínio", "site", "url", "domain"])))
+            .filter_map(|x| {
+                x.as_str()
+                    .map(str::to_string)
+                    .or_else(|| campo(x, &["dominio", "domínio", "site", "url", "domain"]))
+            })
             .collect();
     }
-    linhas(texto).into_iter().flatten().filter(|c| c.contains('.')).collect()
+    linhas(texto)
+        .into_iter()
+        .flatten()
+        .filter(|c| c.contains('.'))
+        .collect()
 }
 
 /// Um site da lista de permitidos, já reduzido ao domínio.
@@ -88,7 +107,9 @@ pub fn site(texto: &str) -> Result<Site, &'static str> {
     };
     let hospedeiro = hospedeiro.rsplit('@').next().unwrap_or(hospedeiro);
     let hospedeiro = match hospedeiro.rsplit_once(':') {
-        Some((nome, porta)) if !porta.is_empty() && porta.chars().all(|c| c.is_ascii_digit()) => nome,
+        Some((nome, porta)) if !porta.is_empty() && porta.chars().all(|c| c.is_ascii_digit()) => {
+            nome
+        }
         Some(_) => return Err("Isso não parece um endereço de site. Exemplo: docs.python.org."),
         None => hospedeiro,
     };
@@ -105,7 +126,10 @@ pub fn site(texto: &str) -> Result<Site, &'static str> {
     if !nome.is_ascii() {
         return Err("Use o endereço sem acentos. Domínios com acento precisam da forma xn--.");
     }
-    if nome.split('.').all(|parte| !parte.is_empty() && parte.chars().all(|c| c.is_ascii_digit())) {
+    if nome
+        .split('.')
+        .all(|parte| !parte.is_empty() && parte.chars().all(|c| c.is_ascii_digit()))
+    {
         return Err("Use o nome do site, não o número IP: o agente confere o nome.");
     }
     if !nome.contains('.') {
@@ -123,18 +147,30 @@ pub fn site(texto: &str) -> Result<Site, &'static str> {
         return Err("Isso não parece um endereço de site. Use só letras, números, hífen e pontos.");
     }
     let final_ = partes[partes.len() - 1];
-    if !(final_.starts_with("xn--") || (final_.len() >= 2 && final_.chars().all(|c| c.is_ascii_alphabetic()))) {
+    if !(final_.starts_with("xn--")
+        || (final_.len() >= 2 && final_.chars().all(|c| c.is_ascii_alphabetic())))
+    {
         return Err("O final do endereço não existe. Confira o .com, .org ou .br.");
     }
-    let descartado = Some(resto.trim_end_matches('/')).filter(|r| !r.is_empty()).map(str::to_string);
-    Ok(Site { dominio: nome.to_string(), descartado })
+    let descartado = Some(resto.trim_end_matches('/'))
+        .filter(|r| !r.is_empty())
+        .map(str::to_string);
+    Ok(Site {
+        dominio: nome.to_string(),
+        descartado,
+    })
 }
 
 /// O domínio da lista que já cobre `dominio` (ele mesmo ou um domínio acima dele).
 pub fn ja_coberto<'a>(dominio: &str, lista: &'a [String]) -> Option<&'a str> {
     lista
         .iter()
-        .find(|d| dominio == d.as_str() || dominio.strip_suffix(d.as_str()).is_some_and(|antes| antes.ends_with('.')))
+        .find(|d| {
+            dominio == d.as_str()
+                || dominio
+                    .strip_suffix(d.as_str())
+                    .is_some_and(|antes| antes.ends_with('.'))
+        })
         .map(String::as_str)
 }
 
@@ -153,32 +189,70 @@ pub fn programa(texto: &str, extensao: bool) -> Option<RegraPrograma> {
             }
             Some(_) => return None,
             None => t,
-        }.trim().to_lowercase();
+        }
+        .trim()
+        .to_lowercase();
         if !id.split_once('.').is_some_and(|(publicador, extensao)| {
-            [publicador, extensao].iter().all(|parte| !parte.is_empty()
-                && parte.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_')))
+            [publicador, extensao].iter().all(|parte| {
+                !parte.is_empty()
+                    && parte
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+            })
         }) {
             return None;
         }
-        let nome = id.rsplit('.').next().unwrap_or(&id).replace(['-', '_'], " ");
-        let nome = nome.split_whitespace().map(maiuscula).collect::<Vec<_>>().join(" ");
-        return Some(RegraPrograma { categoria: CATEGORIA_EXTENSAO.into(), nome, executavel: id, ativo: true });
+        let nome = id
+            .rsplit('.')
+            .next()
+            .unwrap_or(&id)
+            .replace(['-', '_'], " ");
+        let nome = nome
+            .split_whitespace()
+            .map(maiuscula)
+            .collect::<Vec<_>>()
+            .join(" ");
+        return Some(RegraPrograma {
+            categoria: CATEGORIA_EXTENSAO.into(),
+            nome,
+            executavel: id,
+            ativo: true,
+        });
     }
     let arquivo = t.rsplit(['\\', '/']).next().unwrap_or(t).trim();
-    let exe = if arquivo.contains('.') { arquivo.to_string() } else { format!("{arquivo}.exe") };
-    let nome = exe.rsplit_once('.').map(|(a, _)| a).unwrap_or(&exe).to_string();
-    Some(RegraPrograma { categoria: CATEGORIA_PROPRIA.into(), nome: maiuscula(&nome), executavel: exe, ativo: true })
+    let exe = if arquivo.contains('.') {
+        arquivo.to_string()
+    } else {
+        format!("{arquivo}.exe")
+    };
+    let nome = exe
+        .rsplit_once('.')
+        .map(|(a, _)| a)
+        .unwrap_or(&exe)
+        .to_string();
+    Some(RegraPrograma {
+        categoria: CATEGORIA_PROPRIA.into(),
+        nome: maiuscula(&nome),
+        executavel: exe,
+        ativo: true,
+    })
 }
 
 fn maiuscula(s: &str) -> String {
     let mut c = s.chars();
-    c.next().map(|p| p.to_uppercase().chain(c).collect()).unwrap_or_default()
+    c.next()
+        .map(|p| p.to_uppercase().chain(c).collect())
+        .unwrap_or_default()
 }
 
 /// Sem dizer o tipo: "algo.exe" é programa; "editor.nome" sem espaço, extensão.
 fn programa_auto(texto: &str) -> Option<RegraPrograma> {
     let t = texto.trim();
-    let ext = !t.to_lowercase().ends_with(".exe") && !t.contains(' ') && t.matches('.').count() == 1 && !t.ends_with('.') || t.contains("itemName=");
+    let ext = !t.to_lowercase().ends_with(".exe")
+        && !t.contains(' ')
+        && t.matches('.').count() == 1
+        && !t.ends_with('.')
+        || t.contains("itemName=");
     programa(t, ext)
 }
 
@@ -202,7 +276,19 @@ pub fn programas(texto: &str) -> Vec<RegraPrograma> {
                 Some(s) => programa_auto(s),
                 None => com_nome(
                     campo(x, &["nome", "name"]),
-                    &campo(x, &["executavel", "executável", "exe", "processo", "id", "extensao", "extensão", "extension"])?,
+                    &campo(
+                        x,
+                        &[
+                            "executavel",
+                            "executável",
+                            "exe",
+                            "processo",
+                            "id",
+                            "extensao",
+                            "extensão",
+                            "extension",
+                        ],
+                    )?,
                     campo(x, &["categoria", "category", "grupo"]),
                 ),
             })
@@ -222,9 +308,20 @@ pub fn programas(texto: &str) -> Vec<RegraPrograma> {
 /// Linha de títulos de planilha ("nome;executável", "matrícula,nome").
 fn cabecalho(campos: &[String]) -> bool {
     let t = campos.join(" ").to_lowercase();
-    ["nome", "name", "executavel", "executável", "matricula", "matrícula", "programa", "site", "dominio", "domínio"]
-        .iter()
-        .any(|p| campos.iter().any(|c| c.to_lowercase() == *p))
+    [
+        "nome",
+        "name",
+        "executavel",
+        "executável",
+        "matricula",
+        "matrícula",
+        "programa",
+        "site",
+        "dominio",
+        "domínio",
+    ]
+    .iter()
+    .any(|p| campos.iter().any(|c| c.to_lowercase() == *p))
         && !t.chars().any(|c| c.is_ascii_digit())
 }
 
@@ -233,21 +330,36 @@ fn cabecalho(campos: &[String]) -> bool {
 pub fn alunos(texto: &str) -> String {
     let pares: Vec<(String, String)> = if let Some(v) = lista_json(texto) {
         v.iter()
-            .filter_map(|x| Some((campo(x, &["matricula", "matrícula", "registration", "id"])?, campo(x, &["nome", "name", "aluno"])?)))
+            .filter_map(|x| {
+                Some((
+                    campo(x, &["matricula", "matrícula", "registration", "id"])?,
+                    campo(x, &["nome", "name", "aluno"])?,
+                ))
+            })
             .collect()
     } else {
         linhas(texto)
             .into_iter()
             .filter(|c| !cabecalho(c))
             .filter_map(|c| {
-                let m = c.iter().find(|x| x.len() >= 6 && x.chars().all(|d| d.is_ascii_digit()))?.clone();
+                let m = c
+                    .iter()
+                    .find(|x| x.len() >= 6 && x.chars().all(|d| d.is_ascii_digit()))?
+                    .clone();
                 // O nome é o campo com mais letras (planilhas trazem também curso, situação...).
-                let n = c.iter().filter(|x| **x != m).max_by_key(|x| x.chars().filter(|d| d.is_alphabetic()).count())?.clone();
+                let n = c
+                    .iter()
+                    .filter(|x| **x != m)
+                    .max_by_key(|x| x.chars().filter(|d| d.is_alphabetic()).count())?
+                    .clone();
                 Some((m, n))
             })
             .collect()
     };
-    pares.into_iter().map(|(m, n)| format!("{m}  {n}\n")).collect()
+    pares
+        .into_iter()
+        .map(|(m, n)| format!("{m}  {n}\n"))
+        .collect()
 }
 
 #[cfg(test)]
@@ -256,8 +368,14 @@ mod testes {
 
     #[test]
     fn sites_de_csv_e_json() {
-        assert_eq!(dominios("site\nsuap.ifrn.edu.br\ndocs.python.org"), vec!["suap.ifrn.edu.br", "docs.python.org"]);
-        assert_eq!(dominios(r#"{"sites": ["a.com", {"url": "b.org"}]}"#), vec!["a.com", "b.org"]);
+        assert_eq!(
+            dominios("site\nsuap.ifrn.edu.br\ndocs.python.org"),
+            vec!["suap.ifrn.edu.br", "docs.python.org"]
+        );
+        assert_eq!(
+            dominios(r#"{"sites": ["a.com", {"url": "b.org"}]}"#),
+            vec!["a.com", "b.org"]
+        );
     }
 
     fn so_dominio(texto: &str) -> String {
@@ -268,8 +386,14 @@ mod testes {
     fn site_reduzido_ao_dominio() {
         assert_eq!(so_dominio("suap.ifrn.edu.br"), "suap.ifrn.edu.br");
         assert_eq!(so_dominio("  Docs.Python.org  "), "docs.python.org");
-        assert_eq!(so_dominio("https://www.w3schools.com/python"), "w3schools.com");
-        assert_eq!(so_dominio("http://usuario@site.com.br:8080/a?b=1#c"), "site.com.br");
+        assert_eq!(
+            so_dominio("https://www.w3schools.com/python"),
+            "w3schools.com"
+        );
+        assert_eq!(
+            so_dominio("http://usuario@site.com.br:8080/a?b=1#c"),
+            "site.com.br"
+        );
         assert_eq!(so_dominio("*.ifrn.edu.br"), "ifrn.edu.br");
         assert_eq!(so_dominio("ifrn.edu.br."), "ifrn.edu.br");
         assert_eq!(so_dominio("www.com"), "www.com");
@@ -279,16 +403,35 @@ mod testes {
     #[test]
     fn caminho_tirado_fica_registrado() {
         let s = site("postgresql.org/docs/").unwrap();
-        assert_eq!((s.dominio.as_str(), s.descartado.as_deref()), ("postgresql.org", Some("/docs")));
+        assert_eq!(
+            (s.dominio.as_str(), s.descartado.as_deref()),
+            ("postgresql.org", Some("/docs"))
+        );
         assert_eq!(site("https://docs.python.org/").unwrap().descartado, None);
         assert_eq!(site("docs.python.org").unwrap().descartado, None);
     }
 
     #[test]
     fn o_que_nao_e_site_e_recusado() {
-        for texto in ["", "   ", "nao e dominio", "localhost", "chatgpt", "192.168.0.10", "10.0.0.1:80",
-                      "manhã.com", "-site.com", "site-.com", "site..com", "site.c", "site.123", "site.com:abc",
-                      "https://", "a_b.com", "*."] {
+        for texto in [
+            "",
+            "   ",
+            "nao e dominio",
+            "localhost",
+            "chatgpt",
+            "192.168.0.10",
+            "10.0.0.1:80",
+            "manhã.com",
+            "-site.com",
+            "site-.com",
+            "site..com",
+            "site.c",
+            "site.123",
+            "site.com:abc",
+            "https://",
+            "a_b.com",
+            "*.",
+        ] {
             assert!(site(texto).is_err(), "deveria recusar {texto:?}");
         }
     }
@@ -305,9 +448,19 @@ mod testes {
     #[test]
     fn programa_ou_extensao() {
         let p = programa("Notion", false).unwrap();
-        assert_eq!((p.nome.as_str(), p.executavel.as_str()), ("Notion", "Notion.exe"));
-        let e = programa("https://marketplace.visualstudio.com/items?itemName=Supermaven.supermaven", true).unwrap();
-        assert_eq!((e.nome.as_str(), e.executavel.as_str()), ("Supermaven", "supermaven.supermaven"));
+        assert_eq!(
+            (p.nome.as_str(), p.executavel.as_str()),
+            ("Notion", "Notion.exe")
+        );
+        let e = programa(
+            "https://marketplace.visualstudio.com/items?itemName=Supermaven.supermaven",
+            true,
+        )
+        .unwrap();
+        assert_eq!(
+            (e.nome.as_str(), e.executavel.as_str()),
+            ("Supermaven", "supermaven.supermaven")
+        );
         let v = programas("nome;executável\nSpotify;Spotify.exe\ngithub.copilot-chat");
         assert_eq!(v.len(), 2);
         assert_eq!(v[1].categoria, CATEGORIA_EXTENSAO);

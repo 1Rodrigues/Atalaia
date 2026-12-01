@@ -12,7 +12,12 @@ use std::time::Duration;
 
 /// Liga o farol numa thread. Se a porta estiver ocupada, devolve o erro e a central segue sem
 /// ele (aí o IP do painel precisa ser informado na instalação dos agentes).
-pub fn ligar(token: String, porta_agentes: u16, porta: u16, parar: Arc<AtomicBool>) -> Result<(), String> {
+pub fn ligar(
+    token: String,
+    porta_agentes: u16,
+    porta: u16,
+    parar: Arc<AtomicBool>,
+) -> Result<(), String> {
     let soquete = UdpSocket::bind(("0.0.0.0", porta)).map_err(|e| {
         crate::depurar(|| format!("farol: não consegui abrir a porta UDP {porta}: {e}"));
         format!("farol na porta {porta}: {e}")
@@ -49,7 +54,10 @@ fn responder(token: &str, porta_agentes: u16, dados: &[u8]) -> Option<String> {
         outro => outro.to_string().chars().take(64).collect(),
     };
     let mac = pareamento::assinar(token, &format!("{nonce}|{porta_agentes}"));
-    Some(json!({"atalaia": VERSAO_PROTOCOLO, "porta": porta_agentes, "nonce": nonce, "mac": mac}).to_string())
+    Some(
+        json!({"atalaia": VERSAO_PROTOCOLO, "porta": porta_agentes, "nonce": nonce, "mac": mac})
+            .to_string(),
+    )
 }
 
 #[cfg(test)]
@@ -58,10 +66,19 @@ mod testes {
 
     #[test]
     fn responde_so_a_pergunta_certa() {
-        let resposta = responder("segredo", 8443, br#"{"atalaia":1,"q":"onde","nonce":"abc"}"#).unwrap();
+        let resposta = responder(
+            "segredo",
+            8443,
+            br#"{"atalaia":1,"q":"onde","nonce":"abc"}"#,
+        )
+        .unwrap();
         let resposta: Value = serde_json::from_str(&resposta).unwrap();
         assert_eq!(resposta["porta"], 8443);
-        assert!(pareamento::conferir("segredo", "abc|8443", resposta["mac"].as_str().unwrap()));
+        assert!(pareamento::conferir(
+            "segredo",
+            "abc|8443",
+            resposta["mac"].as_str().unwrap()
+        ));
         assert!(responder("segredo", 8443, br#"{"atalaia":2,"q":"onde","nonce":"a"}"#).is_none());
         assert!(responder("segredo", 8443, b"lixo").is_none());
     }

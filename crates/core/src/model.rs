@@ -15,8 +15,12 @@ impl Aluno {
     pub fn iniciais(&self) -> String {
         // Só palavras que começam com letra: sem nome informado, o "nome" é a matrícula, e o
         // avatar mostraria o primeiro dígito como se fosse uma inicial.
-        let partes: Vec<&str> = self.nome.trim_end_matches(" (simulado)").split_whitespace()
-            .filter(|p| p.chars().next().is_some_and(char::is_alphabetic)).collect();
+        let partes: Vec<&str> = self
+            .nome
+            .trim_end_matches(" (simulado)")
+            .split_whitespace()
+            .filter(|p| p.chars().next().is_some_and(char::is_alphabetic))
+            .collect();
         let primeira = partes.first().and_then(|p| p.chars().next());
         let ultima = partes.last().and_then(|p| p.chars().next());
         match (primeira, ultima) {
@@ -35,7 +39,11 @@ impl Aluno {
             [um] => um.to_string(),
             [primeiro, .., ultimo] => format!("{primeiro} {ultimo}"),
         };
-        if nome != self.nome { format!("{curto} (simulado)") } else { curto }
+        if nome != self.nome {
+            format!("{curto} (simulado)")
+        } else {
+            curto
+        }
     }
 }
 
@@ -192,7 +200,9 @@ impl TipoEvento {
     pub fn rotulo(&self) -> &'static str {
         use TipoEvento::*;
         match self {
-            SessaoIniciada | SessaoPausada | SessaoRetomada | SessaoEncerrada | TempoAdicionado => "Sessão",
+            SessaoIniciada | SessaoPausada | SessaoRetomada | SessaoEncerrada | TempoAdicionado => {
+                "Sessão"
+            }
             Entrada | EntradaAtrasada => "Entrada",
             SiteBloqueado(_) => "Site bloqueado",
             ProgramaBloqueado(_) => "Programa bloqueado",
@@ -271,9 +281,23 @@ impl TipoEvento {
 
 /// Ocorrências do agente que contam como suspeitas.
 fn suspeito_do_agente(codigo: &str) -> bool {
-    matches!(codigo, "ia_local" | "janela_ia" | "dns_cifrado" | "interface_rede" | "troca_usuario" | "sessao_remota"
-        | "relogio_alterado" | "maquina_suspensa" | "programa_portatil" | "auxiliar_ausente" | "auxiliar_falso"
-        | "painel_falso" | "site_nao_permitido" | "internet")
+    matches!(
+        codigo,
+        "ia_local"
+            | "janela_ia"
+            | "dns_cifrado"
+            | "interface_rede"
+            | "troca_usuario"
+            | "sessao_remota"
+            | "relogio_alterado"
+            | "maquina_suspensa"
+            | "programa_portatil"
+            | "auxiliar_ausente"
+            | "auxiliar_falso"
+            | "painel_falso"
+            | "site_nao_permitido"
+            | "internet"
+    )
 }
 
 fn rotulo_do_agente(codigo: &str) -> &'static str {
@@ -283,13 +307,18 @@ fn rotulo_do_agente(codigo: &str) -> &'static str {
         "dns_cifrado" => "DNS cifrado",
         "internet" | "site_nao_permitido" => "Site fora da lista",
         "interface_rede" | "interface_rede_caiu" | "rede_caiu" | "rede_voltou" => "Rede",
-        "troca_usuario" | "sessao_remota" | "usuario_saiu" | "usuario_voltou" => "Sessão do Windows",
+        "troca_usuario" | "sessao_remota" | "usuario_saiu" | "usuario_voltou" => {
+            "Sessão do Windows"
+        }
         "relogio_alterado" => "Relógio",
         "maquina_suspensa" => "Suspensão",
         "programa_portatil" => "Programa portátil",
         "auxiliar_ausente" | "auxiliar_falso" | "detector_indisponivel" => "Agente",
         "painel_inacessivel" | "painel_reencontrado" | "painel_falso" => "Conexão com o painel",
-        "matricula_desconhecida" | "matricula_repetida" | "matricula_em_uso" | "troca_de_computador" => "Identificação",
+        "matricula_desconhecida"
+        | "matricula_repetida"
+        | "matricula_em_uso"
+        | "troca_de_computador" => "Identificação",
         "extensao_removida" => "Extensão de IDE",
         "aba_fechada" => "Aba fechada",
         "chamado_cancelado" => "Chamado",
@@ -307,7 +336,12 @@ fn icone_do_agente(codigo: &str) -> &'static str {
         "interface_rede" | "rede_voltou" | "painel_reencontrado" => "wifi",
         "interface_rede_caiu" | "rede_caiu" | "painel_inacessivel" => "wifi-off",
         "relogio_alterado" | "maquina_suspensa" => "clock-plus",
-        "matricula_desconhecida" | "matricula_repetida" | "matricula_em_uso" | "troca_de_computador" | "nao_sou_eu" | "troca_usuario"
+        "matricula_desconhecida"
+        | "matricula_repetida"
+        | "matricula_em_uso"
+        | "troca_de_computador"
+        | "nao_sou_eu"
+        | "troca_usuario"
         | "sessao_remota" => "log-out",
         "chamado_cancelado" => "hand",
         "aviso_aceito" => "check",
@@ -339,11 +373,18 @@ pub struct Processo {
 /// O que está na tela da máquina (só lido numa captura pedida pelo professor).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Tela {
-    Ide { arquivo: String },
+    Ide {
+        arquivo: String,
+    },
     Terminal,
-    Navegador { dominio: String, bloqueado: bool },
+    Navegador {
+        dominio: String,
+        bloqueado: bool,
+    },
     /// Qualquer outro programa em primeiro plano, pelo título da janela.
-    Outra { titulo: String },
+    Outra {
+        titulo: String,
+    },
     Bloqueada,
     Transmissao,
     Desligada,
@@ -359,13 +400,22 @@ impl Tela {
             Tela::Ide { arquivo } if arquivo.is_empty() => (1, "Visual Studio Code".into()),
             Tela::Ide { arquivo } => (1, arquivo.clone()),
             Tela::Terminal => (2, "Prompt de Comando".into()),
-            Tela::Navegador { dominio, bloqueado: false } => (3, dominio.clone()),
-            Tela::Navegador { dominio, bloqueado: true } => (4, dominio.clone()),
+            Tela::Navegador {
+                dominio,
+                bloqueado: false,
+            } => (3, dominio.clone()),
+            Tela::Navegador {
+                dominio,
+                bloqueado: true,
+            } => (4, dominio.clone()),
             Tela::Outra { titulo } => {
                 let t = titulo.to_lowercase();
                 let app = if t == "terminal" {
                     2
-                } else if ["whatsapp", "discord", "telegram"].iter().any(|m| t.contains(m)) {
+                } else if ["whatsapp", "discord", "telegram"]
+                    .iter()
+                    .any(|m| t.contains(m))
+                {
                     8
                 } else if t.contains("virtualbox") || t.contains("vmware") {
                     9

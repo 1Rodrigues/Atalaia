@@ -20,38 +20,58 @@ use std::os::unix::net::UnixStream;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 use x11rb::connection::Connection;
-use x11rb::protocol::xproto::{AtomEnum, ClientMessageEvent, ConnectionExt, EventMask, ImageFormat, Window};
+use x11rb::protocol::xproto::{
+    AtomEnum, ClientMessageEvent, ConnectionExt, EventMask, ImageFormat, Window,
+};
 use x11rb::rust_connection::RustConnection;
 
 fn caminho_do_canal() -> String {
-    std::env::var("ATALAIA_CANAL_SESSAO").ok().filter(|c| !c.is_empty()).unwrap_or_else(|| "/run/atalaia/sessao.sock".into())
+    std::env::var("ATALAIA_CANAL_SESSAO")
+        .ok()
+        .filter(|c| !c.is_empty())
+        .unwrap_or_else(|| "/run/atalaia/sessao.sock".into())
 }
 
 /// Conta do outro lado do socket, pelo kernel.
 fn conta_do_outro_lado(conexao: &UnixStream) -> Option<u32> {
     use std::os::fd::AsRawFd;
-    let mut cred = libc::ucred { pid: 0, uid: 0, gid: 0 };
+    let mut cred = libc::ucred {
+        pid: 0,
+        uid: 0,
+        gid: 0,
+    };
     let mut tamanho = std::mem::size_of::<libc::ucred>() as u32;
     let ok = unsafe {
-        libc::getsockopt(conexao.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, &mut cred as *mut _ as *mut libc::c_void, &mut tamanho)
+        libc::getsockopt(
+            conexao.as_raw_fd(),
+            libc::SOL_SOCKET,
+            libc::SO_PEERCRED,
+            &mut cred as *mut _ as *mut libc::c_void,
+            &mut tamanho,
+        )
     } == 0;
     ok.then_some(cred.uid)
 }
 
 pub fn conectar() -> Result<Sessao, String> {
     let caminho = caminho_do_canal();
-    let conexao = UnixStream::connect(&caminho).map_err(|e| format!("o agente não está ativo nesta máquina ({caminho}: {e})"))?;
+    let conexao = UnixStream::connect(&caminho)
+        .map_err(|e| format!("o agente não está ativo nesta máquina ({caminho}: {e})"))?;
     // O núcleo é um serviço do sistema (root). Em desenvolvimento, o núcleo da mesma conta vale.
     let minha = unsafe { libc::geteuid() };
-    let dele = conta_do_outro_lado(&conexao).ok_or("não consegui conferir quem está do outro lado do canal")?;
+    let dele = conta_do_outro_lado(&conexao)
+        .ok_or("não consegui conferir quem está do outro lado do canal")?;
     let desenvolvimento = std::env::var("ATALAIA_DESENVOLVIMENTO").is_ok_and(|v| v == "1");
     if dele != 0 && !(desenvolvimento && dele == minha) {
         return Err("do outro lado do canal não está o serviço do Atalaia".into());
     }
-    conexao.set_read_timeout(Some(Duration::from_secs(10))).map_err(|e| e.to_string())?;
+    conexao
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .map_err(|e| e.to_string())?;
     let (para_tela, recebe_tela) = mpsc::channel();
     let (do_aluno, recebe_aluno) = mpsc::channel();
-    std::thread::Builder::new().name("atalaia-sessao".into())
+    std::thread::Builder::new()
+        .name("atalaia-sessao".into())
         .spawn(move || conversar(conexao, para_tela, recebe_aluno))
         .map_err(|e| format!("não consegui ligar a conversa com o agente: {e}"))?;
     Ok(Sessao::nova(recebe_tela, do_aluno))
@@ -63,15 +83,26 @@ fn trabalhador(pedidos: Receiver<Value>, respostas: Sender<Value>) {
     for pedido in pedidos {
         let mut atendido = match pedido["acao"].as_str() {
             Some("captura") => {
-                let largura = pedido["largura_max"].as_u64().unwrap_or(1600).clamp(320, 3840) as u32;
-                match tela.as_mut().ok_or_else(sem_x11).and_then(|t| t.capturar(largura)) {
-                    Ok((imagem, largura, altura)) => json!({"ok": true, "formato": "jpeg", "largura": largura,
-                                                            "altura": altura, "imagem": comum::base64(&imagem)}),
+                let largura = pedido["largura_max"]
+                    .as_u64()
+                    .unwrap_or(1600)
+                    .clamp(320, 3840) as u32;
+                match tela
+                    .as_mut()
+                    .ok_or_else(sem_x11)
+                    .and_then(|t| t.capturar(largura))
+                {
+                    Ok((imagem, largura, altura)) => {
+                        json!({"ok": true, "formato": "jpeg", "largura": largura,
+                                                            "altura": altura, "imagem": comum::base64(&imagem)})
+                    }
                     Err(erro) => json!({"ok": false, "erro": erro}),
                 }
             }
             Some("abas") => match tela.as_mut() {
-                Some(t) => json!({"ok": true, "navegadores": t.navegadores(), "so_aba_ativa": true}),
+                Some(t) => {
+                    json!({"ok": true, "navegadores": t.navegadores(), "so_aba_ativa": true})
+                }
                 None => json!({"ok": false, "erro": sem_x11()}),
             },
             Some("fechar_aba") | Some("fechar_site") => json!({"ok": false,
@@ -92,7 +123,9 @@ fn sem_x11() -> String {
 fn conversar(conexao: UnixStream, para_tela: Sender<ParaTela>, do_aluno: Receiver<DoAluno>) {
     let (manda_pedido, recebe_pedido) = mpsc::channel::<Value>();
     let (manda_resposta, recebe_resposta) = mpsc::channel::<Value>();
-    let _ = std::thread::Builder::new().name("atalaia-pedidos".into()).spawn(move || trabalhador(recebe_pedido, manda_resposta));
+    let _ = std::thread::Builder::new()
+        .name("atalaia-pedidos".into())
+        .spawn(move || trabalhador(recebe_pedido, manda_resposta));
     let Ok(escrita) = conexao.try_clone() else {
         let _ = para_tela.send(ParaTela::Encerrar);
         return;
@@ -109,7 +142,10 @@ fn conversar(conexao: UnixStream, para_tela: Sender<ParaTela>, do_aluno: Receive
     let mut linha = String::new();
     loop {
         let (janelas, janela) = match (ativa, tela.as_mut()) {
-            (true, Some(t)) => (t.titulos_com_palavras(&palavras, &mut relatadas), t.janela_em_foco()),
+            (true, Some(t)) => (
+                t.titulos_com_palavras(&palavras, &mut relatadas),
+                t.janela_em_foco(),
+            ),
             _ => (Vec::new(), None),
         };
         let acoes: Vec<Value> = do_aluno.try_iter().map(|a| a.para_json()).collect();
@@ -117,7 +153,8 @@ fn conversar(conexao: UnixStream, para_tela: Sender<ParaTela>, do_aluno: Receive
         let estado = json!({"abas_fechadas": [], "t": "estado", "pid": std::process::id(), "janelas": janelas, "janela": janela,
                             "respostas": std::mem::take(&mut respostas), "do_aluno": acoes});
         linha.clear();
-        let resposta = writeln!(escrita, "{estado}").ok()
+        let resposta = writeln!(escrita, "{estado}")
+            .ok()
             .and_then(|_| leitor.read_line(&mut linha).ok().filter(|n| *n > 0))
             .and_then(|_| serde_json::from_str::<Value>(&linha).ok());
         let Some(resposta) = resposta else {
@@ -126,7 +163,14 @@ fn conversar(conexao: UnixStream, para_tela: Sender<ParaTela>, do_aluno: Receive
             return;
         };
         ativa = resposta["ativa"].as_bool().unwrap_or(false);
-        palavras = resposta["palavras"].as_array().map(|a| a.iter().filter_map(|p| p.as_str().map(str::to_string)).collect()).unwrap_or_default();
+        palavras = resposta["palavras"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|p| p.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default();
         for novidade in resposta["para_tela"].as_array().into_iter().flatten() {
             if let Some(novidade) = ParaTela::de_json(novidade) {
                 if para_tela.send(novidade).is_err() {
@@ -138,7 +182,8 @@ fn conversar(conexao: UnixStream, para_tela: Sender<ParaTela>, do_aluno: Receive
             if ativa {
                 let _ = manda_pedido.send(pedido.clone());
             } else {
-                respostas.push(json!({"id": pedido["id"], "ok": false, "erro": "fora da avaliação"}));
+                respostas
+                    .push(json!({"id": pedido["id"], "ok": false, "erro": "fora da avaliação"}));
             }
         }
         if ativa {
@@ -193,32 +238,63 @@ impl Tela {
         let (conexao, tela) = x11rb::connect(None).map_err(|e| format!("X11: {e}"))?;
         let raiz = conexao.setup().roots[tela].root;
         let atomo = |nome: &str| -> Result<u32, String> {
-            Ok(conexao.intern_atom(false, nome.as_bytes()).map_err(|e| e.to_string())?.reply().map_err(|e| e.to_string())?.atom)
+            Ok(conexao
+                .intern_atom(false, nome.as_bytes())
+                .map_err(|e| e.to_string())?
+                .reply()
+                .map_err(|e| e.to_string())?
+                .atom)
         };
         let atomos = Atomos {
-            lista: atomo("_NET_CLIENT_LIST")?, ativa: atomo("_NET_ACTIVE_WINDOW")?, nome: atomo("_NET_WM_NAME")?,
-            utf8: atomo("UTF8_STRING")?, pid: atomo("_NET_WM_PID")?, estado: atomo("_NET_WM_STATE")?,
-            fixa: atomo("_NET_WM_STATE_STICKY")?, fora_da_barra: atomo("_NET_WM_STATE_SKIP_TASKBAR")?, area: atomo("_NET_WM_DESKTOP")?,
+            lista: atomo("_NET_CLIENT_LIST")?,
+            ativa: atomo("_NET_ACTIVE_WINDOW")?,
+            nome: atomo("_NET_WM_NAME")?,
+            utf8: atomo("UTF8_STRING")?,
+            pid: atomo("_NET_WM_PID")?,
+            estado: atomo("_NET_WM_STATE")?,
+            fixa: atomo("_NET_WM_STATE_STICKY")?,
+            fora_da_barra: atomo("_NET_WM_STATE_SKIP_TASKBAR")?,
+            area: atomo("_NET_WM_DESKTOP")?,
         };
-        Ok(Tela { conexao, raiz, atomos })
+        Ok(Tela {
+            conexao,
+            raiz,
+            atomos,
+        })
     }
 
     fn propriedade_u32(&self, janela: Window, nome: u32, tipo: AtomEnum, maximo: u32) -> Vec<u32> {
-        self.conexao.get_property(false, janela, nome, tipo, 0, maximo).ok().and_then(|c| c.reply().ok())
-            .and_then(|r| r.value32().map(|v| v.collect())).unwrap_or_default()
+        self.conexao
+            .get_property(false, janela, nome, tipo, 0, maximo)
+            .ok()
+            .and_then(|c| c.reply().ok())
+            .and_then(|r| r.value32().map(|v| v.collect()))
+            .unwrap_or_default()
     }
 
     fn titulo(&self, janela: Window) -> String {
-        let utf8 = self.conexao.get_property(false, janela, self.atomos.nome, self.atomos.utf8, 0, 1024).ok()
-            .and_then(|c| c.reply().ok()).map(|r| String::from_utf8_lossy(&r.value).into_owned()).filter(|t| !t.is_empty());
+        let utf8 = self
+            .conexao
+            .get_property(false, janela, self.atomos.nome, self.atomos.utf8, 0, 1024)
+            .ok()
+            .and_then(|c| c.reply().ok())
+            .map(|r| String::from_utf8_lossy(&r.value).into_owned())
+            .filter(|t| !t.is_empty());
         utf8.or_else(|| {
-            self.conexao.get_property(false, janela, AtomEnum::WM_NAME, AtomEnum::STRING, 0, 1024).ok()
-                .and_then(|c| c.reply().ok()).map(|r| r.value.iter().map(|b| *b as char).collect())
-        }).unwrap_or_default()
+            self.conexao
+                .get_property(false, janela, AtomEnum::WM_NAME, AtomEnum::STRING, 0, 1024)
+                .ok()
+                .and_then(|c| c.reply().ok())
+                .map(|r| r.value.iter().map(|b| *b as char).collect())
+        })
+        .unwrap_or_default()
     }
 
     fn pid(&self, janela: Window) -> u32 {
-        self.propriedade_u32(janela, self.atomos.pid, AtomEnum::CARDINAL, 1).first().copied().unwrap_or(0)
+        self.propriedade_u32(janela, self.atomos.pid, AtomEnum::CARDINAL, 1)
+            .first()
+            .copied()
+            .unwrap_or(0)
     }
 
     fn janelas(&self) -> Vec<Window> {
@@ -226,10 +302,17 @@ impl Tela {
     }
 
     fn em_foco(&self) -> Option<Window> {
-        self.propriedade_u32(self.raiz, self.atomos.ativa, AtomEnum::WINDOW, 1).first().copied().filter(|j| *j != 0)
+        self.propriedade_u32(self.raiz, self.atomos.ativa, AtomEnum::WINDOW, 1)
+            .first()
+            .copied()
+            .filter(|j| *j != 0)
     }
 
-    fn titulos_com_palavras(&mut self, palavras: &[String], relatadas: &mut HashMap<String, Instant>) -> Vec<Value> {
+    fn titulos_com_palavras(
+        &mut self,
+        palavras: &[String],
+        relatadas: &mut HashMap<String, Instant>,
+    ) -> Vec<Value> {
         if palavras.is_empty() {
             return Vec::new();
         }
@@ -240,13 +323,18 @@ impl Tela {
             if titulo.trim().is_empty() {
                 continue;
             }
-            let Some(palavra) = comum::palavra_em(&titulo, palavras) else { continue };
+            let Some(palavra) = comum::palavra_em(&titulo, palavras) else {
+                continue;
+            };
             let programa = programa_de(self.pid(janela));
             if comum::eh_editor(&programa) || comum::nome_base(&programa).starts_with("atalaia") {
                 continue;
             }
             let chave = format!("{programa}|{palavra}");
-            if relatadas.get(&chave).is_some_and(|quando| quando.elapsed() < Duration::from_secs(30)) {
+            if relatadas
+                .get(&chave)
+                .is_some_and(|quando| quando.elapsed() < Duration::from_secs(30))
+            {
                 continue;
             }
             relatadas.insert(chave, Instant::now());
@@ -272,32 +360,72 @@ impl Tela {
                 continue;
             }
             let titulo = self.titulo(janela);
-            let pagina = titulo.rsplit_once(" - ").or_else(|| titulo.rsplit_once(" — ")).map_or(titulo.as_str(), |(p, _)| p).to_string();
-            por_pid.entry(pid).or_insert_with(|| (programa, Vec::new())).1.push(json!({"titulo": pagina, "ativa": true, "dominio": null}));
+            let pagina = titulo
+                .rsplit_once(" - ")
+                .or_else(|| titulo.rsplit_once(" — "))
+                .map_or(titulo.as_str(), |(p, _)| p)
+                .to_string();
+            por_pid
+                .entry(pid)
+                .or_insert_with(|| (programa, Vec::new()))
+                .1
+                .push(json!({"titulo": pagina, "ativa": true, "dominio": null}));
         }
-        por_pid.into_iter().map(|(pid, (programa, abas))| json!({"programa": programa, "pid": pid, "abas": abas})).collect()
+        por_pid
+            .into_iter()
+            .map(|(pid, (programa, abas))| json!({"programa": programa, "pid": pid, "abas": abas}))
+            .collect()
     }
 
     /// Tela inteira (todos os monitores), reduzida a `largura_max`, em JPEG.
     fn capturar(&mut self, largura_max: u32) -> Result<(Vec<u8>, u32, u32), String> {
-        let geometria = self.conexao.get_geometry(self.raiz).map_err(|e| e.to_string())?.reply().map_err(|e| e.to_string())?;
+        let geometria = self
+            .conexao
+            .get_geometry(self.raiz)
+            .map_err(|e| e.to_string())?
+            .reply()
+            .map_err(|e| e.to_string())?;
         let (largura, altura) = (geometria.width as u32, geometria.height as u32);
         if largura == 0 || altura == 0 {
             return Err("sem tela para capturar".into());
         }
-        let imagem = self.conexao.get_image(ImageFormat::Z_PIXMAP, self.raiz, 0, 0, largura as u16, altura as u16, !0)
-            .map_err(|e| e.to_string())?.reply().map_err(|e| format!("captura: {e}"))?;
+        let imagem = self
+            .conexao
+            .get_image(
+                ImageFormat::Z_PIXMAP,
+                self.raiz,
+                0,
+                0,
+                largura as u16,
+                altura as u16,
+                !0,
+            )
+            .map_err(|e| e.to_string())?
+            .reply()
+            .map_err(|e| format!("captura: {e}"))?;
         if imagem.depth < 24 || imagem.data.len() < (largura * altura * 4) as usize {
-            return Err(format!("formato de tela não suportado (profundidade {})", imagem.depth));
+            return Err(format!(
+                "formato de tela não suportado (profundidade {})",
+                imagem.depth
+            ));
         }
         let escala = (largura_max as f64 / largura as f64).min(1.0);
-        let (destino_l, destino_a) = (((largura as f64 * escala).round() as u32).max(1), ((altura as f64 * escala).round() as u32).max(1));
+        let (destino_l, destino_a) = (
+            ((largura as f64 * escala).round() as u32).max(1),
+            ((altura as f64 * escala).round() as u32).max(1),
+        );
         // Média de cada bloco (fica legível ao reduzir); pixel X11 de 32 bits: azul, verde, vermelho.
         let mut rgb = Vec::with_capacity((destino_l * destino_a * 3) as usize);
         for y in 0..destino_a {
-            let (y0, y1) = (y * altura / destino_a, ((y + 1) * altura / destino_a).max(y * altura / destino_a + 1));
+            let (y0, y1) = (
+                y * altura / destino_a,
+                ((y + 1) * altura / destino_a).max(y * altura / destino_a + 1),
+            );
             for x in 0..destino_l {
-                let (x0, x1) = (x * largura / destino_l, ((x + 1) * largura / destino_l).max(x * largura / destino_l + 1));
+                let (x0, x1) = (
+                    x * largura / destino_l,
+                    ((x + 1) * largura / destino_l).max(x * largura / destino_l + 1),
+                );
                 let (mut r, mut g, mut b, mut n) = (0u32, 0u32, 0u32, 0u32);
                 for yy in (y0..y1).step_by(((y1 - y0) / 2).max(1) as usize) {
                     for xx in (x0..x1).step_by(((x1 - x0) / 2).max(1) as usize) {
@@ -313,7 +441,12 @@ impl Tela {
         }
         let mut jpeg = Vec::new();
         jpeg_encoder::Encoder::new(&mut jpeg, 75)
-            .encode(&rgb, destino_l as u16, destino_a as u16, jpeg_encoder::ColorType::Rgb)
+            .encode(
+                &rgb,
+                destino_l as u16,
+                destino_a as u16,
+                jpeg_encoder::ColorType::Rgb,
+            )
             .map_err(|e| format!("jpeg: {e}"))?;
         Ok((jpeg, destino_l, destino_a))
     }
@@ -324,11 +457,22 @@ impl Tela {
         let mascara = EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY;
         let mandar = |tipo: u32, dados: [u32; 5]| -> Result<(), String> {
             let evento = ClientMessageEvent::new(32, janela, tipo, dados);
-            self.conexao.send_event(false, self.raiz, mascara, evento).map_err(|e| e.to_string())?;
+            self.conexao
+                .send_event(false, self.raiz, mascara, evento)
+                .map_err(|e| e.to_string())?;
             Ok(())
         };
         mandar(self.atomos.estado, [1, self.atomos.fixa, 0, 1, 0])?;
-        mandar(self.atomos.estado, [if fora_da_barra { 1 } else { 0 }, self.atomos.fora_da_barra, 0, 1, 0])?;
+        mandar(
+            self.atomos.estado,
+            [
+                if fora_da_barra { 1 } else { 0 },
+                self.atomos.fora_da_barra,
+                0,
+                1,
+                0,
+            ],
+        )?;
         mandar(self.atomos.area, [0xFFFF_FFFF, 1, 0, 0, 0])?;
         self.conexao.flush().map_err(|e| e.to_string())
     }
@@ -339,9 +483,14 @@ fn programa_de(pid: u32) -> String {
     if pid == 0 {
         return "?".into();
     }
-    std::fs::read_link(format!("/proc/{pid}/exe")).ok()
+    std::fs::read_link(format!("/proc/{pid}/exe"))
+        .ok()
         .and_then(|c| c.file_name().map(|n| n.to_string_lossy().into_owned()))
-        .or_else(|| std::fs::read_to_string(format!("/proc/{pid}/comm")).ok().map(|c| c.trim().to_string()))
+        .or_else(|| {
+            std::fs::read_to_string(format!("/proc/{pid}/comm"))
+                .ok()
+                .map(|c| c.trim().to_string())
+        })
         .unwrap_or_else(|| "?".into())
 }
 

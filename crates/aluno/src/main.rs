@@ -14,20 +14,20 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-#[path = "../../../ui/janela.rs"]
-#[allow(dead_code)]
-mod janela;
 #[cfg(feature = "demonstracao")]
 mod cena;
 mod geometria;
+#[path = "../../../ui/janela.rs"]
+#[allow(dead_code)]
+mod janela;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use atalaia_core::{Aluno, Turma, suap};
-use chrono::Local;
 use atalaia_sessao::{DoAluno, ParaTela};
+use chrono::Local;
 use slint::{ComponentHandle, Model, Timer, TimerMode};
 
 #[path = "../../../ui/renderizador.rs"]
@@ -49,9 +49,12 @@ fn parece_matricula(texto: &str) -> bool {
 
 fn serde_nome(texto: &str) -> Option<DoAluno> {
     let nome = texto.split_whitespace().collect::<Vec<_>>().join(" ");
-    (nome.chars().count() <= 80 && nome.chars().filter(|c| c.is_alphabetic()).count() >= 2
-        && nome.chars().all(|c| c.is_alphabetic() || matches!(c, ' ' | '-' | '\'' | '.' | '’')))
-        .then_some(DoAluno::InformarNome { nome })
+    (nome.chars().count() <= 80
+        && nome.chars().filter(|c| c.is_alphabetic()).count() >= 2
+        && nome
+            .chars()
+            .all(|c| c.is_alphabetic() || matches!(c, ' ' | '-' | '\'' | '.' | '’')))
+    .then_some(DoAluno::InformarNome { nome })
 }
 
 /// Aviso da entrada quando a matrícula não serve (o padrão do `aviso` em `entrada.slint`).
@@ -61,7 +64,8 @@ const AVISO_NAO_ENCONTRADA: &str = "Matrícula não encontrada na turma de hoje"
 const DIGITOS_MATRICULA: usize = 14;
 const PC: &str = "LAB03-PC14";
 const SITE_BLOQUEADO: &str = "chatgpt.com";
-const MENSAGEM: &str = "Faltam 15 minutos. Salvem o projeto e confiram o nome do pacote antes de enviar.";
+const MENSAGEM: &str =
+    "Faltam 15 minutos. Salvem o projeto e confiram o nome do pacote antes de enviar.";
 /// Maior domínio mostrado por inteiro no aviso de site bloqueado (cabe em uma linha do cartão).
 const MAX_SITE: usize = 34;
 /// Tempo da animação de recolher a pílula (`pilula.slint`) mais uma folga: só então a janela encolhe.
@@ -163,7 +167,10 @@ impl Ctx {
     fn validar(&self, texto: &str) {
         let app = self.app();
         // Aceita a matrícula como o aluno a escreve (espaços, pontos, traços) e usa só os dígitos.
-        let limpo: String = texto.chars().filter(|c| !c.is_whitespace() && !matches!(c, '.' | '-' | '/')).collect();
+        let limpo: String = texto
+            .chars()
+            .filter(|c| !c.is_whitespace() && !matches!(c, '.' | '-' | '/'))
+            .collect();
         let texto = limpo.as_str();
         let so_digitos = texto.chars().all(|c| c.is_ascii_digit());
         if so_digitos && texto.len() < DIGITOS_MATRICULA {
@@ -190,7 +197,11 @@ impl Ctx {
         app.set_disciplina(turma.disciplina.as_str().into());
         app.set_sigla(turma.sigla.as_str().into());
         app.set_curso_turma(format!("{} · {}", aluno.curso, turma.codigo).into());
-        let primeiro = turma.professor.split_whitespace().next().unwrap_or_default();
+        let primeiro = turma
+            .professor
+            .split_whitespace()
+            .next()
+            .unwrap_or_default();
         app.set_professor(format!("Prof. {primeiro}").into());
     }
 
@@ -226,12 +237,22 @@ impl Ctx {
         self.receber();
         #[cfg(windows)]
         if self.ligacao.is_some() && self.modo.get() != Modo::Encerrada {
-            use slint::winit_030::{WinitWindowAccessor, winit::raw_window_handle::{HasWindowHandle, RawWindowHandle}};
+            use slint::winit_030::{
+                WinitWindowAccessor,
+                winit::raw_window_handle::{HasWindowHandle, RawWindowHandle},
+            };
             self.app().window().with_winit_window(|w| {
                 if let Ok(handle) = w.window_handle() {
                     if let RawWindowHandle::Win32(h) = handle.as_raw() {
-                        if let Err(erro) = atalaia_sessao::seguir_area_virtual(h.hwnd.get(), self.modo.get().tela_cheia()) {
-                            if self.ultimo_erro_area.get().is_none_or(|t| t.elapsed() >= Duration::from_secs(10)) {
+                        if let Err(erro) = atalaia_sessao::seguir_area_virtual(
+                            h.hwnd.get(),
+                            self.modo.get().tela_cheia(),
+                        ) {
+                            if self
+                                .ultimo_erro_area
+                                .get()
+                                .is_none_or(|t| t.elapsed() >= Duration::from_secs(10))
+                            {
                                 atalaia_core::depuracao::anotar("aluno", &erro);
                                 self.ultimo_erro_area.set(Some(Instant::now()));
                             }
@@ -246,7 +267,10 @@ impl Ctx {
         // Ubuntu (X11): em todas as áreas de trabalho, e a pílula fora da barra de tarefas.
         #[cfg(target_os = "linux")]
         if self.ligacao.is_some() && self.modo.get() != Modo::Encerrada {
-            use slint::winit_030::{WinitWindowAccessor, winit::raw_window_handle::{HasWindowHandle, RawWindowHandle}};
+            use slint::winit_030::{
+                WinitWindowAccessor,
+                winit::raw_window_handle::{HasWindowHandle, RawWindowHandle},
+            };
             let pilula = self.modo.get() == Modo::Pilula;
             self.app().window().with_winit_window(|w| {
                 if let Ok(handle) = w.window_handle() {
@@ -282,8 +306,16 @@ impl Ctx {
     pub fn mudar_modo(self: &Rc<Self>, modo: Modo) {
         let app = self.app();
         let anterior = self.modo.replace(modo);
-        if modo == Modo::Encerrada { self.entrada_coberta.set(false); }
-        for t in [&self.t_expandir, &self.t_recolher, &self.t_encolher, &self.t_aviso, &self.t_geometria] {
+        if modo == Modo::Encerrada {
+            self.entrada_coberta.set(false);
+        }
+        for t in [
+            &self.t_expandir,
+            &self.t_recolher,
+            &self.t_encolher,
+            &self.t_aviso,
+            &self.t_geometria,
+        ] {
             t.stop();
         }
         self.expandida.set(false);
@@ -310,9 +342,13 @@ impl Ctx {
         if anterior.tela_cheia() && !modo.tela_cheia() {
             // Alguns gerenciadores restauram o tamanho antigo ao sair da tela cheia: reaplica.
             let ctx = self.clone();
-            self.t_geometria.start(TimerMode::SingleShot, Duration::from_millis(160), move || {
-                geometria::aplicar(&ctx, true);
-            });
+            self.t_geometria.start(
+                TimerMode::SingleShot,
+                Duration::from_millis(160),
+                move || {
+                    geometria::aplicar(&ctx, true);
+                },
+            );
         }
         app.invoke_focar();
     }
@@ -330,11 +366,15 @@ impl Ctx {
         geometria::aplicar(self, false);
         if !ja_expandida {
             let ctx = self.clone();
-            self.t_expandir.start(TimerMode::SingleShot, Duration::from_millis(30), move || {
-                if ctx.expandida.get() {
-                    ctx.app().set_pilula_expandida(true);
-                }
-            });
+            self.t_expandir.start(
+                TimerMode::SingleShot,
+                Duration::from_millis(30),
+                move || {
+                    if ctx.expandida.get() {
+                        ctx.app().set_pilula_expandida(true);
+                    }
+                },
+            );
         }
     }
 
@@ -348,12 +388,16 @@ impl Ctx {
         app.set_pilula_expandida(false);
         app.set_pilula_alerta(false);
         let ctx = self.clone();
-        self.t_encolher.start(TimerMode::SingleShot, Duration::from_millis(RECOLHER_MS), move || {
-            if !ctx.expandida.get() && ctx.modo.get() == Modo::Pilula {
-                ctx.app().set_pilula_visao(0);
-                geometria::aplicar(&ctx, false);
-            }
-        });
+        self.t_encolher.start(
+            TimerMode::SingleShot,
+            Duration::from_millis(RECOLHER_MS),
+            move || {
+                if !ctx.expandida.get() && ctx.modo.get() == Modo::Pilula {
+                    ctx.app().set_pilula_visao(0);
+                    geometria::aplicar(&ctx, false);
+                }
+            },
+        );
     }
 
     fn hover(self: &Rc<Self>, dentro: bool) {
@@ -368,11 +412,15 @@ impl Ctx {
         } else if self.expandida.get() {
             // Pequena folga para o ponteiro sair e voltar sem o cartão piscar.
             let ctx = self.clone();
-            self.t_recolher.start(TimerMode::SingleShot, Duration::from_millis(220), move || {
-                if !ctx.fixada.get() {
-                    ctx.recolher();
-                }
-            });
+            self.t_recolher.start(
+                TimerMode::SingleShot,
+                Duration::from_millis(220),
+                move || {
+                    if !ctx.fixada.get() {
+                        ctx.recolher();
+                    }
+                },
+            );
         }
     }
 
@@ -383,7 +431,10 @@ impl Ctx {
         app.set_pilula_alerta(true);
         self.expandir(true);
         let ctx = self.clone();
-        self.t_aviso.start(TimerMode::SingleShot, Duration::from_secs(5), move || ctx.recolher());
+        self.t_aviso
+            .start(TimerMode::SingleShot, Duration::from_secs(5), move || {
+                ctx.recolher()
+            });
     }
 
     /// Os sites permitidos nesta prova, no cartão da pílula (no início e a pedido do aluno).
@@ -399,11 +450,15 @@ impl Ctx {
         geometria::aplicar(self, false);
         // Abrir a lista inteira cria as linhas no quadro seguinte: a altura certa vem depois.
         let ctx = self.clone();
-        self.t_geometria.start(TimerMode::SingleShot, Duration::from_millis(40), move || {
-            if ctx.modo.get() == Modo::Pilula && ctx.expandida.get() {
-                geometria::aplicar(&ctx, false);
-            }
-        });
+        self.t_geometria.start(
+            TimerMode::SingleShot,
+            Duration::from_millis(40),
+            move || {
+                if ctx.modo.get() == Modo::Pilula && ctx.expandida.get() {
+                    geometria::aplicar(&ctx, false);
+                }
+            },
+        );
     }
 
     fn mensagem(self: &Rc<Self>, mensagem: &str) {
@@ -420,7 +475,11 @@ impl Ctx {
     /// Chamar o professor (ou desistir do chamado). O cartão continua aberto para mostrar o estado.
     fn alternar_chamado(&self) {
         let chamado = !self.chamado.get();
-        self.enviar(if chamado { DoAluno::Chamar } else { DoAluno::CancelarChamado });
+        self.enviar(if chamado {
+            DoAluno::Chamar
+        } else {
+            DoAluno::CancelarChamado
+        });
         self.chamado.set(chamado);
         self.app().set_chamado(chamado);
     }
@@ -435,7 +494,10 @@ impl Ctx {
         self.expandir(true);
         geometria::aplicar(self, false);
         let ctx = self.clone();
-        self.t_aviso.start(TimerMode::SingleShot, Duration::from_secs(5), move || ctx.recolher());
+        self.t_aviso
+            .start(TimerMode::SingleShot, Duration::from_secs(5), move || {
+                ctx.recolher()
+            });
     }
 
     /// "Terminei": confirma dentro do próprio cartão antes de desligar o monitoramento.
@@ -466,7 +528,7 @@ impl Ctx {
 
     fn alternar_demo(self: &Rc<Self>) {
         if self.ligacao.is_some() || !DEMONSTRACAO {
-            return;    // ligado ao agente, quem manda é o professor
+            return; // ligado ao agente, quem manda é o professor
         }
         let abrir = !self.demo.get();
         self.demo.set(abrir);
@@ -504,7 +566,10 @@ impl Ctx {
         // Fora da pilha do callback do Slint: a ação pode trocar a tela que disparou o clique.
         let ctx = self.clone();
         let acao = acao.to_string();
-        self.t_acao.start(TimerMode::SingleShot, Duration::ZERO, move || ctx.executar(&acao));
+        self.t_acao
+            .start(TimerMode::SingleShot, Duration::ZERO, move || {
+                ctx.executar(&acao)
+            });
     }
 
     fn executar(self: &Rc<Self>, acao: &str) {
@@ -514,17 +579,20 @@ impl Ctx {
                     self.mudar_modo(Modo::Pilula);
                 }
                 if acao == "site" {
-                    let site = std::env::var("ATALAIA_SITE").unwrap_or_else(|_| SITE_BLOQUEADO.into());
+                    let site =
+                        std::env::var("ATALAIA_SITE").unwrap_or_else(|_| SITE_BLOQUEADO.into());
                     self.site_bloqueado(&site)
                 } else {
-                    let mensagem = std::env::var("ATALAIA_MENSAGEM").unwrap_or_else(|_| MENSAGEM.into());
+                    let mensagem =
+                        std::env::var("ATALAIA_MENSAGEM").unwrap_or_else(|_| MENSAGEM.into());
                     self.mensagem(&mensagem)
                 }
             }
             "bloqueada" => self.mudar_modo(Modo::Bloqueada),
             "pagina-bloqueio" => {
                 let site = std::env::var("ATALAIA_SITE").unwrap_or_else(|_| SITE_BLOQUEADO.into());
-                self.app().set_site(abreviar_meio(site.trim(), MAX_SITE).into());
+                self.app()
+                    .set_site(abreviar_meio(site.trim(), MAX_SITE).into());
                 self.mudar_modo(Modo::PaginaBloqueio);
             }
             "transmissao-cheia" => self.mudar_modo(Modo::TransmissaoCheia),
@@ -579,13 +647,21 @@ impl Ctx {
     }
 
     fn cobrir(self: &Rc<Self>) {
-        if self.modo.get() == Modo::Encerrada { return; }
-        if self.modo.get() == Modo::Entrada { self.entrada_coberta.set(true); }
-        if self.modo.get() != Modo::Bloqueada { self.mudar_modo(Modo::Bloqueada); }
+        if self.modo.get() == Modo::Encerrada {
+            return;
+        }
+        if self.modo.get() == Modo::Entrada {
+            self.entrada_coberta.set(true);
+        }
+        if self.modo.get() != Modo::Bloqueada {
+            self.mudar_modo(Modo::Bloqueada);
+        }
     }
 
     fn descobrir(self: &Rc<Self>) {
-        if self.modo.get() != Modo::Bloqueada || self.pausada.get() || self.bloqueio.get() { return; }
+        if self.modo.get() != Modo::Bloqueada || self.pausada.get() || self.bloqueio.get() {
+            return;
+        }
         if self.entrada_coberta.replace(false) {
             self.mudar_modo(Modo::Entrada);
         } else {
@@ -603,8 +679,13 @@ impl Ctx {
 
     /// Segundos de avaliação já passados, pela hora de início que veio do agente.
     fn decorrido_real(&self) -> u64 {
-        let agora = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
-        self.inicio_real.get().map_or(0.0, |inicio| (agora - inicio).max(0.0)) as u64
+        let agora = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs_f64())
+            .unwrap_or(0.0);
+        self.inicio_real
+            .get()
+            .map_or(0.0, |inicio| (agora - inicio).max(0.0)) as u64
     }
 
     /// A mensagem que chegou fora da pílula aparece quando ela volta.
@@ -639,7 +720,8 @@ impl Ctx {
                 self.app().set_busca(0);
                 self.enviar(acao);
             } else {
-                self.app().set_aviso_entrada("Informe um nome com 2 a 80 letras, sem números.".into());
+                self.app()
+                    .set_aviso_entrada("Informe um nome com 2 a 80 letras, sem números.".into());
                 self.app().set_busca(2);
             }
             return;
@@ -668,10 +750,24 @@ impl Ctx {
         let app = self.app();
         let modo = self.modo.get();
         match novidade {
-            ParaTela::Sessao { estado, disciplina, turma, professor, inicio, permitidos, .. } => {
-                let sites: Vec<slint::SharedString> = permitidos.iter().map(|s| s.as_str().into()).collect();
+            ParaTela::Sessao {
+                estado,
+                disciplina,
+                turma,
+                professor,
+                inicio,
+                permitidos,
+                ..
+            } => {
+                let sites: Vec<slint::SharedString> =
+                    permitidos.iter().map(|s| s.as_str().into()).collect();
                 app.set_permitidos(slint::ModelRc::new(slint::VecModel::from(sites)));
-                let sigla = turma.split(" · ").next().filter(|s| !s.is_empty()).unwrap_or(&disciplina).to_string();
+                let sigla = turma
+                    .split(" · ")
+                    .next()
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(&disciplina)
+                    .to_string();
                 app.set_sigla(sigla.into());
                 app.set_disciplina(disciplina.as_str().into());
                 if !professor.is_empty() {
@@ -736,12 +832,23 @@ impl Ctx {
                     disciplina: app.get_disciplina().to_string(),
                     sigla: app.get_sigla().to_string(),
                     professor: app.get_professor().to_string(),
-                    codigo: String::new(), curso: String::new(), horario: String::new(),
-                    laboratorio: app.get_laboratorio().to_string(), duracao_min: 0, alunos: Vec::new(),
+                    codigo: String::new(),
+                    curso: String::new(),
+                    horario: String::new(),
+                    laboratorio: app.get_laboratorio().to_string(),
+                    duracao_min: 0,
+                    alunos: Vec::new(),
                 };
-                let matiz = matricula.bytes().fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32)) % 360;
+                let matiz = matricula
+                    .bytes()
+                    .fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32))
+                    % 360;
                 let aluno = Aluno {
-                    nome: if nome.is_empty() { matricula.clone() } else { nome },
+                    nome: if nome.is_empty() {
+                        matricula.clone()
+                    } else {
+                        nome
+                    },
                     matricula,
                     curso: String::new(),
                     matiz: matiz as u16,
@@ -794,7 +901,11 @@ impl Ctx {
             }
             ParaTela::BloquearTela { bloquear, .. } => {
                 self.bloqueio.set(bloquear);
-                if bloquear { self.cobrir(); } else { self.descobrir(); }
+                if bloquear {
+                    self.cobrir();
+                } else {
+                    self.descobrir();
+                }
             }
             ParaTela::ChamadoAtendido => {
                 if modo == Modo::Pilula && self.chamado.get() {
@@ -811,8 +922,15 @@ impl Ctx {
                     self.entrada_coberta.set(false);
                     let decorrido = self.decorrido_real();
                     self.iniciar_sessao(decorrido);
-                    if self.pausada.get() { self.decorrido_base.set(decorrido); self.inicio.set(None); }
-                    self.mudar_modo(if self.pausada.get() || self.bloqueio.get() { Modo::Bloqueada } else { Modo::Pilula });
+                    if self.pausada.get() {
+                        self.decorrido_base.set(decorrido);
+                        self.inicio.set(None);
+                    }
+                    self.mudar_modo(if self.pausada.get() || self.bloqueio.get() {
+                        Modo::Bloqueada
+                    } else {
+                        Modo::Pilula
+                    });
                 }
             }
             ParaTela::Encerrar => {
@@ -848,7 +966,11 @@ fn main() -> Result<(), slint::PlatformError> {
     // O agente abre o app com `--agente`; aberto à mão, nem espera o núcleo (até 10 s).
     let pelo_agente = std::env::args().any(|a| a == "--agente")
         || (DEMONSTRACAO && std::env::var("ATALAIA_SESSAO_SIMULADA").is_ok_and(|v| v == "1"));
-    let cena = if DEMONSTRACAO { std::env::var("ATALAIA_CENA").ok() } else { None };
+    let cena = if DEMONSTRACAO {
+        std::env::var("ATALAIA_CENA").ok()
+    } else {
+        None
+    };
     let ligacao = if cena.is_some() || !pelo_agente {
         None
     } else {
@@ -858,8 +980,15 @@ fn main() -> Result<(), slint::PlatformError> {
                 Some(ligacao)
             }
             Err(motivo) => {
-                let depois = if DEMONSTRACAO { "abrindo a demonstração" } else { "o Atalaia não está ativo" };
-                atalaia_core::depuracao::anotar("aluno", &format!("sem agente ({motivo}); {depois}"));
+                let depois = if DEMONSTRACAO {
+                    "abrindo a demonstração"
+                } else {
+                    "o Atalaia não está ativo"
+                };
+                atalaia_core::depuracao::anotar(
+                    "aluno",
+                    &format!("sem agente ({motivo}); {depois}"),
+                );
                 eprintln!("atalaia-aluno: sem agente ({motivo}); {depois}");
                 None
             }
@@ -877,17 +1006,31 @@ fn main() -> Result<(), slint::PlatformError> {
         app.set_laboratorio(suap::LABORATORIO.into());
         app.set_pc(PC.into());
         // Os sites liberados de uma avaliação de exemplo, mais um endereço grande.
-        let sites: Vec<slint::SharedString> = suap::sites_permitidos_padrao().into_iter()
-            .chain(["docs.python.org".into(), "developer.mozilla.org".into(), "docs.oracle.com".into(),
-                    "moodle.pfe.ifrn.edu.br/course/view.php?id=4821-programacao-orientada-a-objetos".into()])
-            .map(Into::into).collect();
+        let sites: Vec<slint::SharedString> = suap::sites_permitidos_padrao()
+            .into_iter()
+            .chain([
+                "docs.python.org".into(),
+                "developer.mozilla.org".into(),
+                "docs.oracle.com".into(),
+                "moodle.pfe.ifrn.edu.br/course/view.php?id=4821-programacao-orientada-a-objetos"
+                    .into(),
+            ])
+            .map(Into::into)
+            .collect();
         app.set_permitidos(slint::ModelRc::new(slint::VecModel::from(sites)));
     } else {
         // Nada de aluno, turma ou laboratório inventados: só o aviso de que não há agente.
         app.set_inativo(true);
     }
     app.set_demonstracao(DEMONSTRACAO);
-    app.set_fonte_mono(if cfg!(windows) { "Consolas" } else { "monospace" }.into());
+    app.set_fonte_mono(
+        if cfg!(windows) {
+            "Consolas"
+        } else {
+            "monospace"
+        }
+        .into(),
+    );
 
     let ctx = Rc::new(Ctx {
         app: app.as_weak(),
@@ -970,7 +1113,11 @@ fn main() -> Result<(), slint::PlatformError> {
         let ctx = ctx.clone();
         move || {
             ctx.enviar(DoAluno::Ciente);
-            let decorrido = if ctx.ligacao.is_some() { ctx.decorrido_real() } else { 0 };
+            let decorrido = if ctx.ligacao.is_some() {
+                ctx.decorrido_real()
+            } else {
+                0
+            };
             ctx.iniciar_sessao(decorrido);
             if ctx.pausada.get() {
                 ctx.decorrido_base.set(decorrido);
@@ -1021,7 +1168,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let ctx = ctx.clone();
         move || {
             let c = ctx.clone();
-            ctx.t_acao.start(TimerMode::SingleShot, Duration::ZERO, move || c.terminar());
+            ctx.t_acao
+                .start(TimerMode::SingleShot, Duration::ZERO, move || c.terminar());
         }
     });
     app.on_alternar_demo({
@@ -1073,10 +1221,11 @@ fn main() -> Result<(), slint::PlatformError> {
     });
 
     // Cronômetro: recalcula a partir do relógio monotônico (não acumula atraso).
-    ctx.t_relogio.start(TimerMode::Repeated, Duration::from_millis(250), {
-        let ctx = ctx.clone();
-        move || ctx.tique()
-    });
+    ctx.t_relogio
+        .start(TimerMode::Repeated, Duration::from_millis(250), {
+            let ctx = ctx.clone();
+            move || ctx.tique()
+        });
 
     app.show()?;
     geometria::aplicar(&ctx, true);
@@ -1085,7 +1234,9 @@ fn main() -> Result<(), slint::PlatformError> {
     if let Some(nome) = cena {
         // Depois do primeiro quadro, para a janela já existir quando a cena a redimensiona.
         let ctx = ctx.clone();
-        Timer::single_shot(Duration::from_millis(200), move || cena::aplicar(&ctx, &nome));
+        Timer::single_shot(Duration::from_millis(200), move || {
+            cena::aplicar(&ctx, &nome)
+        });
     }
     let fim = slint::run_event_loop();
     if ctx.ligacao.is_some() {

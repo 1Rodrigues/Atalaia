@@ -39,7 +39,9 @@ fn avancar(sala: &mut Sala, passos: u32) {
 }
 
 fn ocupados(sala: &Sala) -> Vec<usize> {
-    (0..sala.maquinas.len()).filter(|i| sala.maquinas[*i].aluno.is_some() && sala.maquinas[*i].online).collect()
+    (0..sala.maquinas.len())
+        .filter(|i| sala.maquinas[*i].aluno.is_some() && sala.maquinas[*i].online)
+        .collect()
 }
 
 /// Turma de pior caso: nomes muito longos, sem espaços, de uma letra, com sufixos.
@@ -55,7 +57,8 @@ fn turma_estresse(base: &Turma) -> Turma {
         "Francisca Auxiliadora das Graças Bezerra de Menezes Pinheiro Júnior",
     ];
     let mut t = base.clone();
-    t.disciplina = "Laboratório de Programação Orientada a Objetos e Padrões de Projeto Avançados".into();
+    t.disciplina =
+        "Laboratório de Programação Orientada a Objetos e Padrões de Projeto Avançados".into();
     t.sigla = "LPOOPPA".into();
     t.curso = "Tecnologia em Análise e Desenvolvimento de Sistemas para Internet das Coisas".into();
     t.laboratorio = "Laboratório de Informática 03 · Bloco Anexo".into();
@@ -86,7 +89,13 @@ fn montar_estresse(ui: &App, e: &mut Estado, cena: &str) {
         }
         sala.iniciar();
         avancar(sala, 80);
-        let burlas = [Demo::SiteIa, Demo::ProgramaMensagem, Demo::Usb, Demo::ExtensaoIde, Demo::MaquinaVirtual];
+        let burlas = [
+            Demo::SiteIa,
+            Demo::ProgramaMensagem,
+            Demo::Usb,
+            Demo::ExtensaoIde,
+            Demo::MaquinaVirtual,
+        ];
         for rodada in 0..12 {
             for a in ocupados(sala) {
                 let tipo = burlas[(a + rodada) % burlas.len()];
@@ -177,7 +186,8 @@ pub fn montar(ui: &App, e: &mut Estado, cena: &str) {
             s.set_manual_disciplina("Programação Orientada a Objetos · segunda chamada".into());
             let lista = "20251094000123  Ana Beatriz Lima\n20251094000456  João Pedro Fernandes\n20251094000789  Maria Eduarda Souza";
             s.set_manual_lista(lista.into());
-            return s.set_manual_reconhecidos(atalaia_core::suap::ler_lista(lista, "").len() as i32);
+            return s
+                .set_manual_reconhecidos(atalaia_core::suap::ler_lista(lista, "").len() as i32);
         }
         _ => {}
     }
@@ -247,7 +257,10 @@ pub fn montar(ui: &App, e: &mut Estado, cena: &str) {
     if let Some(sala) = &mut e.sala {
         sala.iniciar();
         // Cinco minutos de sessão (ou `ATALAIA_MINUTOS`): ocorrências espontâneas na atividade.
-        let minutos = std::env::var("ATALAIA_MINUTOS").ok().and_then(|m| m.parse::<u32>().ok()).unwrap_or(5);
+        let minutos = std::env::var("ATALAIA_MINUTOS")
+            .ok()
+            .and_then(|m| m.parse::<u32>().ok())
+            .unwrap_or(5);
         avancar(sala, minutos * 60);
         let livres = ocupados(sala);
         if let Some(&a) = livres.get(7) {
@@ -297,7 +310,11 @@ pub fn montar(ui: &App, e: &mut Estado, cena: &str) {
                 avancar(sala, 70 * 60);
                 if cena == "entregas" {
                     let o = ocupados(sala);
-                    if let Some(a) = o.iter().copied().find(|&a| sala.maquinas[a].entregou_em.is_none()) {
+                    if let Some(a) = o
+                        .iter()
+                        .copied()
+                        .find(|&a| sala.maquinas[a].entregou_em.is_none())
+                    {
                         sala.chamar(a);
                     }
                 }
@@ -328,7 +345,11 @@ pub fn montar(ui: &App, e: &mut Estado, cena: &str) {
         "menu-avaliacao" | "menu-alunos" | "menu-ajuda" => {
             // Abre depois do primeiro quadro, quando a barra de título já existe.
             let fraco = ui.as_weak();
-            let alvo = match cena { "menu-avaliacao" => 0, "menu-alunos" => 1, _ => 2 };
+            let alvo = match cena {
+                "menu-avaliacao" => 0,
+                "menu-alunos" => 1,
+                _ => 2,
+            };
             slint::Timer::single_shot(std::time::Duration::from_millis(400), move || {
                 if let Some(u) = fraco.upgrade() {
                     let s = u.global::<Sessao>();
@@ -338,13 +359,25 @@ pub fn montar(ui: &App, e: &mut Estado, cena: &str) {
             });
         }
         "configuracoes-monitoramento" | "configuracoes-avaliacao" => {
-            ui.global::<Sessao>().set_config_secao(if cena.ends_with("monitoramento") { 3 } else { 1 });
+            ui.global::<Sessao>()
+                .set_config_secao(if cena.ends_with("monitoramento") {
+                    3
+                } else {
+                    1
+                });
             e.abrir_modal(ui, 9);
         }
         "configuracoes-busca" | "configuracoes-vazia" => {
             e.abrir_modal(ui, 9);
             let s = ui.global::<Sessao>();
-            s.set_config_busca(if cena.ends_with("busca") { "captura" } else { "xyz" }.into());
+            s.set_config_busca(
+                if cena.ends_with("busca") {
+                    "captura"
+                } else {
+                    "xyz"
+                }
+                .into(),
+            );
             e.config_ui(ui, true);
         }
         "detalhes-captura" => {
@@ -353,12 +386,19 @@ pub fn montar(ui: &App, e: &mut Estado, cena: &str) {
                 let (tipo, texto) = crate::visao::tela_atual(sala, destaque);
                 // Três capturas, a mais recente primeiro, para a faixa de miniaturas.
                 let agora = chrono::Local::now();
-                let hora = |min: i64| (agora - chrono::Duration::minutes(min)).format("%H:%M:%S").to_string();
-                e.v.capturas.insert(destaque, vec![
-                    Captura::simulada(tipo, texto, hora(0)),
-                    Captura::simulada(1, "Terminal".into(), hora(6)),
-                    Captura::simulada(2, "docs.oracle.com".into(), hora(14)),
-                ]);
+                let hora = |min: i64| {
+                    (agora - chrono::Duration::minutes(min))
+                        .format("%H:%M:%S")
+                        .to_string()
+                };
+                e.v.capturas.insert(
+                    destaque,
+                    vec![
+                        Captura::simulada(tipo, texto, hora(0)),
+                        Captura::simulada(1, "Terminal".into(), hora(6)),
+                        Captura::simulada(2, "docs.oracle.com".into(), hora(14)),
+                    ],
+                );
             }
             e.abrir_detalhes(ui, destaque, 2);
         }
@@ -366,7 +406,8 @@ pub fn montar(ui: &App, e: &mut Estado, cena: &str) {
         "programas" => e.abrir_modal(ui, 3),
         "transmitir" => {
             if let Some(sala) = &e.sala {
-                e.v.selecao.extend(ocupados(sala).into_iter().skip(4).take(3));
+                e.v.selecao
+                    .extend(ocupados(sala).into_iter().skip(4).take(3));
             }
             e.abrir_modal(ui, 4);
         }

@@ -12,17 +12,20 @@ pub mod banco;
 pub mod cadeia;
 pub mod certificado;
 pub mod chave;
-pub mod diagnostico;
 mod conexao;
+pub mod diagnostico;
 mod farol;
 pub mod pareamento;
 pub mod politica;
 
 mod central;
 
-pub use banco::{Evento, Integridade, Participante, ResumoSessao, Sessao};
 pub use banco::{estado_autorizacao, estado_participacao, origem, Autorizacao, Participacao};
-pub use central::{codigo_da_pasta, endereco_local, limpar_nome, parece_matricula, Central, Configuracao, MaquinaPublica, NovaSessao, Novidade, PedidoDeVolta, Situacao};
+pub use banco::{Evento, Integridade, Participante, ResumoSessao, Sessao};
+pub use central::{
+    codigo_da_pasta, endereco_local, limpar_nome, parece_matricula, Central, Configuracao,
+    MaquinaPublica, NovaSessao, Novidade, PedidoDeVolta, Situacao,
+};
 
 pub const VERSAO_PROTOCOLO: i64 = 1;
 pub const PORTA_AGENTES: u16 = 8443;
@@ -59,13 +62,24 @@ pub fn pasta_padrao() -> std::path::PathBuf {
     if cfg!(windows) {
         let base = std::env::var_os("LOCALAPPDATA")
             .map(std::path::PathBuf::from)
-            .unwrap_or_else(|| std::env::var_os("USERPROFILE").map(std::path::PathBuf::from).unwrap_or_default()
-                .join("AppData").join("Local"));
+            .unwrap_or_else(|| {
+                std::env::var_os("USERPROFILE")
+                    .map(std::path::PathBuf::from)
+                    .unwrap_or_default()
+                    .join("AppData")
+                    .join("Local")
+            });
         return base.join("Atalaia").join("painel");
     }
-    let base = std::env::var_os("XDG_DATA_HOME").map(std::path::PathBuf::from).unwrap_or_else(|| {
-        std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default().join(".local").join("share")
-    });
+    let base = std::env::var_os("XDG_DATA_HOME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            std::env::var_os("HOME")
+                .map(std::path::PathBuf::from)
+                .unwrap_or_default()
+                .join(".local")
+                .join("share")
+        });
     base.join("atalaia-painel")
 }
 
@@ -80,7 +94,9 @@ pub fn pasta_da_mesa() -> Option<std::path::PathBuf> {
     if !cfg!(windows) {
         return Some(std::path::PathBuf::from("/var/lib/atalaia-painel"));
     }
-    let base = std::env::var_os("ProgramData").map(std::path::PathBuf::from).unwrap_or_else(|| r"C:\ProgramData".into());
+    let base = std::env::var_os("ProgramData")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| r"C:\ProgramData".into());
     Some(base.join("Atalaia").join("painel"))
 }
 
@@ -98,8 +114,11 @@ pub fn laboratorio_da_mesa() -> Option<String> {
 /// Grava o laboratório deste PC da mesa.
 pub fn fixar_laboratorio(pasta: &std::path::Path, prefixo: &str) -> Result<(), String> {
     std::fs::create_dir_all(pasta).map_err(|e| format!("pasta {}: {e}", pasta.display()))?;
-    std::fs::write(pasta.join(ARQUIVO_LABORATORIO), format!("{}\r\n", prefixo.trim().to_uppercase()))
-        .map_err(|e| format!("{}: {e}", pasta.join(ARQUIVO_LABORATORIO).display()))
+    std::fs::write(
+        pasta.join(ARQUIVO_LABORATORIO),
+        format!("{}\r\n", prefixo.trim().to_uppercase()),
+    )
+    .map_err(|e| format!("{}: {e}", pasta.join(ARQUIVO_LABORATORIO).display()))
 }
 
 /// Linha no registro de depuração da central (só com o modo de depuração ligado).

@@ -39,7 +39,10 @@ pub struct ChaveInstalacao {
 }
 
 fn cifra() -> LessSafeKey {
-    let chave = ring::digest::digest(&ring::digest::SHA256, b"Atalaia/IFRN/NADIC - chave de instalacao - v1");
+    let chave = ring::digest::digest(
+        &ring::digest::SHA256,
+        b"Atalaia/IFRN/NADIC - chave de instalacao - v1",
+    );
     LessSafeKey::new(UnboundKey::new(&AES_256_GCM, chave.as_ref()).expect("chave de 32 bytes"))
 }
 
@@ -49,9 +52,15 @@ pub fn cifrar(chave: &ChaveInstalacao) -> String {
         .to_string()
         .into_bytes();
     let mut nonce = [0u8; NONCE_LEN];
-    SystemRandom::new().fill(&mut nonce).expect("gerador de números aleatórios do sistema");
+    SystemRandom::new()
+        .fill(&mut nonce)
+        .expect("gerador de números aleatórios do sistema");
     cifra()
-        .seal_in_place_append_tag(Nonce::assume_unique_for_key(nonce), Aad::from(CONTEXTO), &mut dados)
+        .seal_in_place_append_tag(
+            Nonce::assume_unique_for_key(nonce),
+            Aad::from(CONTEXTO),
+            &mut dados,
+        )
         .expect("cifrar a chave");
     let mut saida = nonce.to_vec();
     saida.extend(dados);
@@ -72,7 +81,8 @@ pub fn decifrar(texto: &str) -> Result<ChaveInstalacao, String> {
     }
     let (nonce, resto) = bytes.split_at(NONCE_LEN);
     let mut resto = resto.to_vec();
-    let nonce = Nonce::try_assume_unique_for_key(nonce).map_err(|_| "chave de instalação inválida")?;
+    let nonce =
+        Nonce::try_assume_unique_for_key(nonce).map_err(|_| "chave de instalação inválida")?;
     let claro = cifra()
         .open_in_place(nonce, Aad::from(CONTEXTO), &mut resto)
         .map_err(|_| "a chave de instalação foi alterada ou não é do Atalaia")?;
@@ -110,13 +120,22 @@ pub fn nome_do_computador() -> String {
     std::env::var("COMPUTERNAME")
         .or_else(|_| std::env::var("HOSTNAME"))
         .ok()
-        .or_else(|| std::fs::read_to_string("/etc/hostname").ok().map(|t| t.trim().to_string()))
+        .or_else(|| {
+            std::fs::read_to_string("/etc/hostname")
+                .ok()
+                .map(|t| t.trim().to_string())
+        })
         .filter(|n| !n.is_empty())
         .unwrap_or_else(|| "este computador".into())
 }
 
 /// Monta a chave da central guardada em `pasta` (cria o segredo e o certificado na primeira vez).
-pub fn da_pasta(pasta: &Path, laboratorio: &str, labs: &str, criada: &str) -> Result<ChaveInstalacao, String> {
+pub fn da_pasta(
+    pasta: &Path,
+    laboratorio: &str,
+    labs: &str,
+    criada: &str,
+) -> Result<ChaveInstalacao, String> {
     Ok(ChaveInstalacao {
         codigo: crate::codigo_da_pasta(pasta)?,
         laboratorio: laboratorio.trim().to_uppercase(),
@@ -128,14 +147,33 @@ pub fn da_pasta(pasta: &Path, laboratorio: &str, labs: &str, criada: &str) -> Re
 
 /// Nome do arquivo da chave: `atalaia-chave-LAB03.atalaia` (só letras, números, `-` e `_`).
 pub fn nome_arquivo(chave: &ChaveInstalacao) -> String {
-    let lab: String = chave.laboratorio.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' }).collect();
-    if lab.is_empty() { NOME_ARQUIVO.to_string() } else { format!("atalaia-chave-{lab}.{EXTENSAO}") }
+    let lab: String = chave
+        .laboratorio
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    if lab.is_empty() {
+        NOME_ARQUIVO.to_string()
+    } else {
+        format!("atalaia-chave-{lab}.{EXTENSAO}")
+    }
 }
 
 /// Grava o arquivo da chave em `destino` (uma pasta ou o caminho do arquivo).
 pub fn gravar(chave: &ChaveInstalacao, destino: &Path) -> Result<PathBuf, String> {
-    let arquivo = if destino.is_dir() { destino.join(nome_arquivo(chave)) } else { destino.to_path_buf() };
-    std::fs::write(&arquivo, texto_do_arquivo(chave)).map_err(|e| format!("{}: {e}", arquivo.display()))?;
+    let arquivo = if destino.is_dir() {
+        destino.join(nome_arquivo(chave))
+    } else {
+        destino.to_path_buf()
+    };
+    std::fs::write(&arquivo, texto_do_arquivo(chave))
+        .map_err(|e| format!("{}: {e}", arquivo.display()))?;
     Ok(arquivo)
 }
 
@@ -148,7 +186,11 @@ pub fn procurar(pasta: &Path) -> Option<PathBuf> {
     let mut achados: Vec<PathBuf> = std::fs::read_dir(pasta)
         .ok()?
         .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case(EXTENSAO)))
+        .filter(|p| {
+            p.is_file()
+                && p.extension()
+                    .is_some_and(|x| x.eq_ignore_ascii_case(EXTENSAO))
+        })
         .collect();
     // Mais de uma (chaves de mesas diferentes): a mais recente.
     achados.sort_by_key(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok());
@@ -161,7 +203,11 @@ pub fn procurar_todas(pasta: &Path) -> Vec<PathBuf> {
         .map(|lista| {
             lista
                 .filter_map(|e| e.ok().map(|e| e.path()))
-                .filter(|p| p.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case(EXTENSAO)))
+                .filter(|p| {
+                    p.is_file()
+                        && p.extension()
+                            .is_some_and(|x| x.eq_ignore_ascii_case(EXTENSAO))
+                })
                 .map(|p| (std::fs::metadata(&p).and_then(|m| m.modified()).ok(), p))
                 .collect()
         })
@@ -216,7 +262,10 @@ mod testes {
         outra.laboratorio = "REDES".into();
         gravar(&outra, &pasta).unwrap();
         assert_eq!(procurar_todas(&pasta).len(), 2);
-        assert_eq!(decifrar(&std::fs::read_to_string(&arquivo).unwrap()).unwrap(), exemplo());
+        assert_eq!(
+            decifrar(&std::fs::read_to_string(&arquivo).unwrap()).unwrap(),
+            exemplo()
+        );
         std::fs::remove_dir_all(&pasta).unwrap();
     }
 }

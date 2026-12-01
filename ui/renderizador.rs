@@ -5,7 +5,10 @@ pub fn configurar() -> Result<(), slint::PlatformError> {
     // SLINT_BACKEND continua permitindo escolher qualquer backend disponível.
     #[cfg(windows)]
     if std::env::var_os("SLINT_BACKEND").is_none() {
-        slint::BackendSelector::new().backend_name("winit".into()).renderer_name("software".into()).select()?;
+        slint::BackendSelector::new()
+            .backend_name("winit".into())
+            .renderer_name("software".into())
+            .select()?;
     }
     Ok(())
 }

@@ -5,13 +5,18 @@
 use crate::comum;
 use ::windows::core::BOOL;
 use ::windows::Win32::Foundation::{CloseHandle, HWND, LPARAM};
-use ::windows::Win32::Graphics::Gdi::{CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetDC, ReleaseDC,
-    SelectObject, SetStretchBltMode, StretchBlt, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, CAPTUREBLT, DIB_RGB_COLORS, HALFTONE,
-    SRCCOPY};
-use ::windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
-    PROCESS_QUERY_LIMITED_INFORMATION};
-use ::windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetForegroundWindow, GetSystemMetrics, GetWindowTextW,
-    GetWindowThreadProcessId, IsWindowVisible, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN};
+use ::windows::Win32::Graphics::Gdi::{
+    CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetDC, ReleaseDC, SelectObject,
+    SetStretchBltMode, StretchBlt, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, CAPTUREBLT,
+    DIB_RGB_COLORS, HALFTONE, SRCCOPY,
+};
+use ::windows::Win32::System::Threading::{
+    OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+};
+use ::windows::Win32::UI::WindowsAndMessaging::{
+    EnumWindows, GetForegroundWindow, GetSystemMetrics, GetWindowTextW, GetWindowThreadProcessId,
+    IsWindowVisible, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
+};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -34,7 +39,12 @@ pub fn caminho_do_programa(pid: u32) -> Option<String> {
         let processo = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
         let mut caminho = [0u16; 1024];
         let mut tamanho = caminho.len() as u32;
-        let ok = QueryFullProcessImageNameW(processo, PROCESS_NAME_WIN32, ::windows::core::PWSTR(caminho.as_mut_ptr()), &mut tamanho);
+        let ok = QueryFullProcessImageNameW(
+            processo,
+            PROCESS_NAME_WIN32,
+            ::windows::core::PWSTR(caminho.as_mut_ptr()),
+            &mut tamanho,
+        );
         let _ = CloseHandle(processo);
         ok.ok()?;
         Some(String::from_utf16_lossy(&caminho[..tamanho as usize]))
@@ -42,7 +52,9 @@ pub fn caminho_do_programa(pid: u32) -> Option<String> {
 }
 
 pub fn programa_de(pid: u32) -> String {
-    caminho_do_programa(pid).map(|c| c.rsplit('\\').next().unwrap_or("").to_string()).unwrap_or_default()
+    caminho_do_programa(pid)
+        .map(|c| c.rsplit('\\').next().unwrap_or("").to_string())
+        .unwrap_or_default()
 }
 
 /// Janelas visíveis com título (de outros programas: as do próprio app não contam).
@@ -64,7 +76,10 @@ pub fn janelas_visiveis() -> Vec<HWND> {
 }
 
 /// Títulos que contêm uma palavra da lista do professor (o que o auxiliar Win32 fazia).
-pub fn titulos_com_palavras(palavras: &[String], relatadas: &mut HashMap<String, Instant>) -> Vec<Value> {
+pub fn titulos_com_palavras(
+    palavras: &[String],
+    relatadas: &mut HashMap<String, Instant>,
+) -> Vec<Value> {
     if palavras.is_empty() {
         return Vec::new();
     }
@@ -75,13 +90,18 @@ pub fn titulos_com_palavras(palavras: &[String], relatadas: &mut HashMap<String,
         if titulo.trim().is_empty() {
             continue;
         }
-        let Some(palavra) = comum::palavra_em(&titulo, palavras) else { continue };
+        let Some(palavra) = comum::palavra_em(&titulo, palavras) else {
+            continue;
+        };
         let programa = programa_de(pid_de(janela));
         if comum::eh_editor(&programa) || comum::nome_base(&programa).starts_with("atalaia") {
             continue;
         }
         let chave = format!("{programa}|{palavra}");
-        if relatadas.get(&chave).is_some_and(|quando| quando.elapsed() < Duration::from_secs(30)) {
+        if relatadas
+            .get(&chave)
+            .is_some_and(|quando| quando.elapsed() < Duration::from_secs(30))
+        {
             continue;
         }
         relatadas.insert(chave, Instant::now());
@@ -104,13 +124,22 @@ pub fn janela_em_foco() -> Option<Value> {
 /// Captura de todos os monitores, reduzida a `largura_max`, em JPEG. Devolve (jpeg, largura, altura).
 pub fn capturar(largura_max: i32) -> Result<(Vec<u8>, u32, u32), String> {
     unsafe {
-        let (x, y) = (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN));
-        let (largura, altura) = (GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN));
+        let (x, y) = (
+            GetSystemMetrics(SM_XVIRTUALSCREEN),
+            GetSystemMetrics(SM_YVIRTUALSCREEN),
+        );
+        let (largura, altura) = (
+            GetSystemMetrics(SM_CXVIRTUALSCREEN),
+            GetSystemMetrics(SM_CYVIRTUALSCREEN),
+        );
         if largura <= 0 || altura <= 0 {
             return Err("sem tela para capturar (sessão bloqueada ou desconectada)".into());
         }
         let escala = (largura_max as f64 / largura as f64).min(1.0);
-        let (destino_l, destino_a) = (((largura as f64 * escala).round() as i32).max(1), ((altura as f64 * escala).round() as i32).max(1));
+        let (destino_l, destino_a) = (
+            ((largura as f64 * escala).round() as i32).max(1),
+            ((altura as f64 * escala).round() as i32).max(1),
+        );
 
         let tela = GetDC(None);
         if tela.is_invalid() {
@@ -121,7 +150,7 @@ pub fn capturar(largura_max: i32) -> Result<(Vec<u8>, u32, u32), String> {
         info.bmiHeader = BITMAPINFOHEADER {
             biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
             biWidth: destino_l,
-            biHeight: -destino_a,                         // de cima para baixo
+            biHeight: -destino_a, // de cima para baixo
             biPlanes: 1,
             biBitCount: 32,
             biCompression: BI_RGB.0,
@@ -133,13 +162,33 @@ pub fn capturar(largura_max: i32) -> Result<(Vec<u8>, u32, u32), String> {
                 .map_err(|e| format!("não consegui preparar a imagem: {e}"))?;
             let antes = SelectObject(memoria, imagem.into());
             SetStretchBltMode(memoria, HALFTONE);
-            let copiou = StretchBlt(memoria, 0, 0, destino_l, destino_a, Some(tela), x, y, largura, altura, SRCCOPY | CAPTUREBLT);
+            let copiou = StretchBlt(
+                memoria,
+                0,
+                0,
+                destino_l,
+                destino_a,
+                Some(tela),
+                x,
+                y,
+                largura,
+                altura,
+                SRCCOPY | CAPTUREBLT,
+            );
             SelectObject(memoria, antes);
             let saida = if copiou.as_bool() && !bits.is_null() {
-                let pixels = std::slice::from_raw_parts(bits as *const u8, (destino_l * destino_a * 4) as usize);
+                let pixels = std::slice::from_raw_parts(
+                    bits as *const u8,
+                    (destino_l * destino_a * 4) as usize,
+                );
                 let mut jpeg = Vec::new();
                 jpeg_encoder::Encoder::new(&mut jpeg, 70)
-                    .encode(pixels, destino_l as u16, destino_a as u16, jpeg_encoder::ColorType::Bgra)
+                    .encode(
+                        pixels,
+                        destino_l as u16,
+                        destino_a as u16,
+                        jpeg_encoder::ColorType::Bgra,
+                    )
                     .map(|_| (jpeg, destino_l as u32, destino_a as u32))
                     .map_err(|e| format!("não consegui gerar o JPEG: {e}"))
             } else {
@@ -159,16 +208,23 @@ pub fn capturar(largura_max: i32) -> Result<(Vec<u8>, u32, u32), String> {
 /// Mantém a sonda entre tiques enquanto o Shell registra a janela, sem bloquear a UI.
 pub fn seguir_area_virtual(alca: isize, cobertura: bool) -> Result<bool, String> {
     use ::windows::core::{w, GUID};
-    use ::windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
+    use ::windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
+    };
     use ::windows::Win32::UI::Shell::{IVirtualDesktopManager, VirtualDesktopManager};
-    use ::windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow, ShowWindow,
-        SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-        SW_SHOWNOACTIVATE, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_POPUP};
+    use ::windows::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DestroyWindow, SetWindowPos, ShowWindow, HWND_TOPMOST, SWP_NOACTIVATE,
+        SWP_NOMOVE, SWP_NOSIZE, SW_SHOWNOACTIVATE, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_POPUP,
+    };
     use std::cell::RefCell;
 
     struct Sonda(HWND, Instant);
     impl Drop for Sonda {
-        fn drop(&mut self) { unsafe { let _ = DestroyWindow(self.0); } }
+        fn drop(&mut self) {
+            unsafe {
+                let _ = DestroyWindow(self.0);
+            }
+        }
     }
     struct Areas {
         gerente: Result<IVirtualDesktopManager, String>,
@@ -191,37 +247,75 @@ pub fn seguir_area_virtual(alca: isize, cobertura: bool) -> Result<bool, String>
         // O Shell sobe a barra de tarefas ao trocar de área. Reafirma a cobertura sem
         // roubar foco nem alterar a ordem das janelas durante o uso normal da pílula.
         if cobertura && GetForegroundWindow() != janela {
-            SetWindowPos(janela, Some(HWND_TOPMOST), 0, 0, 0, 0,
-                SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE)
-                .map_err(|e| format!("manter cobertura da tela: {e}"))?;
+            SetWindowPos(
+                janela,
+                Some(HWND_TOPMOST),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
+            )
+            .map_err(|e| format!("manter cobertura da tela: {e}"))?;
         }
-        if gerente.IsWindowOnCurrentVirtualDesktop(janela)
-            .map_err(|e| format!("consultar área da janela: {e}"))?.as_bool() {
+        if gerente
+            .IsWindowOnCurrentVirtualDesktop(janela)
+            .map_err(|e| format!("consultar área da janela: {e}"))?
+            .as_bool()
+        {
             areas.sonda = None;
             return Ok(false);
         }
         // Uma janela comum em foco evita criar sonda. Explorer/área vazia podem não ter GUID.
         let foco = GetForegroundWindow();
         let area_atual = |alvo| {
-            if !gerente.IsWindowOnCurrentVirtualDesktop(alvo).ok()?.as_bool() { return None; }
-            gerente.GetWindowDesktopId(alvo).ok().filter(|id| *id != GUID::zeroed())
+            if !gerente
+                .IsWindowOnCurrentVirtualDesktop(alvo)
+                .ok()?
+                .as_bool()
+            {
+                return None;
+            }
+            gerente
+                .GetWindowDesktopId(alvo)
+                .ok()
+                .filter(|id| *id != GUID::zeroed())
         };
         let mut destino = area_atual(foco);
         if destino.is_none() {
-            if areas.sonda.as_ref().is_some_and(|s| s.1.elapsed() > Duration::from_secs(1)) {
+            if areas
+                .sonda
+                .as_ref()
+                .is_some_and(|s| s.1.elapsed() > Duration::from_secs(1))
+            {
                 areas.sonda = None;
             }
             if areas.sonda.is_none() {
-                let sonda = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_APPWINDOW, w!("STATIC"), w!(""),
-                    WS_POPUP, -32000, -32000, 1, 1, None, None, None, None)
-                    .map_err(|e| format!("sonda de área virtual: {e}"))?;
+                let sonda = CreateWindowExW(
+                    WS_EX_NOACTIVATE | WS_EX_APPWINDOW,
+                    w!("STATIC"),
+                    w!(""),
+                    WS_POPUP,
+                    -32000,
+                    -32000,
+                    1,
+                    1,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+                .map_err(|e| format!("sonda de área virtual: {e}"))?;
                 let _ = ShowWindow(sonda, SW_SHOWNOACTIVATE);
                 areas.sonda = Some(Sonda(sonda, Instant::now()));
             }
             destino = area_atual(areas.sonda.as_ref().unwrap().0);
         }
-        let Some(destino) = destino else { return Ok(false) };
-        gerente.MoveWindowToDesktop(janela, &destino)
+        let Some(destino) = destino else {
+            return Ok(false);
+        };
+        gerente
+            .MoveWindowToDesktop(janela, &destino)
             .map_err(|e| format!("mover janela para área atual: {e}"))?;
         areas.sonda = None;
         Ok(true)

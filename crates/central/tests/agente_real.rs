@@ -13,8 +13,15 @@ use std::time::{Duration, Instant};
 
 fn agente() -> Option<PathBuf> {
     let raiz = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../agente/target");
-    let nome = if cfg!(windows) { "atalaia-agente.exe" } else { "atalaia-agente" };
-    ["release", "debug"].iter().map(|perfil| raiz.join(perfil).join(nome)).find(|c| c.exists())
+    let nome = if cfg!(windows) {
+        "atalaia-agente.exe"
+    } else {
+        "atalaia-agente"
+    };
+    ["release", "debug"]
+        .iter()
+        .map(|perfil| raiz.join(perfil).join(nome))
+        .find(|c| c.exists())
 }
 
 fn pasta_temporaria(nome: &str) -> PathBuf {
@@ -49,33 +56,66 @@ impl Drop for Agente {
 #[cfg_attr(not(unix), ignore)]
 fn avaliacao_completa_com_o_agente_de_verdade() {
     let Some(executavel) = agente() else {
-        eprintln!("agente não compilado: teste pulado (cargo build --manifest-path agente/Cargo.toml)");
+        eprintln!(
+            "agente não compilado: teste pulado (cargo build --manifest-path agente/Cargo.toml)"
+        );
         return;
     };
     let pasta = pasta_temporaria("central");
-    let central = Central::iniciar(Configuracao { pasta: pasta.join("painel"), porta_agentes: 0, porta_descoberta: None, laboratorio: None })
-        .expect("central");
+    let central = Central::iniciar(Configuracao {
+        pasta: pasta.join("painel"),
+        porta_agentes: 0,
+        porta_descoberta: None,
+        laboratorio: None,
+    })
+    .expect("central");
 
     // Instalação: o agente recebe o código mostrado pelo painel.
     let dados = pasta.join("agente");
     let ambiente = |c: &mut Command| {
-        c.env("ATALAIA_DADOS", &dados).env("HOME", pasta.join("casa")).stdout(Stdio::null()).stderr(Stdio::null());
+        c.env("ATALAIA_DADOS", &dados)
+            .env("HOME", pasta.join("casa"))
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
     };
     let mut configurar = Command::new(&executavel);
-    configurar.args(["configurar", "--codigo", &central.codigo_pareamento(), "--painel",
-                     &format!("127.0.0.1:{}", central.porta()), "--laboratorio", "LAB3", "--pc", "12"]);
+    configurar.args([
+        "configurar",
+        "--codigo",
+        &central.codigo_pareamento(),
+        "--painel",
+        &format!("127.0.0.1:{}", central.porta()),
+        "--laboratorio",
+        "LAB3",
+        "--pc",
+        "12",
+    ]);
     ambiente(&mut configurar);
-    assert!(configurar.status().unwrap().success(), "configurar o agente");
+    assert!(
+        configurar.status().unwrap().success(),
+        "configurar o agente"
+    );
     let mut nucleo = Command::new(&executavel);
     nucleo.args(["nucleo", "--console"]);
     ambiente(&mut nucleo);
     let processo = Agente(nucleo.spawn().unwrap());
 
-    assert!(esperar(15, || central.maquinas().iter().any(|m| m.conectada)), "agente não conectou");
+    assert!(
+        esperar(15, || central.maquinas().iter().any(|m| m.conectada)),
+        "agente não conectou"
+    );
     let maquina = central.maquinas().remove(0);
     assert_eq!(maquina.situacao, Situacao::Normal);
-    assert_eq!(maquina.local, Some(("LAB3".to_string(), 12)), "lugar da instalação");
-    assert!(maquina.versao.starts_with("0."), "versão {}", maquina.versao);
+    assert_eq!(
+        maquina.local,
+        Some(("LAB3".to_string(), 12)),
+        "lugar da instalação"
+    );
+    assert!(
+        maquina.versao.starts_with("0."),
+        "versão {}",
+        maquina.versao
+    );
 
     // Avaliação com um "assistente de IA" na lista.
     let mut politica = atalaia_central::politica::padrao();
@@ -91,14 +131,21 @@ fn avaliacao_completa_com_o_agente_de_verdade() {
         })
         .unwrap();
     let em_sessao = |central: &Central| central.maquinas()[0].resumo["em_sessao"] == true;
-    assert!(esperar(10, || em_sessao(&central)), "agente não entrou na sessão");
+    assert!(
+        esperar(10, || em_sessao(&central)),
+        "agente não entrou na sessão"
+    );
 
     // Programa proibido aberto: alerta e máquina em alerta.
     let falso = pasta.join("ollama-de-teste");
     std::fs::copy("/bin/sleep", &falso).unwrap();
     let mut programa = Command::new(&falso).arg("20").spawn().unwrap();
     let alertou = esperar(15, || {
-        central.eventos(&sessao.id).unwrap().iter().any(|e| e.tipo == "processo_bloqueado" && e.gravidade == "alerta")
+        central
+            .eventos(&sessao.id)
+            .unwrap()
+            .iter()
+            .any(|e| e.tipo == "processo_bloqueado" && e.gravidade == "alerta")
     });
     let _ = programa.kill();
     let _ = programa.wait();
@@ -110,10 +157,20 @@ fn avaliacao_completa_com_o_agente_de_verdade() {
     // O agente informa a conta logada. Conta que não é matrícula (a do teste, ou a genérica do
     // laboratório) não vira estudante: o app do aluno pede a matrícula.
     let usuario = std::env::var("USER").unwrap_or_default();
-    assert!(esperar(10, || central.maquinas()[0].resumo["usuario"] == usuario.as_str()), "conta logada não chegou");
+    assert!(
+        esperar(10, || central.maquinas()[0].resumo["usuario"]
+            == usuario.as_str()),
+        "conta logada não chegou"
+    );
     if !atalaia_central::parece_matricula(&usuario) {
-        assert!(!central.eventos(&sessao.id).unwrap().iter().any(|e| e.tipo == "identificacao"),
-                "conta genérica identificada como estudante");
+        assert!(
+            !central
+                .eventos(&sessao.id)
+                .unwrap()
+                .iter()
+                .any(|e| e.tipo == "identificacao"),
+            "conta genérica identificada como estudante"
+        );
     }
 
     // Comando com resposta.
@@ -124,16 +181,30 @@ fn avaliacao_completa_com_o_agente_de_verdade() {
 
     // O professor encerra um programa do aluno; o pid 1 (do sistema) é recusado.
     let recursos = central.maquinas()[0].recursos.clone();
-    assert!(recursos.iter().any(|r| r == "encerrar"), "recursos: {recursos:?}");
+    assert!(
+        recursos.iter().any(|r| r == "encerrar"),
+        "recursos: {recursos:?}"
+    );
     let qualquer = pasta.join("programa-qualquer");
     std::fs::copy("/bin/sleep", &qualquer).unwrap();
     let mut alvo = Command::new(&qualquer).arg("30").spawn().unwrap();
     let resposta = central.encerrar_processo(&maquina.id, alvo.id());
     assert_eq!(resposta["ok"], true, "{resposta}");
-    assert!(esperar(5, || alvo.try_wait().ok().flatten().is_some()), "o programa não foi encerrado");
-    assert_eq!(central.encerrar_processo(&maquina.id, 1)["ok"], false, "encerrou o pid 1");
-    assert!(esperar(10, || central.eventos(&sessao.id).unwrap().iter()
-        .any(|e| e.tipo == "processo_encerrado" && e.detalhes["motivo"] == "professor")), "sem evento de encerramento");
+    assert!(
+        esperar(5, || alvo.try_wait().ok().flatten().is_some()),
+        "o programa não foi encerrado"
+    );
+    assert_eq!(
+        central.encerrar_processo(&maquina.id, 1)["ok"],
+        false,
+        "encerrou o pid 1"
+    );
+    assert!(
+        esperar(10, || central.eventos(&sessao.id).unwrap().iter().any(
+            |e| e.tipo == "processo_encerrado" && e.detalhes["motivo"] == "professor"
+        )),
+        "sem evento de encerramento"
+    );
 
     // Pausa: não encerra a sessão no agente.
     central.pausar().unwrap();
@@ -145,13 +216,23 @@ fn avaliacao_completa_com_o_agente_de_verdade() {
 
     // Fim da avaliação.
     central.encerrar_sessao().unwrap();
-    assert!(esperar(10, || !em_sessao(&central)), "agente não saiu da sessão");
+    assert!(
+        esperar(10, || !em_sessao(&central)),
+        "agente não saiu da sessão"
+    );
     let integridade = central.verificar_integridade(&sessao.id).unwrap();
-    assert!(integridade.integro && integridade.total >= 5, "{integridade:?}");
+    assert!(
+        integridade.integro && integridade.total >= 5,
+        "{integridade:?}"
+    );
 
     // Agente derrubado: a máquina fica desconectada.
     drop(processo);
-    assert!(esperar(12, || central.maquinas()[0].situacao == Situacao::Desconectada), "queda não percebida");
+    assert!(
+        esperar(12, || central.maquinas()[0].situacao
+            == Situacao::Desconectada),
+        "queda não percebida"
+    );
 
     central.parar();
     let _ = std::fs::remove_dir_all(&pasta);
@@ -162,14 +243,30 @@ fn avaliacao_completa_com_o_agente_de_verdade() {
 fn codigo_de_outro_laboratorio_e_recusado() {
     let Some(executavel) = agente() else { return };
     let pasta = pasta_temporaria("recusa");
-    let central = Central::iniciar(Configuracao { pasta: pasta.join("painel"), porta_agentes: 0, porta_descoberta: None, laboratorio: None })
-        .unwrap();
+    let central = Central::iniciar(Configuracao {
+        pasta: pasta.join("painel"),
+        porta_agentes: 0,
+        porta_descoberta: None,
+        laboratorio: None,
+    })
+    .unwrap();
     // Outra central (outro segredo e outro certificado), mas o agente aponta para a primeira.
-    let outra = Central::iniciar(Configuracao { pasta: pasta.join("outra"), porta_agentes: 0, porta_descoberta: None, laboratorio: None })
-        .unwrap();
+    let outra = Central::iniciar(Configuracao {
+        pasta: pasta.join("outra"),
+        porta_agentes: 0,
+        porta_descoberta: None,
+        laboratorio: None,
+    })
+    .unwrap();
     let dados = pasta.join("agente");
     let status = Command::new(&executavel)
-        .args(["configurar", "--codigo", &outra.codigo_pareamento(), "--painel", &format!("127.0.0.1:{}", central.porta())])
+        .args([
+            "configurar",
+            "--codigo",
+            &outra.codigo_pareamento(),
+            "--painel",
+            &format!("127.0.0.1:{}", central.porta()),
+        ])
         .env("ATALAIA_DADOS", &dados)
         .env("HOME", pasta.join("casa"))
         .stdout(Stdio::null())
@@ -188,7 +285,10 @@ fn codigo_de_outro_laboratorio_e_recusado() {
             .unwrap(),
     );
     std::thread::sleep(Duration::from_secs(5));
-    assert!(central.maquinas().is_empty(), "agente de outro laboratório entrou");
+    assert!(
+        central.maquinas().is_empty(),
+        "agente de outro laboratório entrou"
+    );
     let _ = std::fs::remove_dir_all(&pasta);
 }
 
@@ -198,7 +298,9 @@ fn codigo_de_outro_laboratorio_e_recusado() {
 #[cfg_attr(not(unix), ignore)]
 fn mesa_do_laboratorio_so_aceita_os_pcs_dele() {
     let Some(executavel) = agente() else {
-        eprintln!("agente não compilado: teste pulado (cargo build --manifest-path agente/Cargo.toml)");
+        eprintln!(
+            "agente não compilado: teste pulado (cargo build --manifest-path agente/Cargo.toml)"
+        );
         return;
     };
     let pasta = pasta_temporaria("mesa-do-lab");
@@ -212,14 +314,29 @@ fn mesa_do_laboratorio_so_aceita_os_pcs_dele() {
     let rodar = |nome: &str, laboratorio: &str| -> Agente {
         let dados = pasta.join(nome);
         let ambiente = |c: &mut Command| {
-            c.env("ATALAIA_DADOS", &dados).env("HOME", pasta.join("casa")).env("HOSTNAME", nome)
-                .stdout(Stdio::null()).stderr(Stdio::null());
+            c.env("ATALAIA_DADOS", &dados)
+                .env("HOME", pasta.join("casa"))
+                .env("HOSTNAME", nome)
+                .stdout(Stdio::null())
+                .stderr(Stdio::null());
         };
         let mut configurar = Command::new(&executavel);
-        configurar.args(["configurar", "--codigo", &central.codigo_pareamento(), "--painel",
-                         &format!("127.0.0.1:{}", central.porta()), "--laboratorio", laboratorio, "--pc", "4"]);
+        configurar.args([
+            "configurar",
+            "--codigo",
+            &central.codigo_pareamento(),
+            "--painel",
+            &format!("127.0.0.1:{}", central.porta()),
+            "--laboratorio",
+            laboratorio,
+            "--pc",
+            "4",
+        ]);
         ambiente(&mut configurar);
-        assert!(configurar.status().unwrap().success(), "configurar o agente");
+        assert!(
+            configurar.status().unwrap().success(),
+            "configurar o agente"
+        );
         let mut nucleo = Command::new(&executavel);
         nucleo.args(["nucleo", "--console"]);
         ambiente(&mut nucleo);
@@ -227,9 +344,17 @@ fn mesa_do_laboratorio_so_aceita_os_pcs_dele() {
     };
     let _de_fora = rodar("pc-lab01", "LAB01");
     let _de_dentro = rodar("pc-lab03", "LAB03");
-    assert!(esperar(15, || central.maquinas().iter().any(|m| m.conectada)), "o PC do LAB03 não conectou");
+    assert!(
+        esperar(15, || central.maquinas().iter().any(|m| m.conectada)),
+        "o PC do LAB03 não conectou"
+    );
     std::thread::sleep(Duration::from_secs(3));
     let maquinas = central.maquinas();
-    assert_eq!(maquinas.len(), 1, "só o PC do LAB03 entra: {:?}", maquinas.iter().map(|m| m.local.clone()).collect::<Vec<_>>());
+    assert_eq!(
+        maquinas.len(),
+        1,
+        "só o PC do LAB03 entra: {:?}",
+        maquinas.iter().map(|m| m.local.clone()).collect::<Vec<_>>()
+    );
     assert_eq!(maquinas[0].local, Some(("LAB03".to_string(), 4)));
 }

@@ -19,13 +19,29 @@ use std::time::{Duration, Instant};
 /// Roda o diagnóstico inteiro e grava no registro. Devolve o texto (também para a tela).
 pub fn rodar(versao: &str) -> String {
     let mut t = String::new();
-    let _ = writeln!(t, "================ diagnóstico · Atalaia {versao} ================");
-    let _ = writeln!(t, "computador {} · usuário {} · hora local {} · UTC {}",
+    let _ = writeln!(
+        t,
+        "================ diagnóstico · Atalaia {versao} ================"
+    );
+    let _ = writeln!(
+        t,
+        "computador {} · usuário {} · hora local {} · UTC {}",
         atalaia_core::depuracao::computador(),
-        std::env::var("USERNAME").or_else(|_| std::env::var("USER")).unwrap_or_default(),
+        std::env::var("USERNAME")
+            .or_else(|_| std::env::var("USER"))
+            .unwrap_or_default(),
         chrono::Local::now().format("%Y-%m-%d %H:%M:%S %:z"),
-        chrono::Utc::now().format("%Y-%m-%d %H:%M:%S"));
-    let _ = writeln!(t, "modo de depuração {}", if atalaia_core::depuracao::ativo() { "ligado" } else { "desligado" });
+        chrono::Utc::now().format("%Y-%m-%d %H:%M:%S")
+    );
+    let _ = writeln!(
+        t,
+        "modo de depuração {}",
+        if atalaia_core::depuracao::ativo() {
+            "ligado"
+        } else {
+            "desligado"
+        }
+    );
 
     secao(&mut t, "rede do computador");
     if cfg!(windows) {
@@ -38,13 +54,25 @@ pub fn rodar(versao: &str) -> String {
         comando(&mut t, "ip route", None);
         comando(&mut t, "ip neigh", None);
     }
-    let _ = writeln!(t, "placa de saída para a rede local: {}", crate::endereco_local().unwrap_or_else(|| "nenhuma".into()));
+    let _ = writeln!(
+        t,
+        "placa de saída para a rede local: {}",
+        crate::endereco_local().unwrap_or_else(|| "nenhuma".into())
+    );
 
     secao(&mut t, "portas do Atalaia (8443 TCP, 48555 UDP)");
     if cfg!(windows) {
-        comando(&mut t, "netstat -ano", Some(&|l: &str| l.contains(":8443") || l.contains(":48555")));
+        comando(
+            &mut t,
+            "netstat -ano",
+            Some(&|l: &str| l.contains(":8443") || l.contains(":48555")),
+        );
     } else {
-        comando(&mut t, "ss -tulpn", Some(&|l: &str| l.contains(":8443") || l.contains(":48555")));
+        comando(
+            &mut t,
+            "ss -tulpn",
+            Some(&|l: &str| l.contains(":8443") || l.contains(":48555")),
+        );
     }
 
     if cfg!(windows) {
@@ -54,7 +82,11 @@ pub fn rodar(versao: &str) -> String {
         secao(&mut t, "serviços do agente");
         comando(&mut t, "sc query AtalaiaNucleo", None);
         comando(&mut t, "sc query AtalaiaVigia", None);
-        comando(&mut t, "tasklist", Some(&|l: &str| l.to_lowercase().contains("atalaia")));
+        comando(
+            &mut t,
+            "tasklist",
+            Some(&|l: &str| l.to_lowercase().contains("atalaia")),
+        );
     }
 
     secao(&mut t, "internet e SUAP");
@@ -87,13 +119,23 @@ fn comando(t: &mut String, linha: &str, filtro: Option<&dyn Fn(&str) -> bool>) {
         esconder_janela(&mut c);
         c.output()
     } else {
-        std::process::Command::new("sh").args(["-c", linha]).output()
+        std::process::Command::new("sh")
+            .args(["-c", linha])
+            .output()
     };
     match saida {
         Ok(s) => {
             let texto = format!("{}{}", decodificar(&s.stdout), decodificar(&s.stderr));
-            let linhas: Vec<&str> = texto.lines().filter(|l| filtro.map_or(!l.trim().is_empty(), |f| f(l))).collect();
-            let _ = writeln!(t, "$ {linha}   ({} ms, código {})", inicio.elapsed().as_millis(), s.status.code().unwrap_or(-1));
+            let linhas: Vec<&str> = texto
+                .lines()
+                .filter(|l| filtro.map_or(!l.trim().is_empty(), |f| f(l)))
+                .collect();
+            let _ = writeln!(
+                t,
+                "$ {linha}   ({} ms, código {})",
+                inicio.elapsed().as_millis(),
+                s.status.code().unwrap_or(-1)
+            );
             if linhas.is_empty() {
                 let _ = writeln!(t, "  (nada)");
             }
@@ -115,7 +157,16 @@ const CP850: &str = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£�
 fn decodificar(bytes: &[u8]) -> String {
     match std::str::from_utf8(bytes) {
         Ok(texto) => texto.to_string(),
-        Err(_) => bytes.iter().map(|&b| if b < 0x80 { b as char } else { CP850.chars().nth((b - 0x80) as usize).unwrap_or('?') }).collect(),
+        Err(_) => bytes
+            .iter()
+            .map(|&b| {
+                if b < 0x80 {
+                    b as char
+                } else {
+                    CP850.chars().nth((b - 0x80) as usize).unwrap_or('?')
+                }
+            })
+            .collect(),
     }
 }
 
@@ -142,11 +193,18 @@ fn esconder_janela(_: &mut std::process::Command) {}
 /// Só as regras do firewall com "Atalaia" no nome ou no programa (a lista inteira é enorme).
 fn regras_do_firewall(t: &mut String) {
     let mut c = std::process::Command::new("cmd");
-    c.args(["/d", "/c", "chcp 65001 >nul & netsh advfirewall firewall show rule name=all verbose"]);
+    c.args([
+        "/d",
+        "/c",
+        "chcp 65001 >nul & netsh advfirewall firewall show rule name=all verbose",
+    ]);
     esconder_janela(&mut c);
     let Ok(saida) = c.output() else { return };
     let texto = decodificar(&saida.stdout);
-    let _ = writeln!(t, "$ netsh advfirewall firewall show rule name=all verbose   (só as regras do Atalaia)");
+    let _ = writeln!(
+        t,
+        "$ netsh advfirewall firewall show rule name=all verbose   (só as regras do Atalaia)"
+    );
     let mut achou = false;
     for bloco in texto.replace("\r\n", "\n").split("\n\n") {
         if bloco.to_lowercase().contains("atalaia") {
@@ -167,10 +225,19 @@ fn resolver(t: &mut String, nome: &str) {
     match (nome, 443).to_socket_addrs() {
         Ok(enderecos) => {
             let lista: Vec<String> = enderecos.map(|a| a.ip().to_string()).collect();
-            let _ = writeln!(t, "DNS {nome}: {} ({} ms)", lista.join(", "), inicio.elapsed().as_millis());
+            let _ = writeln!(
+                t,
+                "DNS {nome}: {} ({} ms)",
+                lista.join(", "),
+                inicio.elapsed().as_millis()
+            );
         }
         Err(e) => {
-            let _ = writeln!(t, "DNS {nome}: FALHOU ({e}, {} ms)", inicio.elapsed().as_millis());
+            let _ = writeln!(
+                t,
+                "DNS {nome}: FALHOU ({e}, {} ms)",
+                inicio.elapsed().as_millis()
+            );
         }
     }
 }
@@ -183,11 +250,19 @@ fn conectar(t: &mut String, destino: &str) -> bool {
     };
     match TcpStream::connect_timeout(&endereco, Duration::from_secs(5)) {
         Ok(_) => {
-            let _ = writeln!(t, "TCP {destino} ({endereco}): conectou em {} ms", inicio.elapsed().as_millis());
+            let _ = writeln!(
+                t,
+                "TCP {destino} ({endereco}): conectou em {} ms",
+                inicio.elapsed().as_millis()
+            );
             true
         }
         Err(e) => {
-            let _ = writeln!(t, "TCP {destino} ({endereco}): FALHOU em {} ms ({e})", inicio.elapsed().as_millis());
+            let _ = writeln!(
+                t,
+                "TCP {destino} ({endereco}): FALHOU em {} ms ({e})",
+                inicio.elapsed().as_millis()
+            );
             false
         }
     }
@@ -195,19 +270,45 @@ fn conectar(t: &mut String, destino: &str) -> bool {
 
 /// PC da mesa: o laboratório, a central guardada e se o painel está escutando.
 fn mesa(t: &mut String) {
-    let Some(pasta) = crate::pasta_da_mesa().filter(|p| p.join("atalaia.db").is_file()) else { return };
+    let Some(pasta) = crate::pasta_da_mesa().filter(|p| p.join("atalaia.db").is_file()) else {
+        return;
+    };
     secao(t, "PC da mesa do professor");
     let _ = writeln!(t, "pasta da central: {}", pasta.display());
-    let _ = writeln!(t, "laboratório desta mesa: {}", crate::laboratorio_da_mesa().unwrap_or_else(|| "nenhum (aceita qualquer um)".into()));
+    let _ = writeln!(
+        t,
+        "laboratório desta mesa: {}",
+        crate::laboratorio_da_mesa().unwrap_or_else(|| "nenhum (aceita qualquer um)".into())
+    );
     match crate::banco::Banco::abrir(&pasta.join("atalaia.db")).and_then(|b| b.token()) {
         Ok(token) => {
-            let _ = writeln!(t, "segredo do laboratório: presente (impressão {})", &pareamento::sha256_hex(token.as_bytes())[..12]);
+            let _ = writeln!(
+                t,
+                "segredo do laboratório: presente (impressão {})",
+                &pareamento::sha256_hex(token.as_bytes())[..12]
+            );
             // A porta UDP livre quer dizer que o painel não está aberto (ou o farol não subiu).
             match UdpSocket::bind(("0.0.0.0", crate::PORTA_DESCOBERTA)) {
-                Ok(_) => { let _ = writeln!(t, "porta UDP {} livre: o painel não está aberto, ou abriu sem a descoberta", crate::PORTA_DESCOBERTA); }
-                Err(_) => { let _ = writeln!(t, "porta UDP {} ocupada (o painel está aberto)", crate::PORTA_DESCOBERTA); }
+                Ok(_) => {
+                    let _ = writeln!(
+                        t,
+                        "porta UDP {} livre: o painel não está aberto, ou abriu sem a descoberta",
+                        crate::PORTA_DESCOBERTA
+                    );
+                }
+                Err(_) => {
+                    let _ = writeln!(
+                        t,
+                        "porta UDP {} ocupada (o painel está aberto)",
+                        crate::PORTA_DESCOBERTA
+                    );
+                }
             }
-            let respostas = perguntar(&token, &["127.0.0.1".to_string()], Duration::from_millis(1500));
+            let respostas = perguntar(
+                &token,
+                &["127.0.0.1".to_string()],
+                Duration::from_millis(1500),
+            );
             descrever(t, &respostas, "a própria mesa (127.0.0.1)");
             // A central anota esta conexão de teste como "TLS/WebSocket não fechou".
             conectar(t, &format!("127.0.0.1:{}", crate::PORTA_AGENTES));
@@ -230,7 +331,9 @@ fn pasta_do_agente() -> PathBuf {
     if let Some(dados) = std::env::var_os("ATALAIA_DADOS") {
         return dados.into();
     }
-    let base = std::env::var_os("ProgramData").map(PathBuf::from).unwrap_or_else(|| r"C:\ProgramData".into());
+    let base = std::env::var_os("ProgramData")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| r"C:\ProgramData".into());
     base.join("Atalaia").join("agente")
 }
 
@@ -238,15 +341,50 @@ fn pasta_do_agente() -> PathBuf {
 /// agente faz e a cópia do `agente.log`.
 fn aluno(t: &mut String) {
     let pasta = pasta_do_agente();
-    let Ok(texto) = std::fs::read_to_string(pasta.join("config.json")) else { return };
+    let Ok(texto) = std::fs::read_to_string(pasta.join("config.json")) else {
+        return;
+    };
     secao(t, "computador de aluno (agente)");
     let config: Value = serde_json::from_str(&texto).unwrap_or(Value::Null);
     let token = config["token"].as_str().unwrap_or("").to_string();
-    let porta = config["porta"].as_u64().unwrap_or(crate::PORTA_AGENTES as u64);
-    let _ = writeln!(t, "lugar na planta: {} PC {}", config["local"]["laboratorio"].as_str().unwrap_or("?"), config["local"]["pc"]);
-    let _ = writeln!(t, "mesa fixada na instalação: {}", config["painel"].as_str().unwrap_or("nenhuma (procura pela rede)"));
-    let _ = writeln!(t, "porta da mesa: {porta} · certificado da mesa {}…", config["impressao_digital"].as_str().unwrap_or("?").chars().take(12).collect::<String>());
-    let _ = writeln!(t, "segredo do laboratório: {}", if token.is_empty() { "AUSENTE".to_string() } else { format!("presente (impressão {})", &pareamento::sha256_hex(token.as_bytes())[..12]) });
+    let porta = config["porta"]
+        .as_u64()
+        .unwrap_or(crate::PORTA_AGENTES as u64);
+    let _ = writeln!(
+        t,
+        "lugar na planta: {} PC {}",
+        config["local"]["laboratorio"].as_str().unwrap_or("?"),
+        config["local"]["pc"]
+    );
+    let _ = writeln!(
+        t,
+        "mesa fixada na instalação: {}",
+        config["painel"]
+            .as_str()
+            .unwrap_or("nenhuma (procura pela rede)")
+    );
+    let _ = writeln!(
+        t,
+        "porta da mesa: {porta} · certificado da mesa {}…",
+        config["impressao_digital"]
+            .as_str()
+            .unwrap_or("?")
+            .chars()
+            .take(12)
+            .collect::<String>()
+    );
+    let _ = writeln!(
+        t,
+        "segredo do laboratório: {}",
+        if token.is_empty() {
+            "AUSENTE".to_string()
+        } else {
+            format!(
+                "presente (impressão {})",
+                &pareamento::sha256_hex(token.as_bytes())[..12]
+            )
+        }
+    );
     for marca in ["manutencao", "sessao.json"] {
         if pasta.join(marca).exists() {
             let _ = writeln!(t, "{marca}: existe");
@@ -273,11 +411,16 @@ fn aluno(t: &mut String) {
     for nome in ["agente.log", "agente.log.1"] {
         let origem = pasta.join(nome);
         if origem.is_file() {
-            let destino = atalaia_core::depuracao::pasta().join(format!("{} {nome}", atalaia_core::depuracao::computador()));
+            let destino = atalaia_core::depuracao::pasta()
+                .join(format!("{} {nome}", atalaia_core::depuracao::computador()));
             let _ = std::fs::create_dir_all(atalaia_core::depuracao::pasta());
             match std::fs::copy(&origem, &destino) {
-                Ok(_) => { let _ = writeln!(t, "{nome} copiado para {}", destino.display()); }
-                Err(e) => { let _ = writeln!(t, "{nome}: não consegui copiar ({e})"); }
+                Ok(_) => {
+                    let _ = writeln!(t, "{nome} copiado para {}", destino.display());
+                }
+                Err(e) => {
+                    let _ = writeln!(t, "{nome}: não consegui copiar ({e})");
+                }
             }
         }
     }
@@ -292,24 +435,43 @@ struct Resposta {
 
 /// A pergunta da descoberta, igual à do agente, e todas as respostas que chegarem no prazo.
 fn perguntar(token: &str, destinos: &[String], espera: Duration) -> Vec<Resposta> {
-    let Ok(soquete) = UdpSocket::bind(("0.0.0.0", 0)) else { return vec![] };
+    let Ok(soquete) = UdpSocket::bind(("0.0.0.0", 0)) else {
+        return vec![];
+    };
     let _ = soquete.set_broadcast(true);
     let _ = soquete.set_read_timeout(Some(Duration::from_millis(200)));
     let nonce = pareamento::aleatorio_hex(8);
-    let pergunta = json!({"atalaia": crate::VERSAO_PROTOCOLO, "q": "onde", "nonce": nonce}).to_string();
+    let pergunta =
+        json!({"atalaia": crate::VERSAO_PROTOCOLO, "q": "onde", "nonce": nonce}).to_string();
     let inicio = Instant::now();
     for destino in destinos {
-        let _ = soquete.send_to(pergunta.as_bytes(), (destino.as_str(), crate::PORTA_DESCOBERTA));
+        let _ = soquete.send_to(
+            pergunta.as_bytes(),
+            (destino.as_str(), crate::PORTA_DESCOBERTA),
+        );
     }
     let mut respostas = Vec::new();
     let mut buffer = [0u8; 2048];
     while inicio.elapsed() < espera {
-        let Ok((lidos, origem)) = soquete.recv_from(&mut buffer) else { continue };
-        let Ok(v) = serde_json::from_slice::<Value>(&buffer[..lidos]) else { continue };
+        let Ok((lidos, origem)) = soquete.recv_from(&mut buffer) else {
+            continue;
+        };
+        let Ok(v) = serde_json::from_slice::<Value>(&buffer[..lidos]) else {
+            continue;
+        };
         let porta = v["porta"].as_u64().unwrap_or(0) as u16;
         let assinatura_ok = v["nonce"] == nonce.as_str()
-            && pareamento::conferir(token, &format!("{nonce}|{porta}"), v["mac"].as_str().unwrap_or(""));
-        respostas.push(Resposta { origem, porta, assinatura_ok, ms: inicio.elapsed().as_millis() });
+            && pareamento::conferir(
+                token,
+                &format!("{nonce}|{porta}"),
+                v["mac"].as_str().unwrap_or(""),
+            );
+        respostas.push(Resposta {
+            origem,
+            porta,
+            assinatura_ok,
+            ms: inicio.elapsed().as_millis(),
+        });
     }
     respostas
 }
@@ -320,7 +482,17 @@ fn descrever(t: &mut String, respostas: &[Resposta], para: &str) {
         let _ = writeln!(t, "  nenhuma mesa respondeu (painel fechado, outra sub-rede ou UDP 48555 bloqueado no firewall)");
     }
     for r in respostas {
-        let _ = writeln!(t, "  resposta de {} em {} ms: porta {}, {}", r.origem, r.ms, r.porta,
-            if r.assinatura_ok { "assinatura certa (é a mesa deste computador)" } else { "assinatura de outra mesa (outro laboratório ou chave antiga)" });
+        let _ = writeln!(
+            t,
+            "  resposta de {} em {} ms: porta {}, {}",
+            r.origem,
+            r.ms,
+            r.porta,
+            if r.assinatura_ok {
+                "assinatura certa (é a mesa deste computador)"
+            } else {
+                "assinatura de outra mesa (outro laboratório ou chave antiga)"
+            }
+        );
     }
 }

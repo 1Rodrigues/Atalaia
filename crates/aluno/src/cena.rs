@@ -13,7 +13,11 @@ pub fn aplicar(ctx: &Rc<Ctx>, nome: &str) {
     let app = ctx.app();
     let matricula = std::env::var("ATALAIA_MATRICULA")
         .ok()
-        .or_else(|| suap::turmas_de_hoje().first().and_then(|t| t.alunos.first().map(|a| a.matricula.clone())))
+        .or_else(|| {
+            suap::turmas_de_hoje()
+                .first()
+                .and_then(|t| t.alunos.first().map(|a| a.matricula.clone()))
+        })
         .unwrap_or_default();
 
     match nome {
@@ -43,7 +47,10 @@ pub fn aplicar(ctx: &Rc<Ctx>, nome: &str) {
         return;
     }
 
-    let decorrido = std::env::var("ATALAIA_DECORRIDO").ok().and_then(|v| v.parse().ok()).unwrap_or(DECORRIDO);
+    let decorrido = std::env::var("ATALAIA_DECORRIDO")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(DECORRIDO);
     ctx.iniciar_sessao(decorrido);
     ctx.mudar_modo(Modo::Pilula);
     match nome {
@@ -65,7 +72,9 @@ pub fn aplicar(ctx: &Rc<Ctx>, nome: &str) {
         }
         "pagina-bloqueio" => ctx.executar("pagina-bloqueio"),
         "mensagem" => ctx.executar("mensagem"),
-        "bloqueada" | "transmissao-cheia" | "transmissao-janela" | "encerrada" => ctx.executar(nome),
+        "bloqueada" | "transmissao-cheia" | "transmissao-janela" | "encerrada" => {
+            ctx.executar(nome)
+        }
         "demo" => ctx.alternar_demo(),
         outro => eprintln!("ATALAIA_CENA desconhecida: {outro}"),
     }

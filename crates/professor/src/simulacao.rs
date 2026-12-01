@@ -22,7 +22,7 @@
 
 use atalaia_core::model::{Aluno, Turma};
 use atalaia_core::{depuracao, suap};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::PathBuf;
 
 /// Matrículas da equipe que desenvolve o Atalaia.
@@ -57,7 +57,10 @@ pub fn carregar() -> Simulacao {
     match serde_json::from_str::<Value>(&texto) {
         Ok(v) => ler(&v),
         Err(e) => {
-            depuracao::anotar("painel", &format!("{}: JSON inválido ({e}); ignorado", caminho.display()));
+            depuracao::anotar(
+                "painel",
+                &format!("{}: JSON inválido ({e}); ignorado", caminho.display()),
+            );
             Simulacao::default()
         }
     }
@@ -67,7 +70,13 @@ fn ler(v: &Value) -> Simulacao {
     let texto = |v: &Value| v.as_str().unwrap_or("").trim().to_string();
     let matricula = texto(&v["entrar"]["matricula"]);
     let senha = v["entrar"]["senha"].as_str().unwrap_or("").to_string();
-    let equipe = v["equipe"].as_array().into_iter().flatten().map(texto).filter(|m| !m.is_empty()).collect();
+    let equipe = v["equipe"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(texto)
+        .filter(|m| !m.is_empty())
+        .collect();
     let turmas = v["turmas"]
         .as_array()
         .into_iter()
@@ -84,7 +93,9 @@ fn ler(v: &Value) -> Simulacao {
                 .filter_map(|(j, a)| {
                     let matricula = texto(&a["matricula"]);
                     (!matricula.is_empty()).then(|| Aluno {
-                        nome: Some(texto(&a["nome"])).filter(|n| !n.is_empty()).unwrap_or_else(|| format!("Aluno {matricula}")),
+                        nome: Some(texto(&a["nome"]))
+                            .filter(|n| !n.is_empty())
+                            .unwrap_or_else(|| format!("Aluno {matricula}")),
                         matricula,
                         curso: curso.clone(),
                         matiz: ((j * 47 + i * 31) % 360) as u16,
@@ -94,12 +105,31 @@ fn ler(v: &Value) -> Simulacao {
             Turma {
                 lista_simulada: true,
                 alunos_esperados: None,
-                codigo: format!("SIMULADA.{}", if sigla.is_empty() { format!("T{}", i + 1) } else { sigla.clone() }),
-                disciplina: Some(texto(&t["disciplina"])).filter(|d| !d.is_empty()).unwrap_or_else(|| "Turma simulada".into()),
-                sigla: if sigla.is_empty() { format!("T{}", i + 1) } else { sigla.to_uppercase() },
-                curso: if curso.is_empty() { "Turma simulada".into() } else { curso },
+                codigo: format!(
+                    "SIMULADA.{}",
+                    if sigla.is_empty() {
+                        format!("T{}", i + 1)
+                    } else {
+                        sigla.clone()
+                    }
+                ),
+                disciplina: Some(texto(&t["disciplina"]))
+                    .filter(|d| !d.is_empty())
+                    .unwrap_or_else(|| "Turma simulada".into()),
+                sigla: if sigla.is_empty() {
+                    format!("T{}", i + 1)
+                } else {
+                    sigla.to_uppercase()
+                },
+                curso: if curso.is_empty() {
+                    "Turma simulada".into()
+                } else {
+                    curso
+                },
                 professor: suap::PROFESSOR.into(),
-                horario: Some(texto(&t["horario"])).filter(|h| !h.is_empty()).unwrap_or_else(|| "Agora".into()),
+                horario: Some(texto(&t["horario"]))
+                    .filter(|h| !h.is_empty())
+                    .unwrap_or_else(|| "Agora".into()),
                 laboratorio: suap::LABORATORIO.into(),
                 duracao_min: t["duracao_min"].as_u64().unwrap_or(90).clamp(5, 600) as u32,
                 alunos,
@@ -127,7 +157,10 @@ fn criar_modelo(caminho: &std::path::Path) {
         "turmas": []
     });
     let _ = std::fs::create_dir_all(caminho.parent().unwrap_or(caminho));
-    let _ = std::fs::write(caminho, serde_json::to_string_pretty(&modelo).unwrap_or_default());
+    let _ = std::fs::write(
+        caminho,
+        serde_json::to_string_pretty(&modelo).unwrap_or_default(),
+    );
 }
 
 /// A matrícula é da equipe do Atalaia.
@@ -144,15 +177,26 @@ pub fn turmas_da_equipe(sim: &Simulacao, quem: &str, nome: &str) -> Vec<Turma> {
     }
     let mut turmas = suap::turmas_de_hoje();
     for turma in &mut turmas {
-        let equipe: Vec<String> = EQUIPE.iter().map(|m| m.to_string()).chain(sim.equipe.iter().cloned()).collect();
+        let equipe: Vec<String> = EQUIPE
+            .iter()
+            .map(|m| m.to_string())
+            .chain(sim.equipe.iter().cloned())
+            .collect();
         for (i, m) in equipe.iter().enumerate() {
             turma.alunos.retain(|a| &a.matricula != m);
-            turma.alunos.insert(i, Aluno {
-                matricula: m.clone(),
-                nome: if m == quem && !nome.is_empty() { nome.to_string() } else { format!("Equipe Atalaia ({})", &m[m.len().saturating_sub(4)..]) },
-                curso: turma.curso.clone(),
-                matiz: (i * 97 % 360) as u16,
-            });
+            turma.alunos.insert(
+                i,
+                Aluno {
+                    matricula: m.clone(),
+                    nome: if m == quem && !nome.is_empty() {
+                        nome.to_string()
+                    } else {
+                        format!("Equipe Atalaia ({})", &m[m.len().saturating_sub(4)..])
+                    },
+                    curso: turma.curso.clone(),
+                    matiz: (i * 97 % 360) as u16,
+                },
+            );
         }
     }
     turmas
@@ -171,7 +215,11 @@ mod testes {
         }"#).unwrap();
         let sim = ler(&v);
         assert_eq!(sim.entrar, Some(("20251094040011".into(), "x".into())));
-        assert!(da_equipe("123", &sim) && da_equipe("20251094040030", &sim) && !da_equipe("20251094010001", &sim));
+        assert!(
+            da_equipe("123", &sim)
+                && da_equipe("20251094040030", &sim)
+                && !da_equipe("20251094010001", &sim)
+        );
         assert_eq!(sim.turmas[0].sigla, "POO");
         assert_eq!(sim.turmas[0].alunos.len(), 1);
     }
@@ -180,7 +228,17 @@ mod testes {
     fn turmas_de_demonstracao_levam_a_equipe() {
         let turmas = turmas_da_equipe(&Simulacao::default(), "20251094040004", "Maria Teste");
         let primeira = &turmas[0];
-        assert!(primeira.alunos.iter().any(|a| a.matricula == "20251094040004" && a.nome == "Maria Teste"));
-        assert!(primeira.alunos.iter().any(|a| a.matricula == "20251094040030"));
+        assert!(
+            primeira
+                .alunos
+                .iter()
+                .any(|a| a.matricula == "20251094040004" && a.nome == "Maria Teste")
+        );
+        assert!(
+            primeira
+                .alunos
+                .iter()
+                .any(|a| a.matricula == "20251094040030")
+        );
     }
 }

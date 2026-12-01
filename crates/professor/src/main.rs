@@ -12,10 +12,10 @@ mod ao_vivo;
 mod cenas;
 mod config;
 mod diarios;
-mod relatorio_anterior;
-mod simulacao;
 #[path = "../../../ui/janela.rs"]
 mod janela;
+mod relatorio_anterior;
+mod simulacao;
 mod visao;
 
 #[path = "../../../ui/renderizador.rs"]
@@ -30,8 +30,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use atalaia_core::historico::{self, Registro};
+use atalaia_core::{
+    Demo, Distribuicao, FaseSessao, Formato, Laboratorio, Mesa, ModoTransmissao, Sala, Severidade,
+    TipoEvento, Turma, lab, suap,
+};
 use atalaia_core::{exportar, importar, relatorio};
-use atalaia_core::{Demo, Distribuicao, FaseSessao, Formato, Laboratorio, Mesa, ModoTransmissao, Sala, Severidade, TipoEvento, Turma, lab, suap};
 use chrono::{Datelike, Local, Timelike};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
@@ -58,7 +61,10 @@ enum Desfazer {
     /// Seleção da grade que foi limpa.
     Selecao(std::collections::BTreeSet<usize>),
     /// Ocorrência marcada como vista.
-    Visto { assento: usize, severidade: Severidade },
+    Visto {
+        assento: usize,
+        severidade: Severidade,
+    },
     /// Configurações antes de "Restaurar padrões".
     Config(config::Prefs),
     /// Avaliação anterior apagada, com a posição em que estava.
@@ -74,7 +80,10 @@ const ESPERA_SUAP: u8 = 1;
 static FOI_AO_NAVEGADOR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// A entrada no SUAP de verdade e o registro (sem dados pessoais) do que ele respondeu.
-type RespostaSuap = (Result<atalaia_suap::Coleta, (atalaia_suap::Falha, Vec<atalaia_suap::Chamada>)>, serde_json::Value);
+type RespostaSuap = (
+    Result<atalaia_suap::Coleta, (atalaia_suap::Falha, Vec<atalaia_suap::Chamada>)>,
+    serde_json::Value,
+);
 
 /// `ATALAIA_SUAP=simulado` (só na demonstração): a entrada que aceita qualquer matrícula, sem internet.
 fn suap_simulado() -> bool {
@@ -84,7 +93,11 @@ fn suap_simulado() -> bool {
 /// Turmas antes de entrar: as de demonstração na versão Demo; na normal, nenhuma (vêm do SUAP
 /// ou são criadas à mão).
 fn turmas_iniciais() -> Vec<Turma> {
-    if DEMONSTRACAO { suap::turmas_de_hoje() } else { Vec::new() }
+    if DEMONSTRACAO {
+        suap::turmas_de_hoje()
+    } else {
+        Vec::new()
+    }
 }
 
 /// Avaliações anteriores inventadas, só na versão Demo. As de verdade vêm do banco da central.
@@ -179,7 +192,14 @@ impl Estado {
         self.desfazer.push((id, desfazer));
     }
 
-    fn toast_com_acao(&mut self, severidade: i32, icone: &str, titulo: &str, corpo: &str, acao: &str) -> i32 {
+    fn toast_com_acao(
+        &mut self,
+        severidade: i32,
+        icone: &str,
+        titulo: &str,
+        corpo: &str,
+        acao: &str,
+    ) -> i32 {
         depurar(|| format!("aviso na tela [{severidade}] {titulo} · {corpo}"));
         let id = self.prox_toast;
         self.prox_toast += 1;
@@ -188,8 +208,21 @@ impl Estado {
             2 => 1.8,
             _ => 1.0,
         };
-        let vida = ((if severidade >= 2 { TOAST_CRITICO_MS } else { TOAST_MS }) as f32 * escala) as i32;
-        self.toasts.insert(0, Torrada { id, restante_ms: vida, saindo_ms: None, ocorrencia: None });
+        let vida = ((if severidade >= 2 {
+            TOAST_CRITICO_MS
+        } else {
+            TOAST_MS
+        }) as f32
+            * escala) as i32;
+        self.toasts.insert(
+            0,
+            Torrada {
+                id,
+                restante_ms: vida,
+                saindo_ms: None,
+                ocorrencia: None,
+            },
+        );
         self.m.toasts.insert(
             0,
             ToastData {
@@ -203,7 +236,12 @@ impl Estado {
                 abre_detalhes: false,
             },
         );
-        let ativos: Vec<i32> = self.toasts.iter().filter(|t| t.saindo_ms.is_none()).map(|t| t.id).collect();
+        let ativos: Vec<i32> = self
+            .toasts
+            .iter()
+            .filter(|t| t.saindo_ms.is_none())
+            .map(|t| t.id)
+            .collect();
         for id in ativos.into_iter().skip(MAX_TOASTS) {
             self.dispensar(id);
         }
@@ -229,7 +267,10 @@ impl Estado {
                 }
             }
             Desfazer::Selecao(sel) => self.v.selecao = sel,
-            Desfazer::Visto { assento, severidade } => {
+            Desfazer::Visto {
+                assento,
+                severidade,
+            } => {
                 if let Some(sala) = &mut self.sala {
                     sala.restaurar_pendente(assento, severidade);
                 }
@@ -287,8 +328,15 @@ impl Estado {
             "agentes" => match &self.ao_vivo {
                 Some(av) => {
                     let conectadas = av.central.maquinas().iter().filter(|m| m.conectada).count();
-                    let endereco = av.central.endereco_local().unwrap_or_else(|| "este computador".into());
-                    format!("{} · {endereco}:{}", plural(conectadas, "conectada", "conectadas"), av.central.porta())
+                    let endereco = av
+                        .central
+                        .endereco_local()
+                        .unwrap_or_else(|| "este computador".into());
+                    format!(
+                        "{} · {endereco}:{}",
+                        plural(conectadas, "conectada", "conectadas"),
+                        av.central.porta()
+                    )
                 }
                 None if DEMONSTRACAO => "Demonstração".into(),
                 None => "Central desligada".into(),
@@ -324,8 +372,17 @@ impl Estado {
             config::ITENS.iter().filter(|i| i.secao == secao).collect()
         };
         // O atalho do painel de ocorrências simuladas só existe na demonstração.
-        let itens: Vec<&config::Item> = itens.into_iter().filter(|i| DEMONSTRACAO || i.id != "at_demo").collect();
-        let grupo_de = |it: &config::Item| if buscando { SECOES[it.secao].titulo } else { it.grupo };
+        let itens: Vec<&config::Item> = itens
+            .into_iter()
+            .filter(|i| DEMONSTRACAO || i.id != "at_demo")
+            .collect();
+        let grupo_de = |it: &config::Item| {
+            if buscando {
+                SECOES[it.secao].titulo
+            } else {
+                it.grupo
+            }
+        };
         let com_turma = self.sala.is_some();
         let linhas: Vec<ConfigItem> = itens
             .iter()
@@ -339,11 +396,24 @@ impl Estado {
                 ConfigItem {
                     id: it.id.into(),
                     titulo: it.titulo.into(),
-                    descricao: if precisa_turma && !com_turma { "Abra uma turma para editar a lista.".into() } else { it.aviso.into() },
+                    descricao: if precisa_turma && !com_turma {
+                        "Abra uma turma para editar a lista.".into()
+                    } else {
+                        it.aviso.into()
+                    },
                     dica: self.dica_config(it).into(),
                     tipo: it.tipo as i32,
-                    opcoes: ModelRc::new(VecModel::from(it.opcoes.iter().map(|o| SharedString::from(*o)).collect::<Vec<_>>())),
-                    valor: if matches!(it.tipo, Tipo::Interruptor | Tipo::Opcoes | Tipo::Passo) { self.prefs.get(it.id) } else { 0 },
+                    opcoes: ModelRc::new(VecModel::from(
+                        it.opcoes
+                            .iter()
+                            .map(|o| SharedString::from(*o))
+                            .collect::<Vec<_>>(),
+                    )),
+                    valor: if matches!(it.tipo, Tipo::Interruptor | Tipo::Opcoes | Tipo::Passo) {
+                        self.prefs.get(it.id)
+                    } else {
+                        0
+                    },
                     minimo: min,
                     maximo: max,
                     passo,
@@ -351,8 +421,13 @@ impl Estado {
                     texto: self.texto_config(it).into(),
                     perigo: it.perigo,
                     habilitado: (!precisa_turma || com_turma)
-                        && !(matches!(it.id, "chave" | "nova_chave") && (self.modo_manual || self.ao_vivo.is_none())),
-                    grupo: if primeiro { g.into() } else { SharedString::new() },
+                        && !(matches!(it.id, "chave" | "nova_chave")
+                            && (self.modo_manual || self.ao_vivo.is_none())),
+                    grupo: if primeiro {
+                        g.into()
+                    } else {
+                        SharedString::new()
+                    },
                     posicao: match (primeiro, ultimo) {
                         (true, true) => 0,
                         (true, false) => 1,
@@ -381,8 +456,19 @@ impl Estado {
             let _ = av.central.marcar_vistos(&id);
         }
         if let Some(severidade) = sala.marcar_visto(a) {
-            let nome = sala.aluno_do_assento(a).map(|x| x.nome_curto()).unwrap_or_default();
-            self.feito("check", "Marcado como visto", &nome, Desfazer::Visto { assento: a, severidade });
+            let nome = sala
+                .aluno_do_assento(a)
+                .map(|x| x.nome_curto())
+                .unwrap_or_default();
+            self.feito(
+                "check",
+                "Marcado como visto",
+                &nome,
+                Desfazer::Visto {
+                    assento: a,
+                    severidade,
+                },
+            );
         }
     }
 
@@ -396,36 +482,65 @@ impl Estado {
         for resposta in respostas {
             let Some(sala) = &mut self.sala else { return };
             match resposta {
-                ao_vivo::Resposta::Processos { assento, resultado: Ok(lista) } => sala.maquinas[assento].processos = lista,
-                ao_vivo::Resposta::Abas { assento, resultado: Ok(abas) } => sala.maquinas[assento].abas = abas,
-                ao_vivo::Resposta::Processos { resultado: Err(_), .. } | ao_vivo::Resposta::Abas { resultado: Err(_), .. } => {}
-                ao_vivo::Resposta::Captura { assento, resultado: Ok(arquivo) } => {
+                ao_vivo::Resposta::Processos {
+                    assento,
+                    resultado: Ok(lista),
+                } => sala.maquinas[assento].processos = lista,
+                ao_vivo::Resposta::Abas {
+                    assento,
+                    resultado: Ok(abas),
+                } => sala.maquinas[assento].abas = abas,
+                ao_vivo::Resposta::Processos {
+                    resultado: Err(_), ..
+                }
+                | ao_vivo::Resposta::Abas {
+                    resultado: Err(_), ..
+                } => {}
+                ao_vivo::Resposta::Captura {
+                    assento,
+                    resultado: Ok(arquivo),
+                } => {
                     sala.capturar_tela(assento);
                     let pc = sala.assentos[assento].pc.clone();
                     // A imagem vai para a aba Tela dos detalhes, a mais recente primeiro.
                     let imagem = slint::Image::load_from_path(&arquivo).ok();
                     let hora = Local::now().format("%H:%M:%S").to_string();
                     let lista = self.v.capturas.entry(assento).or_default();
-                    lista.insert(0, visao::Captura {
-                        tela: 0,
-                        texto: String::new(),
-                        hora,
-                        imagem,
-                        arquivo: Some(arquivo.clone()),
-                    });
+                    lista.insert(
+                        0,
+                        visao::Captura {
+                            tela: 0,
+                            texto: String::new(),
+                            hora,
+                            imagem,
+                            arquivo: Some(arquivo.clone()),
+                        },
+                    );
                     lista.truncate(12);
                     let id = self.toast_com_acao(0, "camera", "Captura recebida", &pc, "Abrir");
                     self.abrir.push((id, arquivo));
                 }
-                ao_vivo::Resposta::Captura { resultado: Err(erro), .. } => {
+                ao_vivo::Resposta::Captura {
+                    resultado: Err(erro),
+                    ..
+                } => {
                     self.toast(1, "camera", "A captura não foi feita", &erro);
                 }
-                ao_vivo::Resposta::Encerrar { assento, pid, nome, resultado: Ok(()) } => {
+                ao_vivo::Resposta::Encerrar {
+                    assento,
+                    pid,
+                    nome,
+                    resultado: Ok(()),
+                } => {
                     sala.encerrar_processo(assento, pid);
                     let pc = sala.assentos[assento].pc.clone();
                     self.info("circle-x", &format!("{nome} encerrado"), &pc);
                 }
-                ao_vivo::Resposta::Encerrar { nome, resultado: Err(erro), .. } => {
+                ao_vivo::Resposta::Encerrar {
+                    nome,
+                    resultado: Err(erro),
+                    ..
+                } => {
                     self.toast(1, "circle-x", &format!("{nome} não foi encerrado"), &erro);
                 }
             }
@@ -434,7 +549,9 @@ impl Estado {
 
     /// Põe a máquina do assento `de` no lugar `para` (trocando com a que estiver lá).
     fn mover_maquina(&mut self, de: usize, para: usize) {
-        let (Some(sala), Some(av)) = (&mut self.sala, &mut self.ao_vivo) else { return };
+        let (Some(sala), Some(av)) = (&mut self.sala, &mut self.ao_vivo) else {
+            return;
+        };
         if de == para || para >= sala.assentos.len() {
             return;
         }
@@ -450,9 +567,15 @@ impl Estado {
                     self.v.capturas.insert(de, c);
                 }
                 self.v.selecao.clear();
-                self.info("map-pin", &format!("Máquina de {pc_de} agora em {pc_para}"), "O lugar novo vale para as próximas avaliações");
+                self.info(
+                    "map-pin",
+                    &format!("Máquina de {pc_de} agora em {pc_para}"),
+                    "O lugar novo vale para as próximas avaliações",
+                );
             }
-            Err(erro) => { self.toast(1, "map-pin", "A máquina não mudou de lugar", &erro); }
+            Err(erro) => {
+                self.toast(1, "map-pin", "A máquina não mudou de lugar", &erro);
+            }
         }
     }
 
@@ -468,8 +591,13 @@ impl Estado {
         if let Ok(pasta) = exportar::pasta() {
             dialogo = dialogo.set_directory(pasta);
         }
-        let Some(mut caminho) = dialogo.save_file() else { return };
-        if caminho.extension().is_none_or(|e| !e.eq_ignore_ascii_case(ext)) {
+        let Some(mut caminho) = dialogo.save_file() else {
+            return;
+        };
+        if caminho
+            .extension()
+            .is_none_or(|e| !e.eq_ignore_ascii_case(ext))
+        {
             caminho.set_extension(ext);
         }
         let r = std::fs::write(&caminho, dados).map(|()| caminho);
@@ -479,12 +607,26 @@ impl Estado {
     fn exportado(&mut self, r: std::io::Result<std::path::PathBuf>) {
         match r {
             Ok(caminho) => {
-                let nome = caminho.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                let pasta = caminho.parent().map(|p| p.display().to_string()).unwrap_or_default();
-                let id = self.toast_com_acao(0, "file-down", &format!("{nome} salvo"), &pasta, "Abrir");
+                let nome = caminho
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                let pasta = caminho
+                    .parent()
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_default();
+                let id =
+                    self.toast_com_acao(0, "file-down", &format!("{nome} salvo"), &pasta, "Abrir");
                 self.abrir.push((id, caminho));
             }
-            Err(err) => { self.toast(2, "triangle-alert", "Não foi possível salvar", &err.to_string()); }
+            Err(err) => {
+                self.toast(
+                    2,
+                    "triangle-alert",
+                    "Não foi possível salvar",
+                    &err.to_string(),
+                );
+            }
         }
     }
 
@@ -558,19 +700,38 @@ impl Estado {
             .filter(|e| e.tipo == TipoEvento::Chamado)
             .filter_map(|e| {
                 let a = e.assento?;
-                let nome = sala.aluno_do_assento(a).map(|x| x.nome_curto()).unwrap_or_default();
-                Some((a, nome, format!("Chamou o professor · {}", sala.assentos[a].pc)))
+                let nome = sala
+                    .aluno_do_assento(a)
+                    .map(|x| x.nome_curto())
+                    .unwrap_or_default();
+                Some((
+                    a,
+                    nome,
+                    format!("Chamou o professor · {}", sala.assentos[a].pc),
+                ))
             })
             .collect();
-        let pedidos_de_volta: Vec<usize> = ids.iter().filter_map(|id| sala.evento(*id))
-            .filter(|e| e_pedido_de_volta(&e.tipo)).filter_map(|e| e.assento).collect();
+        let pedidos_de_volta: Vec<usize> = ids
+            .iter()
+            .filter_map(|id| sala.evento(*id))
+            .filter(|e| e_pedido_de_volta(&e.tipo))
+            .filter_map(|e| e.assento)
+            .collect();
         let pular = novos.len().saturating_sub(3);
         for evento in novos.into_iter().skip(pular) {
             let tem_detalhes = evento.assento.is_some_and(|a| {
-                self.sala.as_ref().and_then(|s| s.maquinas.get(a)).is_some_and(|m| m.aluno.is_some())
+                self.sala
+                    .as_ref()
+                    .and_then(|s| s.maquinas.get(a))
+                    .is_some_and(|m| m.aluno.is_some())
             });
-            self.toast_com_acao(cod_severidade(evento.severidade), evento.tipo.icone(),
-                &evento.titulo, &evento.detalhe, if tem_detalhes { "Ver" } else { "" });
+            self.toast_com_acao(
+                cod_severidade(evento.severidade),
+                evento.tipo.icone(),
+                &evento.titulo,
+                &evento.detalhe,
+                if tem_detalhes { "Ver" } else { "" },
+            );
             if tem_detalhes {
                 self.toasts[0].ocorrencia = Some((evento.id, evento.hora));
                 if let Some(mut modelo) = self.m.toasts.row_data(0) {
@@ -586,39 +747,98 @@ impl Estado {
         // Pedido de volta à avaliação: o professor decide nos detalhes de quem pede (mesmo com
         // os avisos desligados, como o chamado).
         let pedidos: Vec<(Option<usize>, String, String, String)> = match &self.ao_vivo {
-            Some(av) => pedidos_de_volta.into_iter().filter_map(|a| {
-                let pedido = av.pedido_feito_no_assento(a)?;
-                let com_aluno = |x: usize| self.sala.as_ref().is_some_and(|s| s.maquinas[x].aluno.is_some());
-                let assento = [Some(a), av.assento_da_maquina(&pedido.maquina_anterior)].into_iter().flatten().find(|&x| com_aluno(x));
-                let nome = if pedido.nome.is_empty() { pedido.matricula.clone() } else { pedido.nome.clone() };
-                let corpo = if pedido.de == pedido.para { format!("{} · mesmo computador", pedido.para) }
-                            else { format!("{} · estava em {}", pedido.para, pedido.de) };
-                Some((assento, format!("{nome} pede para voltar"), corpo, pedido.id))
-            }).collect(),
+            Some(av) => pedidos_de_volta
+                .into_iter()
+                .filter_map(|a| {
+                    let pedido = av.pedido_feito_no_assento(a)?;
+                    let com_aluno = |x: usize| {
+                        self.sala
+                            .as_ref()
+                            .is_some_and(|s| s.maquinas[x].aluno.is_some())
+                    };
+                    let assento = [Some(a), av.assento_da_maquina(&pedido.maquina_anterior)]
+                        .into_iter()
+                        .flatten()
+                        .find(|&x| com_aluno(x));
+                    let nome = if pedido.nome.is_empty() {
+                        pedido.matricula.clone()
+                    } else {
+                        pedido.nome.clone()
+                    };
+                    let corpo = if pedido.de == pedido.para {
+                        format!("{} · mesmo computador", pedido.para)
+                    } else {
+                        format!("{} · estava em {}", pedido.para, pedido.de)
+                    };
+                    Some((
+                        assento,
+                        format!("{nome} pede para voltar"),
+                        corpo,
+                        pedido.id,
+                    ))
+                })
+                .collect(),
             None => Vec::new(),
         };
         for (assento, titulo, corpo, pedido) in pedidos {
-            let id = self.toast_com_acao(2, "user", &titulo, &corpo, if assento.is_some() { "Ver" } else { "Autorizar" });
+            let id = self.toast_com_acao(
+                2,
+                "user",
+                &titulo,
+                &corpo,
+                if assento.is_some() {
+                    "Ver"
+                } else {
+                    "Autorizar"
+                },
+            );
             self.ver_pedido.push((id, assento, pedido));
         }
     }
 
     /// Decide o pedido de volta à avaliação aberto nos detalhes.
     fn decidir_volta(&mut self, autorizar: bool) {
-        let Some(pedido) = self.v.pedido.clone() else { return };
+        let Some(pedido) = self.v.pedido.clone() else {
+            return;
+        };
         self.decidir_pedido(&pedido.id, autorizar);
     }
 
     fn decidir_pedido(&mut self, pedido_id: &str, autorizar: bool) {
         let Some(av) = &self.ao_vivo else { return };
-        let nome = av.central.pedidos_de_volta().into_iter().find(|p| p.id == pedido_id)
-            .map(|p| if p.nome.is_empty() { p.matricula } else { p.nome }).unwrap_or_default();
-        let resultado = if autorizar { av.central.autorizar_volta(pedido_id) } else { av.central.recusar_volta(pedido_id) };
+        let nome = av
+            .central
+            .pedidos_de_volta()
+            .into_iter()
+            .find(|p| p.id == pedido_id)
+            .map(|p| {
+                if p.nome.is_empty() {
+                    p.matricula
+                } else {
+                    p.nome
+                }
+            })
+            .unwrap_or_default();
+        let resultado = if autorizar {
+            av.central.autorizar_volta(pedido_id)
+        } else {
+            av.central.recusar_volta(pedido_id)
+        };
         self.ver_pedido.retain(|(_, _, p)| p != pedido_id);
         match (resultado, autorizar) {
-            (Ok(()), true) => self.info("check", "Volta autorizada", &format!("{nome} continua a avaliação")),
-            (Ok(()), false) => self.info("x", "Volta recusada", &format!("{nome} vê que precisa chamar o professor")),
-            (Err(erro), _) => { self.toast(2, "triangle-alert", "O pedido não mudou", &erro); }
+            (Ok(()), true) => self.info(
+                "check",
+                "Volta autorizada",
+                &format!("{nome} continua a avaliação"),
+            ),
+            (Ok(()), false) => self.info(
+                "x",
+                "Volta recusada",
+                &format!("{nome} vê que precisa chamar o professor"),
+            ),
+            (Err(erro), _) => {
+                self.toast(2, "triangle-alert", "O pedido não mudou", &erro);
+            }
         }
     }
 
@@ -637,7 +857,11 @@ impl Estado {
             Some(a) => av.recursos_do_assento(a),
             None => Vec::new(),
         });
-        self.v.pedido = self.ao_vivo.as_ref().zip(self.v.detalhe).and_then(|(av, a)| av.pedido_do_assento(a));
+        self.v.pedido = self
+            .ao_vivo
+            .as_ref()
+            .zip(self.v.detalhe)
+            .and_then(|(av, a)| av.pedido_do_assento(a));
         match &self.queda {
             // Sem conexão, o painel fica parado no último estado recebido.
             Some((seg, _, _)) => {
@@ -682,9 +906,14 @@ impl Estado {
         let mut lista: Vec<Registro> = av
             .historico()
             .into_iter()
-            .filter(|r| r.sessao_id.as_ref().is_none_or(|id| !pendentes.contains(id)))
+            .filter(|r| {
+                r.sessao_id
+                    .as_ref()
+                    .is_none_or(|id| !pendentes.contains(id))
+            })
             .map(|mut r| {
-                r.desta_sessao = r.sessao_id.is_some() && r.sessao_id == desta && self.sala.is_some();
+                r.desta_sessao =
+                    r.sessao_id.is_some() && r.sessao_id == desta && self.sala.is_some();
                 // A estimativa da turma sem lista só existe na sala aberta: vale para a avaliação dela.
                 if r.desta_sessao && r.matriculados == 0 {
                     r.esperados = self.sala.as_ref().and_then(|s| s.turma.alunos_esperados);
@@ -700,7 +929,9 @@ impl Estado {
 
     /// A avaliação apagada passou do "Desfazer": sai de vez do banco da central.
     fn apagar_registro(&mut self, registro: &Registro) {
-        let (Some(id), Some(av)) = (&registro.sessao_id, &self.ao_vivo) else { return };
+        let (Some(id), Some(av)) = (&registro.sessao_id, &self.ao_vivo) else {
+            return;
+        };
         if let Err(erro) = av.central.apagar_sessao(id) {
             self.toast(2, "triangle-alert", "A avaliação não foi apagada", &erro);
             self.carregar_historico();
@@ -713,7 +944,10 @@ impl Estado {
     fn avaliacao_aberta(&self) -> Option<atalaia_central::Sessao> {
         let av = self.ao_vivo.as_ref()?;
         // Passado do prazo máximo, a vigia da central a encerra sozinha em seguida.
-        let sessao = av.central.sessao().filter(|s| s.pausada_em.is_some() || atalaia_central::agora() <= s.limite)?;
+        let sessao = av
+            .central
+            .sessao()
+            .filter(|s| s.pausada_em.is_some() || atalaia_central::agora() <= s.limite)?;
         let desta_sala = self.sala.is_some() && av.sessao_id() == Some(sessao.id.as_str());
         (!desta_sala).then_some(sessao)
     }
@@ -721,18 +955,35 @@ impl Estado {
     /// "Voltar ao painel" da avaliação que ficou aberta: refaz a sala com a turma, a lista e os
     /// eventos dela, no laboratório onde estão as máquinas. Os agentes reconectam sozinhos.
     fn voltar_a_aberta(&mut self, ui: &App) {
-        if self.sala.as_ref().is_some_and(|s| matches!(s.fase, FaseSessao::EmAndamento | FaseSessao::Pausada)) {
-            self.info("info", "Avaliação em andamento", "Encerre a avaliação desta sala antes");
+        if self
+            .sala
+            .as_ref()
+            .is_some_and(|s| matches!(s.fase, FaseSessao::EmAndamento | FaseSessao::Pausada))
+        {
+            self.info(
+                "info",
+                "Avaliação em andamento",
+                "Encerre a avaliação desta sala antes",
+            );
             return;
         }
-        let Some(sessao) = self.avaliacao_aberta() else { return };
+        let Some(sessao) = self.avaliacao_aberta() else {
+            return;
+        };
         // O laboratório que mais tem máquinas instaladas (o da mesa, quando há um).
         let lab = self.ao_vivo.as_ref().and_then(|av| {
             let mut conta: std::collections::HashMap<String, usize> = Default::default();
             for (prefixo, _) in av.central.maquinas().into_iter().filter_map(|m| m.local) {
                 *conta.entry(prefixo.to_uppercase()).or_default() += 1;
             }
-            conta.into_iter().max_by_key(|(_, n)| *n).and_then(|(prefixo, _)| self.labs.iter().find(|l| l.prefixo.eq_ignore_ascii_case(&prefixo)))
+            conta
+                .into_iter()
+                .max_by_key(|(_, n)| *n)
+                .and_then(|(prefixo, _)| {
+                    self.labs
+                        .iter()
+                        .find(|l| l.prefixo.eq_ignore_ascii_case(&prefixo))
+                })
                 .map(|l| l.nome.clone())
         });
         let turma = ao_vivo::turma_da_sessao(&sessao, lab.as_deref().unwrap_or(""));
@@ -742,25 +993,40 @@ impl Estado {
 
     /// "Encerrar" da avaliação que ficou aberta: os agentes recebem o fim e o registro é lacrado.
     fn encerrar_aberta(&mut self) {
-        let Some(sessao) = self.avaliacao_aberta() else { return };
+        let Some(sessao) = self.avaliacao_aberta() else {
+            return;
+        };
         let Some(av) = &self.ao_vivo else { return };
         match av.central.encerrar_sessao() {
             Ok(_) => {
                 self.carregar_historico();
                 self.historico_pendente = true;
-                self.info("circle-stop", "Avaliação encerrada", &format!("{} · o registro foi lacrado", sessao.nome));
+                self.info(
+                    "circle-stop",
+                    "Avaliação encerrada",
+                    &format!("{} · o registro foi lacrado", sessao.nome),
+                );
             }
-            Err(erro) => { self.toast(2, "triangle-alert", "A avaliação não foi encerrada", &erro); }
+            Err(erro) => {
+                self.toast(2, "triangle-alert", "A avaliação não foi encerrada", &erro);
+            }
         }
     }
 
     fn ocorrencias_do_registro(&self, r: &Registro) -> Result<Vec<historico::Ocorrencia>, String> {
-        let Some(id) = &r.sessao_id else { return Ok(r.eventos_locais.clone()) };
-        self.ao_vivo.as_ref().ok_or_else(|| "O registro está indisponível.".to_string())?.ocorrencias(id)
+        let Some(id) = &r.sessao_id else {
+            return Ok(r.eventos_locais.clone());
+        };
+        self.ao_vivo
+            .as_ref()
+            .ok_or_else(|| "O registro está indisponível.".to_string())?
+            .ocorrencias(id)
     }
 
     fn abrir_relatorio_anterior(&mut self, ui: &App, id: u32) {
-        let Some(r) = self.historico.iter().find(|r| r.id == id) else { return };
+        let Some(r) = self.historico.iter().find(|r| r.id == id) else {
+            return;
+        };
         let s = ui.global::<Sessao>();
         let data = r.data.format("%d/%m/%Y");
         s.set_relatorio_avaliacao(format!("{} · {} · {data}", r.sigla, r.disciplina).into());
@@ -780,19 +1046,22 @@ impl Estado {
     fn exportar_registro(&mut self, r: &Registro) {
         let nome = format!("{} {}", r.sigla, r.data.format("%Y-%m-%d"));
         let id_atual = self.ao_vivo.as_ref().and_then(|av| av.sessao_id());
-        let desta_sala = r.desta_sessao && r.sessao_id.is_some() && r.sessao_id.as_deref() == id_atual;
+        let desta_sala =
+            r.desta_sessao && r.sessao_id.is_some() && r.sessao_id.as_deref() == id_atual;
         if desta_sala && let (Some(av), Some(sala)) = (&self.ao_vivo, &mut self.sala) {
             av.lacrar(sala);
         }
         let dados = match &self.sala {
-            Some(sala) if desta_sala => {
-                exportar::relatorio_pdf(sala)
-            }
+            Some(sala) if desta_sala => exportar::relatorio_pdf(sala),
             _ => match self.ocorrencias_do_registro(r) {
                 Ok(eventos) => exportar::registro_pdf(r, &eventos),
                 Err(erro) => {
                     depurar(|| format!("exportação do relatório anterior: {erro}"));
-                    self.info("file-down", "Não foi possível exportar o PDF", "Abra a avaliação e tente de novo.");
+                    self.info(
+                        "file-down",
+                        "Não foi possível exportar o PDF",
+                        "Abra a avaliação e tente de novo.",
+                    );
                     return;
                 }
             },
@@ -816,7 +1085,9 @@ impl Estado {
         filtros.extend(siglas.iter().map(|x| SharedString::from(x.as_str())));
         s.set_historico_filtros(ModelRc::new(VecModel::from(filtros)));
         let dia_semana = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
-        let meses = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+        let meses = [
+            "jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez",
+        ];
         let linhas: Vec<RegistroData> = self
             .historico
             .iter()
@@ -827,7 +1098,13 @@ impl Estado {
                 data: if r.data == hoje {
                     "Hoje".into()
                 } else {
-                    format!("{}, {} {}", dia_semana[r.data.weekday().num_days_from_monday() as usize], r.data.day(), meses[r.data.month0() as usize]).into()
+                    format!(
+                        "{}, {} {}",
+                        dia_semana[r.data.weekday().num_days_from_monday() as usize],
+                        r.data.day(),
+                        meses[r.data.month0() as usize]
+                    )
+                    .into()
                 },
                 sigla: r.sigla.as_str().into(),
                 disciplina: r.disciplina.as_str().into(),
@@ -843,17 +1120,35 @@ impl Estado {
             })
             .collect();
         s.set_historico(ModelRc::new(VecModel::from(linhas)));
-        s.set_historico_retencao(format!("Apagadas depois de {}.", ["30 dias", "90 dias", "1 ano"][self.prefs.get("retencao").clamp(0, 2) as usize]).into());
+        s.set_historico_retencao(
+            format!(
+                "Apagadas depois de {}.",
+                ["30 dias", "90 dias", "1 ano"][self.prefs.get("retencao").clamp(0, 2) as usize]
+            )
+            .into(),
+        );
     }
 
     /// Faixa "Avaliação em andamento" da tela inicial: a avaliação que ficou aberta na central.
     fn aberta_ui(&self, ui: &App) {
         let s = ui.global::<Sessao>();
-        let aberta = if s.get_tela() == 0 { self.avaliacao_aberta() } else { None };
+        let aberta = if s.get_tela() == 0 {
+            self.avaliacao_aberta()
+        } else {
+            None
+        };
         let (nome, turma) = match &aberta {
             Some(a) => {
-                let desde = chrono::TimeZone::timestamp_opt(&Local, a.inicio as i64, 0).single().map(|h| h.format("%H:%M").to_string());
-                (a.nome.clone(), match desde { Some(h) => format!("{} · desde {h}", a.turma), None => a.turma.clone() })
+                let desde = chrono::TimeZone::timestamp_opt(&Local, a.inicio as i64, 0)
+                    .single()
+                    .map(|h| h.format("%H:%M").to_string());
+                (
+                    a.nome.clone(),
+                    match desde {
+                        Some(h) => format!("{} · desde {h}", a.turma),
+                        None => a.turma.clone(),
+                    },
+                )
             }
             None => (String::new(), String::new()),
         };
@@ -869,7 +1164,11 @@ impl Estado {
     /// Iniciar passa pela confirmação com as regras rápidas.
     /// "Iniciar avaliação": o botão vira "Confirmar" e "Cancelar" no mesmo lugar.
     fn pedir_inicio(&mut self, ui: &App) {
-        if self.sala.as_ref().is_some_and(|s| s.fase == FaseSessao::Preparando) {
+        if self
+            .sala
+            .as_ref()
+            .is_some_and(|s| s.fase == FaseSessao::Preparando)
+        {
             ui.global::<Sessao>().set_confirmar_inicio(true);
         }
     }
@@ -890,10 +1189,18 @@ impl Estado {
             ui.global::<Sessao>().set_confirmar_inicio(false);
             ui.global::<Sessao>().set_modal(0);
             self.retorno = None;
-            self.info("play", "Avaliação iniciada", "Monitoramento ativo em todas as máquinas");
+            self.info(
+                "play",
+                "Avaliação iniciada",
+                "Monitoramento ativo em todas as máquinas",
+            );
             if let Some(nome) = anterior {
                 // A que tinha ficado aberta não se mistura com esta: foi encerrada e lacrada.
-                self.info("circle-stop", "A avaliação que ficou aberta foi encerrada", &format!("{nome} · o registro foi lacrado"));
+                self.info(
+                    "circle-stop",
+                    "A avaliação que ficou aberta foi encerrada",
+                    &format!("{nome} · o registro foi lacrado"),
+                );
                 self.carregar_historico();
             }
         }
@@ -926,13 +1233,20 @@ impl Estado {
         self.v.detalhe = None;
         ui.global::<Sessao>().set_modal(11);
         if automatico {
-            self.info("circle-stop", "Tempo esgotado", "Avaliação encerrada automaticamente");
+            self.info(
+                "circle-stop",
+                "Tempo esgotado",
+                "Avaliação encerrada automaticamente",
+            );
         }
     }
 
     /// Abre os detalhes do chamado mais antigo.
     fn proximo_chamado(&mut self, ui: &App) {
-        let primeiro = self.sala.as_ref().and_then(|s| s.chamados().first().copied());
+        let primeiro = self
+            .sala
+            .as_ref()
+            .and_then(|s| s.chamados().first().copied());
         if let Some(a) = primeiro {
             self.abrir_detalhes(ui, a, 0);
         }
@@ -940,8 +1254,16 @@ impl Estado {
 
     /// Volta para a tela de entrada. Não sai com uma avaliação em andamento.
     fn sair(&mut self, ui: &App) {
-        if self.sala.as_ref().is_some_and(|s| matches!(s.fase, FaseSessao::EmAndamento | FaseSessao::Pausada)) {
-            self.info("info", "Avaliação em andamento", "Encerre a avaliação antes de sair");
+        if self
+            .sala
+            .as_ref()
+            .is_some_and(|s| matches!(s.fase, FaseSessao::EmAndamento | FaseSessao::Pausada))
+        {
+            self.info(
+                "info",
+                "Avaliação em andamento",
+                "Encerre a avaliação antes de sair",
+            );
             return;
         }
         self.sala = None;
@@ -952,7 +1274,9 @@ impl Estado {
         s.set_login_manual(false);
         // Entrou pelo navegador: o token é encerrado no SUAP (sem esperar; ele expira em 10 h).
         if let Some(t) = self.token_suap.take() {
-            std::thread::spawn(move || atalaia_suap::oauth::revogar(&atalaia_suap::base_padrao(), &t));
+            std::thread::spawn(move || {
+                atalaia_suap::oauth::revogar(&atalaia_suap::base_padrao(), &t)
+            });
         }
         // A próxima pessoa entra do zero: sem as turmas nem o nome de quem saiu.
         self.modo_manual = false;
@@ -974,24 +1298,36 @@ impl Estado {
             {
                 av.central.chamado_atendido(&id);
             }
-            let nome = sala.aluno_do_assento(a).map(|x| x.nome_curto()).unwrap_or_default();
-            self.info("hand", "Chamado atendido", &format!("{nome} vê que você está a caminho"));
+            let nome = sala
+                .aluno_do_assento(a)
+                .map(|x| x.nome_curto())
+                .unwrap_or_default();
+            self.info(
+                "hand",
+                "Chamado atendido",
+                &format!("{nome} vê que você está a caminho"),
+            );
         }
         self.atender.retain(|(_, x)| *x != a);
     }
 
     fn turmas_exibidas(&self) -> impl Iterator<Item = &Turma> {
-        self.turmas.iter().chain(self.turmas_manuais.do_professor(&self.professor_nome))
+        self.turmas
+            .iter()
+            .chain(self.turmas_manuais.do_professor(&self.professor_nome))
     }
 
     fn atualizar_turmas_hoje(&self, ui: &App) {
-        ui.global::<Sessao>().set_turmas(ModelRc::new(VecModel::from(
-            self.turmas_exibidas().map(turma_ui).collect::<Vec<_>>(),
-        )));
+        ui.global::<Sessao>()
+            .set_turmas(ModelRc::new(VecModel::from(
+                self.turmas_exibidas().map(turma_ui).collect::<Vec<_>>(),
+            )));
     }
 
     pub fn abrir_turma(&mut self, ui: &App, indice: usize) {
-        let Some(turma) = self.turmas_exibidas().nth(indice).cloned() else { return };
+        let Some(turma) = self.turmas_exibidas().nth(indice).cloned() else {
+            return;
+        };
         self.preparar(ui, turma);
     }
 
@@ -1040,7 +1376,11 @@ impl Estado {
         if retomada {
             // A avaliação seguiu nas máquinas: direto para o painel, sem a preparação.
             s.set_tela(1);
-            self.info("play", "Avaliação retomada", "Ela seguiu nas máquinas enquanto o painel esteve fechado");
+            self.info(
+                "play",
+                "Avaliação retomada",
+                "Ela seguiu nas máquinas enquanto o painel esteve fechado",
+            );
         } else {
             s.set_tela(3);
         }
@@ -1049,8 +1389,14 @@ impl Estado {
     /// Lista de laboratórios e qual é o da sala.
     fn labs_ui(&self, ui: &App) {
         let s = ui.global::<Sessao>();
-        s.set_labs(ModelRc::new(VecModel::from(self.labs.iter().map(visao::lab_ui).collect::<Vec<_>>())));
-        let atual = self.sala.as_ref().and_then(|sala| self.labs.iter().position(|l| l.id == sala.lab.id)).unwrap_or(0);
+        s.set_labs(ModelRc::new(VecModel::from(
+            self.labs.iter().map(visao::lab_ui).collect::<Vec<_>>(),
+        )));
+        let atual = self
+            .sala
+            .as_ref()
+            .and_then(|sala| self.labs.iter().position(|l| l.id == sala.lab.id))
+            .unwrap_or(0);
         s.set_lab_atual(atual as i32);
     }
 
@@ -1062,9 +1408,14 @@ impl Estado {
             // PC da mesa: a lista só mostra o laboratório dele, mas o arquivo guarda os outros.
             let labs = match &self.lab_fixo {
                 Some(_) => {
-                    let mut todos = std::fs::read_to_string(a).map(|t| lab::ler(&t)).unwrap_or_else(|_| lab::padrao());
+                    let mut todos = std::fs::read_to_string(a)
+                        .map(|t| lab::ler(&t))
+                        .unwrap_or_else(|_| lab::padrao());
                     for l in &self.labs {
-                        match todos.iter().position(|x| x.prefixo.eq_ignore_ascii_case(&l.prefixo)) {
+                        match todos
+                            .iter()
+                            .position(|x| x.prefixo.eq_ignore_ascii_case(&l.prefixo))
+                        {
                             Some(i) => todos[i] = l.clone(),
                             None => todos.push(l.clone()),
                         }
@@ -1078,7 +1429,9 @@ impl Estado {
     }
 
     fn editor_ui(&self, ui: &App) {
-        let Some((pos, rascunho)) = &self.editando else { return };
+        let Some((pos, rascunho)) = &self.editando else {
+            return;
+        };
         let s = ui.global::<Sessao>();
         s.set_ed(visao::lab_ui(rascunho));
         s.set_ed_novo(pos.is_none());
@@ -1087,11 +1440,21 @@ impl Estado {
 
     /// Acrescenta um programa ou extensão à lista, junto dos da mesma categoria. Falso se já estava.
     fn adicionar_regra(&mut self, r: atalaia_core::model::RegraPrograma) -> bool {
-        let Some(sala) = &mut self.sala else { return false };
-        if sala.programas.iter().any(|p| p.executavel.eq_ignore_ascii_case(&r.executavel)) {
+        let Some(sala) = &mut self.sala else {
+            return false;
+        };
+        if sala
+            .programas
+            .iter()
+            .any(|p| p.executavel.eq_ignore_ascii_case(&r.executavel))
+        {
             return false;
         }
-        match sala.programas.iter().rposition(|p| p.categoria == r.categoria) {
+        match sala
+            .programas
+            .iter()
+            .rposition(|p| p.categoria == r.categoria)
+        {
             Some(i) => sala.programas.insert(i + 1, r),
             None => sala.programas.push(r),
         }
@@ -1106,11 +1469,16 @@ impl Estado {
             "alunos" => "Importar a lista de alunos",
             _ => "Importar configurações",
         };
-        let Some((nome, texto)) = escolher_arquivo(titulo, tipo == "config") else { return };
+        let Some((nome, texto)) = escolher_arquivo(titulo, tipo == "config") else {
+            return;
+        };
         let s = ui.global::<Sessao>();
         match tipo {
             "sites" => {
-                let lidos: Vec<Result<importar::Site, &str>> = importar::dominios(&texto).iter().map(|d| importar::site(d)).collect();
+                let lidos: Vec<Result<importar::Site, &str>> = importar::dominios(&texto)
+                    .iter()
+                    .map(|d| importar::site(d))
+                    .collect();
                 let recusados = lidos.iter().filter(|s| s.is_err()).count();
                 let Some(sala) = &mut self.sala else { return };
                 let mut novos = 0;
@@ -1122,12 +1490,21 @@ impl Estado {
                 }
                 self.resultado_importacao(novos, "site", "sites", &nome);
                 if recusados > 0 {
-                    self.info("info", &format!("{} fora da lista", plural(recusados, "linha ficou", "linhas ficaram")),
-                        "Não pareciam endereço de site (espaço, sem ponto, IP ou acento)");
+                    self.info(
+                        "info",
+                        &format!(
+                            "{} fora da lista",
+                            plural(recusados, "linha ficou", "linhas ficaram")
+                        ),
+                        "Não pareciam endereço de site (espaço, sem ponto, IP ou acento)",
+                    );
                 }
             }
             "programas" => {
-                let novos = importar::programas(&texto).into_iter().filter(|r| self.adicionar_regra(r.clone())).count();
+                let novos = importar::programas(&texto)
+                    .into_iter()
+                    .filter(|r| self.adicionar_regra(r.clone()))
+                    .count();
                 self.resultado_importacao(novos, "programa", "programas", &nome);
             }
             "alunos" => {
@@ -1135,7 +1512,11 @@ impl Estado {
                 let n = linhas.lines().count();
                 if n > 0 {
                     let atual = s.get_manual_lista().to_string();
-                    let junto = if atual.trim().is_empty() { linhas } else { format!("{}\n{linhas}", atual.trim_end()) };
+                    let junto = if atual.trim().is_empty() {
+                        linhas
+                    } else {
+                        format!("{}\n{linhas}", atual.trim_end())
+                    };
                     s.set_manual_reconhecidos(suap::ler_lista(&junto, "").len() as i32);
                     s.set_manual_lista(junto.into());
                 }
@@ -1147,9 +1528,17 @@ impl Estado {
 
     fn resultado_importacao(&mut self, n: usize, um: &str, varios: &str, arquivo: &str) {
         if n == 0 {
-            self.info("info", &format!("Nenhum {um} novo"), &format!("{arquivo} não trouxe nada que já não estivesse na lista"));
+            self.info(
+                "info",
+                &format!("Nenhum {um} novo"),
+                &format!("{arquivo} não trouxe nada que já não estivesse na lista"),
+            );
         } else {
-            self.info("importar", &format!("{} importados", plural(n, um, varios)), arquivo);
+            self.info(
+                "importar",
+                &format!("{} importados", plural(n, um, varios)),
+                arquivo,
+            );
         }
     }
 
@@ -1157,11 +1546,19 @@ impl Estado {
     /// Só para quem entrou com o SUAP.
     fn salvar_chave(&mut self) {
         if self.modo_manual {
-            self.info("info", "Entre com o SUAP", "A chave de instalação só sai para quem entrou com o SUAP");
+            self.info(
+                "info",
+                "Entre com o SUAP",
+                "A chave de instalação só sai para quem entrou com o SUAP",
+            );
             return;
         }
         let Some(av) = &self.ao_vivo else {
-            self.info("info", "Central desligada", "Sem a central ligada, não há chave de instalação");
+            self.info(
+                "info",
+                "Central desligada",
+                "Sem a central ligada, não há chave de instalação",
+            );
             return;
         };
         let chave = atalaia_central::chave::ChaveInstalacao {
@@ -1180,7 +1577,12 @@ impl Estado {
             return;
         };
         let gravada = atalaia_central::chave::gravar(&chave, &caminho);
-        depurar(|| format!("salvar chave de instalação ({}): {gravada:?}", chave.laboratorio));
+        depurar(|| {
+            format!(
+                "salvar chave de instalação ({}): {gravada:?}",
+                chave.laboratorio
+            )
+        });
         self.exportado(gravada.map_err(std::io::Error::other));
     }
 
@@ -1192,7 +1594,11 @@ impl Estado {
             return;
         }
         if self.sala.is_some() {
-            self.info("info", "Feche a turma antes", "A chave nova desconecta os computadores instalados com a antiga");
+            self.info(
+                "info",
+                "Feche a turma antes",
+                "A chave nova desconecta os computadores instalados com a antiga",
+            );
             return;
         }
         let pasta = atalaia_central::pasta_padrao();
@@ -1216,17 +1622,31 @@ impl Estado {
                     std::thread::sleep(Duration::from_millis(200));
                 }
                 Err(erro) => {
-                    self.toast(1, "wifi-off", "Sem conexão com os agentes", &format!("{erro}. Abra o Atalaia de novo."));
+                    self.toast(
+                        1,
+                        "wifi-off",
+                        "Sem conexão com os agentes",
+                        &format!("{erro}. Abra o Atalaia de novo."),
+                    );
                     break None;
                 }
             }
         };
-        self.info("lock", "Chave nova gerada", "Salve e instale de novo os computadores dos alunos com ela");
+        self.info(
+            "lock",
+            "Chave nova gerada",
+            "Salve e instale de novo os computadores dos alunos com ela",
+        );
         self.salvar_chave();
     }
 
     fn exportar_config(&mut self) {
-        let prefs: serde_json::Map<String, serde_json::Value> = self.prefs.alteradas().into_iter().map(|(k, v)| (k.to_string(), v.into())).collect();
+        let prefs: serde_json::Map<String, serde_json::Value> = self
+            .prefs
+            .alteradas()
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), v.into()))
+            .collect();
         let labs: Vec<serde_json::Value> = self
             .labs
             .iter()
@@ -1248,18 +1668,32 @@ impl Estado {
         else {
             return;
         };
-        match std::fs::write(&caminho, serde_json::to_string_pretty(&json).unwrap_or_default()) {
+        match std::fs::write(
+            &caminho,
+            serde_json::to_string_pretty(&json).unwrap_or_default(),
+        ) {
             Ok(()) => {
-                let nome = caminho.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                let nome = caminho
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_default();
                 self.info("check", "Configurações exportadas", &nome);
             }
-            Err(_) => self.info("info", "Não deu para gravar o arquivo", "Escolha outra pasta"),
+            Err(_) => self.info(
+                "info",
+                "Não deu para gravar o arquivo",
+                "Escolha outra pasta",
+            ),
         }
     }
 
     fn importar_config(&mut self, ui: &App, texto: &str, arquivo: &str) {
         let Ok(json) = serde_json::from_str::<serde_json::Value>(texto.trim()) else {
-            return self.info("info", "Arquivo não reconhecido", &format!("{arquivo} não é um JSON de configurações do Atalaia"));
+            return self.info(
+                "info",
+                "Arquivo não reconhecido",
+                &format!("{arquivo} não é um JSON de configurações do Atalaia"),
+            );
         };
         let mut opcoes = 0;
         if let Some(p) = json.get("preferencias").and_then(|p| p.as_object()) {
@@ -1270,11 +1704,19 @@ impl Estado {
             }
         }
         let mut labs = 0;
-        for l in json.get("laboratorios").and_then(|l| l.as_array()).into_iter().flatten() {
+        for l in json
+            .get("laboratorios")
+            .and_then(|l| l.as_array())
+            .into_iter()
+            .flatten()
+        {
             let num = |k: &str| l.get(k).and_then(|x| x.as_u64()).map(|x| x.min(255) as u8);
-            let (Some(nome), Some(fileiras), Some(esquerda), Some(direita)) =
-                (l.get("nome").and_then(|x| x.as_str()), num("fileiras"), num("esquerda"), num("direita"))
-            else {
+            let (Some(nome), Some(fileiras), Some(esquerda), Some(direita)) = (
+                l.get("nome").and_then(|x| x.as_str()),
+                num("fileiras"),
+                num("esquerda"),
+                num("direita"),
+            ) else {
                 continue;
             };
             let vazias = l
@@ -1284,11 +1726,37 @@ impl Estado {
                 .flatten()
                 .filter_map(|p| Some((p.get(0)?.as_u64()? as u8, p.get(1)?.as_u64()? as u8)))
                 .collect();
-            let prefixo = l.get("prefixo").and_then(|x| x.as_str()).unwrap_or("LAB").to_string();
-            let formato = l.get("formato").and_then(|x| x.as_str()).and_then(Formato::de_codigo).unwrap_or(Formato::Fileiras);
-            let mesa = l.get("mesa").and_then(|x| x.as_str()).and_then(Mesa::de_codigo).unwrap_or(Mesa::Centro);
-            let mut novo = Laboratorio { id: 0, nome: nome.trim().to_string(), prefixo, fileiras, esquerda, direita, vazias, formato, mesa };
-            if novo.nome.is_empty() || (formato == Formato::Fileiras && novo.esquerda.min(lab::MAX_POR_LADO) + novo.direita.min(lab::MAX_POR_LADO) == 0) {
+            let prefixo = l
+                .get("prefixo")
+                .and_then(|x| x.as_str())
+                .unwrap_or("LAB")
+                .to_string();
+            let formato = l
+                .get("formato")
+                .and_then(|x| x.as_str())
+                .and_then(Formato::de_codigo)
+                .unwrap_or(Formato::Fileiras);
+            let mesa = l
+                .get("mesa")
+                .and_then(|x| x.as_str())
+                .and_then(Mesa::de_codigo)
+                .unwrap_or(Mesa::Centro);
+            let mut novo = Laboratorio {
+                id: 0,
+                nome: nome.trim().to_string(),
+                prefixo,
+                fileiras,
+                esquerda,
+                direita,
+                vazias,
+                formato,
+                mesa,
+            };
+            if novo.nome.is_empty()
+                || (formato == Formato::Fileiras
+                    && novo.esquerda.min(lab::MAX_POR_LADO) + novo.direita.min(lab::MAX_POR_LADO)
+                        == 0)
+            {
                 continue;
             }
             novo.redimensionar(fileiras, esquerda, direita);
@@ -1305,13 +1773,25 @@ impl Estado {
             labs += 1;
         }
         if opcoes + labs == 0 {
-            return self.info("info", "Nada para importar", &format!("{arquivo} não tem opções nem laboratórios"));
+            return self.info(
+                "info",
+                "Nada para importar",
+                &format!("{arquivo} não tem opções nem laboratórios"),
+            );
         }
         self.gravar_labs();
         self.aplicar_prefs(ui);
         self.config_ui(ui, true);
         self.labs_ui(ui);
-        self.info("importar", "Configurações importadas", &format!("{} · {}", plural(opcoes, "opção", "opções"), plural(labs, "laboratório", "laboratórios")));
+        self.info(
+            "importar",
+            "Configurações importadas",
+            &format!(
+                "{} · {}",
+                plural(opcoes, "opção", "opções"),
+                plural(labs, "laboratório", "laboratórios")
+            ),
+        );
     }
 
     /// Abre o editor com uma cópia do laboratório `i` (ou um novo, com `i < 0`).
@@ -1326,17 +1806,20 @@ impl Estado {
             Some(l) => (Some(i as usize), l.clone()),
             None => {
                 let id = self.labs.iter().map(|l| l.id).max().unwrap_or(0) + 1;
-                (None, Laboratorio {
-                    id,
-                    nome: String::new(),
-                    prefixo: "LAB".into(),
-                    fileiras: 5,
-                    esquerda: 3,
-                    direita: 3,
-                    vazias: Vec::new(),
-                    formato: Formato::Fileiras,
-                    mesa: Mesa::Esquerda,
-                })
+                (
+                    None,
+                    Laboratorio {
+                        id,
+                        nome: String::new(),
+                        prefixo: "LAB".into(),
+                        fileiras: 5,
+                        esquerda: 3,
+                        direita: 3,
+                        vazias: Vec::new(),
+                        formato: Formato::Fileiras,
+                        mesa: Mesa::Esquerda,
+                    },
+                )
             }
         };
         let s = ui.global::<Sessao>();
@@ -1377,10 +1860,16 @@ impl Estado {
         self.outras = {
             fonte
                 .into_iter()
-                .filter(|t| busca.is_empty() || visao::normalizar(&format!("{} {} {}", t.sigla, t.disciplina, t.codigo)).contains(&busca))
+                .filter(|t| {
+                    busca.is_empty()
+                        || visao::normalizar(&format!("{} {} {}", t.sigla, t.disciplina, t.codigo))
+                            .contains(&busca)
+                })
                 .collect()
         };
-        s.set_outras(ModelRc::new(VecModel::from(self.outras.iter().map(turma_ui).collect::<Vec<_>>())));
+        s.set_outras(ModelRc::new(VecModel::from(
+            self.outras.iter().map(turma_ui).collect::<Vec<_>>(),
+        )));
     }
 
     /// O SUAP de verdade respondeu. Só conta de servidor entra; as turmas são os diários do
@@ -1403,28 +1892,46 @@ impl Estado {
         };
         self.cancelar_suap = None;
         depurar(|| {
-            let chamadas = match &r { Ok(c) => &c.chamadas, Err((_, ch)) => ch };
-            let mut t = format!("SUAP respondeu para a matrícula {matricula}: {}", match &r {
-                Ok(c) => format!("entrou · tipo \"{}\" · servidor {} · {} vínculo(s) · {} diário(s)", c.tipo_usuario, c.servidor(), c.vinculos.len(), c.diarios.len()),
-                Err((f, _)) => format!("falhou · {f}"),
-            });
+            let chamadas = match &r {
+                Ok(c) => &c.chamadas,
+                Err((_, ch)) => ch,
+            };
+            let mut t = format!(
+                "SUAP respondeu para a matrícula {matricula}: {}",
+                match &r {
+                    Ok(c) => format!(
+                        "entrou · tipo \"{}\" · servidor {} · {} vínculo(s) · {} diário(s)",
+                        c.tipo_usuario,
+                        c.servidor(),
+                        c.vinculos.len(),
+                        c.diarios.len()
+                    ),
+                    Err((f, _)) => format!("falhou · {f}"),
+                }
+            );
             for ch in chamadas {
                 let corpo = ch.corpo.to_string();
                 let corpo: String = corpo.chars().take(400).collect();
-                t.push_str(&format!("\n  {} {} → {} em {} ms · {corpo}", ch.metodo, ch.caminho, ch.status, ch.ms));
+                t.push_str(&format!(
+                    "\n  {} {} → {} em {} ms · {corpo}",
+                    ch.metodo, ch.caminho, ch.status, ch.ms
+                ));
             }
             t
         });
         // A equipe do Atalaia entra como professora, com turmas simuladas, na demonstração e no modo
         // de depuração (para testar o painel com a conta de aluno do SUAP).
-        let da_equipe = (DEMONSTRACAO || atalaia_core::depuracao::ativo()) && simulacao::da_equipe(&matricula, &self.simulacao);
+        let da_equipe = (DEMONSTRACAO || atalaia_core::depuracao::ativo())
+            && simulacao::da_equipe(&matricula, &self.simulacao);
         match r {
             Ok(c) if !c.servidor() && !da_equipe => {
                 // Conta de aluno (ou outra que não é de servidor): o painel é só para professores.
                 s.set_login_fase(4);
                 s.set_login_senha("".into());
                 if let Some(t) = c.token {
-                    std::thread::spawn(move || atalaia_suap::oauth::revogar(&atalaia_suap::base_padrao(), &t));
+                    std::thread::spawn(move || {
+                        atalaia_suap::oauth::revogar(&atalaia_suap::base_padrao(), &t)
+                    });
                 }
             }
             Ok(c) => {
@@ -1440,9 +1947,21 @@ impl Estado {
                     // Na demonstração e no modo de depuração: a equipe do Atalaia entra com turmas simuladas.
                     {
                         self.da_equipe = true;
-                        self.turmas = simulacao::turmas_da_equipe(&self.simulacao, &matricula, &self.professor_nome);
-                        let origem = if self.simulacao.turmas.is_empty() { "turmas de demonstração" } else { "turmas do simulacao.json" };
-                        self.info("user", "Equipe do Atalaia", &format!("Entrou com o SUAP de verdade; {origem}"));
+                        self.turmas = simulacao::turmas_da_equipe(
+                            &self.simulacao,
+                            &matricula,
+                            &self.professor_nome,
+                        );
+                        let origem = if self.simulacao.turmas.is_empty() {
+                            "turmas de demonstração"
+                        } else {
+                            "turmas do simulacao.json"
+                        };
+                        self.info(
+                            "user",
+                            "Equipe do Atalaia",
+                            &format!("Entrou com o SUAP de verdade; {origem}"),
+                        );
                     }
                 } else {
                     let diarios = match c.diarios.len() {
@@ -1452,13 +1971,39 @@ impl Estado {
                     };
                     let hoje = Local::now().weekday().num_days_from_sunday();
                     // No campus, o SUAP costuma não trazer a sala do diário: vale a sala desta mesa.
-                    let sala_da_mesa = self.lab_fixo.as_ref().and_then(|p| self.labs.iter().find(|l| &l.prefixo == p)).map(|l| l.nome.clone());
-                    let t = diarios::turmas(&c.diarios, &self.professor_nome, hoje, self.lab_fixo.as_deref(), sala_da_mesa.as_deref());
-                    depurar(|| format!("turmas do SUAP: {} hoje ({}), {} em outros dias", t.hoje.len(),
-                        t.hoje.iter().map(|x| format!("{} {} {} · {} alunos", x.sigla, x.horario, x.laboratorio, x.alunos.len())).collect::<Vec<_>>().join("; "),
-                        t.outras.len()));
+                    let sala_da_mesa = self
+                        .lab_fixo
+                        .as_ref()
+                        .and_then(|p| self.labs.iter().find(|l| &l.prefixo == p))
+                        .map(|l| l.nome.clone());
+                    let t = diarios::turmas(
+                        &c.diarios,
+                        &self.professor_nome,
+                        hoje,
+                        self.lab_fixo.as_deref(),
+                        sala_da_mesa.as_deref(),
+                    );
+                    depurar(|| {
+                        format!(
+                            "turmas do SUAP: {} hoje ({}), {} em outros dias",
+                            t.hoje.len(),
+                            t.hoje
+                                .iter()
+                                .map(|x| format!(
+                                    "{} {} {} · {} alunos",
+                                    x.sigla,
+                                    x.horario,
+                                    x.laboratorio,
+                                    x.alunos.len()
+                                ))
+                                .collect::<Vec<_>>()
+                                .join("; "),
+                            t.outras.len()
+                        )
+                    });
                     let corpo = match (t.hoje.len(), t.outras.len()) {
-                        (0, 0) => "Nenhum diário aberto. Use \"Outra turma\" ou crie a turma à mão".to_string(),
+                        (0, 0) => "Nenhum diário aberto. Use \"Outra turma\" ou crie a turma à mão"
+                            .to_string(),
                         (0, n) => format!("Nenhuma aula hoje; {n} em \"Outra turma\""),
                         (1, _) => "1 turma hoje".to_string(),
                         (n, _) => format!("{n} turmas hoje"),
@@ -1508,7 +2053,10 @@ impl Estado {
     }
 
     pub fn abrir_detalhes(&mut self, ui: &App, assento: usize, aba: i32) {
-        let ocupado = self.sala.as_ref().is_some_and(|s| assento < s.maquinas.len() && s.maquinas[assento].aluno.is_some());
+        let ocupado = self
+            .sala
+            .as_ref()
+            .is_some_and(|s| assento < s.maquinas.len() && s.maquinas[assento].aluno.is_some());
         if ocupado {
             if let Some(av) = &self.ao_vivo {
                 av.pedir_processos(assento);
@@ -1579,10 +2127,27 @@ fn saudacao() -> &'static str {
 
 fn data_de_hoje() -> String {
     let agora = Local::now();
-    let dia = ["Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado", "Domingo"]
-        [agora.weekday().num_days_from_monday() as usize];
+    let dia = [
+        "Segunda-feira",
+        "Terça-feira",
+        "Quarta-feira",
+        "Quinta-feira",
+        "Sexta-feira",
+        "Sábado",
+        "Domingo",
+    ][agora.weekday().num_days_from_monday() as usize];
     let mes = [
-        "janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro",
+        "janeiro",
+        "fevereiro",
+        "março",
+        "abril",
+        "maio",
+        "junho",
+        "julho",
+        "agosto",
+        "setembro",
+        "outubro",
+        "novembro",
         "dezembro",
     ][agora.month0() as usize];
     format!("{dia}, {} de {mes}", agora.day())
@@ -1595,35 +2160,61 @@ fn curto(hash: &str) -> String {
 
 /// "Prof. Ricardo" a partir do nome completo (vazio sem nome).
 fn primeiro_nome(nome: &str) -> String {
-    match nome.split_whitespace().find(|p| !p.eq_ignore_ascii_case("prof.") && !p.eq_ignore_ascii_case("prof")) {
+    match nome
+        .split_whitespace()
+        .find(|p| !p.eq_ignore_ascii_case("prof.") && !p.eq_ignore_ascii_case("prof"))
+    {
         Some(primeiro) => format!("Prof. {primeiro}"),
         None => String::new(),
     }
 }
 
 fn plural(n: usize, um: &str, varios: &str) -> String {
-    if n == 1 { format!("1 {um}") } else { format!("{n} {varios}") }
+    if n == 1 {
+        format!("1 {um}")
+    } else {
+        format!("{n} {varios}")
+    }
 }
 
 /// O seletor de arquivo do sistema; devolve o nome e o texto do arquivo escolhido.
 fn escolher_arquivo(titulo: &str, so_json: bool) -> Option<(String, String)> {
     let dialogo = rfd::FileDialog::new().set_title(titulo);
-    let dialogo = if so_json { dialogo.add_filter("JSON", &["json"]) } else { dialogo.add_filter("Planilha ou lista (CSV, JSON, TXT)", &["csv", "json", "txt"]) };
+    let dialogo = if so_json {
+        dialogo.add_filter("JSON", &["json"])
+    } else {
+        dialogo.add_filter(
+            "Planilha ou lista (CSV, JSON, TXT)",
+            &["csv", "json", "txt"],
+        )
+    };
     let caminho = dialogo.pick_file()?;
     let bytes = std::fs::read(&caminho).ok()?;
     // Planilhas salvas pelo Excel no Windows costumam vir em Latin-1, não UTF-8.
-    let texto = String::from_utf8(bytes.clone()).unwrap_or_else(|_| bytes.iter().map(|&b| b as char).collect());
-    let nome = caminho.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let texto = String::from_utf8(bytes.clone())
+        .unwrap_or_else(|_| bytes.iter().map(|&b| b as char).collect());
+    let nome = caminho
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
     Some((nome, texto.trim_start_matches('\u{feff}').to_string()))
 }
 
 /// Conteúdo do `atalaia-pareamento.txt`: o código, o comando de instalação e os laboratórios
 /// (o `atalaia-instalador` lê esta última parte para mostrar a planta).
-fn texto_pareamento(codigo: &str, endereco: Option<String>, porta: u16, lab: Option<&str>, labs: &[lab::Laboratorio]) -> String {
+fn texto_pareamento(
+    codigo: &str,
+    endereco: Option<String>,
+    porta: u16,
+    lab: Option<&str>,
+    labs: &[lab::Laboratorio],
+) -> String {
     let endereco = endereco.unwrap_or_else(|| "<IP deste computador>".into());
     // Sem laboratório escolhido, o técnico troca o marcador pelo prefixo (a lista vai junto).
     let prefixos: Vec<&str> = labs.iter().map(|l| l.prefixo.as_str()).collect();
-    let lab = lab.map(str::to_string).unwrap_or_else(|| format!("<{}>", prefixos.join(" ou ")));
+    let lab = lab
+        .map(str::to_string)
+        .unwrap_or_else(|| format!("<{}>", prefixos.join(" ou ")));
     format!(
         "Código de pareamento do Atalaia\r\n\r\n{codigo}\r\n\r\n\
          Em cada computador do laboratório, num terminal de administrador:\r\n\r\n\
@@ -1641,16 +2232,28 @@ fn gravar_pareamento(arquivo: &str, laboratorio: Option<&str>) -> Result<(), Str
     let pasta = atalaia_central::pasta_padrao();
     let codigo = atalaia_central::codigo_da_pasta(&pasta)?;
     let labs_arquivo = config::arquivo_labs();
-    let labs = labs_arquivo.as_ref().and_then(|a| std::fs::read_to_string(a).ok()).map(|t| lab::ler(&t)).unwrap_or_else(lab::padrao);
+    let labs = labs_arquivo
+        .as_ref()
+        .and_then(|a| std::fs::read_to_string(a).ok())
+        .map(|t| lab::ler(&t))
+        .unwrap_or_else(lab::padrao);
     let laboratorio = laboratorio.map(|l| l.trim().to_uppercase());
     if let Some(l) = &laboratorio {
         if !labs.iter().any(|x| x.prefixo.eq_ignore_ascii_case(l)) {
             let prefixos: Vec<&str> = labs.iter().map(|x| x.prefixo.as_str()).collect();
-            return Err(format!("laboratório {l} não existe; use um destes: {}", prefixos.join(", ")));
+            return Err(format!(
+                "laboratório {l} não existe; use um destes: {}",
+                prefixos.join(", ")
+            ));
         }
     }
-    let texto = texto_pareamento(&codigo, atalaia_central::endereco_local(), atalaia_central::PORTA_AGENTES,
-                                 laboratorio.as_deref(), &labs);
+    let texto = texto_pareamento(
+        &codigo,
+        atalaia_central::endereco_local(),
+        atalaia_central::PORTA_AGENTES,
+        laboratorio.as_deref(),
+        &labs,
+    );
     std::fs::write(arquivo, texto).map_err(|e| format!("{arquivo}: {e}"))
 }
 
@@ -1659,16 +2262,29 @@ fn gravar_pareamento(arquivo: &str, laboratorio: Option<&str>) -> Result<(), Str
 /// existe, numa atualização) e grava a chave de instalação dos alunos em PASTA.
 /// Instalação do PC da mesa (pelo Setup): fixa o laboratório deste computador, cria a central na
 /// pasta do computador e grava a chave de instalação do laboratório (`atalaia-chave-LAB03.atalaia`).
-fn preparar_mesa(destino: Option<&str>, laboratorio: Option<&str>, professores: &[String]) -> Result<std::path::PathBuf, String> {
+fn preparar_mesa(
+    destino: Option<&str>,
+    laboratorio: Option<&str>,
+    professores: &[String],
+) -> Result<std::path::PathBuf, String> {
     let pasta = atalaia_central::pasta_da_mesa().ok_or("este sistema não tem a pasta da mesa")?;
     std::fs::create_dir_all(&pasta).map_err(|e| {
-        let root = if cfg!(windows) { "" } else { " (rode como administrador: pkexec atalaia-painel --preparar-mesa ...)" };
+        let root = if cfg!(windows) {
+            ""
+        } else {
+            " (rode como administrador: pkexec atalaia-painel --preparar-mesa ...)"
+        };
         format!("{}: {e}{root}", pasta.display())
     })?;
     if let Some(lab) = laboratorio.map(str::trim).filter(|l| !l.is_empty()) {
-        let aceito = lab.chars().count() <= 32 && lab.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+        let aceito = lab.chars().count() <= 32
+            && lab
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
         if !aceito {
-            return Err(format!("laboratório \"{lab}\": use só letras, números, - e _ (ex.: LAB03)"));
+            return Err(format!(
+                "laboratório \"{lab}\": use só letras, números, - e _ (ex.: LAB03)"
+            ));
         }
         atalaia_central::fixar_laboratorio(&pasta, lab)?;
     }
@@ -1692,11 +2308,22 @@ fn preparar_mesa(destino: Option<&str>, laboratorio: Option<&str>, professores: 
         None => labs.clone(),
     };
     let _ = std::fs::write(&labs_arquivo, lab::escrever(&labs));
-    let chave = atalaia_central::chave::da_pasta(&pasta, fixo.as_deref().unwrap_or(""), &lab::escrever(&da_chave),
-                                                 &Local::now().format("%d/%m/%Y %H:%M").to_string())?;
+    let chave = atalaia_central::chave::da_pasta(
+        &pasta,
+        fixo.as_deref().unwrap_or(""),
+        &lab::escrever(&da_chave),
+        &Local::now().format("%d/%m/%Y %H:%M").to_string(),
+    )?;
     liberar_para_os_professores(&pasta, professores)?;
-    depurar(|| format!("preparar mesa: laboratório {} · chave para {:?}", fixo.as_deref().unwrap_or("nenhum"), destino));
-    let mut tentativas: Vec<std::path::PathBuf> = destino.map(std::path::PathBuf::from).into_iter().collect();
+    depurar(|| {
+        format!(
+            "preparar mesa: laboratório {} · chave para {:?}",
+            fixo.as_deref().unwrap_or("nenhum"),
+            destino
+        )
+    });
+    let mut tentativas: Vec<std::path::PathBuf> =
+        destino.map(std::path::PathBuf::from).into_iter().collect();
     // Pasta sem permissão de escrita (CD, pendrive travado): a área de trabalho pública.
     if let Some(publico) = std::env::var_os("PUBLIC") {
         tentativas.push(std::path::PathBuf::from(publico).join("Desktop"));
@@ -1730,23 +2357,36 @@ fn liberar_para_os_professores(pasta: &std::path::Path, contas: &[String]) -> Re
     if let Some(quem) = conta_de_quem_pediu() {
         contas.push(quem);
     }
-    for conta in contas.iter().filter(|c| !c.is_empty() && c.as_str() != "root") {
-        let valida = conta.len() <= 32 && conta.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
+    for conta in contas
+        .iter()
+        .filter(|c| !c.is_empty() && c.as_str() != "root")
+    {
+        let valida = conta.len() <= 32
+            && conta
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
         if !valida {
             return Err(format!("conta \"{conta}\" inválida"));
         }
-        let ok = std::process::Command::new("usermod").args(["-aG", GRUPO_DA_MESA, conta]).status().is_ok_and(|s| s.success());
+        let ok = std::process::Command::new("usermod")
+            .args(["-aG", GRUPO_DA_MESA, conta])
+            .status()
+            .is_ok_and(|s| s.success());
         if !ok {
-            return Err(format!("não consegui pôr a conta {conta} no grupo {GRUPO_DA_MESA}"));
+            return Err(format!(
+                "não consegui pôr a conta {conta} no grupo {GRUPO_DA_MESA}"
+            ));
         }
-        println!("Conta {conta} no grupo {GRUPO_DA_MESA}: ela abre o painel deste laboratório (vale a partir do próximo login).");
+        println!(
+            "Conta {conta} no grupo {GRUPO_DA_MESA}: ela abre o painel deste laboratório (vale a partir do próximo login)."
+        );
     }
     proteger(pasta, Some(gid))
 }
 
 #[cfg(not(unix))]
 fn liberar_para_os_professores(_pasta: &std::path::Path, _contas: &[String]) -> Result<(), String> {
-    Ok(())   // no Windows, o Setup cria a pasta com a permissão
+    Ok(()) // no Windows, o Setup cria a pasta com a permissão
 }
 
 /// Pasta 2770 (o grupo passa para o que for criado dentro) e arquivos 0660, dono root:grupo.
@@ -1755,12 +2395,17 @@ fn proteger(pasta: &std::path::Path, gid: Option<u32>) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
     let ajustar = |caminho: &std::path::Path, modo: u32| -> Result<(), String> {
         if let Some(gid) = gid {
-            std::os::unix::fs::chown(caminho, Some(0), Some(gid)).map_err(|e| format!("{}: {e}", caminho.display()))?;
+            std::os::unix::fs::chown(caminho, Some(0), Some(gid))
+                .map_err(|e| format!("{}: {e}", caminho.display()))?;
         }
-        std::fs::set_permissions(caminho, std::fs::Permissions::from_mode(modo)).map_err(|e| format!("{}: {e}", caminho.display()))
+        std::fs::set_permissions(caminho, std::fs::Permissions::from_mode(modo))
+            .map_err(|e| format!("{}: {e}", caminho.display()))
     };
     ajustar(pasta, 0o2770)?;
-    for item in std::fs::read_dir(pasta).map_err(|e| format!("{}: {e}", pasta.display()))?.flatten() {
+    for item in std::fs::read_dir(pasta)
+        .map_err(|e| format!("{}: {e}", pasta.display()))?
+        .flatten()
+    {
         match item.file_type() {
             Ok(t) if t.is_dir() => proteger(&item.path(), gid)?,
             Ok(t) if t.is_file() => ajustar(&item.path(), 0o660)?,
@@ -1774,15 +2419,22 @@ fn proteger(pasta: &std::path::Path, gid: Option<u32>) -> Result<(), String> {
 #[cfg(unix)]
 fn grupo_da_mesa() -> Result<u32, String> {
     let procurar = || {
-        std::fs::read_to_string("/etc/group").ok()?.lines().find_map(|linha| {
-            let mut campos = linha.split(':');
-            (campos.next()? == GRUPO_DA_MESA).then(|| campos.nth(1)?.parse::<u32>().ok()).flatten()
-        })
+        std::fs::read_to_string("/etc/group")
+            .ok()?
+            .lines()
+            .find_map(|linha| {
+                let mut campos = linha.split(':');
+                (campos.next()? == GRUPO_DA_MESA)
+                    .then(|| campos.nth(1)?.parse::<u32>().ok())
+                    .flatten()
+            })
     };
     if let Some(gid) = procurar() {
         return Ok(gid);
     }
-    let _ = std::process::Command::new("groupadd").args(["--system", GRUPO_DA_MESA]).status();
+    let _ = std::process::Command::new("groupadd")
+        .args(["--system", GRUPO_DA_MESA])
+        .status();
     procurar().ok_or_else(|| format!("não consegui criar o grupo {GRUPO_DA_MESA}"))
 }
 
@@ -1793,10 +2445,13 @@ fn conta_de_quem_pediu() -> Option<String> {
         return Some(conta);
     }
     let uid = std::env::var("PKEXEC_UID").ok()?;
-    std::fs::read_to_string("/etc/passwd").ok()?.lines().find_map(|linha| {
-        let campos: Vec<&str> = linha.split(':').collect();
-        (campos.len() > 2 && campos[2] == uid).then(|| campos[0].to_string())
-    })
+    std::fs::read_to_string("/etc/passwd")
+        .ok()?
+        .lines()
+        .find_map(|linha| {
+            let campos: Vec<&str> = linha.split(':').collect();
+            (campos.len() > 2 && campos[2] == uid).then(|| campos[0].to_string())
+        })
 }
 
 /// A chave gravada numa pasta comum do computador: só o root e o grupo leem (num pendrive FAT a
@@ -1828,16 +2483,37 @@ fn main() -> Result<(), slint::PlatformError> {
     let argumentos: Vec<String> = std::env::args().collect();
     atalaia_core::depuracao::anotar_partida("painel", env!("CARGO_PKG_VERSION"));
     if argumentos.iter().any(|a| a == "--diagnostico") {
-        println!("{}", atalaia_central::diagnostico::rodar(env!("CARGO_PKG_VERSION")));
+        println!(
+            "{}",
+            atalaia_central::diagnostico::rodar(env!("CARGO_PKG_VERSION"))
+        );
         return Ok(());
     }
     if argumentos.iter().any(|a| a == "--preparar-mesa") {
-        let destino = argumentos.iter().position(|a| a == "--chave-em").and_then(|j| argumentos.get(j + 1));
-        let laboratorio = argumentos.iter().position(|a| a == "--laboratorio").and_then(|j| argumentos.get(j + 1));
+        let destino = argumentos
+            .iter()
+            .position(|a| a == "--chave-em")
+            .and_then(|j| argumentos.get(j + 1));
+        let laboratorio = argumentos
+            .iter()
+            .position(|a| a == "--laboratorio")
+            .and_then(|j| argumentos.get(j + 1));
         // `--professor CONTA` (Ubuntu): conta que abre o painel; pode repetir ou separar por vírgula.
-        let professores: Vec<String> = argumentos.windows(2).filter(|par| par[0] == "--professor")
-            .flat_map(|par| par[1].split(',').map(|c| c.trim().to_string()).collect::<Vec<_>>()).collect();
-        match preparar_mesa(destino.map(String::as_str), laboratorio.map(String::as_str), &professores) {
+        let professores: Vec<String> = argumentos
+            .windows(2)
+            .filter(|par| par[0] == "--professor")
+            .flat_map(|par| {
+                par[1]
+                    .split(',')
+                    .map(|c| c.trim().to_string())
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        match preparar_mesa(
+            destino.map(String::as_str),
+            laboratorio.map(String::as_str),
+            &professores,
+        ) {
             Ok(arquivo) => println!("Chave de instalação: {}", arquivo.display()),
             Err(erro) => {
                 depurar(|| format!("preparar mesa falhou: {erro}"));
@@ -1848,8 +2524,15 @@ fn main() -> Result<(), slint::PlatformError> {
         return Ok(());
     }
     if let Some(i) = argumentos.iter().position(|a| a == "--pareamento") {
-        let arquivo = argumentos.get(i + 1).filter(|a| !a.starts_with("--")).map(String::as_str).unwrap_or("atalaia-pareamento.txt");
-        let laboratorio = argumentos.iter().position(|a| a == "--laboratorio").and_then(|j| argumentos.get(j + 1));
+        let arquivo = argumentos
+            .get(i + 1)
+            .filter(|a| !a.starts_with("--"))
+            .map(String::as_str)
+            .unwrap_or("atalaia-pareamento.txt");
+        let laboratorio = argumentos
+            .iter()
+            .position(|a| a == "--laboratorio")
+            .and_then(|j| argumentos.get(j + 1));
         if let Err(erro) = gravar_pareamento(arquivo, laboratorio.map(String::as_str)) {
             eprintln!("atalaia: {erro}");
             std::process::exit(1);
@@ -1867,9 +2550,15 @@ fn main() -> Result<(), slint::PlatformError> {
     }
 
     // Cenas de captura de tela (`ATALAIA_CENA`): só na demonstração, que tem dados para mostrar.
-    let cena = if DEMONSTRACAO { std::env::var("ATALAIA_CENA").ok() } else { None };
+    let cena = if DEMONSTRACAO {
+        std::env::var("ATALAIA_CENA").ok()
+    } else {
+        None
+    };
     if !DEMONSTRACAO && std::env::var_os("ATALAIA_CENA").is_some() {
-        eprintln!("atalaia: ATALAIA_CENA só vale na versão de demonstração (--features demonstracao)");
+        eprintln!(
+            "atalaia: ATALAIA_CENA só vale na versão de demonstração (--features demonstracao)"
+        );
     }
     s.set_demonstracao(DEMONSTRACAO);
     s.set_depuracao(atalaia_core::depuracao::ativo());
@@ -1878,18 +2567,37 @@ fn main() -> Result<(), slint::PlatformError> {
     s.set_saudacao(saudacao().into());
     s.set_professor(primeiro_nome(professor_inicial()).into());
     s.set_data_hoje(data_de_hoje().into());
-    s.set_turmas(ModelRc::new(VecModel::from(turmas.iter().map(turma_ui).collect::<Vec<_>>())));
+    s.set_turmas(ModelRc::new(VecModel::from(
+        turmas.iter().map(turma_ui).collect::<Vec<_>>(),
+    )));
 
-    let labs_arquivo = if cena.is_none() { config::arquivo_labs() } else { None };
-    let lab_fixo = if cena.is_none() { atalaia_central::laboratorio_da_mesa() } else { None };
-    let mut labs = labs_arquivo.as_ref().and_then(|a| std::fs::read_to_string(a).ok()).map(|t| lab::ler(&t)).unwrap_or_else(lab::padrao);
+    let labs_arquivo = if cena.is_none() {
+        config::arquivo_labs()
+    } else {
+        None
+    };
+    let lab_fixo = if cena.is_none() {
+        atalaia_central::laboratorio_da_mesa()
+    } else {
+        None
+    };
+    let mut labs = labs_arquivo
+        .as_ref()
+        .and_then(|a| std::fs::read_to_string(a).ok())
+        .map(|t| lab::ler(&t))
+        .unwrap_or_else(lab::padrao);
     if let Some(fixo) = &lab_fixo {
         labs = lab::so_o_da_mesa(labs, fixo);
     }
     s.set_lab_fixo(lab_fixo.clone().unwrap_or_default().into());
-    depurar(|| format!("partida do painel · laboratório da mesa {} · laboratórios {:?} · pasta da central {}",
-        lab_fixo.as_deref().unwrap_or("nenhum"), labs.iter().map(|l| l.prefixo.clone()).collect::<Vec<_>>(),
-        atalaia_central::pasta_padrao().display()));
+    depurar(|| {
+        format!(
+            "partida do painel · laboratório da mesa {} · laboratórios {:?} · pasta da central {}",
+            lab_fixo.as_deref().unwrap_or("nenhum"),
+            labs.iter().map(|l| l.prefixo.clone()).collect::<Vec<_>>(),
+            atalaia_central::pasta_padrao().display()
+        )
+    });
     let estado = Rc::new(RefCell::new(Estado {
         turmas,
         turmas_manuais: config::TurmasManuais::carregar(cena.is_none()),
@@ -1933,12 +2641,19 @@ fn main() -> Result<(), slint::PlatformError> {
         let mut e = estado.borrow_mut();
         e.aplicar_prefs(&ui);
         // Máquinas de verdade, a não ser na demonstração com as cenas ou ATALAIA_SIMULADO=1.
-        let simulado = DEMONSTRACAO && (cena.is_some() || std::env::var("ATALAIA_SIMULADO").is_ok_and(|v| v == "1"));
+        let simulado = DEMONSTRACAO
+            && (cena.is_some() || std::env::var("ATALAIA_SIMULADO").is_ok_and(|v| v == "1"));
         if !simulado {
             match ao_vivo::AoVivo::ligar() {
                 Ok(av) => {
-                    depurar(|| format!("central ligada · código para a porta {} · farol {:?} · endereço {}",
-                        av.central.porta(), av.central.farol(), av.central.endereco_local().unwrap_or_default()));
+                    depurar(|| {
+                        format!(
+                            "central ligada · código para a porta {} · farol {:?} · endereço {}",
+                            av.central.porta(),
+                            av.central.farol(),
+                            av.central.endereco_local().unwrap_or_default()
+                        )
+                    });
                     e.ao_vivo = Some(av);
                     // Avaliações anteriores: as do banco da central (o prazo de guarda vale aqui).
                     e.carregar_historico();
@@ -1946,13 +2661,25 @@ fn main() -> Result<(), slint::PlatformError> {
                 Err(erro) => {
                     depurar(|| format!("central NÃO ligou: {erro}"));
                     // Ubuntu: a central da mesa é só do grupo `atalaia`.
-                    let sem_acesso = cfg!(target_os = "linux") && atalaia_central::pasta_da_mesa().filter(|p| p.is_dir()).is_some_and(|p| std::fs::read_dir(p).is_err());
+                    let sem_acesso = cfg!(target_os = "linux")
+                        && atalaia_central::pasta_da_mesa()
+                            .filter(|p| p.is_dir())
+                            .is_some_and(|p| std::fs::read_dir(p).is_err());
                     if sem_acesso {
                         e.toast(1, "triangle-alert", "Esta conta não usa o painel deste laboratório",
                                 "Peça ao técnico para pôr a conta no grupo atalaia (sudo adduser CONTA atalaia) e entre de novo.");
                     } else {
-                        let depois = if DEMONSTRACAO { "O painel segue em demonstração." } else { "Feche e abra o Atalaia de novo." };
-                        e.toast(1, "wifi-off", "Sem conexão com os agentes", &format!("{erro}. {depois}"));
+                        let depois = if DEMONSTRACAO {
+                            "O painel segue em demonstração."
+                        } else {
+                            "Feche e abra o Atalaia de novo."
+                        };
+                        e.toast(
+                            1,
+                            "wifi-off",
+                            "Sem conexão com os agentes",
+                            &format!("{erro}. {depois}"),
+                        );
                     }
                 }
             }
@@ -1962,13 +2689,29 @@ fn main() -> Result<(), slint::PlatformError> {
     // ---- janela sem moldura
     {
         let f = ui.as_weak();
-        ui.on_janela_arrastar(move || { if let Some(u) = f.upgrade() { janela::arrastar(u.window()); } });
+        ui.on_janela_arrastar(move || {
+            if let Some(u) = f.upgrade() {
+                janela::arrastar(u.window());
+            }
+        });
         let f = ui.as_weak();
-        ui.on_janela_minimizar(move || { if let Some(u) = f.upgrade() { janela::minimizar(u.window()); } });
+        ui.on_janela_minimizar(move || {
+            if let Some(u) = f.upgrade() {
+                janela::minimizar(u.window());
+            }
+        });
         let f = ui.as_weak();
-        ui.on_janela_maximizar(move || { if let Some(u) = f.upgrade() { janela::alternar_maximizar(u.window()); } });
+        ui.on_janela_maximizar(move || {
+            if let Some(u) = f.upgrade() {
+                janela::alternar_maximizar(u.window());
+            }
+        });
         let f = ui.as_weak();
-        ui.on_janela_fechar(move || { if let Some(u) = f.upgrade() { janela::fechar(u.window()); } });
+        ui.on_janela_fechar(move || {
+            if let Some(u) = f.upgrade() {
+                janela::fechar(u.window());
+            }
+        });
     }
 
     // ---- modalidade da última entrada: ações de teclado (Esc, Ctrl+Shift+D, Enter) não animam modais
@@ -1980,7 +2723,11 @@ fn main() -> Result<(), slint::PlatformError> {
             // O sistema mudou a escala (outro monitor): o tamanho escolhido vai por cima.
             if let WindowEvent::ScaleFactorChanged { .. } = evento {
                 let f = fraco.clone();
-                Timer::single_shot(Duration::ZERO, move || { if let Some(u) = f.upgrade() { aplicar_escala(&u); } });
+                Timer::single_shot(Duration::ZERO, move || {
+                    if let Some(u) = f.upgrade() {
+                        aplicar_escala(&u);
+                    }
+                });
             }
             // Entrada pelo navegador: quem foi ao navegador e voltou para o Atalaia sem terminar
             // (fechou a aba, desistiu) vê de novo o botão de entrar. A escuta continua: se o SUAP
@@ -1998,8 +2745,16 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
             }
             let teclado = match evento {
-                WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => Some(true),
-                WindowEvent::MouseInput { state: ElementState::Pressed, .. } | WindowEvent::Touch(_) => Some(false),
+                WindowEvent::KeyboardInput { event, .. }
+                    if event.state == ElementState::Pressed =>
+                {
+                    Some(true)
+                }
+                WindowEvent::MouseInput {
+                    state: ElementState::Pressed,
+                    ..
+                }
+                | WindowEvent::Touch(_) => Some(false),
                 _ => None,
             };
             if let (Some(teclado), Some(u)) = (teclado, fraco.upgrade()) {
@@ -2034,13 +2789,20 @@ fn main() -> Result<(), slint::PlatformError> {
         s.set_login_fase(1);
         if suap_simulado() {
             // Simulação: matrícula só com dígitos e senha com 4+ caracteres passam.
-            let ok = !mat.is_empty() && mat.chars().all(|c| c.is_ascii_digit()) && s.get_login_senha().chars().count() >= 4;
+            let ok = !mat.is_empty()
+                && mat.chars().all(|c| c.is_ascii_digit())
+                && s.get_login_senha().chars().count() >= 4;
             e.espera_suap = Some(if ok { ESPERA_SUAP } else { ESPERA_SUAP + 100 });
             return;
         }
         // SUAP de verdade, fora da linha da janela; a resposta chega no tique.
         e.login_matricula = mat.clone();
-        depurar(|| format!("entrar no SUAP ({}) com a matrícula {mat}", atalaia_suap::base_padrao()));
+        depurar(|| {
+            format!(
+                "entrar no SUAP ({}) com a matrícula {mat}",
+                atalaia_suap::base_padrao()
+            )
+        });
         let senha = s.get_login_senha().to_string();
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
@@ -2065,11 +2827,22 @@ fn main() -> Result<(), slint::PlatformError> {
         // Abre o SUAP no navegador e espera a volta (até 5 minutos), fora da linha da janela.
         let cancelar = Arc::new(AtomicBool::new(false));
         e.cancelar_suap = Some(cancelar.clone());
-        depurar(|| format!("entrar no SUAP pelo navegador ({}), aplicativo {}", atalaia_suap::base_padrao(), atalaia_suap::oauth::client_id()));
+        depurar(|| {
+            format!(
+                "entrar no SUAP pelo navegador ({}), aplicativo {}",
+                atalaia_suap::base_padrao(),
+                atalaia_suap::oauth::client_id()
+            )
+        });
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let base = atalaia_suap::base_padrao();
-            let r = atalaia_suap::entrar_pelo_navegador(&base, Duration::from_secs(300), &cancelar, atalaia_suap::oauth::abrir_navegador);
+            let r = atalaia_suap::entrar_pelo_navegador(
+                &base,
+                Duration::from_secs(300),
+                &cancelar,
+                atalaia_suap::oauth::abrir_navegador,
+            );
             let registro = atalaia_suap::registro(&base, &r);
             let _ = tx.send((r, registro));
         });
@@ -2083,7 +2856,9 @@ fn main() -> Result<(), slint::PlatformError> {
             c.store(true, Ordering::Relaxed);
         }
     });
-    ligar!(on_sair, |e, u| { e.sair(&u); });
+    ligar!(on_sair, |e, u| {
+        e.sair(&u);
+    });
     ligar!(on_entrar_manual, |e, u| {
         let nome = u.global::<Sessao>().get_login_nome().to_string();
         e.entrar_sem_suap(&u, &nome);
@@ -2104,7 +2879,10 @@ fn main() -> Result<(), slint::PlatformError> {
         s.set_tela(1);
     });
     ligar!(on_voltar_preparacao, |e, u| {
-        if e.sala.as_ref().is_some_and(|s| s.fase == FaseSessao::Preparando) {
+        if e.sala
+            .as_ref()
+            .is_some_and(|s| s.fase == FaseSessao::Preparando)
+        {
             e.labs_ui(&u);
             let s = u.global::<Sessao>();
             s.set_modal(0);
@@ -2130,7 +2908,9 @@ fn main() -> Result<(), slint::PlatformError> {
         }
         e.labs_ui(&u);
     });
-    ligar!(on_editar_lab, |e, u, i| { e.editar_lab(&u, i); });
+    ligar!(on_editar_lab, |e, u, i| {
+        e.editar_lab(&u, i);
+    });
     ligar!(on_ed_nome, |e, u, t| {
         if let Some((_, l)) = &mut e.editando {
             l.nome = t.trim().to_string();
@@ -2139,7 +2919,8 @@ fn main() -> Result<(), slint::PlatformError> {
     });
     ligar!(on_ed_prefixo, |e, u, t| {
         if let Some(fixo) = &e.lab_fixo {
-            u.global::<Sessao>().set_ed_prefixo_texto(fixo.as_str().into());
+            u.global::<Sessao>()
+                .set_ed_prefixo_texto(fixo.as_str().into());
             return;
         }
         if let Some((_, l)) = &mut e.editando {
@@ -2155,10 +2936,20 @@ fn main() -> Result<(), slint::PlatformError> {
     });
     ligar!(on_alternar_basico, |e, _u, i| {
         let Some(sala) = &mut e.sala else { return };
-        let Some(b) = sala.sites_basicos.get_mut(i as usize) else { return };
+        let Some(b) = sala.sites_basicos.get_mut(i as usize) else {
+            return;
+        };
         b.ligado = !b.ligado;
         let (nome, ligado) = (b.nome.clone(), b.ligado);
-        e.info("globe", if ligado { "Liberado de novo" } else { "Deixou de ser liberado" }, &nome);
+        e.info(
+            "globe",
+            if ligado {
+                "Liberado de novo"
+            } else {
+                "Deixou de ser liberado"
+            },
+            &nome,
+        );
     });
     ligar!(on_ed_formato, |e, u, u_| {
         if let Some((_, l)) = &mut e.editando {
@@ -2168,7 +2959,11 @@ fn main() -> Result<(), slint::PlatformError> {
     });
     ligar!(on_ed_mesa, |e, u, m| {
         if let Some((_, l)) = &mut e.editando {
-            l.mesa = match m { 0 => Mesa::Esquerda, 2 => Mesa::Direita, _ => Mesa::Centro };
+            l.mesa = match m {
+                0 => Mesa::Esquerda,
+                2 => Mesa::Direita,
+                _ => Mesa::Centro,
+            };
         }
         e.editor_ui(&u);
     });
@@ -2180,7 +2975,9 @@ fn main() -> Result<(), slint::PlatformError> {
         e.editor_ui(&u);
     });
     ligar!(on_ed_salvar, |e, u| {
-        let Some((pos, mut l)) = e.editando.take() else { return };
+        let Some((pos, mut l)) = e.editando.take() else {
+            return;
+        };
         if l.prefixo.is_empty() {
             l.prefixo = "LAB".into();
         }
@@ -2196,10 +2993,20 @@ fn main() -> Result<(), slint::PlatformError> {
         }
         e.labs_ui(&u);
         u.global::<Sessao>().set_modal(0);
-        e.info("check", if pos.is_none() { "Laboratório criado" } else { "Laboratório salvo" }, &format!("{} · {}", l.nome, l.resumo()));
+        e.info(
+            "check",
+            if pos.is_none() {
+                "Laboratório criado"
+            } else {
+                "Laboratório salvo"
+            },
+            &format!("{} · {}", l.nome, l.resumo()),
+        );
     });
     ligar!(on_ed_excluir, |e, u| {
-        let Some((Some(p), _)) = e.editando.take() else { return };
+        let Some((Some(p), _)) = e.editando.take() else {
+            return;
+        };
         if e.labs.len() <= 1 || p >= e.labs.len() {
             return;
         }
@@ -2254,18 +3061,30 @@ fn main() -> Result<(), slint::PlatformError> {
             }
             Some(_) => {
                 let pc = sala.assentos[i].pc.clone();
-                e.info("power", "Máquina desligada", &format!("{pc} não ligou hoje. Escolha outra."));
+                e.info(
+                    "power",
+                    "Máquina desligada",
+                    &format!("{pc} não ligou hoje. Escolha outra."),
+                );
             }
             None => e.v.lugar_aluno = sala.lugares[i],
         }
     });
     ligar!(on_aluno_sem_lugar_clicado, |e, _u, a| {
         let a = a as usize;
-        e.v.lugar_aluno = if e.v.lugar_aluno == Some(a) { None } else { Some(a) };
+        e.v.lugar_aluno = if e.v.lugar_aluno == Some(a) {
+            None
+        } else {
+            Some(a)
+        };
     });
     ligar!(on_tirar_lugar, |e, _u, i| {
         let Some(sala) = &mut e.sala else { return };
-        let alvo = if i < 0 { e.v.lugar_aluno.and_then(|a| sala.lugar_de(a)) } else { Some(i as usize) };
+        let alvo = if i < 0 {
+            e.v.lugar_aluno.and_then(|a| sala.lugar_de(a))
+        } else {
+            Some(i as usize)
+        };
         if let Some(a) = alvo {
             sala.tirar(a);
         }
@@ -2273,7 +3092,9 @@ fn main() -> Result<(), slint::PlatformError> {
     });
 
     // ---- outra turma
-    ligar!(on_outra_buscar, |e, u, _t| { e.outras_ui(&u); });
+    ligar!(on_outra_buscar, |e, u, _t| {
+        e.outras_ui(&u);
+    });
     ligar!(on_outra_escolher, |e, u, i| {
         if let Some(turma) = e.outras.get(i as usize).cloned() {
             e.preparar(&u, turma);
@@ -2281,7 +3102,8 @@ fn main() -> Result<(), slint::PlatformError> {
     });
     ligar!(on_manual_lista_editada, |e, u, t| {
         let _ = e;
-        u.global::<Sessao>().set_manual_reconhecidos(suap::ler_lista(&t, "").len() as i32);
+        u.global::<Sessao>()
+            .set_manual_reconhecidos(suap::ler_lista(&t, "").len() as i32);
     });
     ligar!(on_criar_turma_manual, |e, u| {
         let s = u.global::<Sessao>();
@@ -2295,10 +3117,20 @@ fn main() -> Result<(), slint::PlatformError> {
         turma.professor = e.professor_nome.clone();
         if let Err(erro) = e.turmas_manuais.guardar(turma.clone()) {
             depurar(|| format!("turma manual: {erro}"));
-            e.toast(1, "triangle-alert", "Turma criada para esta sessão", "Não foi possível salvar a turma.");
+            e.toast(
+                1,
+                "triangle-alert",
+                "Turma criada para esta sessão",
+                "Não foi possível salvar a turma.",
+            );
         }
         e.atualizar_turmas_hoje(&u);
-        for campo in [Sessao::set_manual_sigla, Sessao::set_manual_disciplina, Sessao::set_manual_curso, Sessao::set_manual_lista] {
+        for campo in [
+            Sessao::set_manual_sigla,
+            Sessao::set_manual_disciplina,
+            Sessao::set_manual_curso,
+            Sessao::set_manual_lista,
+        ] {
             campo(&s, SharedString::new());
         }
         s.set_manual_reconhecidos(0);
@@ -2306,11 +3138,20 @@ fn main() -> Result<(), slint::PlatformError> {
     });
 
     // ---- navegação
-    ligar!(on_escolher_turma, |e, u, i| { e.abrir_turma(&u, i as usize); });
+    ligar!(on_escolher_turma, |e, u, i| {
+        e.abrir_turma(&u, i as usize);
+    });
     ligar!(on_trocar_turma, |e, u| {
-        let ativa = e.sala.as_ref().is_some_and(|s| matches!(s.fase, FaseSessao::EmAndamento | FaseSessao::Pausada));
+        let ativa = e
+            .sala
+            .as_ref()
+            .is_some_and(|s| matches!(s.fase, FaseSessao::EmAndamento | FaseSessao::Pausada));
         if ativa {
-            e.info("info", "Avaliação em andamento", "Encerre a avaliação antes de trocar de turma");
+            e.info(
+                "info",
+                "Avaliação em andamento",
+                "Encerre a avaliação antes de trocar de turma",
+            );
         } else {
             e.sala = None;
             e.retorno = None;
@@ -2319,7 +3160,9 @@ fn main() -> Result<(), slint::PlatformError> {
             s.set_tela(0);
         }
     });
-    ligar!(on_abrir_modal, |e, u, n| { e.abrir_modal(&u, n); });
+    ligar!(on_abrir_modal, |e, u, n| {
+        e.abrir_modal(&u, n);
+    });
     ligar!(on_fechar_modal, |e, u| {
         let s = u.global::<Sessao>();
         if s.get_modal() == 16 {
@@ -2338,9 +3181,14 @@ fn main() -> Result<(), slint::PlatformError> {
     });
 
     // ---- sessão
-    ligar!(on_iniciar, |e, u| { e.pedir_inicio(&u); });
+    ligar!(on_iniciar, |e, u| {
+        e.pedir_inicio(&u);
+    });
     ligar!(on_iniciar_agora, |e, u| {
-        if e.sala.as_ref().is_some_and(|s| s.fase == FaseSessao::Preparando) {
+        if e.sala
+            .as_ref()
+            .is_some_and(|s| s.fase == FaseSessao::Preparando)
+        {
             e.iniciar_avaliacao(&u);
         }
     });
@@ -2352,7 +3200,11 @@ fn main() -> Result<(), slint::PlatformError> {
             "bloquear" => sala.bloqueio_ativo = valor,
             outro => {
                 if let Some(categoria) = outro.strip_prefix("categoria:") {
-                    for p in sala.programas.iter_mut().filter(|p| p.categoria == categoria) {
+                    for p in sala
+                        .programas
+                        .iter_mut()
+                        .filter(|p| p.categoria == categoria)
+                    {
                         p.ativo = valor;
                     }
                 }
@@ -2368,7 +3220,11 @@ fn main() -> Result<(), slint::PlatformError> {
                 return;
             }
             sala.pausar();
-            e.info("pause", "Avaliação pausada", "O cronômetro parou; o monitoramento continua");
+            e.info(
+                "pause",
+                "Avaliação pausada",
+                "O cronômetro parou; o monitoramento continua",
+            );
         }
     });
     ligar!(on_retomar, |e, _u| {
@@ -2383,7 +3239,9 @@ fn main() -> Result<(), slint::PlatformError> {
             e.info("play", "Avaliação retomada", "");
         }
     });
-    ligar!(on_encerrar, |e, u| { e.encerrar_avaliacao(&u, false); });
+    ligar!(on_encerrar, |e, u| {
+        e.encerrar_avaliacao(&u, false);
+    });
     ligar!(on_mais_tempo, |e, _u| {
         if let Some(sala) = &mut e.sala {
             let min = e.prefs.get("tempo_extra");
@@ -2391,12 +3249,18 @@ fn main() -> Result<(), slint::PlatformError> {
                 let _ = av.central.mais_tempo(min as u32);
             }
             sala.adicionar_tempo(min as u32);
-            e.info("clock-plus", &format!("+{min} minutos"), "Tempo de avaliação estendido");
+            e.info(
+                "clock-plus",
+                &format!("+{min} minutos"),
+                "Tempo de avaliação estendido",
+            );
         }
     });
 
     // ---- chamados
-    ligar!(on_proximo_chamado, |e, u| { e.proximo_chamado(&u); });
+    ligar!(on_proximo_chamado, |e, u| {
+        e.proximo_chamado(&u);
+    });
     ligar!(on_atender_chamado, |e, _u| {
         if let Some(a) = e.v.detalhe {
             e.atender(a);
@@ -2404,14 +3268,26 @@ fn main() -> Result<(), slint::PlatformError> {
     });
 
     // ---- avaliação que ficou aberta (o painel fechou no meio dela)
-    ligar!(on_voltar_aberta, |e, u| { e.voltar_a_aberta(&u); });
-    ligar!(on_encerrar_aberta, |e, _u| { e.encerrar_aberta(); });
+    ligar!(on_voltar_aberta, |e, u| {
+        e.voltar_a_aberta(&u);
+    });
+    ligar!(on_encerrar_aberta, |e, _u| {
+        e.encerrar_aberta();
+    });
 
     // ---- avaliações anteriores
-    ligar!(on_historico_filtrar, |e, u, _i| { e.historico_ui(&u); });
-    ligar!(on_historico_abrir, |e, u, id| { e.abrir_relatorio_anterior(&u, id as u32); });
-    ligar!(on_relatorio_anterior_filtrar, |e, u| { e.relatorio_anterior.atualizar(&u); });
-    ligar!(on_relatorio_anterior_escolher, |e, u, i| { e.relatorio_anterior.escolher(&u, i); });
+    ligar!(on_historico_filtrar, |e, u, _i| {
+        e.historico_ui(&u);
+    });
+    ligar!(on_historico_abrir, |e, u, id| {
+        e.abrir_relatorio_anterior(&u, id as u32);
+    });
+    ligar!(on_relatorio_anterior_filtrar, |e, u| {
+        e.relatorio_anterior.atualizar(&u);
+    });
+    ligar!(on_relatorio_anterior_escolher, |e, u, i| {
+        e.relatorio_anterior.escolher(&u, i);
+    });
     ligar!(on_historico_exportar, |e, _u, id| {
         if let Some(r) = e.historico.iter().find(|r| r.id == id as u32).cloned() {
             e.exportar_registro(&r);
@@ -2427,7 +3303,12 @@ fn main() -> Result<(), slint::PlatformError> {
             let registro = e.historico.remove(pos);
             let corpo = format!("{} · {}", registro.sigla, registro.data.format("%d/%m/%Y"));
             e.historico_ui(&u);
-            e.feito("trash2", "Avaliação apagada", &corpo, Desfazer::Registro { pos, registro });
+            e.feito(
+                "trash2",
+                "Avaliação apagada",
+                &corpo,
+                Desfazer::Registro { pos, registro },
+            );
         }
     });
 
@@ -2469,10 +3350,17 @@ fn main() -> Result<(), slint::PlatformError> {
         if !e.v.selecao.is_empty() {
             let antes = std::mem::take(&mut e.v.selecao);
             let n = antes.len();
-            e.feito("x", "Seleção limpa", &plural(n, "aluno", "alunos"), Desfazer::Selecao(antes));
+            e.feito(
+                "x",
+                "Seleção limpa",
+                &plural(n, "aluno", "alunos"),
+                Desfazer::Selecao(antes),
+            );
         }
     });
-    ligar!(on_busca_editada, |e, _u, texto| { e.v.busca = texto.to_string(); });
+    ligar!(on_busca_editada, |e, _u, texto| {
+        e.v.busca = texto.to_string();
+    });
 
     // ---- feed
     ligar!(on_filtro_feed_mudou, |_e, _u, _i| {});
@@ -2483,8 +3371,12 @@ fn main() -> Result<(), slint::PlatformError> {
     });
 
     // ---- detalhes do aluno
-    ligar!(on_autorizar_volta, |e, _u| { e.decidir_volta(true); });
-    ligar!(on_recusar_volta, |e, _u| { e.decidir_volta(false); });
+    ligar!(on_autorizar_volta, |e, _u| {
+        e.decidir_volta(true);
+    });
+    ligar!(on_recusar_volta, |e, _u| {
+        e.decidir_volta(false);
+    });
     ligar!(on_marcar_visto, |e, _u| {
         if let Some(a) = e.v.detalhe {
             e.marcar_visto(a);
@@ -2492,7 +3384,11 @@ fn main() -> Result<(), slint::PlatformError> {
     });
     ligar!(on_encerrar_processo, |e, _u, pid| {
         if let (Some(sala), Some(a)) = (&mut e.sala, e.v.detalhe) {
-            let nome = sala.maquinas[a].processos.iter().find(|p| p.pid == pid as u32).map(|p| p.nome.clone());
+            let nome = sala.maquinas[a]
+                .processos
+                .iter()
+                .find(|p| p.pid == pid as u32)
+                .map(|p| p.nome.clone());
             if let (Some(nome), Some(av)) = (nome.clone(), &e.ao_vivo) {
                 av.pedir_encerrar(a, pid as u32, nome.clone());
                 let pc = sala.assentos[a].pc.clone();
@@ -2507,7 +3403,9 @@ fn main() -> Result<(), slint::PlatformError> {
     ligar!(on_capturar_tela, |e, u| {
         if let (Some(sala), Some(a)) = (&mut e.sala, e.v.detalhe) {
             // Sob demanda e só durante a avaliação (edital, 3.3 b).
-            if !e.prefs.liga("captura") || !matches!(sala.fase, FaseSessao::EmAndamento | FaseSessao::Pausada) {
+            if !e.prefs.liga("captura")
+                || !matches!(sala.fase, FaseSessao::EmAndamento | FaseSessao::Pausada)
+            {
                 return;
             }
             if let Some(av) = &e.ao_vivo {
@@ -2529,10 +3427,11 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     });
     ligar!(on_abrir_captura, |e, _u, i| {
-        let arquivo = e.v.detalhe
-            .and_then(|a| e.v.capturas.get(&a))
-            .and_then(|lista| lista.get(i.max(0) as usize))
-            .and_then(|c| c.arquivo.clone());
+        let arquivo =
+            e.v.detalhe
+                .and_then(|a| e.v.capturas.get(&a))
+                .and_then(|lista| lista.get(i.max(0) as usize))
+                .and_then(|c| c.arquivo.clone());
         if let Some(arquivo) = arquivo {
             exportar::abrir(&arquivo);
         }
@@ -2545,23 +3444,40 @@ fn main() -> Result<(), slint::PlatformError> {
             u.global::<Sessao>().set_modal(0);
         }
     });
-    ligar!(on_mover_cancelar, |e, _u| { e.v.movendo = None; });
+    ligar!(on_mover_cancelar, |e, _u| {
+        e.v.movendo = None;
+    });
     ligar!(on_conferir_registro, |e, _u| {
-        let (Some(sala), Some(av)) = (&mut e.sala, &e.ao_vivo) else { return };
+        let (Some(sala), Some(av)) = (&mut e.sala, &e.ao_vivo) else {
+            return;
+        };
         match av.conferir_registro(sala) {
             Ok(c) if c.integro => {
-                let corpo = format!("{} · último hash {}", plural(c.total, "evento", "eventos"), curto(&c.hash_final));
+                let corpo = format!(
+                    "{} · último hash {}",
+                    plural(c.total, "evento", "eventos"),
+                    curto(&c.hash_final)
+                );
                 e.toast(0, "shield-check", "Registro íntegro", &corpo);
             }
             Ok(c) => {
                 let onde = match (c.falha_em, c.lacre_confere) {
                     (Some(seq), _) => format!("O evento {seq} não confere com a cadeia."),
-                    (None, Some(false)) => "Eventos foram apagados ou trocados depois do encerramento.".to_string(),
+                    (None, Some(false)) => {
+                        "Eventos foram apagados ou trocados depois do encerramento.".to_string()
+                    }
                     _ => "A cadeia de hash não confere.".to_string(),
                 };
                 e.toast(2, "shield-alert", "Registro alterado", &onde);
             }
-            Err(erro) => { e.toast(1, "shield-alert", "Não foi possível conferir o registro", &erro); }
+            Err(erro) => {
+                e.toast(
+                    1,
+                    "shield-alert",
+                    "Não foi possível conferir o registro",
+                    &erro,
+                );
+            }
         }
     });
     ligar!(on_mensagem_para_detalhe, |e, u| {
@@ -2577,7 +3493,10 @@ fn main() -> Result<(), slint::PlatformError> {
                 av.central.bloquear_telas(&av.alvos(&[a]), bloquear, "");
             }
             sala.bloquear_telas(&[a], bloquear);
-            let nome = sala.aluno_do_assento(a).map(|x| x.nome_curto()).unwrap_or_default();
+            let nome = sala
+                .aluno_do_assento(a)
+                .map(|x| x.nome_curto())
+                .unwrap_or_default();
             if bloquear {
                 e.info("lock", "Tela bloqueada", &nome);
             } else {
@@ -2589,8 +3508,13 @@ fn main() -> Result<(), slint::PlatformError> {
     // Cancelar a prova de um aluno: só pelo modal do aluno. Nas máquinas de verdade, a central
     // bloqueia a tela com o aviso e grava o cancelamento no registro.
     ligar!(on_cancelar_prova_detalhe, |e, _u| {
-        let (Some(sala), Some(a)) = (&mut e.sala, e.v.detalhe) else { return };
-        let nome = sala.aluno_do_assento(a).map(|x| x.nome_curto()).unwrap_or_default();
+        let (Some(sala), Some(a)) = (&mut e.sala, e.v.detalhe) else {
+            return;
+        };
+        let nome = sala
+            .aluno_do_assento(a)
+            .map(|x| x.nome_curto())
+            .unwrap_or_default();
         if let Some(av) = &e.ao_vivo
             && let Some(maquina) = av.maquina_do_assento(a)
         {
@@ -2613,14 +3537,23 @@ fn main() -> Result<(), slint::PlatformError> {
         let dominio = site.dominio;
         if let Some(sala) = &mut e.sala {
             if let Some(cobre) = importar::ja_coberto(&dominio, &sala.sites_permitidos) {
-                let corpo = if cobre == dominio { dominio.clone() } else { format!("{dominio} já entra por {cobre}") };
+                let corpo = if cobre == dominio {
+                    dominio.clone()
+                } else {
+                    format!("{dominio} já entra por {cobre}")
+                };
                 e.info("info", "Esse site já está liberado", &corpo);
             } else {
-                let conflito = sala.programas.iter().filter(|p| p.ativo)
+                let conflito = sala
+                    .programas
+                    .iter()
+                    .filter(|p| p.ativo)
                     .filter_map(|p| atalaia_core::catalogo::item_da_regra(&p.executavel))
                     .flat_map(|item| item.dominios)
                     .any(|proibido| {
-                        let cobre = |a: &str, b: &str| a == b || a.strip_suffix(b).is_some_and(|p| p.ends_with('.'));
+                        let cobre = |a: &str, b: &str| {
+                            a == b || a.strip_suffix(b).is_some_and(|p| p.ends_with('.'))
+                        };
                         cobre(&dominio, proibido) || cobre(proibido, &dominio)
                     });
                 sala.sites_permitidos.push(dominio.clone());
@@ -2642,27 +3575,59 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     ligar!(on_remover_site, |e, _u, dominio| {
         if let Some(sala) = &mut e.sala {
-            if let Some(pos) = sala.sites_permitidos.iter().position(|d| d.as_str() == dominio.as_str()) {
+            if let Some(pos) = sala
+                .sites_permitidos
+                .iter()
+                .position(|d| d.as_str() == dominio.as_str())
+            {
                 sala.sites_permitidos.remove(pos);
-                e.feito("globe", "Site removido da lista", &dominio, Desfazer::Site { pos, dominio: dominio.to_string() });
+                e.feito(
+                    "globe",
+                    "Site removido da lista",
+                    &dominio,
+                    Desfazer::Site {
+                        pos,
+                        dominio: dominio.to_string(),
+                    },
+                );
             }
         }
     });
 
     // ---- programas bloqueados
     ligar!(on_alternar_programa, |e, _u, i, ativo| {
-        if let Some(p) = e.sala.as_mut().and_then(|s| s.programas.get_mut(i as usize)) {
+        if let Some(p) = e
+            .sala
+            .as_mut()
+            .and_then(|s| s.programas.get_mut(i as usize))
+        {
             p.ativo = ativo;
             let nome = p.nome.clone();
-            e.info("ban", &nome, if ativo { "Bloqueio ativado" } else { "Bloqueio desativado" });
+            e.info(
+                "ban",
+                &nome,
+                if ativo {
+                    "Bloqueio ativado"
+                } else {
+                    "Bloqueio desativado"
+                },
+            );
         }
     });
     ligar!(on_abrir_marketplace, |e, _u| {
-        if let Err(erro) = atalaia_suap::oauth::abrir_navegador("https://marketplace.visualstudio.com/vscode") {
-            e.info("globe", "Não deu para abrir o Marketplace", &erro.to_string());
+        if let Err(erro) =
+            atalaia_suap::oauth::abrir_navegador("https://marketplace.visualstudio.com/vscode")
+        {
+            e.info(
+                "globe",
+                "Não deu para abrir o Marketplace",
+                &erro.to_string(),
+            );
         }
     });
-    ligar!(on_programas_buscar, |e, _u, t| { e.v.busca_programas = t.to_string(); });
+    ligar!(on_programas_buscar, |e, _u, t| {
+        e.v.busca_programas = t.to_string();
+    });
     ligar!(on_adicionar_programa, |e, _u, texto, extensao| {
         match importar::programa(&texto, extensao) {
             Some(r) => {
@@ -2673,7 +3638,11 @@ fn main() -> Result<(), slint::PlatformError> {
                     e.info("info", "Já está na lista", &exe);
                 }
             }
-            None => e.info("info", "Não deu para entender", "Digite o nome do executável ou o identificador da extensão"),
+            None => e.info(
+                "info",
+                "Não deu para entender",
+                "Digite o nome do executável ou o identificador da extensão",
+            ),
         }
     });
     ligar!(on_remover_programa, |e, _u, i| {
@@ -2684,14 +3653,24 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         }
     });
-    ligar!(on_importar, |e, u, tipo| { e.importar(&u, &tipo); });
+    ligar!(on_importar, |e, u, tipo| {
+        e.importar(&u, &tipo);
+    });
     ligar!(on_bloqueio_ativo_mudou, |e, _u, ativo| {
         if let Some(sala) = &mut e.sala {
             sala.bloqueio_ativo = ativo;
             if ativo {
-                e.info("zap", "Bloqueio ativo", "Processos da lista são encerrados automaticamente");
+                e.info(
+                    "zap",
+                    "Bloqueio ativo",
+                    "Processos da lista são encerrados automaticamente",
+                );
             } else {
-                e.info("zap", "Bloqueio desativado", "As ocorrências são apenas registradas");
+                e.info(
+                    "zap",
+                    "Bloqueio desativado",
+                    "As ocorrências são apenas registradas",
+                );
             }
         }
     });
@@ -2706,13 +3685,25 @@ fn main() -> Result<(), slint::PlatformError> {
         if let Some(sala) = &mut e.sala {
             let lista = alvos(sala, &e.v, s.get_alvo() == 1);
             if lista.is_empty() {
-                e.info("info", "Nenhum aluno para receber a transmissão", "Selecione alunos na grade ou aguarde as entradas");
+                e.info(
+                    "info",
+                    "Nenhum aluno para receber a transmissão",
+                    "Selecione alunos na grade ou aguarde as entradas",
+                );
             } else {
-                let modo = if s.get_tx_modo() == 0 { ModoTransmissao::TelaCheia } else { ModoTransmissao::Janela };
+                let modo = if s.get_tx_modo() == 0 {
+                    ModoTransmissao::TelaCheia
+                } else {
+                    ModoTransmissao::Janela
+                };
                 sala.encerrar_transmissao();
                 sala.iniciar_transmissao(&lista, modo);
                 s.set_modal(0);
-                e.info("screen-share", "Transmissão iniciada", &format!("Para {}", plural(lista.len(), "aluno", "alunos")));
+                e.info(
+                    "screen-share",
+                    "Transmissão iniciada",
+                    &format!("Para {}", plural(lista.len(), "aluno", "alunos")),
+                );
             }
         }
     });
@@ -2734,14 +3725,30 @@ fn main() -> Result<(), slint::PlatformError> {
             };
             if texto.is_empty() {
             } else if lista.is_empty() {
-                e.info("info", "Nenhum aluno para receber a mensagem", "Selecione alunos na grade ou aguarde as entradas");
-            } else if e.ao_vivo.as_ref().is_some_and(|av| av.central.enviar_mensagem(&av.alvos(&lista), &texto, &e.professor_nome) == 0) {
-                e.info("info", "Nenhuma máquina recebeu", "O agente destas máquinas ainda não mostra mensagens");
+                e.info(
+                    "info",
+                    "Nenhum aluno para receber a mensagem",
+                    "Selecione alunos na grade ou aguarde as entradas",
+                );
+            } else if e.ao_vivo.as_ref().is_some_and(|av| {
+                av.central
+                    .enviar_mensagem(&av.alvos(&lista), &texto, &e.professor_nome)
+                    == 0
+            }) {
+                e.info(
+                    "info",
+                    "Nenhuma máquina recebeu",
+                    "O agente destas máquinas ainda não mostra mensagens",
+                );
             } else {
                 sala.enviar_mensagem(&lista, &texto);
                 s.set_modal(if e.v.msg_unico.take().is_some() { 1 } else { 0 });
                 s.set_msg_texto("".into());
-                e.info("send", "Mensagem enviada", &format!("Para {}", plural(lista.len(), "aluno", "alunos")));
+                e.info(
+                    "send",
+                    "Mensagem enviada",
+                    &format!("Para {}", plural(lista.len(), "aluno", "alunos")),
+                );
             }
         }
     });
@@ -2750,9 +3757,21 @@ fn main() -> Result<(), slint::PlatformError> {
         if let Some(sala) = &mut e.sala {
             let lista = alvos(sala, &e.v, s.get_alvo() == 1);
             if lista.is_empty() {
-                e.info("info", "Nenhum aluno para bloquear", "Selecione alunos na grade ou aguarde as entradas");
-            } else if e.ao_vivo.as_ref().is_some_and(|av| av.central.bloquear_telas(&av.alvos(&lista), bloquear, "") == 0) {
-                e.info("info", "Nenhuma tela mudou", "O agente destas máquinas ainda não bloqueia a tela");
+                e.info(
+                    "info",
+                    "Nenhum aluno para bloquear",
+                    "Selecione alunos na grade ou aguarde as entradas",
+                );
+            } else if e
+                .ao_vivo
+                .as_ref()
+                .is_some_and(|av| av.central.bloquear_telas(&av.alvos(&lista), bloquear, "") == 0)
+            {
+                e.info(
+                    "info",
+                    "Nenhuma tela mudou",
+                    "O agente destas máquinas ainda não bloqueia a tela",
+                );
             } else {
                 sala.bloquear_telas(&lista, bloquear);
                 s.set_modal(0);
@@ -2773,7 +3792,11 @@ fn main() -> Result<(), slint::PlatformError> {
             av.lacrar(sala);
         }
         let Some(sala) = &e.sala else { return };
-        let nome = format!("{} {}", sala.turma.sigla, chrono::Local::now().format("%Y-%m-%d %Hh%M"));
+        let nome = format!(
+            "{} {}",
+            sala.turma.sigla,
+            chrono::Local::now().format("%Y-%m-%d %Hh%M")
+        );
         if formato.as_str() == "CSV" {
             // BOM para o Excel reconhecer os acentos.
             let mut b = "\u{feff}".as_bytes().to_vec();
@@ -2794,7 +3817,11 @@ fn main() -> Result<(), slint::PlatformError> {
         if let (Some(sala), Some(tipo)) = (&mut e.sala, Demo::TODOS.get(i as usize)) {
             match sala.demo(*tipo, alvo) {
                 Some(id) => e.avisar_eventos(&[id]),
-                None => e.info("info", "Nenhum aluno na sala", "Inicie a avaliação e aguarde as entradas"),
+                None => e.info(
+                    "info",
+                    "Nenhum aluno na sala",
+                    "Inicie a avaliação e aguarde as entradas",
+                ),
             }
         }
     });
@@ -2816,9 +3843,13 @@ fn main() -> Result<(), slint::PlatformError> {
     });
 
     // ---- toasts
-    ligar!(on_dispensar_toast, |e, _u, id| { e.dispensar(id); });
+    ligar!(on_dispensar_toast, |e, _u, id| {
+        e.dispensar(id);
+    });
     // ---- configurações
-    ligar!(on_config_buscar, |e, u, _t| { e.config_ui(&u, true); });
+    ligar!(on_config_buscar, |e, u, _t| {
+        e.config_ui(&u, true);
+    });
     ligar!(on_config_ir, |e, u, i| {
         let s = u.global::<Sessao>();
         s.set_config_secao(i);
@@ -2841,15 +3872,29 @@ fn main() -> Result<(), slint::PlatformError> {
             "sobre" => e.abrir_modal(&u, 15),
             "sincronizar" if DEMONSTRACAO => {
                 let n = e.turmas.len();
-                e.info("rotate-ccw", "Turmas sincronizadas", &format!("{n} turmas hoje no SUAP"));
+                e.info(
+                    "rotate-ccw",
+                    "Turmas sincronizadas",
+                    &format!("{n} turmas hoje no SUAP"),
+                );
             }
             // As turmas vêm do SUAP a cada entrada (a senha não fica guardada): entrar de novo busca.
             "sincronizar" => {
-                if e.sala.as_ref().is_some_and(|s| matches!(s.fase, FaseSessao::EmAndamento | FaseSessao::Pausada)) {
-                    e.info("info", "Avaliação em andamento", "Encerre a avaliação antes de buscar as turmas de novo");
+                if e.sala.as_ref().is_some_and(|s| {
+                    matches!(s.fase, FaseSessao::EmAndamento | FaseSessao::Pausada)
+                }) {
+                    e.info(
+                        "info",
+                        "Avaliação em andamento",
+                        "Encerre a avaliação antes de buscar as turmas de novo",
+                    );
                 } else {
                     e.sair(&u);
-                    e.info("rotate-ccw", "Entre de novo com o SUAP", "As turmas são buscadas a cada entrada");
+                    e.info(
+                        "rotate-ccw",
+                        "Entre de novo com o SUAP",
+                        "As turmas são buscadas a cada entrada",
+                    );
                 }
             }
             "apagar" => {
@@ -2860,7 +3905,12 @@ fn main() -> Result<(), slint::PlatformError> {
                     Desfazer::Registro { registro, .. } => registro.sessao_id.clone(),
                     _ => None,
                 });
-                let ids: Vec<String> = e.historico.iter().filter_map(|r| r.sessao_id.clone()).chain(pendentes).collect();
+                let ids: Vec<String> = e
+                    .historico
+                    .iter()
+                    .filter_map(|r| r.sessao_id.clone())
+                    .chain(pendentes)
+                    .collect();
                 if let Some(av) = &e.ao_vivo {
                     for id in ids {
                         match av.central.apagar_sessao(&id) {
@@ -2869,13 +3919,23 @@ fn main() -> Result<(), slint::PlatformError> {
                         }
                     }
                 }
-                e.desfazer.retain(|(_, d)| !matches!(d, Desfazer::Registro { .. }));
+                e.desfazer
+                    .retain(|(_, d)| !matches!(d, Desfazer::Registro { .. }));
                 e.historico.clear();
                 e.carregar_historico();
                 e.historico_ui(&u);
                 match falha {
-                    Some(erro) => { e.toast(2, "triangle-alert", "Nem tudo foi apagado", &erro); }
-                    None => e.info("trash2", "Dados apagados", &format!("{} e as capturas removidas deste computador", plural(apagadas, "avaliação", "avaliações"))),
+                    Some(erro) => {
+                        e.toast(2, "triangle-alert", "Nem tudo foi apagado", &erro);
+                    }
+                    None => e.info(
+                        "trash2",
+                        "Dados apagados",
+                        &format!(
+                            "{} e as capturas removidas deste computador",
+                            plural(apagadas, "avaliação", "avaliações")
+                        ),
+                    ),
                 }
             }
             "sair" => {
@@ -2890,17 +3950,30 @@ fn main() -> Result<(), slint::PlatformError> {
                 e.prefs.restaurar();
                 e.aplicar_prefs(&u);
                 e.config_ui(&u, true);
-                e.feito("rotate-ccw", "Configurações restauradas", "Todas as opções voltaram ao padrão", Desfazer::Config(antes));
+                e.feito(
+                    "rotate-ccw",
+                    "Configurações restauradas",
+                    "Todas as opções voltaram ao padrão",
+                    Desfazer::Config(antes),
+                );
             }
             _ => {}
         }
     });
     ligar!(on_acao_toast, |e, u, id| {
-        let ocorrencia = e.toasts.iter().find(|t| t.id == id).and_then(|t| t.ocorrencia);
+        let ocorrencia = e
+            .toasts
+            .iter()
+            .find(|t| t.id == id)
+            .and_then(|t| t.ocorrencia);
         if let Some((evento, hora)) = ocorrencia {
             e.dispensar(id);
-            if let Some(a) = e.sala.as_ref().and_then(|s| s.evento(evento))
-                .filter(|ev| ev.hora == hora).and_then(|ev| ev.assento)
+            if let Some(a) = e
+                .sala
+                .as_ref()
+                .and_then(|s| s.evento(evento))
+                .filter(|ev| ev.hora == hora)
+                .and_then(|ev| ev.assento)
             {
                 e.abrir_detalhes(&u, a, 0);
                 e.redesenhar(&u);
@@ -2932,7 +4005,9 @@ fn main() -> Result<(), slint::PlatformError> {
             None => e.desfazer(Some(id)),
         }
     });
-    ligar!(on_desfazer, |e, _u| { e.desfazer(None); });
+    ligar!(on_desfazer, |e, _u| {
+        e.desfazer(None);
+    });
 
     // ---- cena inicial (capturas de tela) ou boas-vindas
     #[cfg(feature = "demonstracao")]
@@ -2993,7 +4068,14 @@ fn main() -> Result<(), slint::PlatformError> {
                     return;
                 }
                 let guardados = e.queda.take().map(|q| q.2).unwrap_or_default();
-                e.info("wifi", "Conexão restabelecida", &format!("{} sincronizados", plural(guardados.len(), "evento", "eventos")));
+                e.info(
+                    "wifi",
+                    "Conexão restabelecida",
+                    &format!(
+                        "{} sincronizados",
+                        plural(guardados.len(), "evento", "eventos")
+                    ),
+                );
                 e.avisar_eventos(&guardados);
             } else {
                 e.avisar_eventos(&ids);
@@ -3010,13 +4092,17 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         let fraco = ui.as_weak();
         let estado = estado.clone();
-        relogio_toasts.start(TimerMode::Repeated, Duration::from_millis(TOAST_PASSO_MS as u64), move || {
-            let Some(u) = fraco.upgrade() else { return };
-            let mut e = estado.borrow_mut();
-            if !e.toasts.is_empty() {
-                e.passo_toasts(u.global::<Sessao>().get_toasts_hover());
-            }
-        });
+        relogio_toasts.start(
+            TimerMode::Repeated,
+            Duration::from_millis(TOAST_PASSO_MS as u64),
+            move || {
+                let Some(u) = fraco.upgrade() else { return };
+                let mut e = estado.borrow_mut();
+                if !e.toasts.is_empty() {
+                    e.passo_toasts(u.global::<Sessao>().get_toasts_hover());
+                }
+            },
+        );
     }
 
     // A escala do monitor só existe com a janela aberta: o tamanho escolhido entra logo depois.
@@ -3054,10 +4140,20 @@ fn main() -> Result<(), slint::PlatformError> {
 
 /// A próxima célula com aluno a partir de `pos`, andando (dx, dy) numa planta de `colunas`.
 /// dx ±99 vai à primeira ou à última da fileira. Sem nenhuma na direção, fica em `pos`.
-fn proxima_celula(pos: i32, dx: i32, dy: i32, colunas: i32, total: i32, ocupada: impl Fn(i32) -> bool) -> i32 {
+fn proxima_celula(
+    pos: i32,
+    dx: i32,
+    dy: i32,
+    colunas: i32,
+    total: i32,
+    ocupada: impl Fn(i32) -> bool,
+) -> i32 {
     let (linha, coluna) = (pos / colunas, pos % colunas);
     if dx.abs() == 99 {
-        let mut c: Vec<i32> = (0..colunas).map(|c| linha * colunas + c).filter(|&p| ocupada(p)).collect();
+        let mut c: Vec<i32> = (0..colunas)
+            .map(|c| linha * colunas + c)
+            .filter(|&p| ocupada(p))
+            .collect();
         if dx > 0 {
             c.reverse();
         }
@@ -3149,7 +4245,11 @@ fn caber_na_tela(ui: &App, tentativas: u32) {
     use slint::winit_030::WinitWindowAccessor;
     let janela = ui.window();
     let Some((origem, area)) = janela
-        .with_winit_window(|w| w.current_monitor().or_else(|| w.primary_monitor()).map(|m| (m.position(), m.size())))
+        .with_winit_window(|w| {
+            w.current_monitor()
+                .or_else(|| w.primary_monitor())
+                .map(|m| (m.position(), m.size()))
+        })
         .flatten()
     else {
         // A janela do sistema ainda não existe no primeiro quadro: tenta de novo em seguida.
@@ -3164,7 +4264,10 @@ fn caber_na_tela(ui: &App, tentativas: u32) {
         return;
     };
     let escala = janela.scale_factor();
-    let (largura, altura) = (ui.get_largura_preferida() * escala, ui.get_altura_preferida() * escala);
+    let (largura, altura) = (
+        ui.get_largura_preferida() * escala,
+        ui.get_altura_preferida() * escala,
+    );
     // Folga para a barra de tarefas e as bordas.
     if largura + 32.0 > area.width as f32 || altura + 80.0 > area.height as f32 {
         janela.set_maximized(true);
@@ -3177,10 +4280,13 @@ fn caber_na_tela(ui: &App, tentativas: u32) {
 
 fn aplicar_escala(ui: &App) {
     use slint::winit_030::WinitWindowAccessor;
-    let Some(base) = ui.window().with_winit_window(|w| w.scale_factor() as f32) else { return };
+    let Some(base) = ui.window().with_winit_window(|w| w.scale_factor() as f32) else {
+        return;
+    };
     let scale_factor = base * ESCALA.get();
     if (ui.window().scale_factor() - scale_factor).abs() > 0.001 {
-        ui.window().dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor });
+        ui.window()
+            .dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor });
     }
 }
 
@@ -3196,7 +4302,8 @@ mod testes_mesa {
         std::fs::write(pasta.join("atalaia.db"), b"").unwrap();
         std::fs::write(pasta.join("sub/certificado.pem"), b"").unwrap();
         proteger(&pasta, None).unwrap();
-        let modo = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o7777;
+        let modo =
+            |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o7777;
         assert_eq!(modo(&pasta), 0o2770);
         assert_eq!(modo(&pasta.join("sub")), 0o2770);
         assert_eq!(modo(&pasta.join("atalaia.db")), 0o660);

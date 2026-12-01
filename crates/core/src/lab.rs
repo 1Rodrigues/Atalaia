@@ -90,7 +90,9 @@ impl Laboratorio {
         }
         match self.formato {
             Formato::Fileiras => true,
-            Formato::U => coluna == 0 || coluna + 1 == self.colunas() || fileira + 1 == self.fileiras,
+            Formato::U => {
+                coluna == 0 || coluna + 1 == self.colunas() || fileira + 1 == self.fileiras
+            }
         }
     }
 
@@ -131,8 +133,18 @@ impl Laboratorio {
                     continue;
                 }
                 let id = v.len();
-                let (lado, posicao) = if c < self.esquerda { (Lado::Esquerdo, c) } else { (Lado::Direito, c - self.esquerda) };
-                v.push(Assento { id, fileira: f + 1, lado, posicao, pc: format!("{}-PC{:02}", self.prefixo, id + 1) });
+                let (lado, posicao) = if c < self.esquerda {
+                    (Lado::Esquerdo, c)
+                } else {
+                    (Lado::Direito, c - self.esquerda)
+                };
+                v.push(Assento {
+                    id,
+                    fileira: f + 1,
+                    lado,
+                    posicao,
+                    pc: format!("{}-PC{:02}", self.prefixo, id + 1),
+                });
             }
         }
         v
@@ -164,7 +176,11 @@ impl Laboratorio {
             .vazias
             .iter()
             .filter_map(|&(f, c)| {
-                let c = if c < antes { (c < esquerda).then_some(c)? } else { c - antes + esquerda };
+                let c = if c < antes {
+                    (c < esquerda).then_some(c)?
+                } else {
+                    c - antes + esquerda
+                };
                 (f < fileiras && c < esquerda + direita).then_some((f, c))
             })
             .collect();
@@ -205,7 +221,11 @@ impl Laboratorio {
         let f = self.fileiras;
         format!(
             "{} · {}",
-            if m == 1 { "1 máquina".to_string() } else { format!("{m} máquinas") },
+            if m == 1 {
+                "1 máquina".to_string()
+            } else {
+                format!("{m} máquinas")
+            },
             match self.formato {
                 Formato::U => "em U".to_string(),
                 Formato::Fileiras if f == 1 => "1 fileira".to_string(),
@@ -260,7 +280,11 @@ pub fn so_o_da_mesa(labs: Vec<Laboratorio>, prefixo: &str) -> Vec<Laboratorio> {
     let achado = labs
         .into_iter()
         .find(|l| l.prefixo.eq_ignore_ascii_case(&prefixo))
-        .or_else(|| padrao().into_iter().find(|l| l.prefixo.eq_ignore_ascii_case(&prefixo)));
+        .or_else(|| {
+            padrao()
+                .into_iter()
+                .find(|l| l.prefixo.eq_ignore_ascii_case(&prefixo))
+        });
     vec![achado.unwrap_or_else(|| {
         let mut novo = fileiras(1, "", Mesa::Esquerda);
         novo.nome = format!("Laboratório {prefixo}");
@@ -306,8 +330,11 @@ pub fn ler(texto: &str) -> Vec<Laboratorio> {
             }
             let formato = Formato::de_codigo(p[7].trim())?;
             let mesa = Mesa::de_codigo(p[8].trim())?;
-            let (fileiras, esquerda, direita): (u8, u8, u8) = (p[3].parse().ok()?, p[4].parse().ok()?, p[5].parse().ok()?);
-            if formato == Formato::Fileiras && esquerda.min(MAX_POR_LADO) + direita.min(MAX_POR_LADO) == 0 {
+            let (fileiras, esquerda, direita): (u8, u8, u8) =
+                (p[3].parse().ok()?, p[4].parse().ok()?, p[5].parse().ok()?);
+            if formato == Formato::Fileiras
+                && esquerda.min(MAX_POR_LADO) + direita.min(MAX_POR_LADO) == 0
+            {
                 return None;
             }
             let mut l = Laboratorio {
@@ -399,7 +426,10 @@ mod testes {
 
     #[test]
     fn u_so_tem_maquinas_nas_paredes() {
-        let redes = padrao().into_iter().find(|l| l.formato == Formato::U).unwrap();
+        let redes = padrao()
+            .into_iter()
+            .find(|l| l.formato == Formato::U)
+            .unwrap();
         // 6 em cada lateral e o fundo sem os cantos (8 - 2).
         assert_eq!(redes.maquinas(), 18);
         let cel = redes.celulas();
@@ -435,6 +465,9 @@ mod testes_da_mesa {
         assert_eq!(labs.len(), 1);
         assert_eq!(labs[0].prefixo, "LAB03");
         let novo = so_o_da_mesa(padrao(), "INFO7");
-        assert_eq!((novo[0].prefixo.as_str(), novo[0].nome.as_str()), ("INFO7", "Laboratório INFO7"));
+        assert_eq!(
+            (novo[0].prefixo.as_str(), novo[0].nome.as_str()),
+            ("INFO7", "Laboratório INFO7")
+        );
     }
 }

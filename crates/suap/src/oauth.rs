@@ -35,12 +35,17 @@ pub const ESCOPOS: &str = "identificacao email";
 
 /// `ATALAIA_SUAP_CLIENT_ID` troca o aplicativo (outro cadastro, outro SUAP).
 pub fn client_id() -> String {
-    std::env::var("ATALAIA_SUAP_CLIENT_ID").ok().filter(|v| !v.trim().is_empty()).unwrap_or_else(|| CLIENT_ID_PADRAO.into())
+    std::env::var("ATALAIA_SUAP_CLIENT_ID")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .unwrap_or_else(|| CLIENT_ID_PADRAO.into())
 }
 
 /// `ATALAIA_SUAP_CLIENT_SECRET`, só se o aplicativo for confidencial. O cadastro atual é público.
 fn client_secret() -> Option<String> {
-    std::env::var("ATALAIA_SUAP_CLIENT_SECRET").ok().filter(|v| !v.trim().is_empty())
+    std::env::var("ATALAIA_SUAP_CLIENT_SECRET")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
 }
 
 /// Um pedido de autorização em andamento: o endereço para abrir no navegador e o ouvinte local
@@ -58,12 +63,19 @@ pub struct Autorizacao {
 /// Prepara a autorização: abre uma porta livre em 127.0.0.1 e monta o endereço com o `state` e
 /// o desafio PKCE (S256).
 pub fn preparar(base: &str) -> Result<Autorizacao, Falha> {
-    let ouvinte = TcpListener::bind(("127.0.0.1", 0)).map_err(|e| Falha::Resposta(format!("porta local: {e}")))?;
-    let porta = ouvinte.local_addr().map_err(|e| Falha::Resposta(format!("porta local: {e}")))?.port();
+    let ouvinte = TcpListener::bind(("127.0.0.1", 0))
+        .map_err(|e| Falha::Resposta(format!("porta local: {e}")))?;
+    let porta = ouvinte
+        .local_addr()
+        .map_err(|e| Falha::Resposta(format!("porta local: {e}")))?
+        .port();
     let retorno = format!("http://127.0.0.1:{porta}{CAMINHO_RETORNO}");
     let estado = aleatorio(24)?;
     let verificador = aleatorio(48)?;
-    let desafio = URL_SAFE_NO_PAD.encode(ring::digest::digest(&ring::digest::SHA256, verificador.as_bytes()));
+    let desafio = URL_SAFE_NO_PAD.encode(ring::digest::digest(
+        &ring::digest::SHA256,
+        verificador.as_bytes(),
+    ));
     let base = base.trim_end_matches('/').to_string();
     let url = format!(
         "{base}/o/authorize/?response_type=code&client_id={}&redirect_uri={}&scope={}&state={estado}&code_challenge={desafio}&code_challenge_method=S256",
@@ -71,14 +83,23 @@ pub fn preparar(base: &str) -> Result<Autorizacao, Falha> {
         codificar(&retorno),
         codificar(ESCOPOS),
     );
-    Ok(Autorizacao { url, base, retorno, estado, verificador, ouvinte })
+    Ok(Autorizacao {
+        url,
+        base,
+        retorno,
+        estado,
+        verificador,
+        ouvinte,
+    })
 }
 
 impl Autorizacao {
     /// Espera o SUAP voltar ao Atalaia (até `limite`, ou até `cancelar` virar `true`) e troca o
     /// código pelo token. O navegador recebe uma página dizendo que já pode voltar ao Atalaia.
     pub fn esperar(self, limite: Duration, cancelar: &AtomicBool) -> Result<Segredo, Falha> {
-        self.ouvinte.set_nonblocking(true).map_err(|e| Falha::Resposta(format!("porta local: {e}")))?;
+        self.ouvinte
+            .set_nonblocking(true)
+            .map_err(|e| Falha::Resposta(format!("porta local: {e}")))?;
         let fim = Instant::now() + limite;
         loop {
             if cancelar.load(Ordering::Relaxed) {
@@ -93,7 +114,9 @@ impl Autorizacao {
                         return r.and_then(|codigo| self.trocar(&codigo));
                     }
                 }
-                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(100)),
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(Duration::from_millis(100))
+                }
                 Err(e) => return Err(Falha::Resposta(format!("porta local: {e}"))),
             }
         }
@@ -109,23 +132,46 @@ impl Autorizacao {
         let alvo = linha.split_whitespace().nth(1).unwrap_or("");
         let (caminho, consulta) = alvo.split_once('?').unwrap_or((alvo, ""));
         if caminho != CAMINHO_RETORNO {
-            let _ = conexao.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            let _ = conexao.write_all(
+                b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            );
             return None;
         }
         let parametro = |nome: &str| {
-            consulta.split('&').find_map(|p| p.split_once('=').filter(|(k, _)| *k == nome).map(|(_, v)| decodificar(v)))
+            consulta.split('&').find_map(|p| {
+                p.split_once('=')
+                    .filter(|(k, _)| *k == nome)
+                    .map(|(_, v)| decodificar(v))
+            })
         };
         let resultado = if parametro("state").as_deref() != Some(self.estado.as_str()) {
-            Err(Falha::Resposta("o retorno do SUAP não corresponde a este pedido (state)".into()))
+            Err(Falha::Resposta(
+                "o retorno do SUAP não corresponde a este pedido (state)".into(),
+            ))
         } else if let Some(erro) = parametro("error") {
-            if erro == "access_denied" { Err(Falha::Negado) } else { Err(Falha::Resposta(format!("autorização: {erro}"))) }
+            if erro == "access_denied" {
+                Err(Falha::Negado)
+            } else {
+                Err(Falha::Resposta(format!("autorização: {erro}")))
+            }
         } else {
-            parametro("code").filter(|c| !c.is_empty()).ok_or_else(|| Falha::Resposta("autorização sem código".into()))
+            parametro("code")
+                .filter(|c| !c.is_empty())
+                .ok_or_else(|| Falha::Resposta("autorização sem código".into()))
         };
         let (titulo, texto) = match &resultado {
-            Ok(_) => ("Pronto", "O SUAP confirmou a sua entrada. Pode fechar esta aba e voltar ao Atalaia."),
-            Err(Falha::Negado) => ("Acesso negado", "Você negou o acesso no SUAP. Volte ao Atalaia para tentar de novo ou entrar de outro jeito."),
-            Err(_) => ("Não deu certo", "O SUAP não confirmou a entrada. Volte ao Atalaia e tente de novo."),
+            Ok(_) => (
+                "Pronto",
+                "O SUAP confirmou a sua entrada. Pode fechar esta aba e voltar ao Atalaia.",
+            ),
+            Err(Falha::Negado) => (
+                "Acesso negado",
+                "Você negou o acesso no SUAP. Volte ao Atalaia para tentar de novo ou entrar de outro jeito.",
+            ),
+            Err(_) => (
+                "Não deu certo",
+                "O SUAP não confirmou a entrada. Volte ao Atalaia e tente de novo.",
+            ),
         };
         let _ = responder(&mut conexao, titulo, texto);
         Some(resultado)
@@ -143,14 +189,28 @@ impl Autorizacao {
             form.push(("client_secret", s));
         }
         let pares: Vec<(&str, &str)> = form.iter().map(|(k, v)| (*k, v.as_str())).collect();
-        match agente().post(&format!("{}/o/token/", self.base)).send_form(&pares) {
+        match agente()
+            .post(&format!("{}/o/token/", self.base))
+            .send_form(&pares)
+        {
             Ok(r) => {
-                let v: Value = r.into_json().map_err(|e| Falha::Resposta(format!("token: {e}")))?;
-                v.get("access_token").and_then(Value::as_str).map(|t| Segredo(t.to_string())).ok_or_else(|| Falha::Resposta("token: resposta sem access_token".into()))
+                let v: Value = r
+                    .into_json()
+                    .map_err(|e| Falha::Resposta(format!("token: {e}")))?;
+                v.get("access_token")
+                    .and_then(Value::as_str)
+                    .map(|t| Segredo(t.to_string()))
+                    .ok_or_else(|| Falha::Resposta("token: resposta sem access_token".into()))
             }
             Err(ureq::Error::Status(s, r)) => {
-                let erro = r.into_json::<Value>().ok().and_then(|v| v.get("error").and_then(Value::as_str).map(str::to_string)).unwrap_or_default();
-                Err(Falha::Resposta(format!("token: HTTP {s} {erro}").trim().to_string()))
+                let erro = r
+                    .into_json::<Value>()
+                    .ok()
+                    .and_then(|v| v.get("error").and_then(Value::as_str).map(str::to_string))
+                    .unwrap_or_default();
+                Err(Falha::Resposta(
+                    format!("token: HTTP {s} {erro}").trim().to_string(),
+                ))
             }
             Err(ureq::Error::Transport(t)) => Err(Falha::SemConexao(t.to_string())),
         }
@@ -164,7 +224,9 @@ pub fn revogar(base: &str, token: &Segredo) {
         form.push(("client_secret", s));
     }
     let pares: Vec<(&str, &str)> = form.iter().map(|(k, v)| (*k, v.as_str())).collect();
-    let _ = agente().post(&format!("{}/o/revoke_token/", base.trim_end_matches('/'))).send_form(&pares);
+    let _ = agente()
+        .post(&format!("{}/o/revoke_token/", base.trim_end_matches('/')))
+        .send_form(&pares);
 }
 
 /// Abre o endereço no navegador padrão.
@@ -172,15 +234,24 @@ pub fn abrir_navegador(url: &str) -> std::io::Result<()> {
     #[cfg(windows)]
     {
         // `start` quebraria o endereço nos "&"; o rundll32 recebe o endereço inteiro.
-        std::process::Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", url]).spawn().map(|_| ())
+        std::process::Command::new("rundll32.exe")
+            .args(["url.dll,FileProtocolHandler", url])
+            .spawn()
+            .map(|_| ())
     }
     #[cfg(target_os = "macos")]
     {
-        std::process::Command::new("open").arg(url).spawn().map(|_| ())
+        std::process::Command::new("open")
+            .arg(url)
+            .spawn()
+            .map(|_| ())
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
-        std::process::Command::new("xdg-open").arg(url).spawn().map(|_| ())
+        std::process::Command::new("xdg-open")
+            .arg(url)
+            .spawn()
+            .map(|_| ())
     }
 }
 
@@ -194,7 +265,9 @@ fn agente() -> ureq::Agent {
 
 fn aleatorio(bytes: usize) -> Result<String, Falha> {
     let mut b = vec![0u8; bytes];
-    SystemRandom::new().fill(&mut b).map_err(|_| Falha::Resposta("sem gerador aleatório".into()))?;
+    SystemRandom::new()
+        .fill(&mut b)
+        .map_err(|_| Falha::Resposta("sem gerador aleatório".into()))?;
     Ok(URL_SAFE_NO_PAD.encode(b))
 }
 
@@ -205,13 +278,23 @@ fn responder(conexao: &mut TcpStream, titulo: &str, texto: &str) -> std::io::Res
          main{{max-width:28rem;text-align:center}}h1{{color:#2f9e41;font-size:1.6rem}}p{{line-height:1.5}}</style></head>\
          <body><main><h1>{titulo}</h1><p>{texto}</p></main></body></html>"
     );
-    write!(conexao, "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{html}", html.len())
+    write!(
+        conexao,
+        "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{html}",
+        html.len()
+    )
 }
 
 /// Codificação de URL (RFC 3986): letras, dígitos e `-._~` ficam; o resto vira `%XX`.
 fn codificar(t: &str) -> String {
     t.bytes()
-        .map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
+                (b as char).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
         .collect()
 }
 
@@ -223,7 +306,10 @@ fn decodificar(t: &str) -> String {
         match b[i] {
             b'+' => saida.push(b' '),
             b'%' if i + 2 < b.len() => {
-                match std::str::from_utf8(&b[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok()) {
+                match std::str::from_utf8(&b[i + 1..i + 3])
+                    .ok()
+                    .and_then(|h| u8::from_str_radix(h, 16).ok())
+                {
                     Some(x) => {
                         saida.push(x);
                         i += 2;
@@ -255,20 +341,38 @@ mod testes {
     }
 
     fn param(url: &str, nome: &str) -> String {
-        url.split_once('?').unwrap().1.split('&').find_map(|p| p.split_once('=').filter(|(k, _)| *k == nome).map(|(_, v)| decodificar(v))).unwrap()
+        url.split_once('?')
+            .unwrap()
+            .1
+            .split('&')
+            .find_map(|p| {
+                p.split_once('=')
+                    .filter(|(k, _)| *k == nome)
+                    .map(|(_, v)| decodificar(v))
+            })
+            .unwrap()
     }
 
     #[test]
     fn endereco_de_autorizacao_tem_pkce_state_e_retorno_local() {
         let a = preparar("https://suap.ifrn.edu.br/").unwrap();
-        assert!(a.url.starts_with("https://suap.ifrn.edu.br/o/authorize/?response_type=code&"));
+        assert!(
+            a.url
+                .starts_with("https://suap.ifrn.edu.br/o/authorize/?response_type=code&")
+        );
         assert_eq!(param(&a.url, "client_id"), client_id());
         assert_eq!(param(&a.url, "scope"), "identificacao email");
         assert_eq!(param(&a.url, "code_challenge_method"), "S256");
         let retorno = param(&a.url, "redirect_uri");
-        assert!(retorno.starts_with("http://127.0.0.1:") && retorno.ends_with("/suap/retorno"), "{retorno}");
+        assert!(
+            retorno.starts_with("http://127.0.0.1:") && retorno.ends_with("/suap/retorno"),
+            "{retorno}"
+        );
         // O desafio é o SHA-256 do verificador.
-        let esperado = URL_SAFE_NO_PAD.encode(ring::digest::digest(&ring::digest::SHA256, a.verificador.as_bytes()));
+        let esperado = URL_SAFE_NO_PAD.encode(ring::digest::digest(
+            &ring::digest::SHA256,
+            a.verificador.as_bytes(),
+        ));
         assert_eq!(param(&a.url, "code_challenge"), esperado);
         assert!(a.estado.len() >= 32 && a.verificador.len() >= 43);
         assert_ne!(preparar("https://x").unwrap().estado, a.estado);
@@ -279,7 +383,8 @@ mod testes {
         let a = preparar("http://127.0.0.1:9").unwrap();
         let retorno = param(&a.url, "redirect_uri");
         let estado = a.estado.clone();
-        let t = std::thread::spawn(move || a.esperar(Duration::from_secs(10), &AtomicBool::new(false)));
+        let t =
+            std::thread::spawn(move || a.esperar(Duration::from_secs(10), &AtomicBool::new(false)));
         // O ícone da aba não encerra a espera.
         let base = retorno.trim_end_matches(CAMINHO_RETORNO);
         assert!(voltar(&format!("{base}/favicon.ico")).starts_with("HTTP/1.1 404"));
@@ -289,7 +394,8 @@ mod testes {
 
         let b = preparar("http://127.0.0.1:9").unwrap();
         let retorno = param(&b.url, "redirect_uri");
-        let t = std::thread::spawn(move || b.esperar(Duration::from_secs(10), &AtomicBool::new(false)));
+        let t =
+            std::thread::spawn(move || b.esperar(Duration::from_secs(10), &AtomicBool::new(false)));
         voltar(&format!("{retorno}?code=abc&state=outro"));
         assert!(matches!(t.join().unwrap(), Err(Falha::Resposta(m)) if m.contains("state")));
     }
@@ -297,15 +403,24 @@ mod testes {
     #[test]
     fn cancelar_e_tempo_esgotado() {
         let a = preparar("http://127.0.0.1:9").unwrap();
-        assert!(matches!(a.esperar(Duration::from_secs(5), &AtomicBool::new(true)), Err(Falha::Cancelado)));
+        assert!(matches!(
+            a.esperar(Duration::from_secs(5), &AtomicBool::new(true)),
+            Err(Falha::Cancelado)
+        ));
         let b = preparar("http://127.0.0.1:9").unwrap();
-        assert!(matches!(b.esperar(Duration::from_millis(150), &AtomicBool::new(false)), Err(Falha::Expirou)));
+        assert!(matches!(
+            b.esperar(Duration::from_millis(150), &AtomicBool::new(false)),
+            Err(Falha::Expirou)
+        ));
     }
 
     #[test]
     fn codificacao_de_url() {
         assert_eq!(codificar("identificacao email"), "identificacao%20email");
-        assert_eq!(codificar("http://127.0.0.1:5/a"), "http%3A%2F%2F127.0.0.1%3A5%2Fa");
+        assert_eq!(
+            codificar("http://127.0.0.1:5/a"),
+            "http%3A%2F%2F127.0.0.1%3A5%2Fa"
+        );
         assert_eq!(decodificar("a%20b+c%2Fd"), "a b c/d");
         assert_eq!(decodificar("100%"), "100%");
     }

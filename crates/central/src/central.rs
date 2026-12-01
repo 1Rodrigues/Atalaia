@@ -1,6 +1,8 @@
 //! Estado vivo da central: máquinas, sessão em andamento e comandos à espera de resposta.
 
-use crate::banco::{origem, Banco, Evento, Integridade, MaquinaSalva, Participante, ResumoSessao, Sessao};
+use crate::banco::{
+    origem, Banco, Evento, Integridade, MaquinaSalva, Participante, ResumoSessao, Sessao,
+};
 use crate::certificado::Certificado;
 use crate::{agora, conexao, farol, pareamento, politica, ALERTA, AVISO, INFO, LIMITE_SEM_SINAL};
 use serde_json::{json, Value};
@@ -43,12 +45,17 @@ pub(crate) struct Balde {
 
 impl Balde {
     fn novo() -> Balde {
-        Balde { fichas: RAJADA_EVENTOS, ultimo: Instant::now() }
+        Balde {
+            fichas: RAJADA_EVENTOS,
+            ultimo: Instant::now(),
+        }
     }
 
     fn tirar(&mut self) -> bool {
         let agora = Instant::now();
-        self.fichas = (self.fichas + agora.duration_since(self.ultimo).as_secs_f64() * EVENTOS_POR_SEGUNDO).min(RAJADA_EVENTOS);
+        self.fichas = (self.fichas
+            + agora.duration_since(self.ultimo).as_secs_f64() * EVENTOS_POR_SEGUNDO)
+            .min(RAJADA_EVENTOS);
         self.ultimo = agora;
         if self.fichas >= 1.0 {
             self.fichas -= 1.0;
@@ -61,7 +68,10 @@ impl Balde {
 
 /// Id de sessão gerado pela central: 32 caracteres hexadecimais.
 fn formato_sessao(id: &str) -> bool {
-    id.len() == 32 && id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    id.len() == 32
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 type R<T> = Result<T, String>;
@@ -235,7 +245,10 @@ impl Maquina {
 
     /// Conectada, ou caída há menos de [`CARENCIA_TROCA_DE_PC`].
     fn ativa(&self) -> bool {
-        self.conectada || self.caiu_em.is_some_and(|caiu| agora() - caiu < CARENCIA_TROCA_DE_PC)
+        self.conectada
+            || self
+                .caiu_em
+                .is_some_and(|caiu| agora() - caiu < CARENCIA_TROCA_DE_PC)
     }
 }
 
@@ -256,12 +269,17 @@ impl Nucleo {
     }
 
     pub fn publica(&self, maquina: &Maquina) -> MaquinaPublica {
-        let participante = self
-            .sessao
-            .as_ref()
-            .and_then(|s| self.banco.participante(&s.id, &maquina.salva.id).ok().flatten());
+        let participante = self.sessao.as_ref().and_then(|s| {
+            self.banco
+                .participante(&s.id, &maquina.salva.id)
+                .ok()
+                .flatten()
+        });
         let janela = maquina.resumo.get("janela").and_then(|j| {
-            Some((j.get("programa")?.as_str()?.to_string(), j.get("titulo")?.as_str()?.to_string()))
+            Some((
+                j.get("programa")?.as_str()?.to_string(),
+                j.get("titulo")?.as_str()?.to_string(),
+            ))
         });
         MaquinaPublica {
             id: maquina.salva.id.clone(),
@@ -304,7 +322,9 @@ impl Nucleo {
     }
 
     fn contabilizar(&mut self, evento: &Evento) {
-        let Some(maquina) = self.maquinas.get_mut(&evento.maquina_id) else { return };
+        let Some(maquina) = self.maquinas.get_mut(&evento.maquina_id) else {
+            return;
+        };
         match evento.gravidade.as_str() {
             ALERTA => {
                 maquina.alertas += 1;
@@ -330,8 +350,14 @@ impl Nucleo {
     }
 
     /// Evento gerado pela própria central. Fora de sessão, nada é gravado.
-    pub fn registrar(&mut self, maquina_id: &str, tipo: &str, gravidade: &str, descricao: &str,
-                     detalhes: Value) -> Option<Evento> {
+    pub fn registrar(
+        &mut self,
+        maquina_id: &str,
+        tipo: &str,
+        gravidade: &str,
+        descricao: &str,
+        detalhes: Value,
+    ) -> Option<Evento> {
         let sessao_id = self.sessao.as_ref()?.id.clone();
         let evento = json!({"id": pareamento::aleatorio_hex(16), "sessao_id": sessao_id, "ts": agora(),
                             "tipo": tipo, "gravidade": gravidade, "descricao": descricao, "detalhes": detalhes});
@@ -339,8 +365,16 @@ impl Nucleo {
     }
 
     fn gravar(&mut self, evento: &Value, maquina_id: &str) -> Option<Evento> {
-        let gravado = self.banco.gravar_evento(evento, maquina_id).ok().flatten()?;
-        if self.sessao.as_ref().is_some_and(|s| s.id == gravado.sessao_id) {
+        let gravado = self
+            .banco
+            .gravar_evento(evento, maquina_id)
+            .ok()
+            .flatten()?;
+        if self
+            .sessao
+            .as_ref()
+            .is_some_and(|s| s.id == gravado.sessao_id)
+        {
             self.contabilizar(&gravado);
             self.emitir(Novidade::Evento(gravado.clone()));
             self.emitir_maquina(maquina_id);
@@ -361,7 +395,12 @@ impl Nucleo {
         if !formato_sessao(sessao_id) {
             return None;
         }
-        let sessao = self.banco.sessao(sessao_id).ok().flatten().filter(|s| s.fim.is_some())?;
+        let sessao = self
+            .banco
+            .sessao(sessao_id)
+            .ok()
+            .flatten()
+            .filter(|s| s.fim.is_some())?;
         let janela = Some((sessao.inicio, sessao.fim));
         self.janelas.insert(sessao_id.to_string(), janela);
         janela
@@ -376,28 +415,40 @@ impl Nucleo {
         let mut confirmados = Vec::new();
         let mut excesso = 0;
         for evento in lote.iter().take(500) {
-            let Some(maquina) = self.maquinas.get_mut(maquina_id) else { break };
+            let Some(maquina) = self.maquinas.get_mut(maquina_id) else {
+                break;
+            };
             if !maquina.balde.tirar() {
                 excesso += 1;
                 continue;
             }
             // Confirma mesmo o que descartar, para sair da fila do agente.
-            let Some(id) = evento["id"].as_str().filter(|id| (1..=64).contains(&id.len())) else { continue };
+            let Some(id) = evento["id"]
+                .as_str()
+                .filter(|id| (1..=64).contains(&id.len()))
+            else {
+                continue;
+            };
             confirmados.push(id.to_string());
-            let valido = [INFO, AVISO, ALERTA].contains(&evento["gravidade"].as_str().unwrap_or(""))
+            let valido = [INFO, AVISO, ALERTA]
+                .contains(&evento["gravidade"].as_str().unwrap_or(""))
                 && evento["tipo"].is_string()
                 && evento["descricao"].is_string()
                 && (evento["detalhes"].is_object() || evento["detalhes"].is_null());
             let ts = evento["ts"].as_f64().filter(|t| t.is_finite());
             let sessao_id = evento["sessao_id"].as_str().unwrap_or("");
-            let (true, Some(ts), Some((inicio, fim))) = (valido, ts, self.janela(sessao_id)) else { continue };
+            let (true, Some(ts), Some((inicio, fim))) = (valido, ts, self.janela(sessao_id)) else {
+                continue;
+            };
             if ts < inicio - 5.0 || fim.is_some_and(|fim| ts > fim + TOLERANCIA_FIM) {
-                continue;    // só vale o que aconteceu dentro da avaliação (privacidade)
+                continue; // só vale o que aconteceu dentro da avaliação (privacidade)
             }
             let mut evento = evento.clone();
             if let Some(fim) = fim {
                 // Sem isto, quem conhece o id da prova de ontem escreveria nela hoje.
-                if agora() > fim + PRAZO_ENTREGA_POS_FIM || !self.banco.participou(sessao_id, maquina_id) {
+                if agora() > fim + PRAZO_ENTREGA_POS_FIM
+                    || !self.banco.participou(sessao_id, maquina_id)
+                {
                     continue;
                 }
                 if !evento["detalhes"].is_object() {
@@ -405,21 +456,27 @@ impl Nucleo {
                 }
                 evento["detalhes"]["chegou_apos_fim"] = json!(true);
             }
-            evento["ts"] = json!(ts.min(agora() + 5.0));    // relógio adiantado não vai para o futuro
+            evento["ts"] = json!(ts.min(agora() + 5.0)); // relógio adiantado não vai para o futuro
             let tipo = evento["tipo"].as_str().unwrap_or("").to_string();
             // A entrega é final: vale uma por participação, venha de onde vier.
             if tipo == "entrega" {
                 match self.conferir_entrega(sessao_id, maquina_id) {
                     Entrega::Vale(matricula) => {
                         let id = evento["id"].as_str().unwrap_or("").to_string();
-                        match self.banco.entregar(sessao_id, &matricula, maquina_id, &id, ts.min(agora())) {
+                        match self.banco.entregar(
+                            sessao_id,
+                            &matricula,
+                            maquina_id,
+                            &id,
+                            ts.min(agora()),
+                        ) {
                             Ok(true) => {}
                             Ok(false) => {
                                 self.responder_entrega(sessao_id, maquina_id, &matricula);
                                 continue;
                             }
                             Err(_) => {
-                                confirmados.pop();    // sem gravar no registro não confirma: volta depois
+                                confirmados.pop(); // sem gravar no registro não confirma: volta depois
                                 continue;
                             }
                         }
@@ -446,16 +503,24 @@ impl Nucleo {
                 "matricula_informada" => {
                     // O agente já espaça a ação do aluno (uma a cada 2 s); como a do login, vale no
                     // máximo uma identificação por máquina a cada `INTERVALO_IDENTIFICACAO`.
-                    let matricula = evento["detalhes"]["matricula"].as_str().unwrap_or("").to_string();
+                    let matricula = evento["detalhes"]["matricula"]
+                        .as_str()
+                        .unwrap_or("")
+                        .to_string();
                     if parece_matricula(&matricula) && self.pode_identificar(maquina_id) {
-                        if let Some(resposta) = self.identificar(maquina_id, &matricula, "", Como::Pedido) {
+                        if let Some(resposta) =
+                            self.identificar(maquina_id, &matricula, "", Como::Pedido)
+                        {
                             self.enviar(maquina_id, resposta);
                         }
                     }
                 }
                 // Matrícula fora da lista: o aluno digita o nome no app.
                 "nome_informado" => {
-                    let nome = evento["detalhes"]["nome"].as_str().unwrap_or("").to_string();
+                    let nome = evento["detalhes"]["nome"]
+                        .as_str()
+                        .unwrap_or("")
+                        .to_string();
                     if let Some(resposta) = self.informar_nome(maquina_id, &nome) {
                         self.enviar(maquina_id, resposta);
                     }
@@ -467,7 +532,9 @@ impl Nucleo {
         }
         let avisar = excesso > 0
             && self.maquinas.get_mut(maquina_id).is_some_and(|m| {
-                let pode = m.ultimo_aviso_excesso.is_none_or(|t| t.elapsed() >= INTERVALO_AVISO_EXCESSO);
+                let pode = m
+                    .ultimo_aviso_excesso
+                    .is_none_or(|t| t.elapsed() >= INTERVALO_AVISO_EXCESSO);
                 if pode {
                     m.ultimo_aviso_excesso = Some(Instant::now());
                 }
@@ -484,8 +551,13 @@ impl Nucleo {
     /// Uma identificação por máquina a cada [`INTERVALO_IDENTIFICACAO`]: cada uma gera evento
     /// e consulta o banco, e uma recusa vira alerta para o professor.
     pub fn pode_identificar(&mut self, maquina_id: &str) -> bool {
-        let Some(maquina) = self.maquinas.get_mut(maquina_id) else { return false };
-        if maquina.ultima_identificacao.is_some_and(|t| t.elapsed() < INTERVALO_IDENTIFICACAO) {
+        let Some(maquina) = self.maquinas.get_mut(maquina_id) else {
+            return false;
+        };
+        if maquina
+            .ultima_identificacao
+            .is_some_and(|t| t.elapsed() < INTERVALO_IDENTIFICACAO)
+        {
             return false;
         }
         maquina.ultima_identificacao = Some(Instant::now());
@@ -495,7 +567,9 @@ impl Nucleo {
     /// A máquina para o professor e para o aluno: o lugar na planta ("LAB03-PC01") ou, sem ele,
     /// o apelido ou o nome do computador.
     fn rotulo(&self, maquina_id: &str) -> String {
-        let Some(maquina) = self.maquinas.get(maquina_id) else { return maquina_id.to_string() };
+        let Some(maquina) = self.maquinas.get(maquina_id) else {
+            return maquina_id.to_string();
+        };
         match (&maquina.salva.local, &maquina.salva.apelido) {
             (Some((laboratorio, pc)), _) => format!("{laboratorio}-PC{pc:02}"),
             (None, Some(apelido)) if !apelido.trim().is_empty() => apelido.trim().to_string(),
@@ -506,8 +580,14 @@ impl Nucleo {
     /// [`Nucleo::rotulo`] com o nome do computador, quando é outro: "LAB03-PC01 (DESKTOP-7Q2)".
     fn rotulo_completo(&self, maquina_id: &str) -> String {
         let rotulo = self.rotulo(maquina_id);
-        match self.maquinas.get(maquina_id).map(|m| m.salva.hostname.as_str()) {
-            Some(hostname) if !hostname.is_empty() && !hostname.eq_ignore_ascii_case(&rotulo) => format!("{rotulo} ({hostname})"),
+        match self
+            .maquinas
+            .get(maquina_id)
+            .map(|m| m.salva.hostname.as_str())
+        {
+            Some(hostname) if !hostname.is_empty() && !hostname.eq_ignore_ascii_case(&rotulo) => {
+                format!("{rotulo} ({hostname})")
+            }
             _ => rotulo,
         }
     }
@@ -516,20 +596,42 @@ impl Nucleo {
     /// o `nome` que veio da máquina (o nome completo da conta do Windows); senão o que o aluno já
     /// informou nesta avaliação (reconexão, troca de computador). Vazio: o app pede o nome.
     /// Com `avisar`, a matrícula fora da lista gera o aviso `matricula_desconhecida`.
-    pub fn conferir_matricula(&mut self, maquina_id: &str, matricula: &str, nome: &str, avisar: bool) -> (String, &'static str) {
-        let Some(sessao) = self.sessao.clone() else { return (String::new(), "") };
+    pub fn conferir_matricula(
+        &mut self,
+        maquina_id: &str,
+        matricula: &str,
+        nome: &str,
+        avisar: bool,
+    ) -> (String, &'static str) {
+        let Some(sessao) = self.sessao.clone() else {
+            return (String::new(), "");
+        };
         if let Some(da_lista) = sessao.lista.get(matricula) {
             return (da_lista.clone(), origem::LISTA);
         }
         if avisar && !sessao.lista.is_empty() {
-            let quem = if matricula.is_empty() { "(vazia)" } else { matricula };
-            self.registrar(maquina_id, "matricula_desconhecida", AVISO,
-                           &format!("Matrícula {quem} não consta na lista da turma"), json!({}));
+            let quem = if matricula.is_empty() {
+                "(vazia)"
+            } else {
+                matricula
+            };
+            self.registrar(
+                maquina_id,
+                "matricula_desconhecida",
+                AVISO,
+                &format!("Matrícula {quem} não consta na lista da turma"),
+                json!({}),
+            );
         }
         if let Some(nome) = limpar_nome(nome, matricula) {
             return (nome, origem::WINDOWS);
         }
-        let mut participantes: Vec<(String, Participante)> = self.banco.participantes(&sessao.id).unwrap_or_default().into_iter().collect();
+        let mut participantes: Vec<(String, Participante)> = self
+            .banco
+            .participantes(&sessao.id)
+            .unwrap_or_default()
+            .into_iter()
+            .collect();
         // A própria máquina primeiro: é a reconexão de quem já informou o nome.
         participantes.sort_by_key(|(id, _)| id != maquina_id);
         participantes
@@ -537,7 +639,14 @@ impl Nucleo {
             .filter(|(_, p)| p.matricula.as_deref() == Some(matricula) && p.nome_nao_conferido())
             .find_map(|(_, p)| {
                 let nome = p.nome.filter(|n| !n.is_empty())?;
-                Some((nome, if p.nome_origem.as_deref() == Some(origem::ALUNO) { origem::ALUNO } else { origem::WINDOWS }))
+                Some((
+                    nome,
+                    if p.nome_origem.as_deref() == Some(origem::ALUNO) {
+                        origem::ALUNO
+                    } else {
+                        origem::WINDOWS
+                    },
+                ))
             })
             .unwrap_or_default()
     }
@@ -546,28 +655,54 @@ impl Nucleo {
     /// identificada com uma matrícula fora da lista, e fica marcado como informado pelo aluno.
     pub fn informar_nome(&mut self, maquina_id: &str, nome: &str) -> Option<Value> {
         let sessao = self.sessao.clone()?;
-        let atual = self.banco.participante(&sessao.id, maquina_id).ok().flatten()?;
+        let atual = self
+            .banco
+            .participante(&sessao.id, maquina_id)
+            .ok()
+            .flatten()?;
         let matricula = atual.matricula.clone().filter(|m| !m.is_empty())?;
         if sessao.lista.contains_key(&matricula)
-            || matches!(atual.nome_origem.as_deref(), Some(origem::LISTA | origem::PROFESSOR)) {
+            || matches!(
+                atual.nome_origem.as_deref(),
+                Some(origem::LISTA | origem::PROFESSOR)
+            )
+        {
             return None;
         }
         let nome = limpar_nome(nome, &matricula)?;
         let maquina = self.maquinas.get_mut(maquina_id)?;
-        if maquina.ultimo_nome.is_some_and(|t| t.elapsed() < INTERVALO_IDENTIFICACAO) {
+        if maquina
+            .ultimo_nome
+            .is_some_and(|t| t.elapsed() < INTERVALO_IDENTIFICACAO)
+        {
             return None;
         }
         maquina.ultimo_nome = Some(Instant::now());
-        let _ = self.banco.identificar(&sessao.id, maquina_id, None, Some(&nome), None, Some(origem::ALUNO));
-        self.registrar(maquina_id, "identificacao", INFO,
-                       &format!("Estudante informou o nome: {nome} (matrícula {matricula}, nome não conferido)"),
-                       json!({"matricula": matricula, "nome": nome, "nome_origem": origem::ALUNO}));
+        let _ = self.banco.identificar(
+            &sessao.id,
+            maquina_id,
+            None,
+            Some(&nome),
+            None,
+            Some(origem::ALUNO),
+        );
+        self.registrar(
+            maquina_id,
+            "identificacao",
+            INFO,
+            &format!(
+                "Estudante informou o nome: {nome} (matrícula {matricula}, nome não conferido)"
+            ),
+            json!({"matricula": matricula, "nome": nome, "nome_origem": origem::ALUNO}),
+        );
         self.emitir_maquina(maquina_id);
         Some(json!({"t": "aluno", "matricula": matricula, "nome": nome}))
     }
 
     pub fn marcar_desconectada(&mut self, id: &str, descricao: &str) {
-        let Some(maquina) = self.maquinas.get_mut(id) else { return };
+        let Some(maquina) = self.maquinas.get_mut(id) else {
+            return;
+        };
         if !maquina.conectada {
             return;
         }
@@ -580,7 +715,10 @@ impl Nucleo {
     }
 
     pub fn enviar(&self, id: &str, mensagem: Value) -> bool {
-        self.maquinas.get(id).and_then(|m| m.saida.as_ref()).is_some_and(|saida| saida.send(mensagem).is_ok())
+        self.maquinas
+            .get(id)
+            .and_then(|m| m.saida.as_ref())
+            .is_some_and(|saida| saida.send(mensagem).is_ok())
     }
 
     fn enviar_sessao_a_todos(&self) {
@@ -605,15 +743,26 @@ impl Nucleo {
         if self.sessao.is_none() {
             return Ok(None);
         }
-        self.registrar(MAQUINA_PAINEL, "sessao_encerrada", INFO,
-                       if automatico { "Sessão encerrada automaticamente (prazo máximo atingido)" }
-                       else { "Sessão encerrada pelo professor" }, json!({}));
+        self.registrar(
+            MAQUINA_PAINEL,
+            "sessao_encerrada",
+            INFO,
+            if automatico {
+                "Sessão encerrada automaticamente (prazo máximo atingido)"
+            } else {
+                "Sessão encerrada pelo professor"
+            },
+            json!({}),
+        );
         let mut encerrada = self.sessao.take().expect("conferido acima");
         // Nenhum pedido de volta sobrevive ao fim: a avaliação encerrada não recebe ninguém.
         let _ = self.banco.invalidar_voltas(&encerrada.id);
         encerrada.fim = Some(self.banco.encerrar_sessao(&encerrada.id)?);
         encerrada.pausada_em = None;
-        self.janelas.insert(encerrada.id.clone(), Some((encerrada.inicio, encerrada.fim)));
+        self.janelas.insert(
+            encerrada.id.clone(),
+            Some((encerrada.inicio, encerrada.fim)),
+        );
         let mensagem = json!({"t": "sessao", "estado": "encerrada", "id": encerrada.id});
         let ids: Vec<String> = self.maquinas.keys().cloned().collect();
         for id in &ids {
@@ -646,7 +795,9 @@ pub(crate) struct Interno {
 
 impl Interno {
     pub fn nucleo(&self) -> MutexGuard<'_, Nucleo> {
-        self.nucleo.lock().unwrap_or_else(|envenenado| envenenado.into_inner())
+        self.nucleo
+            .lock()
+            .unwrap_or_else(|envenenado| envenenado.into_inner())
     }
 }
 
@@ -666,7 +817,9 @@ pub fn limpar_nome(texto: &str, conta: &str) -> Option<String> {
     let nome = texto.split_whitespace().collect::<Vec<_>>().join(" ");
     let permitido = |c: char| c.is_alphabetic() || matches!(c, ' ' | '-' | '\'' | '.' | '’');
     let letras = nome.chars().filter(|c| c.is_alphabetic()).count();
-    let valido = nome.chars().count() <= 80 && letras >= 2 && nome.chars().all(permitido)
+    let valido = nome.chars().count() <= 80
+        && letras >= 2
+        && nome.chars().all(permitido)
         && !nome.eq_ignore_ascii_case(conta.trim());
     valido.then_some(nome)
 }
@@ -682,29 +835,49 @@ pub fn codigo_da_pasta(pasta: &std::path::Path) -> R<String> {
     std::fs::create_dir_all(pasta).map_err(|e| format!("pasta {}: {e}", pasta.display()))?;
     let token = Banco::abrir(&pasta.join("atalaia.db"))?.token()?;
     let certificado = Certificado::garantir(pasta)?;
-    Ok(pareamento::montar_codigo(&token, &certificado.impressao_digital(), crate::PORTA_AGENTES))
+    Ok(pareamento::montar_codigo(
+        &token,
+        &certificado.impressao_digital(),
+        crate::PORTA_AGENTES,
+    ))
 }
 
 /// Endereço deste computador na rede (o da placa que sai para a rede local).
 pub fn endereco_local() -> Option<String> {
     let soquete = std::net::UdpSocket::bind(("0.0.0.0", 0)).ok()?;
-    soquete.connect(("10.255.255.255", 1)).ok()?;   // não envia nada: só escolhe a placa de saída
-    soquete.local_addr().ok().map(|a| a.ip().to_string()).filter(|ip| ip != "0.0.0.0")
+    soquete.connect(("10.255.255.255", 1)).ok()?; // não envia nada: só escolhe a placa de saída
+    soquete
+        .local_addr()
+        .ok()
+        .map(|a| a.ip().to_string())
+        .filter(|ip| ip != "0.0.0.0")
 }
 
 impl Central {
     /// Abre o banco, garante o certificado e liga a escuta dos agentes, o farol e a vigia.
     pub fn iniciar(cfg: Configuracao) -> R<Central> {
-        std::fs::create_dir_all(&cfg.pasta).map_err(|e| format!("pasta {}: {e}", cfg.pasta.display()))?;
+        std::fs::create_dir_all(&cfg.pasta)
+            .map_err(|e| format!("pasta {}: {e}", cfg.pasta.display()))?;
         let banco = Banco::abrir(&cfg.pasta.join("atalaia.db"))?;
         let token = banco.token()?;
         let certificado = Certificado::garantir(&cfg.pasta)?;
-        let escuta = TcpListener::bind(("0.0.0.0", cfg.porta_agentes))
-            .map_err(|e| format!("não consegui escutar os agentes na porta {}: {e}", cfg.porta_agentes))?;
-        let porta = escuta.local_addr().map(|a| a.port()).unwrap_or(cfg.porta_agentes);
+        let escuta = TcpListener::bind(("0.0.0.0", cfg.porta_agentes)).map_err(|e| {
+            format!(
+                "não consegui escutar os agentes na porta {}: {e}",
+                cfg.porta_agentes
+            )
+        })?;
+        let porta = escuta
+            .local_addr()
+            .map(|a| a.port())
+            .unwrap_or(cfg.porta_agentes);
 
         let (avisar, novidades) = mpsc::channel();
-        let maquinas = banco.maquinas()?.into_iter().map(|m| (m.id.clone(), Maquina::nova(m))).collect();
+        let maquinas = banco
+            .maquinas()?
+            .into_iter()
+            .map(|m| (m.id.clone(), Maquina::nova(m)))
+            .collect();
         let sessao = banco.sessao_ativa()?;
         let mut nucleo = Nucleo {
             banco,
@@ -723,7 +896,11 @@ impl Central {
             token: token.clone(),
             parar: Arc::new(AtomicBool::new(false)),
             tls: certificado.configuracao_tls()?,
-            laboratorio: cfg.laboratorio.clone().map(|l| l.trim().to_uppercase()).filter(|l| !l.is_empty()),
+            laboratorio: cfg
+                .laboratorio
+                .clone()
+                .map(|l| l.trim().to_uppercase())
+                .filter(|l| !l.is_empty()),
         });
         let _ = escuta.set_nonblocking(true);
         let para_escuta = interno.clone();
@@ -743,16 +920,25 @@ impl Central {
         // Um cadeado de cada vez: dois `nucleo()` na mesma expressão travariam a central.
         let (cadastradas, sessao_ativa) = {
             let nucleo = interno.nucleo();
-            (nucleo.maquinas.len(), nucleo.sessao.as_ref().map(|s| s.id.clone()).unwrap_or_else(|| "nenhuma".into()))
+            (
+                nucleo.maquinas.len(),
+                nucleo
+                    .sessao
+                    .as_ref()
+                    .map(|s| s.id.clone())
+                    .unwrap_or_else(|| "nenhuma".into()),
+            )
         };
-        crate::depurar(|| format!(
+        crate::depurar(|| {
+            format!(
             "central ligada · pasta {} · agentes na porta TCP {porta} · descoberta {} · laboratório {} · {} máquina(s) cadastrada(s) · sessão {}",
             cfg.pasta.display(),
             match (&farol, cfg.porta_descoberta) { (Ok(()), Some(p)) => format!("na porta UDP {p}"), (Err(e), _) => format!("DESLIGADA ({e})"), _ => "?".into() },
             cfg.laboratorio.as_deref().unwrap_or("qualquer um"),
             cadastradas,
             sessao_ativa,
-        ));
+        )
+        });
         Ok(Central {
             interno,
             novidades: Mutex::new(novidades),
@@ -789,13 +975,24 @@ impl Central {
 
     /// Mudanças desde a última chamada, na ordem em que aconteceram.
     pub fn novidades(&self) -> Vec<Novidade> {
-        self.novidades.lock().map(|r| r.try_iter().collect()).unwrap_or_default()
+        self.novidades
+            .lock()
+            .map(|r| r.try_iter().collect())
+            .unwrap_or_default()
     }
 
     pub fn maquinas(&self) -> Vec<MaquinaPublica> {
         let nucleo = self.nucleo();
-        let mut lista: Vec<MaquinaPublica> = nucleo.maquinas.values().map(|m| nucleo.publica(m)).collect();
-        lista.sort_by(|a, b| a.local.cmp(&b.local).then_with(|| a.hostname.cmp(&b.hostname)));
+        let mut lista: Vec<MaquinaPublica> = nucleo
+            .maquinas
+            .values()
+            .map(|m| nucleo.publica(m))
+            .collect();
+        lista.sort_by(|a, b| {
+            a.local
+                .cmp(&b.local)
+                .then_with(|| a.hostname.cmp(&b.hostname))
+        });
         lista
     }
 
@@ -810,38 +1007,71 @@ impl Central {
         let sessao = nucleo.sessao.as_ref()?;
         let agora = agora();
         let pausa_em_curso = sessao.pausada_em.map_or(0.0, |p| (agora - p).max(0.0));
-        let decorrido = (agora - sessao.inicio - sessao.pausas_seg - pausa_em_curso).max(0.0) as u64;
+        let decorrido =
+            (agora - sessao.inicio - sessao.pausas_seg - pausa_em_curso).max(0.0) as u64;
         Some((sessao.id.clone(), decorrido))
     }
 
     pub fn politica(&self) -> Value {
         let nucleo = self.nucleo();
-        nucleo.sessao.as_ref().map(|s| s.politica.clone()).unwrap_or_else(|| nucleo.banco.politica())
+        nucleo
+            .sessao
+            .as_ref()
+            .map(|s| s.politica.clone())
+            .unwrap_or_else(|| nucleo.banco.politica())
     }
 
     // ------------------------------------------------------------------ sessão
     pub fn iniciar_sessao(&self, nova: NovaSessao) -> R<Sessao> {
-        crate::depurar(|| format!("iniciar avaliação: {} · {} ({} na lista, {} min) · política {}", nova.turma, nova.nome, nova.lista.len(), nova.duracao_min, nova.politica));
+        crate::depurar(|| {
+            format!(
+                "iniciar avaliação: {} · {} ({} na lista, {} min) · política {}",
+                nova.turma,
+                nova.nome,
+                nova.lista.len(),
+                nova.duracao_min,
+                nova.politica
+            )
+        });
         let mut nucleo = self.nucleo();
         if nucleo.sessao.is_some() {
             return Err("já existe uma avaliação em andamento".into());
         }
         let politica = politica::normalizar(&nova.politica);
-        let sessao = nucleo.banco.criar_sessao(&nova.nome, &nova.turma, &nova.professor, nova.duracao_min,
-                                               politica, nova.lista)?;
+        let sessao = nucleo.banco.criar_sessao(
+            &nova.nome,
+            &nova.turma,
+            &nova.professor,
+            nova.duracao_min,
+            politica,
+            nova.lista,
+        )?;
         nucleo.sessao = Some(sessao.clone());
         let ids: Vec<String> = nucleo.maquinas.keys().cloned().collect();
         for id in &ids {
             let maquina = nucleo.maquinas.get_mut(id).expect("id da lista");
             maquina.zerar_contagem();
-            let usuario = maquina.resumo["usuario"].as_str().filter(|u| !u.is_empty()).map(str::to_string);
+            let usuario = maquina.resumo["usuario"]
+                .as_str()
+                .filter(|u| !u.is_empty())
+                .map(str::to_string);
             if let (true, Some(usuario)) = (maquina.conectada, usuario) {
-                nucleo.banco.identificar(&sessao.id, id, None, None, Some(&usuario), None)?;
+                nucleo
+                    .banco
+                    .identificar(&sessao.id, id, None, None, Some(&usuario), None)?;
             }
         }
         let conectadas = nucleo.maquinas.values().filter(|m| m.conectada).count();
-        nucleo.registrar(MAQUINA_PAINEL, "sessao_iniciada", INFO,
-                         &format!("Sessão iniciada: {} ({conectadas} máquina(s) conectada(s))", sessao.nome), json!({}));
+        nucleo.registrar(
+            MAQUINA_PAINEL,
+            "sessao_iniciada",
+            INFO,
+            &format!(
+                "Sessão iniciada: {} ({conectadas} máquina(s) conectada(s))",
+                sessao.nome
+            ),
+            json!({}),
+        );
         nucleo.enviar_sessao_a_todos();
         for id in &ids {
             nucleo.emitir_maquina(id);
@@ -854,12 +1084,20 @@ impl Central {
     pub fn pausar(&self) -> R<()> {
         crate::depurar(|| "avaliação pausada".into());
         let mut nucleo = self.nucleo();
-        let Some(sessao) = nucleo.sessao.as_mut() else { return Err("não há avaliação em andamento".into()) };
+        let Some(sessao) = nucleo.sessao.as_mut() else {
+            return Err("não há avaliação em andamento".into());
+        };
         if sessao.pausada_em.is_some() {
             return Ok(());
         }
         sessao.pausada_em = Some(agora());
-        nucleo.registrar(MAQUINA_PAINEL, "sessao_pausada", INFO, "Avaliação pausada pelo professor", json!({}));
+        nucleo.registrar(
+            MAQUINA_PAINEL,
+            "sessao_pausada",
+            INFO,
+            "Avaliação pausada pelo professor",
+            json!({}),
+        );
         nucleo.sessao_mudou()
     }
 
@@ -867,23 +1105,39 @@ impl Central {
     pub fn retomar(&self) -> R<()> {
         crate::depurar(|| "avaliação retomada".into());
         let mut nucleo = self.nucleo();
-        let Some(sessao) = nucleo.sessao.as_mut() else { return Err("não há avaliação em andamento".into()) };
-        let Some(desde) = sessao.pausada_em.take() else { return Ok(()) };
+        let Some(sessao) = nucleo.sessao.as_mut() else {
+            return Err("não há avaliação em andamento".into());
+        };
+        let Some(desde) = sessao.pausada_em.take() else {
+            return Ok(());
+        };
         let pausa = (agora() - desde).max(0.0);
         sessao.limite += pausa;
         sessao.pausas_seg += pausa;
-        nucleo.registrar(MAQUINA_PAINEL, "sessao_retomada", INFO,
-                         &format!("Avaliação retomada após {} de pausa", duracao(pausa)), json!({"segundos": pausa}));
+        nucleo.registrar(
+            MAQUINA_PAINEL,
+            "sessao_retomada",
+            INFO,
+            &format!("Avaliação retomada após {} de pausa", duracao(pausa)),
+            json!({"segundos": pausa}),
+        );
         nucleo.sessao_mudou()
     }
 
     pub fn mais_tempo(&self, minutos: u32) -> R<()> {
         let mut nucleo = self.nucleo();
-        let Some(sessao) = nucleo.sessao.as_mut() else { return Err("não há avaliação em andamento".into()) };
+        let Some(sessao) = nucleo.sessao.as_mut() else {
+            return Err("não há avaliação em andamento".into());
+        };
         sessao.duracao_min += minutos;
         sessao.limite += minutos as f64 * 60.0;
-        nucleo.registrar(MAQUINA_PAINEL, "tempo_adicionado", INFO, &format!("Mais {minutos} min de avaliação"),
-                         json!({"minutos": minutos}));
+        nucleo.registrar(
+            MAQUINA_PAINEL,
+            "tempo_adicionado",
+            INFO,
+            &format!("Mais {minutos} min de avaliação"),
+            json!({"minutos": minutos}),
+        );
         nucleo.sessao_mudou()
     }
 
@@ -899,8 +1153,13 @@ impl Central {
         match nucleo.sessao.as_mut() {
             Some(sessao) => {
                 sessao.politica = politica.clone();
-                nucleo.registrar(MAQUINA_PAINEL, "politica_alterada", INFO, "Regras da sessão alteradas pelo professor",
-                                 json!({}));
+                nucleo.registrar(
+                    MAQUINA_PAINEL,
+                    "politica_alterada",
+                    INFO,
+                    "Regras da sessão alteradas pelo professor",
+                    json!({}),
+                );
                 nucleo.sessao_mudou()?;
             }
             None => nucleo.banco.salvar_config("politica", &politica)?,
@@ -928,7 +1187,9 @@ impl Central {
             for (chave, valor) in extra.as_object().into_iter().flatten() {
                 pedido[chave] = valor.clone();
             }
-            nucleo.pendentes.insert(comando_id.clone(), (maquina_id.to_string(), resposta_tx));
+            nucleo
+                .pendentes
+                .insert(comando_id.clone(), (maquina_id.to_string(), resposta_tx));
             if !nucleo.enviar(maquina_id, pedido) {
                 nucleo.pendentes.remove(&comando_id);
                 return json!({"ok": false, "erro": "falha ao enviar o comando"});
@@ -941,7 +1202,13 @@ impl Central {
                 json!({"ok": false, "erro": "o agente não respondeu a tempo"})
             }
         };
-        crate::depurar(|| format!("comando {acao} para {maquina_id}: ok={} {}", resposta["ok"], resposta["erro"].as_str().unwrap_or("")));
+        crate::depurar(|| {
+            format!(
+                "comando {acao} para {maquina_id}: ok={} {}",
+                resposta["ok"],
+                resposta["erro"].as_str().unwrap_or("")
+            )
+        });
         resposta
     }
 
@@ -953,11 +1220,14 @@ impl Central {
         }
         let mut enviados = 0;
         for id in alvos {
-            let Some(maquina) = nucleo.maquinas.get(id).filter(|m| m.conectada) else { continue };
+            let Some(maquina) = nucleo.maquinas.get(id).filter(|m| m.conectada) else {
+                continue;
+            };
             if !maquina.recursos.iter().any(|r| r == recurso_de(acao)) {
                 continue;
             }
-            let mut pedido = json!({"t": "comando", "id": pareamento::aleatorio_hex(8), "acao": acao});
+            let mut pedido =
+                json!({"t": "comando", "id": pareamento::aleatorio_hex(8), "acao": acao});
             for (chave, valor) in extra.as_object().into_iter().flatten() {
                 pedido[chave] = valor.clone();
             }
@@ -970,13 +1240,24 @@ impl Central {
 
     /// Captura sob demanda. Grava a imagem na pasta da sessão e devolve o caminho.
     pub fn capturar_tela(&self, maquina_id: &str) -> R<PathBuf> {
-        let permitida = self.nucleo().sessao.as_ref().map(|s| s.politica["permitir_captura"] != false);
+        let permitida = self
+            .nucleo()
+            .sessao
+            .as_ref()
+            .map(|s| s.politica["permitir_captura"] != false);
         if permitida == Some(false) {
             return Err("captura desativada nas regras desta avaliação".into());
         }
-        let resposta = self.comando(maquina_id, "captura", json!({"largura_max": 1600}), Duration::from_secs(15));
+        let resposta = self.comando(
+            maquina_id,
+            "captura",
+            json!({"largura_max": 1600}),
+            Duration::from_secs(15),
+        );
         let mut nucleo = self.nucleo();
-        let Some(sessao_id) = nucleo.sessao.as_ref().map(|s| s.id.clone()) else { return Err("a avaliação acabou".into()) };
+        let Some(sessao_id) = nucleo.sessao.as_ref().map(|s| s.id.clone()) else {
+            return Err("a avaliação acabou".into());
+        };
         let imagem = resposta["imagem"]
             .as_str()
             .filter(|b| resposta["ok"] == true && b.len() <= LIMITE_CAPTURA * 4 / 3 + 4)
@@ -986,10 +1267,17 @@ impl Central {
             })
             .filter(|i| i.starts_with(&[0xff, 0xd8, 0xff]) && i.len() <= LIMITE_CAPTURA);
         let Some(imagem) = imagem else {
-            let motivo = resposta["erro"].as_str().map(|e| e.chars().take(200).collect())
+            let motivo = resposta["erro"]
+                .as_str()
+                .map(|e| e.chars().take(200).collect())
                 .unwrap_or_else(|| "resposta sem imagem JPEG válida".to_string());
-            nucleo.registrar(maquina_id, "captura_tela", INFO,
-                             &format!("Captura de tela pedida pelo professor falhou: {motivo}"), json!({}));
+            nucleo.registrar(
+                maquina_id,
+                "captura_tela",
+                INFO,
+                &format!("Captura de tela pedida pelo professor falhou: {motivo}"),
+                json!({}),
+            );
             return Err(motivo);
         };
         let pasta = self.pasta.join("capturas").join(&sessao_id);
@@ -997,23 +1285,41 @@ impl Central {
         // Nunca o id vindo do agente no nome do arquivo.
         let arquivo = pasta.join(format!("{}.jpg", pareamento::aleatorio_hex(16)));
         std::fs::write(&arquivo, imagem).map_err(|e| format!("gravar a captura: {e}"))?;
-        let captura = nucleo.banco.gravar_captura(&sessao_id, maquina_id, &arquivo.to_string_lossy())?;
-        nucleo.registrar(maquina_id, "captura_tela", INFO, "Captura de tela feita a pedido do professor",
-                         json!({"captura": captura}));
+        let captura =
+            nucleo
+                .banco
+                .gravar_captura(&sessao_id, maquina_id, &arquivo.to_string_lossy())?;
+        nucleo.registrar(
+            maquina_id,
+            "captura_tela",
+            INFO,
+            "Captura de tela feita a pedido do professor",
+            json!({"captura": captura}),
+        );
         Ok(arquivo)
     }
 
     pub fn listar_processos(&self, maquina_id: &str) -> Value {
         let resposta = self.comando(maquina_id, "processos", json!({}), Duration::from_secs(12));
         if resposta["ok"] == true {
-            self.nucleo().registrar(maquina_id, "processos_consultados", INFO,
-                                    "Lista de programas abertos consultada pelo professor", json!({}));
+            self.nucleo().registrar(
+                maquina_id,
+                "processos_consultados",
+                INFO,
+                "Lista de programas abertos consultada pelo professor",
+                json!({}),
+            );
         }
         resposta
     }
 
     pub fn encerrar_processo(&self, maquina_id: &str, pid: u32) -> Value {
-        self.comando(maquina_id, "encerrar", json!({"pid": pid}), Duration::from_secs(12))
+        self.comando(
+            maquina_id,
+            "encerrar",
+            json!({"pid": pid}),
+            Duration::from_secs(12),
+        )
     }
 
     pub fn abas(&self, maquina_id: &str) -> Value {
@@ -1021,25 +1327,52 @@ impl Central {
     }
 
     pub fn fechar_aba(&self, maquina_id: &str, pid: u32, titulo: &str) -> Value {
-        self.comando(maquina_id, "fechar_aba", json!({"pid": pid, "titulo": titulo}), Duration::from_secs(12))
+        self.comando(
+            maquina_id,
+            "fechar_aba",
+            json!({"pid": pid, "titulo": titulo}),
+            Duration::from_secs(12),
+        )
     }
 
     /// Mensagem do professor na tela dos alunos. Devolve quantas máquinas receberam.
     pub fn enviar_mensagem(&self, alvos: &[String], texto: &str, de: &str) -> usize {
         let enviados = self.avisar_maquinas(alvos, "mensagem", json!({"texto": texto, "de": de}));
         if enviados > 0 {
-            self.nucleo().registrar(MAQUINA_PAINEL, "mensagem_enviada", INFO,
-                                    &format!("Mensagem para {enviados} máquina(s): {texto}"), json!({"texto": texto}));
+            self.nucleo().registrar(
+                MAQUINA_PAINEL,
+                "mensagem_enviada",
+                INFO,
+                &format!("Mensagem para {enviados} máquina(s): {texto}"),
+                json!({"texto": texto}),
+            );
         }
         enviados
     }
 
     pub fn bloquear_telas(&self, alvos: &[String], bloquear: bool, texto: &str) -> usize {
-        let enviados = self.avisar_maquinas(alvos, "bloquear_tela", json!({"bloquear": bloquear, "texto": texto}));
+        let enviados = self.avisar_maquinas(
+            alvos,
+            "bloquear_tela",
+            json!({"bloquear": bloquear, "texto": texto}),
+        );
         if enviados > 0 {
-            let descricao = if bloquear { "Telas bloqueadas" } else { "Telas liberadas" };
-            self.nucleo().registrar(MAQUINA_PAINEL, if bloquear { "telas_bloqueadas" } else { "telas_liberadas" },
-                                    INFO, &format!("{descricao} em {enviados} máquina(s)"), json!({}));
+            let descricao = if bloquear {
+                "Telas bloqueadas"
+            } else {
+                "Telas liberadas"
+            };
+            self.nucleo().registrar(
+                MAQUINA_PAINEL,
+                if bloquear {
+                    "telas_bloqueadas"
+                } else {
+                    "telas_liberadas"
+                },
+                INFO,
+                &format!("{descricao} em {enviados} máquina(s)"),
+                json!({}),
+            );
         }
         enviados
     }
@@ -1047,22 +1380,38 @@ impl Central {
     /// O professor cancelou a prova deste aluno: a tela da máquina fica bloqueada com o aviso e o
     /// cancelamento entra no registro (e no relatório). Devolve se a máquina recebeu o aviso.
     pub fn cancelar_prova(&self, maquina_id: &str, aluno: &str) -> bool {
-        let enviados = self.avisar_maquinas(&[maquina_id.to_string()], "bloquear_tela",
-            json!({"bloquear": true, "texto": "Sua prova foi cancelada pelo professor"}));
-        self.nucleo().registrar(maquina_id, "prova_cancelada", AVISO, &format!("Prova de {aluno} cancelada pelo professor"),
-                                json!({"aluno": aluno}));
+        let enviados = self.avisar_maquinas(
+            &[maquina_id.to_string()],
+            "bloquear_tela",
+            json!({"bloquear": true, "texto": "Sua prova foi cancelada pelo professor"}),
+        );
+        self.nucleo().registrar(
+            maquina_id,
+            "prova_cancelada",
+            AVISO,
+            &format!("Prova de {aluno} cancelada pelo professor"),
+            json!({"aluno": aluno}),
+        );
         enviados > 0
     }
 
     pub fn chamado_atendido(&self, maquina_id: &str) {
         self.avisar_maquinas(&[maquina_id.to_string()], "chamado_atendido", json!({}));
-        self.nucleo().registrar(maquina_id, "chamado_atendido", INFO, "Professor atendeu o chamado", json!({}));
+        self.nucleo().registrar(
+            maquina_id,
+            "chamado_atendido",
+            INFO,
+            "Professor atendeu o chamado",
+            json!({}),
+        );
     }
 
     // ------------------------------------------------------------------ máquinas
     pub fn marcar_vistos(&self, maquina_id: &str) -> R<()> {
         let mut nucleo = self.nucleo();
-        let Some(sessao_id) = nucleo.sessao.as_ref().map(|s| s.id.clone()) else { return Ok(()) };
+        let Some(sessao_id) = nucleo.sessao.as_ref().map(|s| s.id.clone()) else {
+            return Ok(());
+        };
         nucleo.banco.marcar_vistos(&sessao_id, maquina_id)?;
         if let Some(maquina) = nucleo.maquinas.get_mut(maquina_id) {
             maquina.alertas_pendentes = 0;
@@ -1076,7 +1425,8 @@ impl Central {
     /// para esta por aqui (nem como autorização implícita): o aluno pede a volta nesta máquina e
     /// o professor autoriza o pedido.
     pub fn identificar(&self, maquina_id: &str, matricula: &str, nome: &str) -> R<()> {
-        self.nucleo().identificar_pelo_professor(maquina_id, matricula, nome)
+        self.nucleo()
+            .identificar_pelo_professor(maquina_id, matricula, nome)
     }
 
     /// Pedidos de volta à espera do professor (ou autorizados e ainda não usados).
@@ -1209,7 +1559,11 @@ fn recurso_de(acao: &str) -> &str {
 
 fn duracao(segundos: f64) -> String {
     let segundos = segundos.round() as u64;
-    if segundos < 60 { format!("{segundos} s") } else { format!("{} min {:02} s", segundos / 60, segundos % 60) }
+    if segundos < 60 {
+        format!("{segundos} s")
+    } else {
+        format!("{} min {:02} s", segundos / 60, segundos % 60)
+    }
 }
 
 fn escutar(interno: Arc<Interno>, escuta: TcpListener) {
@@ -1221,7 +1575,9 @@ fn escutar(interno: Arc<Interno>, escuta: TcpListener) {
                     .name(format!("atalaia-agente-{origem}"))
                     .spawn(move || conexao::atender(interno, tcp, origem));
             }
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(100)),
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                std::thread::sleep(Duration::from_millis(100))
+            }
             Err(e) => {
                 crate::depurar(|| format!("escuta: erro ao aceitar conexão: {e}"));
                 std::thread::sleep(Duration::from_millis(500))
@@ -1245,7 +1601,10 @@ fn vigiar(interno: Arc<Interno>) {
             nucleo.marcar_desconectada(&id, &format!(
                 "Sem sinal há {LIMITE_SEM_SINAL:.0} s (rede desconectada, máquina travada ou desligada)"));
         }
-        let vencida = nucleo.sessao.as_ref().is_some_and(|s| s.pausada_em.is_none() && agora() > s.limite);
+        let vencida = nucleo
+            .sessao
+            .as_ref()
+            .is_some_and(|s| s.pausada_em.is_none() && agora() > s.limite);
         if vencida {
             let _ = nucleo.encerrar_sessao(true);
         }
@@ -1259,23 +1618,46 @@ mod testes {
 
     /// Núcleo com uma avaliação aberta e duas máquinas conectadas no LAB03 (PC 1 e PC 2).
     fn nucleo(nome: &str) -> (Nucleo, PathBuf) {
-        let pasta = std::env::temp_dir().join(format!("atalaia-nucleo-{nome}-{}", std::process::id()));
+        let pasta =
+            std::env::temp_dir().join(format!("atalaia-nucleo-{nome}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&pasta);
         std::fs::create_dir_all(&pasta).unwrap();
         let banco = Banco::abrir(&pasta.join("atalaia.db")).unwrap();
         for (id, pc) in [("pc1", 1), ("pc2", 2)] {
-            banco.registrar_maquina(id, &format!("DESKTOP-{pc}"), "Windows", "0.4.2", Some(&("LAB03".into(), pc))).unwrap();
+            banco
+                .registrar_maquina(
+                    id,
+                    &format!("DESKTOP-{pc}"),
+                    "Windows",
+                    "0.4.2",
+                    Some(&("LAB03".into(), pc)),
+                )
+                .unwrap();
         }
         let lista = [("20231234".to_string(), "Ana Lima".to_string())].into();
-        let sessao = banco.criar_sessao("Prova", "TADS", "Prof", 60, json!({}), lista).unwrap();
-        let maquinas = banco.maquinas().unwrap().into_iter().map(|m| {
-            let mut maquina = Maquina::nova(m.clone());
-            maquina.conectada = true;
-            (m.id, maquina)
-        }).collect();
+        let sessao = banco
+            .criar_sessao("Prova", "TADS", "Prof", 60, json!({}), lista)
+            .unwrap();
+        let maquinas = banco
+            .maquinas()
+            .unwrap()
+            .into_iter()
+            .map(|m| {
+                let mut maquina = Maquina::nova(m.clone());
+                maquina.conectada = true;
+                (m.id, maquina)
+            })
+            .collect();
         let (avisar, _) = mpsc::channel();
-        let nucleo = Nucleo { banco, maquinas, sessao: Some(sessao), pendentes: HashMap::new(), janelas: HashMap::new(),
-                              proxima_conexao: 1, avisar };
+        let nucleo = Nucleo {
+            banco,
+            maquinas,
+            sessao: Some(sessao),
+            pendentes: HashMap::new(),
+            janelas: HashMap::new(),
+            proxima_conexao: 1,
+            avisar,
+        };
         (nucleo, pasta)
     }
 
@@ -1287,14 +1669,20 @@ mod testes {
     #[test]
     fn maquina_caida_ha_pouco_ainda_guarda_a_matricula() {
         let (mut nucleo, pasta) = nucleo("carencia");
-        nucleo.identificar("pc1", "20231234", "", Como::Pedido).unwrap();
+        nucleo
+            .identificar("pc1", "20231234", "", Como::Pedido)
+            .unwrap();
         let pc1 = nucleo.maquinas.get_mut("pc1").unwrap();
         pc1.conectada = false;
         pc1.caiu_em = Some(agora() - 30.0);
-        let resposta = nucleo.identificar("pc2", "20231234", "", Como::Pedido).unwrap();
+        let resposta = nucleo
+            .identificar("pc2", "20231234", "", Como::Pedido)
+            .unwrap();
         assert_eq!(resposta["recusado"], true);
         assert!(resposta.get("aguardando").is_none());
-        assert!(eventos(&nucleo).iter().any(|e| e.tipo == "matricula_em_uso" && e.gravidade == ALERTA));
+        assert!(eventos(&nucleo)
+            .iter()
+            .any(|e| e.tipo == "matricula_em_uso" && e.gravidade == ALERTA));
         assert!(nucleo.pedidos_de_volta().is_empty());
         let _ = std::fs::remove_dir_all(pasta);
     }
@@ -1305,41 +1693,129 @@ mod testes {
     fn maquina_caida_alem_da_carencia_vira_pedido_de_volta() {
         let (mut nucleo, pasta) = nucleo("troca");
         let sessao = nucleo.sessao.clone().unwrap().id;
-        nucleo.identificar("pc1", "20231234", "", Como::Pedido).unwrap();
+        nucleo
+            .identificar("pc1", "20231234", "", Como::Pedido)
+            .unwrap();
         let pc1 = nucleo.maquinas.get_mut("pc1").unwrap();
         pc1.conectada = false;
         pc1.caiu_em = Some(agora() - CARENCIA_TROCA_DE_PC - 60.0);
-        let resposta = nucleo.identificar("pc2", "20231234", "", Como::Pedido).unwrap();
-        assert_eq!((resposta["aguardando"].as_bool(), resposta["matricula_pedida"].as_str()), (Some(true), Some("20231234")));
+        let resposta = nucleo
+            .identificar("pc2", "20231234", "", Como::Pedido)
+            .unwrap();
+        assert_eq!(
+            (
+                resposta["aguardando"].as_bool(),
+                resposta["matricula_pedida"].as_str()
+            ),
+            (Some(true), Some("20231234"))
+        );
         assert_eq!(resposta["motivo"], "Sua avaliação começou no LAB03-PC01.");
-        let pedido = eventos(&nucleo).into_iter().find(|e| e.tipo == "volta_pedida").unwrap();
-        assert_eq!((pedido.gravidade.as_str(), pedido.maquina_id.as_str()), (ALERTA, "pc2"));
-        assert!(pedido.descricao.contains("Ana Lima") && pedido.descricao.contains("LAB03-PC01")
-                && pedido.descricao.contains("desconectada há 3 min"), "{}", pedido.descricao);
-        assert!(!eventos(&nucleo).iter().any(|e| e.tipo == "troca_de_computador"));
-        assert_ne!(nucleo.banco.participante(&sessao, "pc2").unwrap().unwrap_or_default().matricula.as_deref(), Some("20231234"));
-        let p = nucleo.banco.participacao(&sessao, "20231234").unwrap().unwrap();
-        assert_eq!((p.estado.as_str(), p.maquina_id.as_str()), (estado_participacao::AGUARDANDO, "pc1"));
+        let pedido = eventos(&nucleo)
+            .into_iter()
+            .find(|e| e.tipo == "volta_pedida")
+            .unwrap();
+        assert_eq!(
+            (pedido.gravidade.as_str(), pedido.maquina_id.as_str()),
+            (ALERTA, "pc2")
+        );
+        assert!(
+            pedido.descricao.contains("Ana Lima")
+                && pedido.descricao.contains("LAB03-PC01")
+                && pedido.descricao.contains("desconectada há 3 min"),
+            "{}",
+            pedido.descricao
+        );
+        assert!(!eventos(&nucleo)
+            .iter()
+            .any(|e| e.tipo == "troca_de_computador"));
+        assert_ne!(
+            nucleo
+                .banco
+                .participante(&sessao, "pc2")
+                .unwrap()
+                .unwrap_or_default()
+                .matricula
+                .as_deref(),
+            Some("20231234")
+        );
+        let p = nucleo
+            .banco
+            .participacao(&sessao, "20231234")
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            (p.estado.as_str(), p.maquina_id.as_str()),
+            (estado_participacao::AGUARDANDO, "pc1")
+        );
         let pedidos = nucleo.pedidos_de_volta();
         assert_eq!(pedidos.len(), 1);
-        assert_eq!((pedidos[0].de.as_str(), pedidos[0].para.as_str(), pedidos[0].nome.as_str()), ("LAB03-PC01", "LAB03-PC02", "Ana Lima"));
-        assert_eq!(nucleo.publica(&nucleo.maquinas["pc2"]).pedido.map(|p| p.id), Some(pedidos[0].id.clone()));
+        assert_eq!(
+            (
+                pedidos[0].de.as_str(),
+                pedidos[0].para.as_str(),
+                pedidos[0].nome.as_str()
+            ),
+            ("LAB03-PC01", "LAB03-PC02", "Ana Lima")
+        );
+        assert_eq!(
+            nucleo.publica(&nucleo.maquinas["pc2"]).pedido.map(|p| p.id),
+            Some(pedidos[0].id.clone())
+        );
 
         // A mesma máquina pedindo de novo (antes do professor): mesmo pedido, sem outro alerta.
-        nucleo.identificar("pc2", "20231234", "", Como::Pedido).unwrap();
-        assert_eq!(eventos(&nucleo).iter().filter(|e| e.tipo == "volta_pedida").count(), 1);
+        nucleo
+            .identificar("pc2", "20231234", "", Como::Pedido)
+            .unwrap();
+        assert_eq!(
+            eventos(&nucleo)
+                .iter()
+                .filter(|e| e.tipo == "volta_pedida")
+                .count(),
+            1
+        );
 
         // Autorizado com o PC 2 fora do ar: fica guardado até ele pedir de novo.
         nucleo.autorizar_volta(&pedidos[0].id).unwrap();
         assert!(nucleo.pedidos_de_volta()[0].autorizado);
-        assert!(nucleo.autorizar_volta(&pedidos[0].id).is_err(), "autorização decidida duas vezes");
-        let aceita = nucleo.identificar("pc2", "20231234", "", Como::Pedido).unwrap();
-        assert_eq!((aceita["nome"].as_str(), aceita["aceito"].as_bool()), (Some("Ana Lima"), Some(true)));
-        let troca = eventos(&nucleo).into_iter().find(|e| e.tipo == "troca_de_computador").unwrap();
-        assert!(troca.descricao.contains("autorização do professor"), "{}", troca.descricao);
-        let p = nucleo.banco.participacao(&sessao, "20231234").unwrap().unwrap();
-        assert_eq!((p.estado.as_str(), p.maquina_id.as_str()), (estado_participacao::EM_ANDAMENTO, "pc2"));
-        assert_eq!(nucleo.banco.participante(&sessao, "pc1").unwrap().unwrap().matricula.as_deref(), Some(""));
+        assert!(
+            nucleo.autorizar_volta(&pedidos[0].id).is_err(),
+            "autorização decidida duas vezes"
+        );
+        let aceita = nucleo
+            .identificar("pc2", "20231234", "", Como::Pedido)
+            .unwrap();
+        assert_eq!(
+            (aceita["nome"].as_str(), aceita["aceito"].as_bool()),
+            (Some("Ana Lima"), Some(true))
+        );
+        let troca = eventos(&nucleo)
+            .into_iter()
+            .find(|e| e.tipo == "troca_de_computador")
+            .unwrap();
+        assert!(
+            troca.descricao.contains("autorização do professor"),
+            "{}",
+            troca.descricao
+        );
+        let p = nucleo
+            .banco
+            .participacao(&sessao, "20231234")
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            (p.estado.as_str(), p.maquina_id.as_str()),
+            (estado_participacao::EM_ANDAMENTO, "pc2")
+        );
+        assert_eq!(
+            nucleo
+                .banco
+                .participante(&sessao, "pc1")
+                .unwrap()
+                .unwrap()
+                .matricula
+                .as_deref(),
+            Some("")
+        );
         assert_eq!(nucleo.maquinas["pc1"].recusada.as_deref(), Some("20231234"));
         assert!(nucleo.pedidos_de_volta().is_empty());
         let _ = std::fs::remove_dir_all(pasta);
@@ -1351,13 +1827,24 @@ mod testes {
         let (mut nucleo, pasta) = nucleo("erro-banco");
         let outra = rusqlite::Connection::open(pasta.join("atalaia.db")).unwrap();
         outra.execute_batch("DROP TABLE participacoes").unwrap();
-        let resposta = nucleo.identificar("pc1", "20231234", "", Como::Pedido).unwrap();
+        let resposta = nucleo
+            .identificar("pc1", "20231234", "", Como::Pedido)
+            .unwrap();
         assert_eq!(resposta["recusado"], true);
         assert!(resposta.get("aceito").is_none());
-        assert_eq!(resposta["motivo"], "Não foi possível conferir sua matrícula agora. Chame o professor.");
+        assert_eq!(
+            resposta["motivo"],
+            "Não foi possível conferir sua matrícula agora. Chame o professor."
+        );
         let sessao = nucleo.sessao.clone().unwrap().id;
-        assert!(nucleo.banco.participante(&sessao, "pc1").unwrap().is_none_or(|p| p.matricula.is_none()));
-        assert!(nucleo.identificar_pelo_professor("pc2", "20231234", "").is_err());
+        assert!(nucleo
+            .banco
+            .participante(&sessao, "pc1")
+            .unwrap()
+            .is_none_or(|p| p.matricula.is_none()));
+        assert!(nucleo
+            .identificar_pelo_professor("pc2", "20231234", "")
+            .is_err());
         let _ = std::fs::remove_dir_all(pasta);
     }
 }
